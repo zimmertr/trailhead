@@ -244,6 +244,29 @@ test('on a phone photo mode starts from the Keys sheet and its planks fit', asyn
   expect(ours(problems)).toEqual([])
 })
 
+// Round 8, K6: started from the Keys sheet with the keyboard, photo mode puts the focus on "Show the panels", as a
+// dialog would (it was left on the Keys button the panels' going hid, and the next Space started him walking). When
+// the panels come back, by that plank or by Escape, the focus goes back to the Keys button that opened the sheet.
+test('photo mode started from the Keys sheet by keyboard takes the focus and gives it back', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  type Run = { __api: { running: () => boolean } }
+  for (const end of ['Space', 'Escape']) {
+    await page.locator('#b-help').focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#sheet h2')).toHaveText('Keys')
+    await page.locator('#sheet .plank', { hasText: 'Photo mode' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#sheet')).toBeHidden()
+    expect(await photoOn(page)).toBe(true)
+    await expect(page.locator('#snap .plank', { hasText: 'Show the panels' })).toBeFocused()
+    await page.keyboard.press(end)
+    expect(await photoOn(page), `${end} brings the panels back`).toBe(false)
+    await expect(page.locator('#b-help')).toBeFocused()
+    expect(await page.evaluate(() => (window as unknown as Run).__api.running()), `${end} does not start him walking`).toBe(false)
+  }
+  expect(ours(problems)).toEqual([])
+})
+
 // Round 8, L27: the conditions board shows the release that is really running, from the web image's version.json:
 // the version and its commit, when it was built, and how long since. It reads the file each time it opens.
 const board = (page: Page) => page.locator('#sheet .board > div').evaluateAll((cells) => cells.slice(0, 3).map((c) => [c.querySelector('dt')?.textContent, c.querySelector('dd')?.textContent]))
@@ -269,5 +292,22 @@ test('the conditions board reads version.json each time it opens, and shows a lo
   await page.keyboard.press('KeyC')
   await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 })
   await expect.poll(() => board(page)).toEqual([['Running version', 'dev'], ['Deployed', 'dev'], ['Uptime', 'dev']])
+  expect(ours(problems)).toEqual([])
+})
+
+// Round 8, K6: a version.json whose commit is missing or not a string shows the version alone, and a build time that
+// is not a string leaves its cells empty, never "undefined".
+test('the conditions board shows the version alone when version.json has no commit or build time', async ({ page }) => {
+  let answer: Record<string, unknown> = { version: 'v9.9.9' }
+  await page.route(`${origin}/version.json`, (route) => route.fulfill({ json: answer }))
+  const problems = await open(page, '/#kiosk')
+  await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => board(page)).toEqual([['Running version', 'v9.9.9'], ['Deployed', ''], ['Uptime', '']])
+  answer = { version: 'v9.9.9', commit: 1234567, builtAt: 0 }
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeHidden()
+  await page.keyboard.press('KeyC')
+  await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => board(page)).toEqual([['Running version', 'v9.9.9'], ['Deployed', ''], ['Uptime', '']])
   expect(ours(problems)).toEqual([])
 })
