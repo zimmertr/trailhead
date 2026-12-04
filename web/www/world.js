@@ -714,9 +714,11 @@ export function makeWorld() {
     if (key === 'cats') { const c = kit.items().map(it => it.cat)[0]; return c && (() => { const it = kit.items().find(q => q.cat === c); return it ? [it.x, it.y - 5, 8, 7] : null; }); }
     if (key === 'ducks') return () => { const d = life.ducks()[0]; return d ? [d.x, d.y - 3, 8, 5] : null; };
     const a = p && crit.items.find(q => q.critter && !q.gone && q.bm && Math.round(q.x) === p[0] && Math.round(q.y) === p[1]);
-    // Round what is drawn of the animal, not its whole picture, which has room above for a raised head.
+    // Round what is drawn of the animal, not its whole picture, which has room above for a raised head, and
+    // where crit.draw puts it: an act shoves it along (push, ofx), lifts it (hop, perch) or sinks it (drop).
     return a ? () => { if (a.gone || !a.bm) return null; const [x0, y0, x1, y1] = solidBox(a.bm), l = a.flip ? a.bm.w - 1 - x1 : x0, r = a.flip ? a.bm.w - 1 - x0 : x1;
-      return [a.x - (a.flip ? a.bm.w - 1 - a.bm.ox : a.bm.ox) + (l + r) / 2, a.y - (a.hop || 0) - (a.perch || 0) - a.bm.oy + (y0 + y1) / 2, (r - l) / 2 + 4, (y1 - y0) / 2 + 4]; } : null;
+      const dx = (a.push ? a.faces * (a.flip ? -1 : 1) * a.push : 0) + (a.ofx || 0), dy = (a.drop || 0) - (a.hop || 0) - (a.perch || 0);
+      return [a.x + dx - (a.flip ? a.bm.w - 1 - a.bm.ox : a.bm.ox) + (l + r) / 2, a.y + dy - a.bm.oy + (y0 + y1) / 2, (r - l) / 2 + 4, (y1 - y0) / 2 + 4]; } : null;
   }
   function sentRing(scr, env, ox, oy) {
     if (!SENT.who || env.fixed) return;
