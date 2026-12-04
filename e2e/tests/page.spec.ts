@@ -348,3 +348,58 @@ test('the tab brings back a closed junction sign or card, and hides while a shee
   await expect(tab).toBeHidden()
   expect(ours(problems)).toEqual([])
 })
+
+// How fast he goes along the route, in the share of it a second, read by the page over most of a second.
+const rate = (page: Page) => page.evaluate(() => new Promise<number>((done) => {
+  const a = window.__api as unknown as { progress: () => number }, p0 = a.progress(), t0 = performance.now()
+  setTimeout(() => done((a.progress() - p0) / ((performance.now() - t0) / 1000)), 800)
+}))
+
+// Round 8, K5: the route bar by pointer and by keyboard. A press on the Start button sets him off at his pace; held,
+// it doubles it for as long as it is held (PRD: hold to go faster). The timeline follows a drag both ways (PRD:
+// drag to scrub), and its thumb, the keyboard's way along the bar, steps a fiftieth of the route with each arrow.
+test('a held Start goes faster, the timeline drags both ways, and its thumb takes the arrow keys', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?route=lake&arrive=0')
+  const p = async () => (await info(page))?.p ?? -1
+  const run = page.locator('#run')
+  await run.click()
+  await expect.poll(async () => (await info(page))?.running).toBe(true)
+  const tapped = await rate(page)
+  await run.click()
+  await expect.poll(async () => (await info(page))?.running).toBe(false)
+  const r = (await run.boundingBox())!
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(500)
+  const held = await rate(page)
+  await page.mouse.up()
+  expect(tapped, 'his pace after a press').toBeGreaterThan(0)
+  expect(held / tapped, `his pace held (${held.toFixed(4)}) against pressed (${tapped.toFixed(4)})`).toBeGreaterThan(1.5)
+  // Let go, he carries on at his own pace.
+  expect(await page.evaluate(() => (window.__api as unknown as { running: () => boolean }).running())).toBe(true)
+  await run.click()
+  await expect.poll(async () => (await info(page))?.running).toBe(false)
+  // Dragged along the bar to four fifths of the way, then back to two fifths.
+  const box = (await page.locator('#line').boundingBox())!
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + box.width * 0.2, y)
+  await page.mouse.down()
+  await expect.poll(async () => Math.abs((await p()) - 0.2), { timeout: 15_000 }).toBeLessThan(0.01)
+  await page.mouse.move(box.x + box.width * 0.8, y, { steps: 8 })
+  await expect.poll(async () => Math.abs((await p()) - 0.8), { timeout: 15_000 }).toBeLessThan(0.01)
+  await page.mouse.move(box.x + box.width * 0.4, y, { steps: 8 })
+  await expect.poll(async () => Math.abs((await p()) - 0.4), { timeout: 15_000 }).toBeLessThan(0.01)
+  await page.mouse.up()
+  // The thumb: each arrow a fiftieth, and it says where it is.
+  const thumb = page.locator('#thumb'), p0 = await p()
+  await thumb.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(p).toBeCloseTo(p0 + 0.02, 5)
+  await expect(thumb).toHaveAttribute('aria-valuenow', String(Math.round((p0 + 0.02) * 100)))
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(p).toBeCloseTo(p0 - 0.02, 5)
+  await expect(thumb).toHaveAttribute('aria-valuenow', String(Math.round((p0 - 0.02) * 100)))
+  expect(ours(problems)).toEqual([])
+})
