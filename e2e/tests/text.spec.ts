@@ -169,3 +169,31 @@ test('the page of text holds every card\'s words and links', async ({ page }) =>
   expect(misses).toEqual([])
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: a browser may refuse the page its storage (a private window, cookies blocked), and then even asking for
+// localStorage throws. The game keeps its finds, flags and music in it, each read and write in a try, so it still
+// plays: a cat clicked is still found and says so, and Clear my flags still clears.
+test('a page whose storage is refused still plays, finds and clears', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError') } }))
+  const problems = await open(page, '/?arrive=0')
+  const w = await page.evaluate(async () => {
+    const { FINDS, UI } = (await import(new URL('./content.js', location.href).href)) as { FINDS: Record<string, [string, string]>; UI: { map: { clear: string; cleared: string } } }
+    return { cats: [FINDS.doot?.[0] ?? 'doot', FINDS.peevers?.[0] ?? 'peevers'], clear: UI.map.clear, cleared: UI.map.cleared }
+  })
+  expect(await page.evaluate(() => { try { return typeof localStorage } catch (e) { return (e as DOMException).name } })).toBe('SecurityError')
+  await page.locator('#fork-x').click()
+  // The cats walk about, so the click is tried again until one lands.
+  const toast = page.locator('#toast')
+  for (let k = 0; k < 8 && !(await toast.isVisible()); k++) {
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('cat:')), { timeout: 15_000 }).not.toBeNull()
+    const at = await page.evaluate(() => window.__api.hitAt('cat:'))
+    if (at) await page.mouse.click(at[0], at[1])
+    await page.waitForTimeout(400)
+  }
+  await expect(toast).toContainText(new RegExp(w.cats.join('|')))
+  await page.locator('#b-map').click()
+  await page.locator('#sheet .side .plank', { hasText: w.clear }).click()
+  await expect(toast).toHaveText(w.cleared)
+  await page.waitForTimeout(500)
+  expect(problems).toEqual([])
+})
