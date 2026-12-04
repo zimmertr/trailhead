@@ -26,3 +26,45 @@ for (const scene of ['camp', 'approach', 'larches']) {
     expect(problems).toEqual([])
   })
 }
+
+// How many pixels of the picture in a box (shares of the canvas) are one of these Day colours. The canvas is copied
+// first, so the game's own canvas is never read back more than once (Chromium warns when it is).
+const count = (page: Page, rgb: number[][], box: number[]) => page.evaluate(([cols, b]) => {
+  const c = document.querySelector('#c') as HTMLCanvasElement, w = c.width, h = c.height, copy = document.createElement('canvas')
+  copy.width = w; copy.height = h
+  const x2 = copy.getContext('2d') as CanvasRenderingContext2D
+  x2.drawImage(c, 0, 0)
+  const d = x2.getImageData(0, 0, w, h).data
+  let n = 0
+  for (let y = Math.floor(b[1] * h); y < b[3] * h; y++) for (let x = Math.floor(b[0] * w); x < b[2] * w; x++) {
+    const o = (y * w + x) * 4
+    if (cols.some((k) => d[o] === k[0] && d[o + 1] === k[1] && d[o + 2] === k[2])) n++
+  }
+  return n
+}, [rgb, box] as [number[][], number[]])
+// Opens a scene under a clear sky, so the weather's clock (the marine layer comes round on it) cannot hide what is looked for.
+type Sky = { __sky?: Record<string, number> }
+const clear = (page: Page) => page.evaluate(() => { (window as unknown as Sky).__sky = { rain: 0, deck: 0, fog: 0, wet: 0 } })
+const openAt = async (page: Page, address: string, scene: string) => {
+  const problems = await open(page, address)
+  await clear(page)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe(scene)
+  await page.waitForTimeout(2500)
+  return problems
+}
+
+// Round 8, L9: on the forest's last steps Mount Monolith's snow stands over the far shore (its snow's shades, which
+// nothing else in the forest's sky has), and in the thick of the forest it does not.
+const SNOW = [[162, 180, 216], [202, 216, 238], [238, 244, 252]]
+test('Mount Monolith rises over the rim at the forest\'s end', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await openAt(page, '/?arrive=0&route=lake&p=0.585', 'forest')
+  expect(await count(page, SNOW, [0, 0, 1, 0.45])).toBeGreaterThan(300)
+  expect(problems).toEqual([])
+})
+test('Mount Monolith does not show in the thick of the forest', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await openAt(page, '/?arrive=0&route=lake&p=0.3', 'forest')
+  expect(await count(page, SNOW, [0, 0, 1, 0.45])).toBe(0)
+  expect(problems).toEqual([])
+})
