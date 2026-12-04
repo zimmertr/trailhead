@@ -1,7 +1,7 @@
 // The page round the canvas (round 8, L23 to L27): the card's button, the stop labels on a phone, the clock's
 // button, photo mode and the release on the conditions board.
 import { type Page, expect, test } from '@playwright/test'
-import { open, origin } from './support.ts'
+import { info, open, origin } from './support.ts'
 
 type Clock = { mode: string; t: number; speed: number }
 const setClock = (page: Page, c: Partial<Clock>) => page.evaluate((c) => (window as unknown as { __api: { setClock: (c: Partial<Clock>) => void } }).__api.setClock(c), c)
@@ -76,5 +76,35 @@ for (const [width, height] of [[320, 568], [375, 667]] as [number, number][]) {
     }
     expect(misses).toEqual([])
     expect(problems).toEqual([])
+  })
+}
+
+// Round 8, L24: on a phone each stop of the route bar is a small post, and the next stop he has not passed shows
+// its name in full, between the Start and Trailhead buttons even near either end. While a card is up, none does.
+const stops = (page: Page) => page.evaluate(() => {
+  const line = (document.getElementById('line') as HTMLElement).getBoundingClientRect()
+  return [...document.querySelectorAll<HTMLElement>('#marks .mark')].map((m) => { const r = m.getBoundingClientRect(); return { at: +(m.dataset.at ?? 0), next: m.classList.contains('next'), text: m.textContent, size: getComputedStyle(m).fontSize, w: r.width, inside: r.left >= line.left - 0.5 && r.right <= line.right + 0.5 } })
+})
+for (const [width, height] of [[320, 568], [390, 844]] as [number, number][]) {
+  test(`on a phone ${width} by ${height} the route bar has a post at each stop and names the next one`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/?route=stack&p=0.3&arrive=0')
+    for (const [route, p] of [['stack', 0.3], ['lake', 0.97], ['spires', 0.02]] as [string, number][]) {
+      if (route !== 'stack') { await page.goto(`${origin}/?route=${route}&p=${p}&arrive=0`); await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 }) }
+      await expect.poll(async () => (await stops(page)).filter((s) => s.next).length, { message: `${route}: one stop named` }).toBe(1)
+      const all = await stops(page), next = all.find((s) => s.next)!, at = (await info(page))!.p
+      expect(next.at, `${route}: the first stop ahead of him`).toBe(Math.min(...all.filter((s) => s.at > at + 0.001).map((s) => s.at)))
+      expect(next, `${route}: named in full, between the buttons`).toMatchObject({ size: '15px', inside: true })
+      for (const s of all.filter((s) => !s.next)) expect(s, `${route}: a post`).toMatchObject({ size: '0px', inside: true })
+      expect(Math.max(...all.filter((s) => !s.next).map((s) => s.w))).toBeLessThanOrEqual(8)
+    }
+    // At a stop the card stands just above the bar, and no name shows over it.
+    await page.goto(`${origin}/#proficiency-peak/summit`)
+    await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
+    await expect.poll(async () => (await stops(page)).filter((s) => s.next).length).toBe(0)
+    // Firefox notes that the faces a card is set in were preloaded and not used for a few seconds, which is so on a view
+    // of the route with no card up. They are preloaded for the first view, the junction sign, and every card uses them.
+    expect(problems.filter((p) => !/preloaded with link preload was not used/.test(p))).toEqual([])
   })
 }

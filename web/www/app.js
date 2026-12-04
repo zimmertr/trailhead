@@ -199,9 +199,28 @@ function buildMarks() {
 // Labels of milestones that sit close together are pushed apart, left to right.
 function nudgeMarks() {
   const marks = [...$('marks').children]; if (!marks.length) return;
+  // On a phone the stops are posts (round 8, L24), which stand where their stops are.
+  if (POSTS.matches) { for (const m of marks) m.style.marginLeft = '0px'; return; }
   let edge = -1e9;
   for (const m of marks) { m.style.marginLeft = '0px'; const r = m.getBoundingClientRect(); if (r.left < edge + 4 && !m.classList.contains('last')) m.style.marginLeft = (edge + 4 - r.left) + 'px'; edge = m.getBoundingClientRect().right; }
   for (let i = marks.length - 1; i > 0; i--) { const a = marks[i - 1].getBoundingClientRect(), b = marks[i].getBoundingClientRect(); if (a.right > b.left - 4) marks[i - 1].style.marginLeft = (parseFloat(marks[i - 1].style.marginLeft) - (a.right - b.left + 4)) + 'px'; }
+}
+// On a phone (style.css's media query) each stop is a small post, and the next stop he has not passed gives its
+// name in full (round 8, L24), moved along so that it stays between the Start and Trailhead buttons. A card, the
+// junction sign or the tab of a closed one stands just above the bar, so while one is up no name shows. The bar
+// is measured only when the name changes or the window does.
+const POSTS = window.matchMedia ? matchMedia('(max-width: 760px), (max-height: 480px)') : { matches: false };
+let nextAt = null, nextKey = '';
+function nextMark(p) {
+  let m = null;
+  if (POSTS.matches && card.hidden && fork.hidden && tab.hidden) for (const d of $('marks').children) if (+d.dataset.at > p + 0.001) { m = d; break; }
+  const key = m ? m.dataset.at + m.textContent + innerWidth + 'x' + innerHeight : '';
+  if (m === nextAt && key === nextKey) return;
+  if (nextAt) { nextAt.classList.remove('next'); nextAt.style.translate = ''; }
+  nextAt = m; nextKey = key; if (!m) return;
+  m.classList.add('next');
+  const r = m.getBoundingClientRect(), L = line.getBoundingClientRect();
+  m.style.translate = (r.left < L.left ? L.left - r.left : r.right > L.right ? L.right - r.right : 0) + 'px 0';
 }
 function drawProfile(p) {
   const c = $('prof'), k = api.scale(), w = Math.max(40, Math.round(line.clientWidth / k)), h = Math.max(8, Math.round(line.clientHeight / k));
@@ -689,6 +708,7 @@ addEventListener('resize', () => { nameBox = null; });
   drawProfile(p);
   $('thumb').setAttribute('aria-valuenow', Math.round(p * 100));
   document.querySelectorAll('.mark').forEach(d => d.classList.toggle('passed', +d.dataset.at <= p + 0.001));
+  nextMark(p);
   $('run').textContent = UI.run[running ? 1 : 0];
   skyIcon();
   const atFork = !(running || p > 0.002 || shown != null || api.route() !== 'lake');

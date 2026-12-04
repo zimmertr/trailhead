@@ -361,10 +361,11 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
 }
 @media (max-height: 340px) and (orientation: landscape) { #fork { max-height: var(--room); overflow-y: auto; } #fork > * { flex-shrink: 0; } }
 /* A phone, upright or on its side, has no keys, so Keys goes. The music button keeps its words until sound is on,
-   then shows only its note; the track is in its menu. */
+   then shows only its note; the track is in its menu. A stop on the route bar is a small post, and only the next one he has
+   not passed gives its name (round 8, L24: .next, from app.js). */
 /* On a phone the card's button stays at its foot while the words scroll, on a strip of the card's own paper, wood or
    watch face (round 8, L23). */
-@media (max-width: 760px), (max-height: 480px) { #b-help, #b-track[data-state="playing"] span, .mark { display: none; } #card .foot { position: sticky; bottom: calc(var(--cb) * -1); margin: 0 calc(var(--cr) * -1) calc(var(--cb) * -1) calc(var(--cl) * -1); padding: calc(var(--px) * 3) var(--cr) var(--cb) var(--cl); background: inherit; box-shadow: inherit; } #book .notice { font-size: 11px; padding: 1px 5px; gap: 0; } #book .notice b { font-size: 10px; } .side .debug-sign.plank { min-height: 24px; } }
+@media (max-width: 760px), (max-height: 480px) { #b-help, #b-track[data-state="playing"] span { display: none; } .mark { font-size: 0; padding: 0; width: calc(var(--u) * 2); height: calc(var(--u) * 4); margin-bottom: 0; background: var(--wood-3); } .mark.next { z-index: 1; font-size: 15px; width: auto; height: auto; padding: 0 calc(var(--px) * 2); margin-bottom: var(--px); background: var(--paper); } #card .foot { position: sticky; bottom: calc(var(--cb) * -1); margin: 0 calc(var(--cr) * -1) calc(var(--cb) * -1) calc(var(--cl) * -1); padding: calc(var(--px) * 3) var(--cr) var(--cb) var(--cl); background: inherit; box-shadow: inherit; } #book .notice { font-size: 11px; padding: 1px 5px; gap: 0; } #book .notice b { font-size: 10px; } .side .debug-sign.plank { min-height: 24px; } }
 /* Signs drop into place in a few steps, the way a sprite moves, never a slide. */
 @keyframes drop { from { transform: translateY(calc(var(--px) * -5)); opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
