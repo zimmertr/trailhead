@@ -1,7 +1,7 @@
 // The opening and the routes (round 8, K1): he runs in as the page opens, every route draws,
 // the lake's scenes load as he needs them, he carries on up the Spires' trail when sent on, and the off-route page.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, LIVE, open, info, scrub, watch, spotOf } from './support.ts'
+import { origin, LIVE, open, info, scrub, watch, spotOf, unfonted } from './support.ts'
 
 // The words the tests compare against, read from the game's own tables in the page (round 8, K5): each card's
 // title by its id, each summit's name, the route bar's home button on the map and on a climb, the lines a scene
@@ -30,7 +30,8 @@ test('the Trailhead draws the map', async ({ page }) => {
 // Every route draws all the way along, at every tenth from 5% to 95% (round 8, K5): the lake loop, the peak (the
 // West Ridge up, and down the map again), the walk to base camp, and each of the six climbs up to its summit and
 // back down to camp. A scene that throws while it draws puts him on the off-route page, and what it logs fails
-// the test. The six climbs are the Spires' summits in pixel.js (SPIRES), which take no words.
+// the test. The six climbs are the Spires' summits in pixel.js (SPIRES), which take no words. Opened straight into the
+// route, Firefox may note the junction sign's fonts unused (unfonted).
 const SUMMITS = ['bluebird', 'tks', 'hevy-garmin-sync', 'trailhead', 'yggdrasil', 'kubernetes-manifests']
 for (const route of ['lake', 'stack', 'spires', ...SUMMITS.map((id) => `spire:${id}`)]) {
   test(`the ${route} route draws at every tenth of the way`, async ({ page }) => {
@@ -41,7 +42,7 @@ for (const route of ['lake', 'stack', 'spires', ...SUMMITS.map((id) => `spire:${
       await page.waitForTimeout(400)
       expect((await info(page))?.route, `at ${5 + k * 10}%`).toBe(route)
     }
-    expect(problems).toEqual([])
+    expect(unfonted(problems)).toEqual([])
   })
 }
 
@@ -135,7 +136,7 @@ test('the Trailhead button takes him home from part way up a route, and to camp 
   await expect(page.locator('#card-menu .plank')).toHaveCount(words.order.length + 1)
   await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).toBe('camp')
   await expect(page.locator('#home')).toHaveText(words.home[0]!)
-  expect(problems).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // Base camp is the Spires' one choice: its card is a menu of the six summits and the way out. A summit's plank sets

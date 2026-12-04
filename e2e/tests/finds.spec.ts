@@ -2,7 +2,7 @@
 // it, and each says so in a toast with its name and the count, is kept in the browser, and is ticked on the board's
 // checklist. The finds are TJ's (FINDS in content/game), so the names and the count are read from the game's table.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, spotOf } from './support.ts'
+import { open, info, spotOf, unfonted } from './support.ts'
 
 type Api = { jumpTo: (n: string) => Promise<boolean>; scrub: (f: number) => void; scene: () => string; trigger: (n: string) => boolean; showPlace: (keys: string[]) => boolean; saw: () => Set<string>; found: () => Record<string, number> }
 // The finds kept in the browser, by id.
@@ -105,7 +105,7 @@ test('the finds at the lakeside: the marmot, the swim to the island and a snack 
   await expect.poll(async () => (await kept(page)).includes('snack'), { timeout: 30_000 }).toBe(true)
   await toasted(page, 'snack', 3)
   await checklist(page)
-  expect(problems).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // The lake loop's forest: Sasquatch, started from the debug panel's button, is found once he has been in view for a
@@ -122,7 +122,7 @@ test('the finds in the forest: Sasquatch and a snack break', async ({ page }) =>
   await expect.poll(async () => (await kept(page)).includes('snack'), { timeout: 30_000 }).toBe(true)
   await toasted(page, 'snack', 2)
   await checklist(page)
-  expect(problems).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // The pika in the larch basin's talus answers a click, and so does the tide pool on the beach at low water: tide=40
@@ -141,7 +141,7 @@ test('the finds of the pika and the tide pool', async ({ page }) => {
   await clickFor(page, 'pool', 'tidepool', 30_000)
   await toasted(page, 'tidepool', 2)
   await checklist(page)
-  expect(problems).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // The six summits each have something on top that answers a click once he stands there with its card up: the
