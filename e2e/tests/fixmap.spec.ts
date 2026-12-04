@@ -147,3 +147,69 @@ test('a dust devil started late in midday plays out whole after midday ends', as
   expect(last).toBeGreaterThan(11)
   expect(problems).toEqual([])
 })
+
+type Chick = { x: number; y: number; dir: number; wet: boolean }
+type Lake = { __life: { lake: { x0: number; x1: number; y0: number; y1: number }; ducks: () => { st: string; x: number; y: number }[]; brood: () => Chick[]; click: (t: number) => string }; __api: { showEvent: (id: string) => number; now: () => number }; __info: { o: { x: number; y: number }; VW: number; VH: number } }
+type Sample = { o: { x: number; y: number }; VW: number; VH: number; brood: Chick[] }
+// Every frame for ms milliseconds: where the view is and where the ducklings are.
+const frames = (page: Page, ms: number) => page.evaluate((ms) => new Promise<Sample[]>((done) => {
+  const w = window as unknown as Lake, out: Sample[] = [], end = performance.now() + ms
+  const step = () => { const i = w.__info; out.push({ o: { ...i.o }, VW: i.VW, VH: i.VH, brood: w.__life.brood() }); if (performance.now() < end) requestAnimationFrame(step); else done(out) }
+  requestAnimationFrame(step)
+}), ms)
+const apart = (brood: Chick[]) => brood.every((a, i) => brood.slice(i + 1).every((b) => Math.abs(a.x - b.x) >= 7 || Math.abs(a.y - b.y) >= 3))
+// The view comes back to the lake: from the first frame a duckling is on screen it moves no more than it can paddle
+// in a frame, and the brood is spread out, not piled on one spot.
+function cameBack(samples: Sample[]) {
+  const on = (s: Sample, c: Chick) => c.x - s.o.x > -8 && c.x - s.o.x < s.VW + 8 && c.y - s.o.y > -6 && c.y - s.o.y < s.VH + 4
+  const first = samples.findIndex((s) => s.brood.some((c) => on(s, c)))
+  let jump = 0
+  for (let i = Math.max(1, first); i < samples.length; i++) for (let k = 0; k < 4; k++) {
+    const a = samples[i - 1]?.brood[k], b = samples[i]?.brood[k], s = samples[i - 1], s2 = samples[i]
+    if (a && b && s && s2 && (on(s, a) || on(s2, b))) jump = Math.max(jump, Math.hypot(b.x - a.x, b.y - a.y))
+  }
+  return { first, jump, spread: first >= 0 && apart(samples[first]?.brood ?? []) }
+}
+
+// The ducklings are not stepped while the lake is far out of the view (round 8, K6). As it comes back they are where
+// they would have been: bunched while she is up, in their places behind her once she is down, never in a heap and
+// never jumping on screen.
+test('the ducklings are right when the view comes back to the lake', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?arrive=0')
+  const showEvent = (id: string) => page.evaluate((id) => (window as unknown as Lake).__api.showEvent(id), id)
+  const look = () => page.evaluate(() => { const l = window as unknown as Lake; return { brood: l.__life.brood(), hen: l.__life.ducks()[1], lake: l.__life.lake, o: l.__info.o, VW: l.__info.VW, VH: l.__info.VH } })
+  const farOff = (v: Awaited<ReturnType<typeof look>>) => v.lake.x1 < v.o.x - 48 || v.lake.x0 > v.o.x + v.VW + 48 || v.lake.y1 < v.o.y - 48 || v.lake.y0 > v.o.y + v.VH + 48
+  await showEvent('ducks')
+  await page.waitForTimeout(3000)
+  // Away to the dry side, where the lake is well out of the view; she goes up while nobody is looking.
+  await showEvent('devil')
+  await expect.poll(async () => farOff(await look()), { timeout: 10_000 }).toBe(true)
+  await page.waitForTimeout(1000)
+  await page.evaluate(() => { const l = window as unknown as Lake; return l.__life.click(l.__api.now()) })
+  await page.waitForTimeout(2000)
+  await showEvent('ducks')
+  const up = cameBack(await frames(page, 2500))
+  const v1 = await look()
+  expect(v1.hen?.st).toBe('fly')
+  expect(up.first).toBeGreaterThanOrEqual(0)
+  expect(up.jump).toBeLessThan(1)
+  expect(up.spread).toBe(true)
+  expect(v1.brood.every((c) => c.wet)).toBe(true)
+  const xs = v1.brood.map((c) => c.x), ys = v1.brood.map((c) => c.y)
+  expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(18)
+  expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(8)
+  // Away again until she is down and has paddled a while, then back: in a line near her.
+  await showEvent('devil')
+  await expect.poll(async () => farOff(await look()), { timeout: 10_000 }).toBe(true)
+  await expect.poll(async () => (await look()).hen?.st, { timeout: 30_000 }).not.toBe('fly')
+  await page.waitForTimeout(4000)
+  await showEvent('ducks')
+  const down = cameBack(await frames(page, 2500))
+  const v2 = await look()
+  expect(down.first).toBeGreaterThanOrEqual(0)
+  expect(down.jump).toBeLessThan(1)
+  expect(down.spread).toBe(true)
+  expect(v2.brood.every((c) => c.wet && Math.hypot(c.x - (v2.hen?.x ?? 0), c.y - (v2.hen?.y ?? 0)) < 45)).toBe(true)
+  expect(problems).toEqual([])
+})
