@@ -148,3 +148,111 @@ test('a timed event that could not happen when it started stays away, and one th
   expect(got.b.every((n) => (n ?? 0) > 0)).toBe(true)
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: the map's start buttons that no other test presses. Every event has a start button that starts it
+// where where() sends the view, and every event calls saw() (ENGINE.md, Events), so each is sent for and started as
+// its button does it and must reach the board within 15 seconds. What has been seen is cleared before each, so
+// one event is never counted for another: an animal's event is seen under its animal's name, and a bear family is
+// either of the board's two. The Trailhead's sign is closed first: the humpback's blow comes up anywhere in the view,
+// and under the sign it is not observed (only what is clear of the page's panels counts).
+type Board = { __api: { saw: () => Set<string>; showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+const openMap = async (page: Page, address: string) => {
+  const problems = await open(page, address)
+  await page.locator('#fork-x').click()
+  return problems
+}
+const startAndSee = async (page: Page, id: string, names: string[], wait = 15_000) => {
+  await page.evaluate(() => (window as unknown as Board).__api.saw().clear())
+  const ms = await page.evaluate((n) => (window as unknown as Board).__api.showEvent(n), id)
+  expect(ms, `${id} has a place on the map`).toBeGreaterThan(0)
+  // The button's own wait, the view's glide there (showEvent says how long it takes).
+  await page.waitForTimeout(ms)
+  expect(await page.evaluate((n) => (window as unknown as Board).__api.trigger(n), id), `${id} starts`).toBe(true)
+  await expect.poll(() => page.evaluate((all) => all.some((n) => (window as unknown as Board).__api.saw().has(n)), names), { timeout: wait, message: `${id} is observed as ${names.join(' or ')}` }).toBe(true)
+}
+// At eight times the game's speed: the pod comes onto the map at the north end of its lane and swims down the coast
+// past where the view is sent, about 40 seconds at the game's own speed.
+test('the sea\'s and the sky\'s start buttons start their events where the view is sent, and the board sees them', async ({ page }) => {
+  const problems = await openMap(page, '/?arrive=0&speed=8')
+  for (const [id, names] of [['breach', ['whale']], ['blow', ['whale']], ['ferry', ['ferry']], ['orcas', ['orca']], ['eagle', ['eagle']], ['osprey', ['osprey']]] as [string, string[]][]) await startAndSee(page, id, names)
+  expect(problems).toEqual([])
+})
+test('the mountain\'s and the land\'s start buttons start their events where the view is sent, and the board sees them', async ({ page }) => {
+  test.setTimeout(150_000)
+  const problems = await openMap(page, '/?arrive=0')
+  const bears = ['bear', 'bear2']
+  for (const [id, names] of [['cubplay', bears], ['cubclimb', bears], ['marmot', ['marmot']], ['serac', ['serac']], ['ava0', ['avalanche']], ['ava1', ['avalanche']], ['ava2', ['avalanche']], ['avalanche', ['avalanche']], ['lens', ['lens']], ['tumble', ['tumble']]] as [string, string[]][]) await startAndSee(page, id, names)
+  expect(problems).toEqual([])
+})
+// The two that wait for Dusk, in a page opened at Dusk.
+test('the shooting star and the owl start at Dusk where the view is sent, and the board sees them', async ({ page }) => {
+  const problems = await openMap(page, '/?arrive=0&dusk=1')
+  for (const [id, names] of [['star', ['star']], ['hoot', ['hoot']]] as [string, string[]][]) await startAndSee(page, id, names)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: a sound plays once per happening and only when the event is in the view (ENGINE.md, Events; sound()
+// in life.js). window.__sfx keeps the effects asked for, with the sound on or off. A rockfall started while the view
+// is at the Trailhead, far from the Spires, is neither heard nor seen; one started where the view was sent is heard
+// once, a clack as the block lets go and a rumble as it lands, and not again for the rest of it.
+test('a rockfall is heard once, and only when it is in the view', async ({ page }) => {
+  type Heard = { __sfx: string[]; __api: { saw: () => Set<string>; showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+  const problems = await open(page, '/?arrive=0')
+  const asked = () => page.evaluate(() => { const s = (window as unknown as Heard).__sfx; return { clack: s.filter((n) => n === 'clack').length, rumble: s.filter((n) => n === 'rumble').length } })
+  // A serac falling on the Spires' icefall rumbles too, every 40 seconds or so: one is let fall now, out of sight, so
+  // the next comes after the test.
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.trigger('serac'))).toBe(true)
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.trigger('rockfall'))).toBe(true)
+  // Its six and a half seconds play out off screen.
+  await page.waitForTimeout(7500)
+  expect(await asked()).toEqual({ clack: 0, rumble: 0 })
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.saw().has('rockfall'))).toBe(false)
+  const ms = await page.evaluate(() => (window as unknown as Heard).__api.showEvent('rockfall'))
+  await page.waitForTimeout(ms)
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.trigger('rockfall'))).toBe(true)
+  await expect.poll(async () => (await asked()).rumble, { timeout: 10_000 }).toBe(1)
+  // The rest of it: the dust drifts and settles for a few seconds more, and neither sound comes again.
+  await page.waitForTimeout(4000)
+  expect(await asked()).toEqual({ clack: 1, rumble: 1 })
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the side scenes' own start buttons, and words on every debug button in every scene. Each scene's
+// events start (the eyes in the dark wait for Dusk) and draw for a second and a half with nothing complaining, and
+// no button in the panel is without a name, as one whose words are missing from interface.yaml would be. On the
+// map, every act the panel lists for an animal has its words (a missing one would show its raw key).
+test('the side scenes\' start buttons start their events, and every debug button in every scene has a name', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Panel = { __api: { jumpTo: (n: string) => Promise<boolean>; scene: () => string; trigger: (id: string) => boolean; can: (id: string) => boolean; setTheme: (t: string) => void; actList: () => { does: string[] }[] } }
+  const problems = await open(page, '/?arrive=0')
+  const acts = await page.evaluate(async (path) => {
+    const { UI } = (await import(path)) as { UI: { debug: { act: Record<string, string> } } }
+    return (window as unknown as Panel).__api.actList().flatMap((a) => a.does).filter((k) => !UI.debug.act[k])
+  }, `${new URL('/content.js', page.url()).href}`)
+  expect(acts, 'acts with no words').toEqual([])
+  const unnamed = () => page.evaluate(() => [...document.querySelectorAll('#debug button')].filter((b) => !(b.textContent ?? '').trim() && !(b.getAttribute('aria-label') ?? '').trim() || /undefined/.test(b.textContent ?? '')).map((b) => b.outerHTML.slice(0, 80)))
+  await page.locator('#b-debug').click()
+  await expect(page.locator('#debug')).toBeVisible()
+  expect(await unnamed(), 'on the map').toEqual([])
+  const start = (id: string) => page.evaluate((n) => (window as unknown as Panel).__api.trigger(n), id)
+  for (const [scene, events] of [['forest', ['sasquatch']], ['lakeside', ['lens']], ['larches', ['gust']], ['wall', ['ridgegust', 'raven']], ['camp', ['climbers']]] as [string, string[]][]) {
+    expect(await page.evaluate((n) => (window as unknown as Panel).__api.jumpTo(n), scene), scene).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    // The panel is made again for the scene it is in, with that scene's own events under its name.
+    await expect(page.locator('#debug h3').filter({ hasText: /: / })).toHaveCount(1)
+    expect(await unnamed(), scene).toEqual([])
+    // Once the scene has come in (no button works while one scene gives way to the next).
+    for (const id of events) {
+      await expect.poll(() => start(id), { timeout: 5_000, message: `${id} in ${scene}` }).toBe(true)
+      await page.waitForTimeout(1500)
+    }
+  }
+  // The eyes in the dark of the forest wait for Dusk.
+  expect(await page.evaluate(() => (window as unknown as Panel).__api.jumpTo('forest'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.scene()), { timeout: 15_000 }).toBe('forest')
+  await page.evaluate(() => (window as unknown as Panel).__api.setTheme('dark'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.can('eyeshine')), { timeout: 15_000 }).toBe(true)
+  await expect.poll(() => start('eyeshine'), { timeout: 5_000 }).toBe(true)
+  await page.waitForTimeout(1500)
+  expect(problems).toEqual([])
+})

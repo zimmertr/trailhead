@@ -373,7 +373,12 @@ export function makeWorld() {
   // serac=<seconds> in the address starts the clock that far on, for screenshots.
   const SER = spots.seracs; let serAhead = typeof location !== 'undefined' ? +(/[?&]serac=([\d.]+)/.exec(location.search) || [])[1] || 0 : 0; const SLOT = 40;
   let serPick = { n: -1, k: -1 };
-  const serAt = n => { if (serPick.n === n) return serPick.k; const ok = SER.map((_, k) => k).filter(k => serFace[k] < 0 || FACE[serFace[k]].cover <= 0.5), pool = ok.length > 1 ? ok.filter(k => k !== serPick.k) : ok;
+  const bareSer = () => SER.map((_, k) => k).filter(k => serFace[k] < 0 || FACE[serFace[k]].cover <= 0.5);
+  // The fall the start button asks for, from where the button sends the view first (round 8, K5: the view went to
+  // the first spot on Monolith, under snow, while the block fell on the Spires): the first spot on bare ice that
+  // is not the last to have fallen, or -1 when there is none.
+  const serNow = () => { const ok = bareSer(), pool = ok.length > 1 ? ok.filter(k => k !== serPick.k) : ok; return pool.length ? pool[0] : -1; };
+  const serAt = n => { if (serPick.n === n) return serPick.k; const ok = bareSer(), pool = ok.length > 1 ? ok.filter(k => k !== serPick.k) : ok;
     serPick = { n, k: pool.length ? pool[Math.floor(hash(n, 2, 4741) * pool.length)] : -1 }; return serPick.k; };
   let rumbled = -1;
   function seracFall(scr, ox, oy, t, env) {
@@ -942,8 +947,10 @@ export function makeWorld() {
     where(name) {
       if (/^ava\d$/.test(name)) { const A = AVS[+name[3]]; return A ? [A.AX[A.AX.length >> 1], A.AY[A.AY.length >> 1]] : null; }
       if (name === 'avalanche') return AVS.length ? [AVS[AVS.length >> 1].AX[AVS[AVS.length >> 1].AX.length >> 1], AVS[AVS.length >> 1].AY[AVS[AVS.length >> 1].AY.length >> 1]] : null;
-      if (name === 'serac') return SER.length ? [SER[0][0], SER[0][1]] : null;
-      if (name === 'squall' || name === 'lens') return spots.summit || null;
+      if (name === 'serac') { const k = SER.length < 2 ? -1 : serNow(); return k < 0 ? null : [SER[k][0], SER[k][1]]; }
+      // The shooting star falls in the top of whatever view is up, over the sky, so its button sends the view up to
+      // the volcano's summit, where the sky is (round 8, K5: from the Trailhead it fell where no sky showed).
+      if (name === 'squall' || name === 'lens' || name === 'star') return spots.summit || null;
       if (name === 'shower') return [lx0 - 50, (ly0 + ly1) >> 1];
       return crit.where(name) || ev.where(name) || life.where(name);
     },
@@ -1003,7 +1010,7 @@ export function makeWorld() {
         AVA.squall = -1; slide(f, t); return true; }
       // The summit squall now: it puts the snow back on every bare face.
       if (name === 'squall') { if (!AVS.length) return false; startSquall(t); return true; }
-      if (name === 'serac') { if (SER.length < 2) return false; const n = Math.floor((t + serAhead + SLOT - 15) / SLOT) + 1; serAhead = n * SLOT + 10 * hash(n, 3, 4741) - t - SLOT + 15; return true; }
+      if (name === 'serac') { const k = SER.length < 2 ? -1 : serNow(); if (k < 0) return false; const n = Math.floor((t + serAhead + SLOT - 15) / SLOT) + 1; serAhead = n * SLOT + 10 * hash(n, 3, 4741) - t - SLOT + 15; serPick = { n, k }; return true; }
       if (name === 'lens') return startLens(t);
       return ev.trigger(name, t) || crit.trigger(name, t) || life.trigger(name, t);
     },
