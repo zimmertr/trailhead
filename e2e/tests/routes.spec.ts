@@ -27,25 +27,23 @@ test('the Trailhead draws the map', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
-for (const route of ['lake', 'stack', 'spires']) {
-  for (const p of [0.05, 0.5, 0.95]) {
-    test(`the ${route} route draws at ${p * 100}% of the way`, async ({ page }) => {
-      const problems = await open(page, `/?route=${route}`)
-      await scrub(page, p)
-      await watch(page)
-      expect((await info(page))?.route).toBe(route)
-      expect(problems).toEqual([])
-    })
-  }
+// Every route draws all the way along, at every tenth from 5% to 95% (round 8, K5): the lake loop, the peak (the
+// West Ridge up, and down the map again), the walk to base camp, and each of the six climbs up to its summit and
+// back down to camp. A scene that throws while it draws puts him on the off-route page, and what it logs fails
+// the test. The six climbs are the Spires' summits in pixel.js (SPIRES), which take no words.
+const SUMMITS = ['bluebird', 'tks', 'hevy-garmin-sync', 'trailhead', 'yggdrasil', 'kubernetes-manifests']
+for (const route of ['lake', 'stack', 'spires', ...SUMMITS.map((id) => `spire:${id}`)]) {
+  test(`the ${route} route draws at every tenth of the way`, async ({ page }) => {
+    const problems = await open(page, `/?route=${route}`)
+    for (let k = 0; k < 10; k++) {
+      await scrub(page, 0.05 + k / 10)
+      // A few frames of the scene there, so one that throws while it draws is caught.
+      await page.waitForTimeout(400)
+      expect((await info(page))?.route, `at ${5 + k * 10}%`).toBe(route)
+    }
+    expect(problems).toEqual([])
+  })
 }
-
-test('a spire of its own draws half way up', async ({ page }) => {
-  const problems = await open(page, '/?route=spire:bluebird')
-  await scrub(page, 0.5)
-  await watch(page)
-  expect((await info(page))?.route).toBe('spire:bluebird')
-  expect(problems).toEqual([])
-})
 
 // A scene's code loads when a route needs it (the art pass): the junction signs time the peak's and the
 // Spires' routes from the lengths in pixel.js, and those lengths are the scenes' own once they load.
