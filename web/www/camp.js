@@ -334,10 +334,13 @@ export function makeCamp() {
   ['.XX.XX.', 'XoXXXXX', 'XXXXXXx', '.XXXXx.', '..XXx..', '...x...'].forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') heart.set(x + 1, y + 1, ch === 'o' ? R.red[2] : ch === 'x' ? R.red[0] : R.red[1]); }));
   outline(heart, INK);
   const tent = dome('tent'), pot = stove(), flags = [makeFlag(0), makeFlag(1)], axe = iceAxe(), rope = ropeCoil();
-  // The roped pair on a tower (round 8, L13): on about two visits in five, by the dice as he arrives. climbers.k:
-  // which tower; at: when they were first drawn.
-  const pair = [climber(R.white[1], R.red[1]), climber(R.yellow[1], R.jay[2])]; let climbers = null;
-  const rollClimbers = (yes = Math.random() < 0.4) => { climbers = yes ? { k: Math.floor(Math.random() * SPIRES.length), at: null } : null; };
+  // The roped pair on a tower (round 8, L13): on about two visits in five, by the dice once a visit, as the scene is
+  // made (TJ's call, K6: they were rolled again on every arrival, so a party could vanish, change tower or start
+  // again from the foot). They keep their tower and climb on by the scene's clock while he is away. climbers.k:
+  // which tower; at: when they were first drawn. sendClimbers: a party sets out now.
+  const pair = [climber(R.white[1], R.red[1]), climber(R.yellow[1], R.jay[2])];
+  const sendClimbers = () => ({ k: Math.floor(Math.random() * SPIRES.length), at: null });
+  let climbers = Math.random() < 0.4 ? sendClimbers() : null;
   // At Dusk the tent glows from inside, as the map's does (round 8, E1): the fabric warm, brightest low down
   // and at the door.
   const tentLit = dome('tent'); for (let j = 0; j < tentLit.h; j++) for (let i = 0; i < tentLit.w; i++) { const k = j * tentLit.w + i, v = tentLit.d[k]; if (v && v !== INK) tentLit.d[k] = v === R.navy[0] || (j > tentLit.h * 0.55 && bayer(i, j) < (j / tentLit.h - 0.4) * 1.6) ? R.lamp[1] : R.lamp[0]; }
@@ -357,9 +360,9 @@ export function makeCamp() {
     dur: () => 1.4,
     stops: () => [{ id: 'base-camp', at: 1 }],
     elev: () => 0,
-    enter(scr) { fit(scr); sat = null; rollClimbers(); },
+    enter(scr) { fit(scr); sat = null; },
     // The debug panel's start button: a party sets out up a tower now.
-    trigger(name) { if (name !== 'climbers') return false; rollClimbers(true); return true; },
+    trigger(name) { if (name !== 'climbers') return false; climbers = sendClimbers(); return true; },
     focus: () => focus,
     animals: zoo.animals,
     // Where each tower's name goes, for the page to label them.

@@ -107,12 +107,17 @@ function puffs(scr, x, y, dir, age, big = 1) {
 // wide it is drawn, and in more: st ('walk' while it travels), col ('land' unless it swims, flies or sits up on a rock
 // or a branch: 'swimmer', 'flyer', 'perch'), mum (the number note() answered for its mother), and ground, where the
 // scene knows the ground it may stand on: whether it stands on it.
+// Nothing is noted until a scene has been asked for its animals once (round 8, K6): the list is for the soak alone, and
+// noting made two small objects an animal every frame for every visitor. So the first answer may be empty, and the
+// soak asks, lets a frame pass, and asks again. note() then answers -1, which a young one's mum takes as no mother.
+let asked = false;
+const NONE = {};
 function census() {
   const list = [];
   return {
     start() { list.length = 0; },
-    note(k, x, y, bm, more = {}) { const st = more.st || ''; list.push({ k, col: 'land', x: Math.round(x), y: Math.round(y), w: bm ? bm.w : 0, walker: st === 'walk', mum: -1, with: -1, ...more, st }); return list.length - 1; },
-    animals: () => list.slice()
+    note(k, x, y, bm, more = NONE) { if (!asked) return -1; const st = more.st || ''; list.push({ k, col: 'land', x: Math.round(x), y: Math.round(y), w: bm ? bm.w : 0, walker: st === 'walk', mum: -1, with: -1, ...more, st }); return list.length - 1; },
+    animals: () => { asked = true; return list.slice(); }
   };
 }
 

@@ -682,6 +682,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     zoom: (d, at) => zoomBy(d, at),
     // For screenshot scripts: the pixel size the map is drawn at now.
     size: () => scr.S,
+    // The view in the canvas's own pixels: the top-left VW by VH that each frame draws (the canvas can be larger, core.js).
+    view: () => [scr.VW, scr.VH],
     // The ups and downs of the whole route, n heights from start to end. The map knows how high
     // each of its points is; the scenes between two stretches of map are tilted to meet them.
     profile(n = 120) {
