@@ -80,7 +80,7 @@ const META = {
   stops: () => [],
   elev: (arg, q) => -g(X0 + q * LEN) * 1.5
 };
-export const makeApproach = () => shell(META, buildApproach, ['enter', 'focus', 'pick', 'act', 'draw']);
+export const makeApproach = () => shell(META, buildApproach, ['enter', 'focus', 'pick', 'act', 'draw', 'labels']);
 
 // Far ranges across the valley: a pale back range with snow on its higher tops, and in front of it the
 // Cascades' peaks, broad and lit from the west, gullied, as the larch basin paints its far mountains.
@@ -332,7 +332,8 @@ function paintIce(S, x, gy, lip) {
 const SPW = 320, SPH = 210, SPY = 150;
 function makeSpires() {
   const b = new BM(SPW, SPH); b.ox = SPW >> 1; b.oy = SPH - 1;
-  paintSpires(b, 44, 262, SPY + 4, 120, null);
+  // Where each summit stands in the picture, as camp has it (round 8, L21: a tap names them from afar).
+  b.geo = paintSpires(b, 44, 262, SPY + 4, 120, null);
   // The massif's shoulders spread down from the ridge's ends to the picture's foot, so the ice lies in
   // a valley head between rock walls instead of hanging in the sky. Lit from the west, snow in streaks.
   for (let y = SPY - 2; y < SPH; y++) {
@@ -461,6 +462,15 @@ function buildApproach() {
   const tent = dome('tent'), pot = stove(), kayti = makeKayti(), axe = iceAxe(), rope = ropeCoil(); let waved = -9, now = 0;
 
   let cam = 0, last = { camX: 0, base: 0, dir: 1, VW: 0 };
+  // The six towers far off (round 8, L21): a tap on one hangs the name camp gives it over it for a while, and
+  // the tag follows the tower as it grows. SP: where this frame drew the Spires' picture, its corner and its
+  // size, before the frame is turned round for the walk the other way. The test is camp's own, nearest tower
+  // first, but never under 6 pixels either side, so a fingertip can find a tower far off.
+  const TW = [...spiresPic.geo].sort((a, c) => c.by - a.by); let SP = null, named = null;
+  const towerAt = (x, y) => { if (!SP) return null; const { x0, y0, k } = SP; for (const g of TW) { const X = x0 + g.x * k, top = y0 + g.top * k; if (y > top - 3 && y < y0 + g.by * k && Math.abs(x - X) < Math.max(6, 4 + (y - top) / (g.h * k) * g.w * k * 0.55)) return g; } return null; };
+  const towerTag = g => { const X = SP.x0 + g.x * SP.k; return { id: g.id, name: g.name, tag: true, x: last.dir < 0 ? last.VW - 1 - X : X, y: Math.max(13, SP.y0 + g.top * SP.k - 4) }; };
+  // For the checks: where each tower's name would hang now, in the scene's pixels, and which is named.
+  window.__towers = () => ({ at: SP ? TW.map(towerTag) : [], named: named && now - named.t < 2.2 ? named.g.id : null });
   const list = [];
   const xOf = q => X0 + q * LEN;
 
@@ -468,13 +478,16 @@ function buildApproach() {
     ...META,
     enter(scr, arg, q) { cam = xOf(q); st.y = null; for (const p of P) p.shy.reset(); },
     focus: () => focus,
-    act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('pika')) { const p = P[+id.slice(4)]; if (p.shy.startle(env.t)) { env.sfx('eep'); p.callAt = env.t; } return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
+    // The tower tapped last, named for as long as a tapped name stays up elsewhere.
+    labels: () => named && named.g && SP && now - named.t < 2.2 ? [towerTag(named.g)] : [],
+    act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('tower:')) { named = { g: TW.find(g => g.id === id.slice(6)), t: now }; return true; } if (id.startsWith('pika')) { const p = P[+id.slice(4)]; if (p.shy.startle(env.t)) { env.sfx('eep'); p.callAt = env.t; } return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
       const wx = sx + last.camX, wy = sy - last.base, mx = v => last.dir < 0 ? last.VW - 1 - (v - last.camX) : v - last.camX;
       if (Math.abs(wx - KAYTI) < 9 && wy > g(KAYTI) - 25 && wy < g(KAYTI) + 3) return { label: NAMES.kayti, x: mx(KAYTI), y: last.base + g(KAYTI) - 27, act: 'kayti' };
       for (let k = 0; k < M.length; k++) { const m = M[k]; if (Math.abs(wx - m.x) < 13 && wy > m.y - m.top - 14 && wy < m.y + 2) return { label: NAMES.approach.marmot, x: mx(m.x), y: last.base + m.y - m.top - 16, act: 'marmot' + k }; }
       for (let k = 0; k < P.length; k++) { const p = P[k]; if (wx > p.x - 10 && wx < p.sx + 8 && wy > p.y - p.top - 12 && wy < p.y + 3) return { label: NAMES.approach.pika, x: mx(p.x), y: last.base + p.y - p.top - 14, act: 'pika' + k }; }
+      { const g = towerAt(sx, sy), t = g && towerTag(g); if (g) return { label: g.name, named: true, x: t.x, y: t.y, act: 'tower:' + g.id }; }
       return null;
     },
     draw(scr, env, arg, q) {
@@ -511,6 +524,7 @@ function buildApproach() {
         const hz = base + g(camX + spx) + Math.round(iceTop(camX + spx)), kB = Math.max(kA, Math.min(VW * 0.98 / 240, (hz - 6) / 120, wallTall(VH, scr.narrow) / 120));
         const k = lerp(kA, kB, u3 * (0.45 + 0.55 * u3)), foot = Math.round(lerp(foot0, hz - 4 + (SPH - SPY - 5) * k, up)), far0 = kB / k - 1;
         blitScaled(fb, VW, VH, spiresPic, spx, foot, k);
+        SP = { x0: spx - spiresPic.ox * k, y0: foot - spiresPic.oy * k, k };
         // The map's alpenglow on the Spires and the far peaks (round 8, L8), before the nearer walls go on.
         alpenglow(scr, env, Math.max(foot, hor + 4), 0.38, 6, dir < 0);
         spindrift(scr, t, blow, [[spx + (spTop[0] - (SPW >> 1)) * k, foot - (SPH - 1 - spTop[1]) * k]], 26 + 60 * k, 1);

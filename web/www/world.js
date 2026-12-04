@@ -561,11 +561,11 @@ export function makeWorld() {
   const PLACE = { lake: [lx0, (ly0 + ly1) >> 1], peak: W.trails.stack[W.trails.stack.length - 1], spires: W.trails.spires[W.trails.spires.length - 1] };
   const things = [];
   for (const th of W.things) things.push(th.tree ? { kind: 'tree', t: th, x: th.x, y: th.y } : th);
-  const put = (bm, x, y, extra = {}) => things.push({ bm, x: Math.round(x), y: Math.round(y), ...extra });
-  for (const s of spots.signs) put(makeSmallSign(), s[0], s[1]);
-  put(makeJournal(), spots.journal[0], spots.journal[1]); const KIOSK = makeKiosk(); put(KIOSK, spots.kiosk[0], spots.kiosk[1]);
+  const put = (bm, x, y, extra = {}) => { const th = { bm, x: Math.round(x), y: Math.round(y), ...extra }; things.push(th); return th; };
+  const SIGN_TH = spots.signs.map(s => put(makeSmallSign(), s[0], s[1]));
+  put(makeJournal(), spots.journal[0], spots.journal[1]); const KIOSK = makeKiosk(), KIOSK_TH = put(KIOSK, spots.kiosk[0], spots.kiosk[1]);
   const REGS = [...Array(16).keys()].map(k => makeRegister(k & 7, k > 7)), regBox = { bm: REGS[0], x: spots.register[0], y: spots.register[1] }; things.push(regBox);
-  if (spots.lookout) put(makeLookout(), spots.lookout[0], spots.lookout[1]);
+  const LOOK_TH = spots.lookout ? put(makeLookout(), spots.lookout[0], spots.lookout[1]) : null;
   for (const [x, y, c] of spots.tents) put(makeTent(c), x, y);
   // The falls' and the feet's pixels, as x and y, with each column's own offset so the streaks are not in step.
   // Each column streams at its own length (p) and phase (o); the fall's edges (e) show more blue.
@@ -609,7 +609,12 @@ export function makeWorld() {
   // The streamside plants by kind, each with its spot and how far it stands from the water (H8), for the checks.
   window.__plants = () => W.things.filter(th => th.tree && th.tree.what).map(th => [th.tree.what, th.x, th.y, th.near || 0]);
   // Where the beach's driftwood gathers and where its logs lie (H7), for the checks.
-  window.__pair = () => PAIR.lit;
+  window.__pair = () => ANS.key === 'register' ? ANS.lit : 0;
+  // For the checks (L19): whether a ring is waiting for the view to arrive, closing on its animal, or not there.
+  window.__sent = () => ({ state: SENT.who ? (SENT.t0 < 0 ? 'waiting' : 'ringing') : 'none', rung: SENT.n, widest: SENT.k });
+  // For the checks (L18): what is lit and how far, whether its drawing was marked, and where on the screen (in the
+  // map's own pixels) the signs, the lookout and the tide pool are, which hitAt cannot find by an act.
+  window.__lit = () => ({ key: ANS.key, lit: ANS.lit, drawn: ANS.any, signs: spots.signs.map(s => [s[0] - last.ox, s[1] - 9 - last.oy]), lookout: spots.lookout ? [spots.lookout[0] - last.ox, spots.lookout[1] - 14 - last.oy] : null, pool: (p => p ? [p.x - last.ox, p.y - last.oy] : null)(crit.findPool(nowT)) });
   window.__jams = { spots: W.jams, logs: W.things.filter(th => th.bm && th.bm.what === 'drift').map(th => [th.x, th.y]) };
   for (const it of crit.items) things.push(it);
   const birds = [speck(0), speck(1)];
@@ -659,20 +664,74 @@ export function makeWorld() {
   // How far from the camera he is on a trail, from the trail's own points.
   const vOn = (path, x, y) => { let best = 0, bd = 1e9; for (const p of W.lines[path]) { const d = Math.abs(p[0] - x) + Math.abs(p[1] - y); if (d < bd) { bd = d; best = p[2]; } } return best; };
   const saved = new Uint8Array(25 * 34);
-  // The register's box and the board beside it light as one while the pointer is on either (round 8, H12): one
-  // outline round the pair, as a place lifts. It goes round the two drawings and the ground between them: each
-  // row of the screen is outlined from the leftmost solid pixel of either to the rightmost.
   let homeRings = null;
-  const PAIR = { on: false, lit: 0, lo: new Int16Array(48), hi: new Int16Array(48) };
-  function pairOutline(scr, ox, oy, c) {
-    const { VW, VH, fb } = scr, { lo, hi } = PAIR, both = [[KIOSK, spots.kiosk], [regBox.bm, spots.register]];
-    let y0 = 1e9, y1 = -1e9;
-    for (const [bm, [, y]] of both) { y0 = Math.min(y0, y - bm.oy); y1 = Math.max(y1, y - bm.oy + bm.h - 1); }
-    const n = Math.min(lo.length - 2, y1 - y0 + 1); lo.fill(32767); hi.fill(-32768);
-    for (const [bm, [x, y]] of both) for (let j = 0; j < bm.h; j++) { const r = y - bm.oy + j - y0 + 1; if (r > n) break; for (let i = 0; i < bm.w; i++) if (bm.d[j * bm.w + i]) { const wx = x - bm.ox + i; if (wx < lo[r]) lo[r] = wx; if (wx > hi[r]) hi[r] = wx; } }
-    const set = (wx, wy) => { const X = wx - ox, Y = wy - oy; if (X >= 0 && Y >= 0 && X < VW && Y < VH) fb[Y * VW + X] = c; };
-    for (let r = 1; r <= n; r++) { if (lo[r] > hi[r]) continue; const y = y0 + r - 1; set(lo[r] - 1, y); set(hi[r] + 1, y);
-      for (let x = lo[r]; x <= hi[r]; x++) { if (x < lo[r - 1] || x > hi[r - 1]) set(x, y - 1); if (x < lo[r + 1] || x > hi[r + 1]) set(x, y + 1); } }
+  // Everything on the map that answers a click lights with one white outline while the pointer is on it (round
+  // 8, L18), as the register and the board have since H12: the lookout, the signs and every animal. The outline
+  // is read off the drawing itself. Whatever draws the thing under the pointer draws it through a screen that
+  // also marks each pixel it sets inside a window round the thing (via, recorder), and the outline goes round
+  // the marks, so it fits a moose, an orca or a sign alike. The register's box and the board light as one: each
+  // row is outlined from their leftmost mark to the rightmost, the ground between them included. Anything else
+  // is outlined alone, by the marks that touch the one nearest the pointer, since a flock or the pod is drawn
+  // in one go. The tide pool is ground, not a drawing, so it takes a ring. It comes in faint, then full.
+  const ANS = { key: '', t: 0, on: [], whole: false, pool: false, want: false, rec: false, any: false, lit: 0, at: [0, 0], x0: 0, y0: 0, m: new Uint8Array(AW * AW), q: new Int32Array(AW * AW), lo: new Int16Array(AW + 2), hi: new Int16Array(AW + 2) };
+  // What the pointer is on (pick's answer), as a key that names one thing to draw through the recorder.
+  function aim(h) {
+    const key = !h || !(h.label || h.act) || (h.act && h.act.startsWith('dest:')) ? '' : h.act || h.what || '';
+    ANS.want = !!key; if (!key) return;
+    ANS.at[0] = h.x + last.ox; ANS.at[1] = h.y + last.oy;
+    if (key === ANS.key) return;
+    const [kind, id] = key.split(':'), cat = kind === 'cat' && kit.items().find(it => it.cat.id === id);
+    ANS.key = key; ANS.lit = 0; ANS.whole = key === 'register'; ANS.pool = key === 'pool';
+    ANS.on = key === 'register' ? [KIOSK_TH, regBox] : kind === 'sign' ? [SIGN_TH[+id]] : key === 'lookout' ? [LOOK_TH] : kind === 'animal' ? [crit.items[+id]]
+      : key === 'whale' ? [crit.items.find(a => a.critter === 'whale')] : cat ? [cat.cat] : kind === 'duck' ? ['life'] : kind === 'orca' || kind === 'jelly' ? ['sea'] : kind === 'air' || kind === 'flock' ? ['over'] : [];
+  }
+  // The window the marks are kept in for this frame, round where pick put the thing's name.
+  function prep(ox, oy, fixed) {
+    ANS.rec = !fixed && ANS.on.length > 0; ANS.any = false; if (!ANS.rec) return;
+    ANS.x0 = Math.round(ANS.at[0]) - ox - (AW >> 1); ANS.y0 = Math.round(ANS.at[1]) - oy - 16; ANS.m.fill(0);
+  }
+  let recOf = null, rec = null;
+  const via = (what, scr) => { if (!ANS.rec || !ANS.on.includes(what)) return scr; if (recOf !== scr) { recOf = scr; rec = recorder(scr, ANS); } return rec; };
+  // Faint, then full, and out again as it came; then nothing is drawn through the recorder. It keeps the page's
+  // own time, not the scenes' clock, so it answers the pointer with the debug panel's clock paused too.
+  function lightUp(scr, env, t, ox, oy) {
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (ANS.t || now)); ANS.t = now;
+    ANS.lit += ((ANS.want ? 1 : 0) - ANS.lit) * Math.min(1, dt * 9);
+    if (!ANS.want && ANS.lit < 0.05) { ANS.key = ''; ANS.on = []; ANS.pool = false; }
+    if (ANS.lit <= 0.25 || env.fixed) return;
+    const c = R.white[ANS.lit > 0.6 ? 1 : 0];
+    if (ANS.pool) { const p = crit.findPool(t); if (p) ring(scr, p.x - ox, p.y - oy, p.rx + 3, p.ry + 2, c, 1, false); }
+    else if (ANS.any) outlineMarks(scr, ANS, c, env.ptr || [ANS.at[0] - ox, ANS.at[1] - oy + 8]);
+  }
+  // A tap on a line of the conditions board sends the view to an animal (H9), and a white ring closes on it as
+  // the view arrives and follows it for a second (round 8, L19; TJ: only after a tap, never on a first
+  // sighting). who: where the animal is now, as [x, y of its middle, half its width, half its height], or
+  // null once it has gone; it is a map animal where whereIs found it, or one of the cats or the mallards.
+  // The ring waits for the view to stop moving with the animal in it, and gives up after 6 seconds.
+  // With reduced motion it does not close: it stands round the animal for the second. Page time throughout.
+  const SENT = { who: null, at: 0, t0: -1, ox: 0, oy: 0, still: 0, n: 0, k: 0 };
+  function sentTo(key, p) {
+    if (key === 'cats') { const c = kit.items().map(it => it.cat)[0]; return c && (() => { const it = kit.items().find(q => q.cat === c); return it ? [it.x, it.y - 5, 8, 7] : null; }); }
+    if (key === 'ducks') return () => { const d = life.ducks()[0]; return d ? [d.x, d.y - 3, 8, 5] : null; };
+    const a = p && crit.items.find(q => q.critter && !q.gone && q.bm && Math.round(q.x) === p[0] && Math.round(q.y) === p[1]);
+    // Round what is drawn of the animal, not its whole picture, which has room above for a raised head, and
+    // where crit.draw puts it: an act shoves it along (push, ofx), lifts it (hop, perch) or sinks it (drop).
+    return a ? () => { if (a.gone || !a.bm) return null; const [x0, y0, x1, y1] = solidBox(a.bm), l = a.flip ? a.bm.w - 1 - x1 : x0, r = a.flip ? a.bm.w - 1 - x0 : x1;
+      const dx = (a.push ? a.faces * (a.flip ? -1 : 1) * a.push : 0) + (a.ofx || 0), dy = (a.drop || 0) - (a.hop || 0) - (a.perch || 0);
+      return [a.x + dx - (a.flip ? a.bm.w - 1 - a.bm.ox : a.bm.ox) + (l + r) / 2, a.y + dy - a.bm.oy + (y0 + y1) / 2, (r - l) / 2 + 4, (y1 - y0) / 2 + 4]; } : null;
+  }
+  function sentRing(scr, env, ox, oy) {
+    if (!SENT.who || env.fixed) return;
+    const now = performance.now() / 1000, p = SENT.who(); if (!p) { SENT.who = null; return; }
+    const sx = p[0] - ox, sy = p[1] - oy;
+    if (SENT.t0 < 0) {
+      SENT.still = ox === SENT.ox && oy === SENT.oy ? SENT.still + 1 : 0; SENT.ox = ox; SENT.oy = oy;
+      if (sx > 0 && sy > 0 && sx < scr.VW && sy < scr.VH && SENT.still > 2) { SENT.t0 = now; SENT.n++; SENT.k = 0; }
+      else { if (now - SENT.at > 6) SENT.who = null; return; }
+    }
+    const u = now - SENT.t0; if (u > 1.1) { SENT.who = null; return; }
+    const e = Math.min(1, u / 0.6), k = env.calm ? 1 : 1 + 4 * (1 - e) * (1 - e); SENT.k = Math.max(SENT.k, k);
+    ring(scr, sx, sy, p[2] * k, p[3] * k, R.white[1], 1, true);
   }
   // The destinations rise a little, each with its whole country, when the pointer rests on one or it is
   // tapped (D12a, D12b). W.dest holds the destination's number (1 to 3) and 4 on the landmark itself.
@@ -731,15 +790,18 @@ export function makeWorld() {
   // goes to each destination in the order of the junction sign, rests there, and comes home, over and over.
   // A destination's rest puts its name a little above the middle, right of the sign, so its peaks and its country show.
   // On an upright phone the sign spans the bottom, so the name sits 40% of the way down what shows above it, centred across the narrow view (F8). Skipped when everything is in frame.
+  // restOn: the destination it rests on now, for the junction sign to light that plank (round 8, L22), or null.
   // It starts after 2 minutes with no input at all (T2, round 5): an idle animation, never part of the opening.
   // Any key, click, tap, wheel or drag stops it, and the camera eases back to him. tour=<seconds> in the
   // address starts it sooner, for screenshots.
   const ROUND = { hold: 5, go: 3.5 }, TOUR = (typeof location !== 'undefined' && +(/[?&]tour=([\d.]+)/.exec(location.search) || [])[1]) || 120;
+  let restOn = null;
   const lookRound = (scr, t, hx, hy) => {
     const { VW, VH } = scr, stops = [[hx, hy]];
-    for (let k = 1; k <= 3; k++) { const b = W.destBox[k], p = PLACES[k], cx = scr.narrow ? p.x : (b.x0 + b.x1) / 2 - VW * 0.1, cy = scr.narrow ? p.y + VH / 2 - 0.4 * (VH - openCover) : p.y + VH * 0.06; if (p.x - hx < -VW / 2 + 40 || p.x - hx > VW / 2 - 40 || p.y - hy < -VH / 2 + 20 || p.y - hy > VH / 2 - 60) stops.push([cx, cy]); }
+    for (let k = 1; k <= 3; k++) { const b = W.destBox[k], p = PLACES[k], cx = scr.narrow ? p.x : (b.x0 + b.x1) / 2 - VW * 0.1, cy = scr.narrow ? p.y + VH / 2 - 0.4 * (VH - openCover) : p.y + VH * 0.06; if (p.x - hx < -VW / 2 + 40 || p.x - hx > VW / 2 - 40 || p.y - hy < -VH / 2 + 20 || p.y - hy > VH / 2 - 60) stops.push([cx, cy, W.DEST[k]]); }
     if (stops.length < 2) return [hx, hy];
     const leg = ROUND.hold + ROUND.go, n = stops.length, i = Math.floor(t / leg) % n, u = smooth(ROUND.hold, leg, t % leg), a = stops[i], b = stops[(i + 1) % n];
+    restOn = u === 0 ? a[2] || null : null;
     return [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
   };
   // The page never opens on a pan (T1). A new view size (the first frame, the canvas growing once the fonts
@@ -832,6 +894,7 @@ export function makeWorld() {
     // Back from the register's close-up (L6) the view opens on the Trailhead's own frame, not one leaning toward him.
     enter(scr, leg, q) { regTrip = leg.path === 'register'; const [tx, ty] = target(scr, where(leg, q), regTrip ? { lead: 0 } : undefined); cam.x = tx; cam.y = ty; },
     focus: () => focus,
+    resting: () => restOn,
     // The spot of the map under a point of the screen.
     at: (sx, sy) => ({ x: sx + last.ox, y: sy + last.oy }),
     // Which way he faces, for the test scripts (B8): 'side-l', 'side-r', 'up' or 'down'.
@@ -842,17 +905,17 @@ export function makeWorld() {
     labels() { return PLACES.map(d => { const k = W.DEST.indexOf(d.id), l = k > 0 ? lifted[k] : 0; return { id: 'go:' + d.id, name: DEST_NAMES[d.id], x: d.x - last.ox, y: d.y - last.oy - 2 * l, lift: l }; }); },
     // What is under a point of the screen: a sign with a name, the kiosk, a cat.
     pick(sx, sy) {
-      const wx = sx + last.ox, wy = sy + last.oy; PAIR.on = false;
-      for (const s of spots.signs) if (Math.abs(wx - s[0]) < 8 && wy > s[1] - 17 && wy < s[1] + 3) return { label: SIGNS[s[2]], x: s[0] - last.ox, y: s[1] - 18 - last.oy };
+      const wx = sx + last.ox, wy = sy + last.oy;
+      for (let i = 0; i < spots.signs.length; i++) { const s = spots.signs[i]; if (Math.abs(wx - s[0]) < 8 && wy > s[1] - 17 && wy < s[1] + 3) return { label: SIGNS[s[2]], x: s[0] - last.ox, y: s[1] - 18 - last.oy, what: 'sign:' + i }; }
       const c = kit.pick(wx, wy); if (c) return { label: c.label, x: c.wx - last.ox, y: c.wy - last.oy, act: c.act };
       // Every animal on the map answers a click (round 6, note 10); critters.js says which is under the point.
       { const a = crit.pick(wx, wy, last.ox, last.oy) || life.pick(wx, wy); if (a) { pokeAt = [wx, wy]; return { label: a.label, x: a.wx - last.ox, y: a.wy - last.oy, act: a.act }; } }
-      if (spots.lookout) { const [lx, ly] = spots.lookout; if (Math.abs(wx - lx) < 9 && wy > ly - 30 && wy < ly + 2) return { label: NAMES.lookout, x: lx - last.ox, y: ly - 31 - last.oy }; }
+      if (spots.lookout) { const [lx, ly] = spots.lookout; if (Math.abs(wx - lx) < 9 && wy > ly - 30 && wy < ly + 2) return { label: NAMES.lookout, x: lx - last.ox, y: ly - 31 - last.oy, what: 'lookout' }; }
       // The register's box and the conditions board beside it are one thing to click (round 8, F1; TJ's note 6):
       // one box round the pair and the gap between them, one name tag over its middle in the register's own
       // words. It opens the register's scene, where the notebook, the conditions and the map open from.
       { const [rx, ry] = spots.register, [kx, ky] = spots.kiosk, x0 = Math.min(rx - 6, kx - 14), x1 = Math.max(rx + 6, kx + 14), y0 = Math.min(ry - 21, ky - 27), y1 = Math.max(ry + 2, ky + 3);
-        if (wx > x0 && wx < x1 && wy > y0 && wy < y1) { PAIR.on = true; return { label: NAMES.register, x: Math.round((x0 + x1) / 2) - last.ox, y: y0 - last.oy, act: 'register' }; } }
+        if (wx > x0 && wx < x1 && wy > y0 && wy < y1) { return { label: NAMES.register, x: Math.round((x0 + x1) / 2) - last.ox, y: y0 - last.oy, act: 'register' }; } }
       // The tide pool to find (E7), only while the low water has left it.
       { const p = crit.findPool(nowT); if (p && Math.abs(wx - p.x) <= p.rx + 3 && Math.abs(wy - p.y) <= p.ry + 3) return { label: NAMES.tidepool, x: p.x - last.ox, y: p.y - p.ry - 5 - last.oy, act: 'pool' }; }
       { const k = destUnder(wx, wy); if (k) return { label: DEST_NAMES[W.DEST[k]], named: true, x: sx, y: sy, act: 'dest:' + W.DEST[k] }; }
@@ -905,6 +968,8 @@ export function makeWorld() {
       return crit.lives(key) || this.where(as[key] || key);
     },
     lookFor: (x, y) => [x - cam.x, y - cam.y],
+    // The board has sent the view to key (L19): an animal there gets its ring when the view arrives.
+    ringOn(key) { SENT.who = key ? sentTo(key, this.whereIs(key)) : null; SENT.at = performance.now() / 1000; SENT.t0 = -1; SENT.still = 0; },
     // The debug panel's start buttons (E5f): each moves its event's clock so the event begins now.
     // The weather's own buttons work in every scene (round 8, E1; TJ: the weather is managed from the debug
     // panel). place: the side scene's country ('lake', 'peak' or 'spires'); on the map, where he stands.
@@ -942,7 +1007,7 @@ export function makeWorld() {
       // Camera: the whole view from the Trailhead, then follow him.
       let [tx, ty] = target(scr, here, env);
       env.touring = env.home && env.idle > TOUR && !env.calm && Math.abs(env.look.x) + Math.abs(env.look.y) < 1;
-      if (env.touring) [tx, ty] = lookRound(scr, env.idle - TOUR, tx, ty);
+      restOn = null; if (env.touring) [tx, ty] = lookRound(scr, env.idle - TOUR, tx, ty);
       if (born === null) born = t;
       const size = VW + 'x' + VH + (scr.narrow ? 'n' : ''), jump = env.home && (size !== sized || ((t - born < 3 || (document.fonts && document.fonts.status === 'loading')) && openKey !== seenKey)); sized = size; seenKey = openKey;
       const damp = env.calm || jump ? 1 : 1 - Math.exp(-dt * 3.2);
@@ -963,6 +1028,8 @@ export function makeWorld() {
       cy = clamp(cy, VH / 2, Math.max(VH / 2, WH - VH / 2 + past + bar));
       const ox = env.fixed ? env.fixed.x : Math.round(cx - VW / 2), oy = env.fixed ? env.fixed.y : Math.round(cy - VH / 2);
       last = { ox, oy, VW, VH };
+      if (!env.fixed) aim(env.ptr ? this.pick(env.ptr[0], env.ptr[1]) : null);
+      prep(ox, oy, env.fixed);
       // The night sky is pinned to the world's own sky, laid out over a height that keeps the aurora in its dark upper part.
       scr.sky = { ox, oy, w: WW, h: 330, moon: [1180, 60] };
 
@@ -1001,7 +1068,7 @@ export function makeWorld() {
       if (glow > 0.02 && env.mix > 0.02) {
         for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { if (skyTop[x] < 0) continue; const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow);
           for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { const i = (y - oy) * VW + (x - ox); if (!PEAK[fb[i]] || W.dest[y * WW + x] >= 6) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow) fb[i] = ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][fb[i]]; } } }
-      crit.sea(scr, ox, oy, t); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); stillWater(fb, VW, VH, ox, oy, STILL, t, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, t);
+      crit.sea(via('sea', scr), ox, oy, t); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); stillWater(fb, VW, VH, ox, oy, STILL, t, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, t);
       DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, t);
       crit.update(dt, t, env.hideMe ? null : here, env.hour);
       if (DEBUG.clouds) for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (WW + 120)) - 60 - ox, c.y - oy);
@@ -1045,18 +1112,15 @@ export function makeWorld() {
         } else if (th.ferryHull) {
           crit.drawHull(scr, ox, oy, t);
         } else if (th.cat) {
-          kit.drawOne(scr, th.cat, ox, oy, t);
+          kit.drawOne(via(th.cat, scr), th.cat, ox, oy, t);
         } else if (th.critter) {
-          crit.draw(scr, th, ox, oy, t);
+          crit.draw(via(th, scr), th, ox, oy, t);
         } else if (th.kind === 'tree') { const T = th.t; drawTree(scr, T.tree.parts, T.x, T.y, !!T.clip, T.v || 0, tq, ox, oy, dl, clipBlit); }
-        else drawStill(scr, th, tq, ox, oy, dl, clipBlit, flags, t);
+        else drawStill(via(th, scr), th, tq, ox, oy, dl, clipBlit, flags, t);
       }
 
-      // One outline round the register and the board while the pointer is on the pair (H12): faint, then full.
-      PAIR.lit += ((PAIR.on && env.ptr && !env.fixed ? 1 : 0) - PAIR.lit) * Math.min(1, dt * 9);
-      if (PAIR.lit > 0.25) pairOutline(scr, ox, oy, R.white[PAIR.lit > 0.6 ? 1 : 0]);
       if (crit.sounds.length) { for (const name of crit.sounds) env.sfx(name); crit.sounds.length = 0; }
-      ev.draw(scr, ox, oy, t, env.mix || 0, env.hour); life.draw(scr, ox, oy, t, env, DEBUG.clouds ? sky : null);
+      ev.draw(scr, ox, oy, t, env.mix || 0, env.hour); life.draw(via('life', scr), ox, oy, t, env, DEBUG.clouds ? sky : null);
       if (env.mix > 0.02) duskHills(fb, VW, VH, ox, oy, HLIT, gNow, env.mix, WARM);
       // Cloud shadows cross the meadow: everything under one goes a step darker, with a soft edge. Each is
       // cast by a small fair-weather cloud drifting above it (E5a), drawn after the mist.
@@ -1091,7 +1155,7 @@ export function makeWorld() {
         const c = age < 0.5 ? R.white[1] : R.white[0];
         fb[y * VW + x] = c; if (age > 0.3) fb[y * VW + x + 1] = c;
       }
-      if (DEBUG.animals) crit.over(scr, ox, oy, t, env);
+      if (DEBUG.animals) crit.over(via('over', scr), ox, oy, t, env);
       // Birds cross the sky in a loose V, flapping a few times a second.
       for (let k = 0; DEBUG.animals && k < 4; k++) {
         const bx = ((t * 22 + k * 11) % (WW + 200)) - 100, by = 250 + 8 * Math.sin(t * 0.7) + [0, 5, 9, 4][k];
@@ -1128,6 +1192,8 @@ export function makeWorld() {
             if (!l.m[(wy - l.y0) * l.w + wx - l.x0] || !LAKEC[fb[i]]) { edge = -1; continue; }
             if (edge < 0) edge = wy; const dd = wy - edge, sy = edge - 1 - dd; if (sy < oy) continue;
             const s = fb[(sy - oy) * VW + wx - ox]; if (!LAKEC[s] && s !== INK && bayer(wx, wy) < calm * 0.6 * smooth(30, 3, dd)) fb[i] = SHADE[s]; } } }
+      // What the pointer is on, outlined over the finished map (L18), so mist and shade never hide it.
+      lightUp(scr, env, t, ox, oy); sentRing(scr, env, ox, oy);
       // The debug panel's outlines, over the finished map.
       // Where the chosen kind of mover may not go (collide.js), tinted, under the outlines.
       if (DEBUG.collide) crit.collide.overlay(scr, DEBUG.collide, ox, oy, t, R.red[1]);
@@ -1177,6 +1243,67 @@ function boldBox(scr, b, c, ox, oy, label) {
   for (let x = xa; x <= xb; x++) for (let k = 0; k < 3; k++) { if (Y0 + k <= Y1) put(x, Y0 + k, k); if (Y1 - k >= Y0) put(x, Y1 - k, k); }
   for (let y = ya; y <= yb; y++) for (let k = 0; k < 3; k++) { put(X0 + k, y, k); put(X1 - k, y, k); }
   if (label && X1 > 0 && Y1 > 0 && X0 < VW && Y0 < VH) tinyText(scr, Math.max(X0, 0) + 6 + label.length * 2, Math.max(Y0, 0) + 6, label.toUpperCase(), c);
+}
+// The window round a lit thing (L18), in pixels each way: room for the register's box and the board together,
+// and for a whale's breach.
+const AW = 96;
+// A screen that draws as scr does and also marks, in A's window, every pixel it sets or blits (L18). Made once
+// for a screen, and only what is lit is drawn through it, so nothing else pays for the marks.
+function recorder(scr, A) {
+  const r = Object.create(scr), m = A.m;
+  const mark = (x, y) => { const i = x - A.x0, j = y - A.y0; if (i >= 0 && j >= 0 && i < AW && j < AW && x >= 0 && y >= 0 && x < scr.VW && y < scr.VH) { m[j * AW + i] = 1; A.any = true; } };
+  const bits = (bm, sx, sy, flip) => { sx = Math.round(sx); sy = Math.round(sy); const { w, h, d } = bm; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (d[j * w + (flip ? w - 1 - i : i)]) mark(sx + i, sy + j); };
+  r.set = (x, y, c) => { mark(x, y); scr.set(x, y, c); };
+  r.blit = (bm, sx, sy) => { bits(bm, sx, sy, false); scr.blit(bm, sx, sy); };
+  r.blitFlip = (bm, sx, sy) => { bits(bm, sx, sy, true); scr.blitFlip(bm, sx, sy); };
+  return r;
+}
+// The outline round the marks (L18): each row from its leftmost mark to its rightmost, a pixel out, and over or
+// under wherever the next row does not reach. Unless the thing is whole (the register and the board), only
+// the marks that touch the one nearest the pointer count, so one bird of a flock lights, not its neighbours.
+function outlineMarks(scr, A, c, ptr) {
+  const { VW, VH, fb } = scr, { m, q, lo, hi, x0, y0 } = A;
+  let want = 1;
+  if (!A.whole) {
+    const px = ptr[0] - x0, py = ptr[1] - y0;
+    let best = -1, bd = 1e9; for (let i = 0; i < AW * AW; i++) if (m[i]) { const d = sq(i % AW - px) + sq(((i / AW) | 0) - py); if (d < bd) { bd = d; best = i; } }
+    if (best < 0) return;
+    let n = 0; q[n++] = best; m[best] = 2;
+    for (let k = 0; k < n; k++) { const i = q[k], x = i % AW, y = (i / AW) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy, j = Y * AW + X; if (X >= 0 && Y >= 0 && X < AW && Y < AW && m[j] === 1) { m[j] = 2; q[n++] = j; } } }
+    want = 2;
+    // A bird or a jelly is a few pixels of white or near it, which an outline touching it would swallow, so a
+    // thing under six rows tall keeps a pixel of ground between itself and its outline.
+    let top = AW, bot = -1; for (let k = 0; k < n; k++) { const y = (q[k] / AW) | 0; if (y < top) top = y; if (y > bot) bot = y; }
+    if (bot - top < 5) for (let k = 0; k < n; k++) { const x = q[k] % AW, y = (q[k] / AW) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy, j = Y * AW + X; if (X >= 0 && Y >= 0 && X < AW && Y < AW && m[j] !== 2) m[j] = 2; } }
+  }
+  lo.fill(32767); hi.fill(-32768);
+  for (let y = 0; y < AW; y++) for (let x = 0; x < AW; x++) if (m[y * AW + x] === want) { if (x < lo[y + 1]) lo[y + 1] = x; if (x > hi[y + 1]) hi[y + 1] = x; }
+  const set = (x, y) => { const X = x + x0, Y = y + y0; if (X >= 0 && Y >= 0 && X < VW && Y < VH) fb[Y * VW + X] = c; };
+  for (let r = 1; r <= AW; r++) { if (lo[r] > hi[r]) continue; const y = r - 1; set(lo[r] - 1, y); set(hi[r] + 1, y);
+    for (let x = lo[r]; x <= hi[r]; x++) { if (x < lo[r - 1] || x > hi[r - 1]) set(x, y - 1); if (x < lo[r + 1] || x > hi[r + 1]) set(x, y + 1); } }
+}
+// The columns and rows a drawing's solid pixels span, [x0, y0, x1, y1], kept for each drawing (L19). A walker
+// has a handful of drawings, so this is a few hundred reads the first time each is ringed.
+const BOXES = new WeakMap();
+function solidBox(bm) {
+  let b = BOXES.get(bm); if (b) return b;
+  b = [bm.w, bm.h, -1, -1];
+  for (let j = 0; j < bm.h; j++) for (let i = 0; i < bm.w; i++) if (bm.d[j * bm.w + i]) { if (i < b[0]) b[0] = i; if (j < b[1]) b[1] = j; if (i > b[2]) b[2] = i; if (j > b[3]) b[3] = j; }
+  if (b[2] < 0) b = [0, 0, bm.w - 1, bm.h - 1];
+  BOXES.set(bm, b); return b;
+}
+// A ring round a point of the screen, rx by ry: w pixels of c, with a dark line either side of it when edge is
+// set. The tide pool's while the pointer is on it (L18), and the one that closes on an animal the board sent the view to (L19).
+function ring(scr, cx, cy, rx, ry, c, w, edge) {
+  const { VW, VH, fb } = scr, pad = w + 2, x0 = Math.max(0, Math.floor(cx - rx - pad)), x1 = Math.min(VW - 1, Math.ceil(cx + rx + pad)), y0 = Math.max(0, Math.floor(cy - ry - pad)), y1 = Math.min(VH - 1, Math.ceil(cy + ry + pad));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    // How far outside the ellipse the pixel is, in pixels: its value over how fast that changes there.
+    const u = (x - cx) / rx, v = (y - cy) / ry, k = Math.hypot(u, v); if (k < 1e-6) continue;
+    const d = (k - 1) * k / Math.hypot(u / rx, v / ry);
+    if (d >= 0 && d < w) fb[y * VW + x] = c; else if (edge && ((d >= w && d < w + 1) || (d >= -1 && d < 0))) fb[y * VW + x] = INK;
+  }
 }
 // A 3 by 5 pixel letter set for the debug labels on the map (T32), with a dark box behind for contrast.
 const GLYPHS = { A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111', M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', Q: '010101101110011', R: '110101110101101', S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101', Y: '101101010010010', Z: '111001010100111' };

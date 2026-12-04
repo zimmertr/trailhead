@@ -76,9 +76,12 @@ export function boards(fb, VW, x0, x1, y0, y1) {
 // colour under it (the ground holds the mountains, the lake, the coast and the trails), then the trees are
 // dotted on in their own colours. Kept, since the world does not change.
 const thumbs = new Map(), treeCol = new Map();
+// The stretch of the world a map w by h shows: from row top down, cw wide from column cx0, centred on the
+// Trailhead; f and fy are how many of the world's pixels go to one of the map's.
+const thumbFrame = (w, h) => { const NW = 1920, NH = 1080, top = 150, ch = NH - top, cw = Math.min(NW, Math.round(ch * w / h)), cx0 = clamp(Math.round(T.x - cw / 2), 0, NW - cw); return { NW, top, cw, cx0, f: cw / w, fy: ch / h }; };
 function worldThumb(w, h) {
   const key = w + 'x' + h; if (thumbs.has(key)) return thumbs.get(key);
-  const NW = 1920, NH = 1080, top = 150, ch = NH - top, cw = Math.min(NW, Math.round(ch * w / h)), cx0 = clamp(Math.round(T.x - cw / 2), 0, NW - cw), f = cw / w, fy = ch / h;
+  const { NW, top, cx0, f, fy } = thumbFrame(w, h);
   const out = new Uint8Array(w * h), cnt = new Uint16Array(256);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const xs = Math.floor(cx0 + x * f), xe = Math.max(xs + 1, Math.floor(cx0 + (x + 1) * f)), ys = Math.floor(top + y * fy), ye = Math.max(ys + 1, Math.floor(top + (y + 1) * fy));
@@ -199,7 +202,7 @@ function part(K, x, y) {
   return x < b.x0 ? 'L' : x > b.x1 ? 'R' : 'back';
 }
 
-export function paintKiosk(fb, K, content) {
+export function paintKiosk(fb, K, content, walked = {}) {
   const { VW, VH, pl, pr, bt, yH, back: b } = K;
   const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < VW && y < VH) fb[y * VW + x] = c; }, get = (x, y) => fb[y * VW + x];
   // The posts and the beam the box hangs from, with their grain, lit from the left.
@@ -246,12 +249,12 @@ export function paintKiosk(fb, K, content) {
   for (let x = pl; x <= pr; x++) set(x, bt, INK);
   for (let y = bt; y < yH; y++) { set(pl, y, INK); set(pr, y, INK); }
 
-  paintWallMap(fb, K); paintNotice(fb, K); paintCup(fb, K); paintKioskBook(fb, K, content);
+  paintWallMap(fb, K, walked); paintNotice(fb, K); paintCup(fb, K); paintKioskBook(fb, K, content);
 }
 
 // The map behind glass, hung from a nail on two wires: the world itself shrunk into it, a legend along its
 // foot, a metal frame with a screw in each corner, and the glass catching the light in two streaks.
-function paintWallMap(fb, K) {
+function paintWallMap(fb, K, walked) {
   const { VW, map: m, back: b } = K, set = (x, y, c) => { fb[y * VW + x] = c; };
   const nx = m.x + (m.w >> 1), ny = Math.max(b.y0 + 2, m.y - Math.round(m.h * 0.18));
   for (const cx of [m.x + Math.round(m.w * 0.15), m.x + m.w - Math.round(m.w * 0.15)]) for (let k = 0; k <= 1; k += 1 / 80) set(Math.round(cx + (nx - cx) * k), Math.round(m.y + (ny - m.y) * k), R.rock[3]);
@@ -265,13 +268,27 @@ function paintWallMap(fb, K) {
   const ix = m.x + 3, iy = m.y + 3, iw = m.w - 5, ih = m.h - 5, lh = Math.max(5, Math.round(ih * 0.22)), mh = ih - lh;
   const th = worldThumb(iw, mh);
   for (let y = 0; y < mh; y++) for (let x = 0; x < iw; x++) set(ix + x, iy + y, th[y * iw + x] || R.white[1]);
+  walkedOn(set, ix, iy, iw, mh, walked);
   // The legend: a rule above it, three coloured keys with their lines, and a box on the right.
   for (let y = iy + mh; y < iy + ih; y++) for (let x = ix; x < ix + iw; x++) set(x, y, y === iy + mh ? R.rock[2] : R.white[1]);
   const step = Math.max(2, Math.floor((lh - 3) / 3));
-  [R.red[1], R.pink[1], R.yellow[0]].forEach((c, k) => { const y = iy + mh + 2 + k * step; if (y >= iy + ih - 1) return; for (let x = 0; x < 6; x++) set(ix + 3 + x, y, c); for (let x = 0; x < iw * 0.28; x++) set(ix + 12 + x, y, R.rock[2]); });
+  [TRAIL_C.lake, TRAIL_C.spires, TRAIL_C.stack].forEach((c, k) => { const y = iy + mh + 2 + k * step; if (y >= iy + ih - 1) return; for (let x = 0; x < 6; x++) set(ix + 3 + x, y, c); for (let x = 0; x < iw * 0.28; x++) set(ix + 12 + x, y, R.rock[2]); });
   for (let y = iy + mh + 1; y < iy + ih - 1; y++) set(ix + Math.round(iw * 0.58), y, R.rock[2]);
   // The glass: two streaks from the lower left, on every other pixel, so the map shows through.
   for (const [o, len] of [[Math.round(iw * 0.08), 0.55], [Math.round(iw * 0.16), 0.3]]) for (let k = 0; k < Math.min(iw, mh) * len; k++) { const x = ix + o + k, y = iy + mh - 2 - k; if (y > iy && x < ix + iw && (x + y) % 2) set(x, y, R.white[1]); }
+}
+// Each trail's colour on the map's legend: the lake loop, the peak's and the Spires'.
+const TRAIL_C = { lake: R.red[1], stack: R.yellow[0], spires: R.pink[1] };
+// The trails walked this visit, on the map (round 8, L20): each in its legend colour, two pixels wide, shrunk
+// as the map's own picture is, and a dot where the last one took him: red, ringed white and then dark, so it
+// shows on the ice and in the trees alike. Nothing until a trail has been walked.
+function walkedOn(set, ix, iy, iw, mh, walked) {
+  const { top, cx0, f, fy } = thumbFrame(iw, mh), on = (x, y) => x >= 0 && y >= 0 && x < iw && y < mh;
+  for (const k of ['stack', 'spires', 'lake']) { const pts = walked[k]; if (!pts) continue;
+    for (const [wx, wy] of pts) { const x = Math.round((wx - cx0) / f), y = Math.round((wy - top) / fy); for (const dx of [0, 1]) if (on(x + dx, y)) set(ix + x + dx, iy + y, TRAIL_C[k]); } }
+  if (!walked.at) return;
+  const hx = Math.round((walked.at[0] - cx0) / f), hy = Math.round((walked.at[1] - top) / fy);
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const r = Math.abs(dx) + Math.abs(dy); if (r <= 3 && on(hx + dx, hy + dy)) set(ix + hx + dx, iy + hy + dy, r === 3 ? INK : r === 2 ? R.white[1] : R.red[1]); }
 }
 
 // The trail conditions, pinned beside the map: a white card with a red pin, a red heading and lines of

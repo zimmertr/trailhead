@@ -231,6 +231,11 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   let found = {};
   try { found = JSON.parse(localStorage.getItem('trailhead.found') || '{}') || {}; } catch { found = {}; }
   const saveDone = () => { try { localStorage.setItem('trailhead.done', JSON.stringify(done)); } catch { /* private window */ } };
+  // The trails walked this visit (round 8, L20), for the map on the register's back wall: each as points on the
+  // map, and where the last one walked took him (its far end; the lake loop's is where it comes out by the
+  // lake). Kept in memory only: a new visit starts with none, and nothing of it goes into the browser's storage.
+  const walked = {};
+  const walk = k => { const P = world.paths[k], pts = []; for (let d = 0; d <= P.len; d += 2) { const a = P.at(d / P.len); pts.push([a.x, a.y]); } const f = P.at(k === 'lake' ? world.lakeOut : 1); walked[k] = pts; walked.at = [f.x, f.y]; };
 
   function plan(name) {
     const raw = ROUTES[name]().filter(([s]) => scenes[s]);
@@ -291,6 +296,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     if (hit) next = hit.at;
     for (const c of cues) if (c.at > before + 1e-6 && c.at <= next + 1e-6) emit({ type: 'sfx', name: c.name });
     p = next;
+    // At the end of a trail he has walked it, whether a stop waits there (base camp) or not (L20).
+    if (p >= 1 && (route === 'lake' || route === 'stack' || route === 'spires' || route.startsWith('spire:'))) walk(route.startsWith('spire:') ? 'spires' : route);
     if (hit) { running = false; showStop(hit); return; }
     if (p >= 1) finish();
   }
@@ -308,7 +315,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   addEventListener('resize', onResize);
   // A thing to find, the first time it is found.
   const find = id => { if (found[id]) return; found[id] = 1; try { localStorage.setItem('trailhead.found', JSON.stringify(found)); } catch { /* private window */ } emit({ type: 'found', id }); };
-  const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, shown: null, sfx: name => emit({ type: 'sfx', name }), emit, found: find };
+  const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, walked, shown: null, sfx: name => emit({ type: 'sfx', name }), emit, found: find };
   // The map's alpenglow, for the scenes that light their summits with it (round 8, L8).
   env.glow = () => world.glow(env); env.alpen = world.alpen;
   // For a scene that shows the map from afar: paints the map over the whole frame, its top left corner at this spot of the world.
@@ -513,6 +520,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const s = drawn && drawn.scene; if (!s || drawn.s !== 'world' || tr || !s.whereIs) return false;
       const p = keys.map(k => s.whereIs(k)).find(Boolean); if (!p) return false;
       const [x, y] = s.lookFor(p[0], p[1]); running = false; recentre = false; panTo = { x, y };
+      // An animal the view is sent to gets a ring that closes on it as the view arrives (round 8, L19).
+      if (s.ringOn) s.ringOn(keys.find(k => s.whereIs(k)));
       return true;
     },
     hasPlace: keys => keys.some(k => world.whereIs(k)),
@@ -591,6 +600,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     running: () => running,
     // The idle tour is running (for test scripts).
     touring: () => drawn.s === 'world' && !!env.touring,
+    // The destination the look round rests on now (round 8, L22), for the junction sign, or null.
+    resting: () => drawn.s === 'world' && env.touring ? world.resting() : null,
     // Where he stands on the page, in CSS pixels (for test scripts).
     me: () => { const f = drawn.scene.focus(), k = scr.S / (window.devicePixelRatio || 1); return [f.x * k, f.y * k]; },
     // For test scripts (K1): where a point of a trail on the map is on the page, in CSS pixels, and the
@@ -627,6 +638,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       return false;
     },
     done: () => ({ ...done }),
+    // The trails walked this visit, for the checks (L20).
+    walked: () => Object.keys(walked).filter(k => k !== 'at'),
     forget() { for (const k in done) delete done[k]; saveDone(); for (const k in found) delete found[k]; try { localStorage.removeItem('trailhead.found'); localStorage.removeItem('trailhead.cairn'); } catch { /* private window */ } },
     found: () => ({ ...found }),
     find,
