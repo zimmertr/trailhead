@@ -130,3 +130,42 @@ test('the register\'s map shows the trail walked this visit, and a new visit sta
   expect(walked, 'the walked trail is on the map').not.toBe(fresh)
   expect([...problems, ...more]).toEqual([])
 })
+
+// Round 8, L21: on the walk to camp a tap on one of the six towers names it, with the tag camp hangs on its
+// summits, and the tag follows the tower as he walks on and it grows.
+type Towers = { __towers: () => { at: { id: string; name: string; x: number; y: number }[]; named: string | null } }
+const tower = (page: Page, id: string) => page.evaluate((t) => (window as unknown as Towers).__towers().at.find((a) => a.id === t), id)
+// Firefox warns that the preloaded fonts went unused when the page opens straight onto the walk to camp, where
+// nothing uses them for the first few seconds. That comes from the deep link, not from the towers.
+const unfonted = (problems: string[]) => problems.filter((p) => !/preloaded with link preload was not used/.test(p))
+test('on the walk to camp a tap on a tower names it, and the name follows the tower', async ({ page }) => {
+  const problems = await open(page, '/?route=spires&p=0.4')
+  await expect.poll(async () => (await info(page))?.scene, { timeout: 20_000 }).toBe('approach')
+  await page.waitForTimeout(1000)
+  const k = await scale(page), t = (await tower(page, 'trailhead')) as { name: string; x: number; y: number }
+  await page.mouse.click(t.x * k, (t.y + 12) * k)
+  const tag = page.locator('#names .name', { hasText: t.name })
+  await expect(tag).toBeVisible()
+  // A tag like camp's, but not a button: the climb starts from camp.
+  expect(await tag.evaluate((e) => e.tagName)).toBe('DIV')
+  await page.evaluate(() => { if (!window.__api.running()) (window.__api as unknown as Pages).start() })
+  await page.waitForTimeout(600)
+  const now = (await tower(page, 'trailhead')) as { x: number; y: number }, box = await tag.boundingBox()
+  expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - now.x * k), 'the tag over the tower as it is now').toBeLessThan(3)
+  // It goes after a couple of seconds, as a tapped name does elsewhere.
+  await expect(tag).toBeHidden({ timeout: 8_000 })
+  expect(unfonted(problems)).toEqual([])
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  test('a fingertip a little off a far tower still names it', async ({ page }) => {
+    const problems = await open(page, '/?route=spires&p=0.4')
+    await expect.poll(async () => (await info(page))?.scene, { timeout: 20_000 }).toBe('approach')
+    await page.waitForTimeout(1000)
+    const k = await scale(page), t = (await tower(page, 'yggdrasil')) as { name: string; x: number; y: number }
+    await page.touchscreen.tap(t.x * k + 5, (t.y + 14) * k)
+    await expect(page.locator('#names .name', { hasText: t.name })).toBeVisible()
+    expect(unfonted(problems)).toEqual([])
+  })
+})
