@@ -94,6 +94,10 @@ TypeScript runs as written: Node strips the types of `.ts` files, so scripts run
 - Time is fixed: every suite runs in UTC, and dates come from `START` and `daysAfterStart` in `common/test/fixtures.ts`.
 - Coverage has no floor. A file left out of it carries its reason beside the exclusion in `vitest.config.ts`.
 
+## Fonts
+
+The four pixel fonts in `web/www/fonts/` (Jersey 10, Jersey 15, Tiny5 and Silkscreen) are cut down to the letters the site can show by `tools/fonts/subset.sh`, which runs fontTools in Docker on the whole Latin sets kept in `tools/fonts/full/`. Each keeps all of basic Latin, since three of them draw text the site does not write (release tags, star counts, the date it was deployed), and every letter of the words; Jersey 15 also keeps the rest of Latin-1, for the date on the trail conditions board in the visitor's language. `tools/fonts/subset.py` says which, and `tests/fonts.test.ts` fails when a word uses a letter a font has lost: run the script again. The register's handwriting fonts stay whole, since they draw what visitors write.
+
 ## Content
 
 The words live in `content/game/` ([`content/CLAUDE.md`](../content/CLAUDE.md)). After an edit, `make words` checks them and rewrites the game's copy, `web/www/words.js`; `make test` fails until you do. Every target also runs `npm run content`, which writes `content/dist/content.json` for the services. New user-facing words need TJ's approval before they ship.
