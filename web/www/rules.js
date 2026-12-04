@@ -6,6 +6,10 @@ import { COLLIDE_KINDS } from './collide.js';
 // The drawings that may stand still on the map, as land.js tags them. Anything else that stands still is
 // a plant that does not sway or a thing nobody said may stand still.
 const STILL = ['rock', 'snag', 'log', 'drift', 'stack', 'fern', 'bridge'];
+// How far young may be from a mother the hour has sent elsewhere, in pixels across (a row counts as 1 / 0.6 of
+// one). At home they may stray further for a while (a kid that cannot find its way down to her, a cub left
+// behind while she digs), and the soak found both, so the rule asks only where the hour has moved her.
+const YOUNG_REACH = 120;
 
 // How many different drawings an animal has, wherever in its set of drawings they sit.
 function drawings(f) {
@@ -31,6 +35,9 @@ export function checkRules(things, items, col) {
     if (drawings(a.f) < 2) breach(`a ${a.critter} with fewer than two drawings`, a.x, a.y);
     // A marmot on its boulder lies on the rock, so only the ground animals standing on their feet are asked.
     if (a.col === 'land' && !a.perch && !col.canBe('land', a.x, a.y, 0)) breach(`a ${a.critter} standing where no land animal may`, a.x, a.y);
+    // Young go with their mother when the hour moves her home (round 8, K2): a place for the hour that moved her and
+    // not them would leave them where she lived by day.
+    if (a.mum && a.mum.away && Math.hypot(a.x - a.mum.x, (a.y - a.mum.y) / 0.6) > YOUNG_REACH) breach(`a young ${a.critter} left far from its mother`, a.x, a.y);
   }
   return [...broken].map(([what, b]) => `${b.n} x ${what} (the first at ${b.x}, ${b.y})`);
 }

@@ -1,6 +1,6 @@
 // Off route: what an address with no trail behind it looks like. A whiteout, one wand, and a sign
 // pointing back the way you came.
-import { clamp, frac, hash, fbm, bayer, R, INK, BM, outline } from './core.js';
+import { clamp, frac, hash, fbm, bayer, R, INK, BM, outline, windowPx } from './core.js';
 import { baseline } from './side.js';
 import { makeRunner, frontFig } from './tj.js';
 import { makeSmallSign } from './sprites.js';
@@ -39,18 +39,47 @@ function maskFor(gc) {
 // horizon in each column, and the snow's wind-carved bands by their depth below it. The cloud's drifting noise is
 // smooth, so each frame works it out on a grid (every 4 pixels across, every 2 down) and reads between the grid's
 // points. Asked for whole at every pixel, the page took 60 ms a frame on a slow phone.
+// The carving is made ahead (round 8, K2), a few rows a frame from the moment this module arrives, which is as the
+// page is asked for and while the view it leaves is still closing, for the size the window shows a side scene at;
+// and again after the window changes. The frame that first wants it makes only what is not made yet of the rows it
+// reads (those below the horizon). made.inFrame counts the rows a frame had to make, for the browser suite.
 let FIELD = null;
-function fieldFor(VW, VH) {
-  if (FIELD && FIELD.VW === VW && FIELD.VH === VH) return FIELD;
-  const drop = new Float32Array(VW), carve = new Float32Array(VW * VH), gw = (VW >> 2) + 2, gh = (VH >> 1) + 2;
-  for (let x = 0; x < VW; x++) drop[x] = 60 + 50 * fbm(x / 90, 3, 403, 3);
-  // Wind-carved ridges (art pass, E04): bands that widen toward you, each a lit crest over a blue lee,
-  // broken into lengths so they read as sastrugi, not stripes.
-  for (let d = 0; d < VH; d++) for (let x = 0; x < VW; x++) { const sx = 6 * Math.log(1 + d / 12) + d / 40 + 1.1 * fbm(x / 50, 1, 405, 2), r = frac(sx); if (fbm(x / (12 + d / 3), Math.floor(sx) * 1.7, 401, 2) > 0.48) carve[d * VW + x] = r < 0.3 ? 0.07 : r < 0.6 ? -0.22 : 0; }
-  return (FIELD = { VW, VH, drop, carve, gw, gh, n: new Float32Array(gw * gh), show: new Float32Array(VW) });
+const made = { inFrame: 0 };
+function newField(VW, VH) {
+  const drop = new Float32Array(VW), lean = new Float64Array(VW), gw = (VW >> 2) + 2, gh = (VH >> 1) + 2;
+  for (let x = 0; x < VW; x++) { drop[x] = 60 + 50 * fbm(x / 90, 3, 403, 3); lean[x] = 1.1 * fbm(x / 50, 1, 405, 2); }
+  return (FIELD = { VW, VH, drop, lean, carve: new Float32Array(VW * VH), rows: 0, gw, gh, n: new Float32Array(gw * gh), show: new Float32Array(VW) });
 }
+// Wind-carved ridges (art pass, E04): bands that widen toward you, each a lit crest over a blue lee,
+// broken into lengths so they read as sastrugi, not stripes. Rows d (depth below the horizon) up to `to`;
+// lean is each column's own wander, which does not change with the depth.
+function carveRows(F, to) {
+  const { VW, carve, lean } = F;
+  for (let d = F.rows; d < to; d++) { const band = 6 * Math.log(1 + d / 12) + d / 40;
+    for (let x = 0; x < VW; x++) { const sx = band + lean[x], r = frac(sx); if (fbm(x / (12 + d / 3), Math.floor(sx) * 1.7, 401, 2) > 0.48) carve[d * VW + x] = r < 0.3 ? 0.07 : r < 0.6 ? -0.22 : 0; } }
+  F.rows = Math.max(F.rows, to);
+}
+function fieldFor(VW, VH, need) {
+  const F = FIELD && FIELD.VW === VW && FIELD.VH === VH ? FIELD : newField(VW, VH);
+  if (F.rows < need) { made.inFrame += need - F.rows; carveRows(F, need); }
+  return F;
+}
+// At most 1.5 ms of each frame, so the frames it shares stay inside theirs.
+let ahead = 0;
+function carveAhead() {
+  if (ahead) return;
+  const step = () => {
+    const { Wd, Hd, S0 } = windowPx(), VW = Math.ceil(Wd / S0), VH = Math.ceil(Hd / S0), F = FIELD && FIELD.VW === VW && FIELD.VH === VH ? FIELD : newField(VW, VH), t0 = performance.now();
+    while (F.rows < VH && performance.now() - t0 < 1.5) carveRows(F, Math.min(VH, F.rows + 2));
+    ahead = F.rows < VH ? requestAnimationFrame(step) : 0;
+  };
+  ahead = requestAnimationFrame(step);
+}
+if (typeof window !== 'undefined') { carveAhead(); addEventListener('resize', carveAhead); }
+// For the browser suite: the size the carving is made for, how many of its rows are made, and how many a frame made.
+export const fieldMade = () => FIELD && { VW: FIELD.VW, VH: FIELD.VH, rows: FIELD.rows, inFrame: made.inFrame };
 function paintFog(scr, t, base, M, gx0, gy0) {
-  const { VW, VH, fb } = scr, snow = R.snow, F = fieldFor(VW, VH), { drop, carve, gw, gh, n: N, show } = F;
+  const { VW, VH, fb } = scr, snow = R.snow, F = fieldFor(VW, VH, clamp(VH - base, 0, VH)), { drop, carve, gw, gh, n: N, show } = F;
   for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) N[gy * gw + gx] = fbm((gx * 4 + t * 14) / 70, gy * 2 / 26 + t * 0.05, 400, 3);
   for (let x = 0; x < VW; x++) show[x] = fbm(x / 140 + t * 0.03, 7, 404, 2);
   for (let y = 0; y < VH; y++) {

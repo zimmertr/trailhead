@@ -16,6 +16,7 @@
     "fetcher/src",
     "fetcher/test",
     "tools/*.ts",
+    "tools/pixel/lib",
     "tests",
     "e2e",
     "vitest.config.ts",

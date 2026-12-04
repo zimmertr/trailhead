@@ -137,7 +137,8 @@ jobs:
       contents: read
 
   # The suite in each of the three engines, one job each. Chromium's keeps the
-  # name the default branch's ruleset requires.
+  # name the default branch's ruleset requires. The lab is the soak and the
+  # sound lab (tools/pixel/lib), in Chromium, in a job of its own (round 8, K4).
   browser:
     name: ${{ matrix.name }}
     needs: docker-build
@@ -152,6 +153,7 @@ jobs:
           - { project: chromium, name: Browser Smoke & Axe }
           - { project: firefox, name: Browser Smoke & Axe (Firefox) }
           - { project: webkit, name: Browser Smoke & Axe (WebKit) }
+          - { project: lab, name: Soak & Sound Lab }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

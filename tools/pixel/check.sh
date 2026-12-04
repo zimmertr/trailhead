@@ -32,7 +32,7 @@ esac
 
 docker run --rm --ipc=host -v "$G:/www:ro" -v "$D/out:/out" -v "$D/check.mjs:/lab/check.mjs:ro" --entrypoint node trailhead-pixel-lab /lab/check.mjs "$@" || FAILED="$FAILED places"
 
-SOUND=$(docker run --rm --ipc=host -v "$G:/www:ro" -v "$D/out:/out" -v "$D/sound.mjs:/lab/sound.mjs:ro" --entrypoint node trailhead-pixel-lab /lab/sound.mjs "$@" 2>&1) || FAILED="$FAILED sound"
+SOUND=$(docker run --rm --ipc=host -v "$G:/www:ro" -v "$D/out:/out" -v "$D/sound.mjs:/lab/sound.mjs:ro" -v "$D/lib:/lab/lib:ro" --entrypoint node trailhead-pixel-lab /lab/sound.mjs "$@" 2>&1) || FAILED="$FAILED sound"
 echo "$SOUND" | sed -n '/^sound:/,$p'
 
 if [ -z "$FAILED" ]; then echo "check $ITEM: passed"; else echo "check $ITEM: FAILED ($(echo "$FAILED" | sed 's/ /, /g'))"; exit 1; fi

@@ -4,7 +4,7 @@
 // growing ahead of him. He goes the way the map's trail was going when
 // it handed him over (arg.dir), so the whole picture is drawn left to right and mirrored when needed.
 import { covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, DAY, INK, pick, BM, outline, windAt, saw } from './core.js';
-import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks } from './side.js';
+import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } from './side.js';
 import { makeConifer, makeBoulder, makeCloud, makeHuckleberry, huckClumps, swaying } from './sprites.js';
 import { makeRunner, sideFig } from './tj.js';
 import { goat, pika, shyPika } from './fauna.js';
@@ -408,10 +408,12 @@ function buildLarches() {
   // On the rungs, side-on and facing the rock: hands and feet move up them in turn.
   const rungFig = [0, 1].map(f => sideFig('wall', { feet: f ? [[4, 3], [3, 8]] : [[3, 8], [4, 3]], hands: f ? [[5, -10], [5, -4]] : [[5, -4], [5, -10]], lean: 3, look: 'up' }));
 
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
     enter(scr, arg, q) { cam = xOf(q); st.y = null; st.rung = -1; shy.reset(); pk0.easy = true; },
     focus: () => focus,
+    animals: zoo.animals,
     act(id, env) {
       // The goats answer a click (round 6, note 10): the nanny looks up and snorts, the kid springs about and
       // bleats, and the billy on call bounds off along the verge and comes back.
@@ -429,6 +431,7 @@ function buildLarches() {
       return null;
     },
     draw(scr, env, arg, q) {
+      zoo.start();
       const { VW, VH, fb } = scr, { t, tq } = env, dir = arg.dir < 0 ? -1 : 1;
       const me = at(q), mx = me.x, d = me.d, my = me.y, up = RUNG.rise * me.rung;
       cam += (mx - cam) * (env.calm ? 1 : Math.min(1, env.dt * 8));
@@ -468,9 +471,11 @@ function buildLarches() {
       if ([nanny, kidAt, billy].some(g => g.x - camX > 8 && g.x - camX < VW - 8 && !covered(onScr(g.x), base + g.y))) saw('goat');
       list.push({ bm: near ? G.look : G.graze, x: nanny.x, y: nanny.y, flip: pn < 2.4 ? false : near && mx < nanny.x });
       list.push({ bm: hop ? G.hop : G.kid, x: kidAt.x, y: kidAt.y - (spring > 0 ? Math.round(7 * spring) : hop ? 2 : 0), z: kidAt.y, flip: pkid < 2.1 ? (Math.floor(pkid / 0.7) & 1) === 1 : false });
+      { const n = zoo.note('goat', nanny.x, nanny.y, G.stand, { st: near ? 'look' : 'graze', ground: slabAt(nanny.x, nanny.y - g(nanny.x)) }); zoo.note('goat', kidAt.x, kidAt.y, G.kid, { mum: n, ground: slabAt(kidAt.x, kidAt.y - g(kidAt.x)) }); }
       // The billy bounds 18 along the verge and back over three seconds, hopping as he goes.
       billyOff = pb < 3 ? Math.round(18 * Math.sin(Math.PI * pb / 3)) : 0;
       list.push({ bm: pb < 3 ? G.hop : Math.abs(mx - billy.x) < 160 ? G.look : G.stand, x: billy.x + billyOff, y: billy.y - (pb < 3 ? Math.round(3 * Math.abs(Math.sin(pb * 7))) : 0), z: billy.y, flip: pb < 3 ? pb > 1.5 : mx < billy.x });
+      zoo.note('goat', billy.x + billyOff, billy.y, G.stand, { st: pb < 3 ? 'walk' : '' });
       // The pika. At ease it goes about its haystack: a hop over, a pause with a mouthful of flowers, a hop back.
       // As he comes up it calls and bolts, from wherever it is, and comes back to its rock when he is well away.
       { const a = shy.step(t, Math.abs(mx - px - 11)); if (a && px - camX > 8 && px - camX < VW - 8 && !covered(onScr(px), base + py)) saw('pika');
@@ -480,9 +485,11 @@ function buildLarches() {
           const u = frac((t - pk0.t0) / 6 + 0.6), h = u < 0.1 ? u / 0.1 : u < 0.5 ? 1 : u < 0.6 ? 1 - (u - 0.5) / 0.1 : 0;
           pk0.sat.x = Math.round(px + h * 22); pk0.sat.y = home.y - Math.round(Math.sin(h * Math.PI) * 6) + Math.round(lerp(0, 2, h));
           list.push({ bm: pk[u >= 0.5 ? 1 : 0], x: pk0.sat.x, y: pk0.sat.y, z: py + 0.5, flip: u > 0.5 && u < 0.62 });
+          zoo.note('pika', pk0.sat.x, pk0.sat.y, pk[0], { col: 'perch' });
         } else if (a) {
           if (a.back || a.peek) { pk0.sat.x = home.x; pk0.sat.y = home.y; }
           list.push({ bm: a.bm, x: Math.round(lerp(pk0.sat.x, hx, a.go)), y: Math.round(lerp(pk0.sat.y, py, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: py + (a.peek ? 1.5 : 0.6), flip: !!a.back, call: [t - pkCall, CALL.eep] });
+          zoo.note('pika', lerp(pk0.sat.x, hx, a.go), lerp(pk0.sat.y, py, a.go), a.bm, { col: 'perch' });
         }
         pk0.easy = !!(a && a.sit); }
       list.push({ me: true, x: mx, y: my + 0.5 });

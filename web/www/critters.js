@@ -1,7 +1,7 @@
 // The animals of the world map and the water that moves: herds that graze and wander, a moose and its calf, bears with cubs, squirrels
 // and chipmunks that dart, marmots that sit up and whistle, birds that circle, a whale, jellyfish, the
 // ferry, the mist, and the swells and the wash on the beach. The world scene draws them; so does the block-in page, at time 0.
-import { TAU, clamp, lerp, smooth, frac, hash, vnoise, bayer, rng, R, INK, SHADE, KIND, RAMP_OF, BM, outline, litBack, thick, pick, veilTable, DEBUG, saw } from './core.js';
+import { TAU, clamp, lerp, smooth, frac, hash, vnoise, bayer, rng, R, INK, SHADE, KIND, RAMP_OF, BM, outline, litBack, thick, pick, veilTable, DEBUG, saw, whenIdle } from './core.js';
 import { makeElk, makeMoose } from './sprites.js';
 import { ell, goat, marmot, speck } from './fauna.js';
 import { NW, NH } from './land.js';
@@ -446,6 +446,21 @@ export function makeCritters(W, opts = {}) {
     else { const P = placeOf(L, name); if (P) { const sx = P.to[0] + hx - lx, sy = P.to[1] + hy - ly;
       route = routeFind(hx, hy, (x, y) => Math.hypot(x - sx, y - sy) < 24 ? clear(okIn(a, x, y)) : null); } }
     return (a.places[name] = route ? { to: route[route.length - 1], route } : null); };
+  // The places for the hour are worked out ahead (round 8, K2: each is a search of up to about 3,400 cells, and every
+  // herd's were made in the frame the part of the day changed). That is done while the browser is idle once the map
+  // is made, and again after the debug panel makes or moves a group, one animal at a time in the order the change of
+  // hour goes through them, so each finds the place it would have found then. The change of hour reads them, and
+  // works out itself only what the idle time has not reached (a page opened at that hour, in its first frame).
+  let placing = false;
+  const placeAhead = () => { if (placing) return; placing = true;
+    whenIdle(dl => { placing = false; let done = 0;
+      for (const a of items) { const H = HOURS[a.critter]; if (!H || !a.ok || !a.walker || a.mum) continue;
+        for (const h of Object.values(H)) if (h.at && !(a.places && h.at in a.places)) { if (done++ && dl.timeRemaining() < 3) { placeAhead(); return; } placeOf(a, h.at); } } }); };
+  placeAhead();
+  // A mother the hour puts at its place at once (a page opened at that hour) takes her young with her, each to
+  // ground of its own beside her where it stood beside her at home (round 8, K2); after that they follow her as always.
+  const youngWith = a => { const [hx, hy] = a.away.home;
+    for (const b of items) if (b.mum === a) { const [x, y] = settle(b.ok || a.ok, a.hx + clamp(b.fx - hx, -18, 18), a.hy + clamp(b.fy - hy, -10, 10)); b.fx = b.tx = b.x = x; b.fy = b.ty = b.y = y; b.path = null; b.homing = false; } };
   // The part of the day has changed (or the page has just opened, first): each animal takes up what its row says.
   const byHour = (a, t, first) => { const h = hourOf(a);
     if (h.roam) { if (a.r0 == null) a.r0 = a.r; a.r = a.r0 * h.roam; } else if (a.r0 != null) { a.r = a.r0; a.r0 = null; }
@@ -454,7 +469,7 @@ export function makeCritters(W, opts = {}) {
     if (P && !a.away) { a.away = { home: [a.hx, a.hy], route: P.route }; [a.hx, a.hy] = P.to; a.path = P.route.slice(1); a.homing = true; a.tries = 0; }
     else if (!P && a.away) { [a.hx, a.hy] = a.away.home; a.path = [...a.away.route].reverse().slice(1).concat([a.away.home]); a.away = null; a.homing = true; a.tries = 0; }
     // The page opened at this hour, so it is there already. After that it walks.
-    if (first && P && a.walker) { a.fx = a.tx = a.hx; a.fy = a.ty = a.hy; a.x = Math.round(a.hx); a.y = Math.round(a.hy); a.homing = false; a.path = null; }
+    if (first && P && a.walker) { a.fx = a.tx = a.hx; a.fy = a.ty = a.hy; a.x = Math.round(a.hx); a.y = Math.round(a.hy); a.homing = false; a.path = null; youngWith(a); }
     // They do not all go down at once.
     a.abed = h.gone ? t + (first ? 0 : 2 + 9 * hash(a.hx, a.hy, 6601)) : null; };
   const act = (a, name, t) => { const A = ACTS[name]; a.st = 'act'; a.act = name; a.t0 = t; a.until = t + A.dur[0] + rand() * (A.dur[1] - A.dur[0]); a.goal = null; a.push = 0; a.bm = a.f[name][0]; if (A.sound) a.say = A.sound; };
@@ -1738,6 +1753,8 @@ export function makeCritters(W, opts = {}) {
     // round 8), so pressing it twice adds nothing the second time.
     homes: () => SPAWN.map(k => ({ kind: k, homes: homesOf(k) })).filter(k => k.homes.length),
     spawn(kind, i) {
+      // What it makes or moves has its places for the hour worked out ahead (round 8, K2).
+      placeAhead();
       if (kind === 'shore') return shoreSpawn(i, nowT);
       // The eagle moves to that stack's top (every one of them, or "everywhere", is its own again); the osprey
       // is brought straight to its hover over the lake.
