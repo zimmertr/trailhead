@@ -63,3 +63,35 @@ test('the pointer on the tide pool at low water lights a ring round it', async (
   await expect.poll(async () => { const l = await lit(page); return l.key === 'pool' && l.lit > 0.9 }, { timeout: 10_000 }).toBe(true)
   expect(problems).toEqual([])
 })
+
+// Round 8, L19: a tap on a line of the conditions board sends the view to an animal, and once the view has
+// come to it a ring closes on it and follows it for a second. Nothing rings without the tap, and with reduced
+// motion the ring does not close: it stands round the animal at its own size.
+type Sent = { __sent: () => { state: string; rung: number; widest: number } }
+const sent = (page: Page) => page.evaluate(() => (window as unknown as Sent).__sent())
+for (const calm of [false, true]) {
+  test(`a line of the board sends the view to an animal and a ring closes on it${calm ? ', standing still with reduced motion' : ''}`, async ({ page }) => {
+    test.setTimeout(60_000)
+    if (calm) await page.emulateMedia({ reducedMotion: 'reduce' })
+    const problems = await open(page, '/?arrive=0')
+    await page.locator('#fork-x').click()
+    await page.waitForTimeout(1000)
+    expect((await sent(page)).rung, 'no ring before a tap, whatever has come into view').toBe(0)
+    // The board, as a visitor opens it: over the register's own scene.
+    await page.evaluate(() => { location.hash = '#kiosk' })
+    await expect.poll(async () => (await info(page))?.scene, { timeout: 20_000 }).toBe('register')
+    // A reported line for animals that live away from the opening view.
+    const line = page.locator('#sheet button', { hasText: /moose|goats/ }).first()
+    await expect(line).toBeVisible()
+    await line.click()
+    // The line takes him home from the register first, then the view goes.
+    await expect.poll(async () => (await info(page))?.scene, { timeout: 20_000 }).toBe('world')
+    await expect.poll(async () => (await sent(page)).rung, { timeout: 15_000 }).toBe(1)
+    // It goes after about a second. It opened wide and closed, or with reduced motion stood at its own size.
+    await expect.poll(async () => (await sent(page)).state, { timeout: 5_000 }).toBe('none')
+    const { widest } = await sent(page)
+    if (calm) expect(widest).toBe(1)
+    else expect(widest).toBeGreaterThan(1.5)
+    expect(problems).toEqual([])
+  })
+}

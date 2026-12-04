@@ -600,6 +600,8 @@ export function makeWorld() {
   window.__plants = () => W.things.filter(th => th.tree && th.tree.what).map(th => [th.tree.what, th.x, th.y, th.near || 0]);
   // Where the beach's driftwood gathers and where its logs lie (H7), for the checks.
   window.__pair = () => ANS.key === 'register' ? ANS.lit : 0;
+  // For the checks (L19): whether a ring is waiting for the view to arrive, closing on its animal, or not there.
+  window.__sent = () => ({ state: SENT.who ? (SENT.t0 < 0 ? 'waiting' : 'ringing') : 'none', rung: SENT.n, widest: SENT.k });
   // For the checks (L18): what is lit and how far, whether its drawing was marked, and where on the screen (in the
   // map's own pixels) the signs, the lookout and the tide pool are, which hitAt cannot find by an act.
   window.__lit = () => ({ key: ANS.key, lit: ANS.lit, drawn: ANS.any, signs: spots.signs.map(s => [s[0] - last.ox, s[1] - 9 - last.oy]), lookout: spots.lookout ? [spots.lookout[0] - last.ox, spots.lookout[1] - 14 - last.oy] : null, pool: (p => p ? [p.x - last.ox, p.y - last.oy] : null)(crit.findPool(nowT)) });
@@ -680,6 +682,34 @@ export function makeWorld() {
     const c = R.white[ANS.lit > 0.6 ? 1 : 0];
     if (ANS.pool) { const p = crit.findPool(t); if (p) ring(scr, p.x - ox, p.y - oy, p.rx + 3, p.ry + 2, c, 1, false); }
     else if (ANS.any) outlineMarks(scr, ANS, c, env.ptr || [ANS.at[0] - ox, ANS.at[1] - oy + 8]);
+  }
+  // A tap on a line of the conditions board sends the view to an animal (H9), and a white ring closes on it as
+  // the view arrives and follows it for a second (round 8, L19; TJ: only after a tap, never on a first
+  // sighting). who: where the animal is now, as [x, y of its middle, half its width, half its height], or
+  // null once it has gone; it is a map animal where whereIs found it, or one of the cats or the mallards.
+  // The ring waits for the view to stop moving with the animal in it, and gives up after 6 seconds.
+  // With reduced motion it does not close: it stands round the animal for the second. Page time throughout.
+  const SENT = { who: null, at: 0, t0: -1, ox: 0, oy: 0, still: 0, n: 0, k: 0 };
+  function sentTo(key, p) {
+    if (key === 'cats') { const c = kit.items().map(it => it.cat)[0]; return c && (() => { const it = kit.items().find(q => q.cat === c); return it ? [it.x, it.y - 5, 8, 7] : null; }); }
+    if (key === 'ducks') return () => { const d = life.ducks()[0]; return d ? [d.x, d.y - 3, 8, 5] : null; };
+    const a = p && crit.items.find(q => q.critter && !q.gone && q.bm && Math.round(q.x) === p[0] && Math.round(q.y) === p[1]);
+    // Round what is drawn of the animal, not its whole picture, which has room above for a raised head.
+    return a ? () => { if (a.gone || !a.bm) return null; const [x0, y0, x1, y1] = solidBox(a.bm), l = a.flip ? a.bm.w - 1 - x1 : x0, r = a.flip ? a.bm.w - 1 - x0 : x1;
+      return [a.x - (a.flip ? a.bm.w - 1 - a.bm.ox : a.bm.ox) + (l + r) / 2, a.y - (a.hop || 0) - (a.perch || 0) - a.bm.oy + (y0 + y1) / 2, (r - l) / 2 + 4, (y1 - y0) / 2 + 4]; } : null;
+  }
+  function sentRing(scr, env, ox, oy) {
+    if (!SENT.who || env.fixed) return;
+    const now = performance.now() / 1000, p = SENT.who(); if (!p) { SENT.who = null; return; }
+    const sx = p[0] - ox, sy = p[1] - oy;
+    if (SENT.t0 < 0) {
+      SENT.still = ox === SENT.ox && oy === SENT.oy ? SENT.still + 1 : 0; SENT.ox = ox; SENT.oy = oy;
+      if (sx > 0 && sy > 0 && sx < scr.VW && sy < scr.VH && SENT.still > 2) { SENT.t0 = now; SENT.n++; SENT.k = 0; }
+      else { if (now - SENT.at > 6) SENT.who = null; return; }
+    }
+    const u = now - SENT.t0; if (u > 1.1) { SENT.who = null; return; }
+    const e = Math.min(1, u / 0.6), k = env.calm ? 1 : 1 + 4 * (1 - e) * (1 - e); SENT.k = Math.max(SENT.k, k);
+    ring(scr, sx, sy, p[2] * k, p[3] * k, R.white[1], 1, true);
   }
   // The destinations rise a little, each with its whole country, when the pointer rests on one or it is
   // tapped (D12a, D12b). W.dest holds the destination's number (1 to 3) and 4 on the landmark itself.
@@ -908,6 +938,8 @@ export function makeWorld() {
       return crit.lives(key) || this.where(as[key] || key);
     },
     lookFor: (x, y) => [x - cam.x, y - cam.y],
+    // The board has sent the view to key (L19): an animal there gets its ring when the view arrives.
+    ringOn(key) { SENT.who = key ? sentTo(key, this.whereIs(key)) : null; SENT.at = performance.now() / 1000; SENT.t0 = -1; SENT.still = 0; },
     // The debug panel's start buttons (E5f): each moves its event's clock so the event begins now.
     // The weather's own buttons work in every scene (round 8, E1; TJ: the weather is managed from the debug
     // panel). place: the side scene's country ('lake', 'peak' or 'spires'); on the map, where he stands.
@@ -1127,7 +1159,7 @@ export function makeWorld() {
             if (edge < 0) edge = wy; const dd = wy - edge, sy = edge - 1 - dd; if (sy < oy) continue;
             const s = fb[(sy - oy) * VW + wx - ox]; if (!LAKEC[s] && s !== INK && bayer(wx, wy) < calm * 0.6 * smooth(30, 3, dd)) fb[i] = SHADE[s]; } } }
       // What the pointer is on, outlined over the finished map (L18), so mist and shade never hide it.
-      lightUp(scr, env, t, ox, oy);
+      lightUp(scr, env, t, ox, oy); sentRing(scr, env, ox, oy);
       // The debug panel's outlines, over the finished map.
       // Where the chosen kind of mover may not go (collide.js), tinted, under the outlines.
       if (DEBUG.collide) crit.collide.overlay(scr, DEBUG.collide, ox, oy, t, R.red[1]);
@@ -1218,8 +1250,18 @@ function outlineMarks(scr, A, c, ptr) {
   for (let r = 1; r <= AW; r++) { if (lo[r] > hi[r]) continue; const y = r - 1; set(lo[r] - 1, y); set(hi[r] + 1, y);
     for (let x = lo[r]; x <= hi[r]; x++) { if (x < lo[r - 1] || x > hi[r - 1]) set(x, y - 1); if (x < lo[r + 1] || x > hi[r + 1]) set(x, y + 1); } }
 }
+// The columns and rows a drawing's solid pixels span, [x0, y0, x1, y1], kept for each drawing (L19). A walker
+// has a handful of drawings, so this is a few hundred reads the first time each is ringed.
+const BOXES = new WeakMap();
+function solidBox(bm) {
+  let b = BOXES.get(bm); if (b) return b;
+  b = [bm.w, bm.h, -1, -1];
+  for (let j = 0; j < bm.h; j++) for (let i = 0; i < bm.w; i++) if (bm.d[j * bm.w + i]) { if (i < b[0]) b[0] = i; if (j < b[1]) b[1] = j; if (i > b[2]) b[2] = i; if (j > b[3]) b[3] = j; }
+  if (b[2] < 0) b = [0, 0, bm.w - 1, bm.h - 1];
+  BOXES.set(bm, b); return b;
+}
 // A ring round a point of the screen, rx by ry: w pixels of c, with a dark line either side of it when edge is
-// set. The tide pool's while the pointer is on it (L18).
+// set. The tide pool's while the pointer is on it (L18), and the one that closes on an animal the board sent the view to (L19).
 function ring(scr, cx, cy, rx, ry, c, w, edge) {
   const { VW, VH, fb } = scr, pad = w + 2, x0 = Math.max(0, Math.floor(cx - rx - pad)), x1 = Math.min(VW - 1, Math.ceil(cx + rx + pad)), y0 = Math.max(0, Math.floor(cy - ry - pad)), y1 = Math.min(VH - 1, Math.ceil(cy + ry + pad));
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {

@@ -508,6 +508,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const s = drawn && drawn.scene; if (!s || drawn.s !== 'world' || tr || !s.whereIs) return false;
       const p = keys.map(k => s.whereIs(k)).find(Boolean); if (!p) return false;
       const [x, y] = s.lookFor(p[0], p[1]); running = false; recentre = false; panTo = { x, y };
+      // An animal the view is sent to gets a ring that closes on it as the view arrives (round 8, L19).
+      if (s.ringOn) s.ringOn(keys.find(k => s.whereIs(k)));
       return true;
     },
     hasPlace: keys => keys.some(k => world.whereIs(k)),
