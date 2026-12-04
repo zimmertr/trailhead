@@ -45,9 +45,13 @@ const count = (page: Page, rgb: number[][], box: number[]) => page.evaluate(([co
 // Opens a scene under a clear sky, so the weather's clock (the marine layer comes round on it) cannot hide what is looked for.
 type Sky = { __sky?: Record<string, number> }
 const clear = (page: Page) => page.evaluate(() => { (window as unknown as Sky).__sky = { rain: 0, deck: 0, fog: 0, wet: 0 } })
-const openAt = async (page: Page, address: string, scene: string) => {
-  const problems = await open(page, address)
+// It opens on the map and goes to the point of the route from there, as the debug panel's jumps do: opened
+// straight into a scene, Firefox warns that the fonts the page preloads went unused for a few seconds.
+type Go = { __api: { setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> } }
+const openAt = async (page: Page, route: string, p: number, scene: string) => {
+  const problems = await open(page, '/?arrive=0')
   await clear(page)
+  await page.evaluate(async ([r, q]) => { const a = (window as unknown as Go).__api; await a.setRoute(r as string); await a.scrub(q as number) }, [route, p])
   await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe(scene)
   await page.waitForTimeout(2500)
   return problems
@@ -58,13 +62,13 @@ const openAt = async (page: Page, address: string, scene: string) => {
 const SNOW = [[162, 180, 216], [202, 216, 238], [238, 244, 252]]
 test('Mount Monolith rises over the rim at the forest\'s end', async ({ page }) => {
   test.setTimeout(90_000)
-  const problems = await openAt(page, '/?arrive=0&route=lake&p=0.585', 'forest')
+  const problems = await openAt(page, 'lake', 0.585, 'forest')
   expect(await count(page, SNOW, [0, 0, 1, 0.45])).toBeGreaterThan(300)
   expect(problems).toEqual([])
 })
 test('Mount Monolith does not show in the thick of the forest', async ({ page }) => {
   test.setTimeout(90_000)
-  const problems = await openAt(page, '/?arrive=0&route=lake&p=0.3', 'forest')
+  const problems = await openAt(page, 'lake', 0.3, 'forest')
   expect(await count(page, SNOW, [0, 0, 1, 0.45])).toBe(0)
   expect(problems).toEqual([])
 })
@@ -74,7 +78,7 @@ test('Mount Monolith does not show in the thick of the forest', async ({ page })
 const BOW = [[255, 138, 72], [92, 188, 104], [92, 156, 232], [133, 102, 224]]
 test('a rainbow stands in the spray while the sun is out', async ({ page }) => {
   test.setTimeout(90_000)
-  const problems = await openAt(page, '/?arrive=0&route=lake&p=0.5', 'forest')
+  const problems = await openAt(page, 'lake', 0.5, 'forest')
   const bow = () => count(page, BOW, [0, 0.3, 1, 1])
   const sun = await bow()
   await page.evaluate(() => { (window as unknown as Sky).__sky = { rain: 0, deck: 1, fog: 1 } })
@@ -85,5 +89,14 @@ test('a rainbow stands in the spray while the sun is out', async ({ page }) => {
   await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
   await page.waitForTimeout(6000)
   expect(await bow()).toBeLessThan(sun / 4)
+  expect(problems).toEqual([])
+})
+
+// Round 8, L11: glacier lilies round the snow patches on the walk to camp, their swept-back petals in the sun's
+// pale yellow, which no other flower there has.
+test('glacier lilies ring the snow on the walk to camp', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await openAt(page, 'spires', 0.44, 'approach')
+  expect(await count(page, [[251, 224, 112]], [0, 0.4, 1, 1])).toBeGreaterThan(40)
   expect(problems).toEqual([])
 })

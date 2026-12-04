@@ -230,6 +230,21 @@ function paintMain(S) {
   for (const dx of [-2, 2]) { S.set(RUNNEL + dx, g(RUNNEL) + 1, R.rock[3]); S.set(RUNNEL + dx + 1, g(RUNNEL) + 1, R.rock[2]); }
 }
 
+// Glacier lilies (round 8, L11): a ring of them in the wet ground just clear of each snow patch, where the snow
+// has only lately gone, on the meadow and the verge but not the trail, the stream or the drop. Each nods: a
+// stalk that arches over and a yellow bloom hanging from it, its petals swept back up, lit from the upper left,
+// so it reads apart from the upright spikes and dots of the meadow's other flowers. From dice of their own.
+const LILY = ['.gg..', 'g.ysy', 'g..Y.', 'g..o.', 'g....'];
+function paintLilies(S) {
+  const C = { g: R.grass[0], s: R.grass[1], y: R.sun[2], Y: R.yellow[1], o: R.yellow[0] };
+  for (const p of PATCHES) for (let x = Math.round(p.x - p.w * 1.5); x <= p.x + p.w * 1.5; x += 3) for (let r = Math.round(p.r - p.back * 1.6); r <= p.r + p.front * 1.6; r += 3) {
+    const jx = x + Math.floor(3 * hash(x, r, 4301)), jr = r + Math.floor(3 * hash(x, r, 4302)), k = snowIn(jx, jr);
+    if (k > -0.04 || k < -0.32 - 0.12 * hash(jx, jr, 4303) || hash(jx, jr, 4304) > 0.55) continue;
+    if ((jr >= -1 && jr <= 3) || Math.abs(jx - STREAM) < 5 || mor(jx) > 0.05 || (jr < 0 && jr < lipAt(jx) + 2)) continue;
+    const flip = hash(jx, jr, 4305) < 0.5, y0 = g(jx) + jr - LILY.length + 1;
+    LILY.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') S.set(jx + (flip ? 2 - i : i - 2), y0 + j, C[ch]); }));
+  }
+}
 // A crevasse at this spot of the ice, or 0: its blue depth, or the white lip beside it. rl: rows in
 // front of the ice's near edge (behind it is less than 0); d: how far back toward the far edge, 0 to 1,
 // and below 0 in front of the trail, where the same cracks run on toward the camera and gape wider.
@@ -384,7 +399,7 @@ function buildApproach() {
   const floor = new Strip(1300, FLOOR_H + 2, 30); paintFloor(floor, haze2, th, haze);
   const floorFill = haze[R.conifer[0]];
   // Tall enough above its zero for the trail's whole climb plus the glacier's far edge behind it.
-  const main = new Strip(SW, ICE_UP + 70, 600); paintMain(main);
+  const main = new Strip(SW, ICE_UP + 70, 600); paintMain(main); paintLilies(main);
   const spiresPic = makeSpires(), west = makeWall(WEST), east = makeWall(EAST);
   // The Spires' highest point in their picture, where the wind's banner of snow streams from (round 8, E1).
   const spTop = (() => { for (let i = 0; i < spiresPic.d.length; i++) if (spiresPic.d[i]) return [i % SPW, (i / SPW) | 0]; return [SPW >> 1, 0]; })();
