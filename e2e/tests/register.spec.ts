@@ -349,3 +349,61 @@ test('finishing all three says so once, and again after Clear my flags', async (
   expect(await unlocks(), 'the unlock sound').toBe(1)
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: every line of the conditions board can move from Reported to Observed (web/ENGINE.md: a thing that is
+// never reported stays under Reported for good). Each name under kiosk.sightings is shown as a visitor would come to
+// see it: a timed event is started where its button sends the view, anything else is looked at where the board's own
+// line sends the view, the owl, the pika and the foxfire in their scenes, and the Dusk names after the light has
+// turned. Chromium only: it is the one engine whose board this proves, and it takes a couple of minutes.
+test('every line of the board can become Observed', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one engine is enough to show every name can be reported; the others run the board\'s own tests')
+  test.setTimeout(300_000)
+  type Board = { __api: { saw: () => Set<string>; showPlace: (k: string[]) => boolean; showEvent: (n: string) => number; trigger: (n: string) => boolean; spawn: (k: string, i: number | 'all') => boolean; setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> | void; jumpTo: (n: string) => Promise<boolean>; zoom: (d: number) => boolean; setTheme: (t: string) => void; setClock: (c: { t?: number }) => void; scene: () => string; can: (n: string) => boolean; progress: () => number; setSpeed: (k: number) => void } }
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  const lines = await page.evaluate(async () => {
+    const { W } = (await import(new URL('./words.js', location.href).href)) as { W: { UI: { kiosk: { sightings: { lead?: string; who: Record<string, string> }[] } } } }
+    return W.UI.kiosk.sightings.flatMap((s) => Object.keys(s.who).map((k): [string, boolean] => [k, !!s.lead]))
+  })
+  expect(lines.length).toBeGreaterThan(40)
+  const seen = (n: string) => page.evaluate((k) => (window as unknown as Board).__api.saw().has(k), n)
+  // Back on the map, once the round window has opened on it (a start asked for during the cut does nothing).
+  const map = async () => { await page.evaluate(() => (window as unknown as Board).__api.setRoute('lake')); await expect.poll(() => page.evaluate(() => { const a = (window as unknown as Board).__api; return a.scene() === 'world' && a.can('tumble') }), { timeout: 15_000 }).toBe(true) }
+  // The ways a name is shown that are not the board's own line or its event's button.
+  const ways: Record<string, () => Promise<unknown>> = {
+    // The orca pod's button is its event's, and the pod swims for 40 seconds before it passes the view: at eight times the
+    // game's speed until it is seen.
+    orca: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; a.setSpeed(8); await new Promise((r) => setTimeout(r, a.showEvent('orcas'))); a.trigger('orcas') }),
+    // The second bear family lives only on some draws of the homes: the debug panel's spawn puts it on the map.
+    bear2: () => page.evaluate(() => { const a = (window as unknown as Board).__api; a.spawn('bear', 'all'); a.showPlace(['bear2']) }),
+    // Dust devils turn only at midday.
+    devil: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; a.setClock({ t: 120 }); await new Promise((r) => setTimeout(r, 300 + a.showEvent('devil'))); a.trigger('devil') }),
+    owl: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; await a.setRoute('lake'); await a.scrub(0.31) }),
+    foxfire: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; await a.setRoute('lake'); await a.scrub(0.31) }),
+    // The pika bolts as he comes up and comes back when he is well away: he is moved along the larch basin until it shows.
+    pika: async () => {
+      await page.evaluate(() => (window as unknown as Board).__api.jumpTo('larches'))
+      const p0 = await page.evaluate(() => (window as unknown as Board).__api.progress())
+      for (let k = 0; k < 12 && !(await seen('pika')); k++) { await page.evaluate((p) => (window as unknown as Board).__api.scrub(p), p0 + k * 0.01); await page.waitForTimeout(1500) }
+    },
+    // The alpenglow comes as the light turns, on peaks a wide view shows.
+    alpenglow: () => page.evaluate(() => { const a = (window as unknown as Board).__api; for (let i = 0; i < 6; i++) a.zoom(-1); a.setTheme('dark') }),
+  }
+  const missed: string[] = []
+  // By Day first, the devil last as it moves the clock to midday; then the light turns, the alpenglow first.
+  const day = lines.filter(([, dusk]) => !dusk).map(([k]) => k).sort((a, b) => +(a === 'devil') - +(b === 'devil'))
+  const dusk = lines.filter(([, d]) => d).map(([k]) => k).sort((a, b) => +(b === 'alpenglow') - +(a === 'alpenglow'))
+  for (const name of [...day, ...dusk]) {
+    if (!(await seen(name))) {
+      const way = ways[name]
+      if (way) await way()
+      else await page.evaluate(async (n) => { const a = (window as unknown as Board).__api, ms = a.showEvent(n); await new Promise((r) => setTimeout(r, ms)); if (!a.trigger(n)) a.showPlace([n]) }, name)
+      // A name not seen in time is noted and the rest are tried, so one run names every line that never moves.
+      try { await expect.poll(() => seen(name), { timeout: 20_000 }).toBe(true) } catch (e) { missed.push(e instanceof Error ? name : String(e)) }
+      if (name === 'orca') await page.evaluate(() => (window as unknown as Board).__api.setSpeed(1))
+    }
+    if (['owl', 'foxfire', 'pika'].includes(name)) await map()
+  }
+  expect(missed, 'names never Observed').toEqual([])
+  expect(problems).toEqual([])
+})
