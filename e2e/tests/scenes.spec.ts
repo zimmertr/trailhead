@@ -100,3 +100,16 @@ test('glacier lilies ring the snow on the walk to camp', async ({ page }) => {
   expect(await count(page, [[251, 224, 112]], [0, 0.4, 1, 1])).toBeGreaterThan(40)
   expect(problems).toEqual([])
 })
+
+// Round 8, L12: the ice axes and the coiled rope at camp's tent, and at the same tent seen on the walk in. The axes
+// are drawn in the rock's greys, which camp has everywhere, so the rope's blues stand for the gear (the axes are
+// checked by eye in the renders).
+const ROPE = [[44, 104, 204], [92, 156, 232], [28, 60, 140]]
+for (const [p, scene] of [[0.99, 'camp'], [0.945, 'approach']] as [number, string][]) {
+  test(`the ice axes and the rope lie by the tent in ${scene}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const problems = await openAt(page, 'spires', p, scene)
+    expect(await count(page, ROPE, [0, 0.4, 1, 1])).toBeGreaterThan(20)
+    expect(problems).toEqual([])
+  })
+}

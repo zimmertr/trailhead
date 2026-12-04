@@ -8,7 +8,7 @@
 // the glacier to camp on its rock island, the Spires and the walls beside them growing as he nears.
 import { covered, clamp, lerp, smooth, frac, sq, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, windAt, veilTable, saw } from './core.js';
 import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks } from './side.js';
-import { paintSpires, dome, stove, tower, wallTall } from './camp.js';
+import { paintSpires, dome, stove, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
 import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
 import { makeRunner } from './tj.js';
@@ -457,7 +457,7 @@ function buildApproach() {
   for (let i = things.length - 1; i >= 0; i--) if (P.some(p => things[i].x > p.x - 18 && things[i].x < p.sx + 16 && Math.abs(things[i].y - p.y) < 12)) things.splice(i, 1);
   for (const p of P) { things.push({ bm: p.rock, x: p.x, y: p.y }, { bm: p.side, x: p.sx, y: p.y + 1 }); for (const [dx, dy] of [[0, -1], [0, -2], [1, -1]]) main.set(p.hx + dx, p.y + dy, INK); }
   const marm = { sun: marmot('sun'), up: marmot('up') };
-  const tent = dome('tent'), pot = stove(), kayti = makeKayti(); let waved = -9, now = 0;
+  const tent = dome('tent'), pot = stove(), kayti = makeKayti(), axe = iceAxe(), rope = ropeCoil(); let waved = -9, now = 0;
 
   let cam = 0, last = { camX: 0, base: 0, dir: 1, VW: 0 };
   const list = [];
@@ -564,7 +564,7 @@ function buildApproach() {
       // from the stove beside it, and Kayti beyond them painting the towers.
       if (TENT - camX < VW + 30) {
         list.push({ bm: tent, x: TENT, y: g(TENT) - 2 }, { bm: pot, x: STOVE, y: g(STOVE) - 1 });
-        list.push({ kayti: true, x: KAYTI, y: g(KAYTI) });
+        list.push({ kayti: true, x: KAYTI, y: g(KAYTI) }, { gear: true, x: TENT + 12, y: g(TENT) - 2.5 });
       }
       list.push({ me: true, x: mx, y: g(mx) + 0.5 });
       list.sort((a, b) => (a.z || a.y) - (b.z || b.y));
@@ -575,6 +575,7 @@ function buildApproach() {
           scr.shadow(Math.round(sx), Math.round(base + g(mx)), 5 - Math.min(2, hop), 1);
           scr.put(env.moving ? run.side[hop ? 1 : Math.floor(d / 4.2) % 6] : run.sideIdle[0], sx, base + my, false);
         } else if (th.kayti) kayti.draw(scr, Math.round(sx), Math.round(sy), t, t - waved < 1.6);
+        else if (th.gear) gear(scr, axe, rope, Math.round(sx), Math.round(sy + 0.5));
         else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
         } else scr.put(th.bm, sx, sy, !!th.flip);

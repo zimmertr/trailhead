@@ -45,6 +45,29 @@ export function stove() {
   return b;
 }
 
+// An ice axe stood on its spike in the snow (round 8, L12), in metal: a steel head across the top, the adze's flat
+// blade to one side and the long pick curving down to its point on the other, over a steel shaft. Lit from the
+// upper left, and outlined as the tent and the stove are, so it stands clear of the snow and the rock alike.
+const AXE = ['..llm.....', 'lllmmmmm..', 'dd.m...mm.', '...m....md', '...m.....d', '...l......', '...m......', '...m......', '...m......', '...m......', '...m......', '...d......'];
+export function iceAxe() {
+  const b = new BM(12, 14), C = { l: R.rock[4], m: R.rock[3], d: R.rock[2] }; b.ox = 4; b.oy = 12;
+  AXE.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') b.set(x + 1, y + 1, C[ch]); }));
+  outline(b, INK);
+  return b;
+}
+// A climbing rope, coiled and dropped by the stove (round 8, L12): two loops seen a little from above, lit on their
+// upper left, with the free end trailing off to the east.
+export function ropeCoil() {
+  const b = new BM(14, 8), J = R.jay; b.ox = 7; b.oy = 7;
+  for (const [cy, top] of [[3.4, false], [2.6, true]]) for (let y = 0; y < 7; y++) for (let x = 0; x < 12; x++) {
+    const nx = (x - 5.5) / 5.4, ny = (y - cy) / 2.5, d = nx * nx + ny * ny;
+    if (d > 0.42 && d < 1.12) b.set(x + 1, y, ny < -0.2 && nx < 0.3 ? J[3] : ny > 0.35 ? (top ? J[2] : J[1]) : J[2]);
+  }
+  b.set(12, 5, J[2]); b.set(13, 6, J[1]);
+  outline(b, INK);
+  return b;
+}
+
 // A goat out in the middle distance: the same cream animal as the big one in fauna.js, drawn to a few
 // pixels. pose: 'stand', 'look' with the head up, 'graze' with it down.
 function farGoat(pose, kid) {
@@ -273,6 +296,12 @@ function build(VW, VH, narrow) {
   return { back, front, geo, camp, rx, yh, knoll, glowFoot };
 }
 
+// Two ice axes stood in the snow off the tent's west end, picks toward it, one pushed in deeper than the other,
+// and the rope coiled beside the stove (round 8, L12). The walk to camp shows the same at its tent.
+export function gear(scr, axe, rope, cx, cy) {
+  scr.put(axe, cx - 43, cy, false); scr.put(axe, cx - 33, cy + 2, false); scr.put(rope, cx + 19, cy + 5, false);
+}
+
 export function makeCamp() {
   let pic = null, key = '';
   const run = makeRunner('alpine');
@@ -281,7 +310,7 @@ export function makeCamp() {
   const heart = new BM(9, 8);
   ['.XX.XX.', 'XoXXXXX', 'XXXXXXx', '.XXXXx.', '..XXx..', '...x...'].forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') heart.set(x + 1, y + 1, ch === 'o' ? R.red[2] : ch === 'x' ? R.red[0] : R.red[1]); }));
   outline(heart, INK);
-  const tent = dome('tent'), pot = stove(), flags = [makeFlag(0), makeFlag(1)];
+  const tent = dome('tent'), pot = stove(), flags = [makeFlag(0), makeFlag(1)], axe = iceAxe(), rope = ropeCoil();
   // At Dusk the tent glows from inside, as the map's does (round 8, E1): the fabric warm, brightest low down
   // and at the door.
   const tentLit = dome('tent'); for (let j = 0; j < tentLit.h; j++) for (let i = 0; i < tentLit.w; i++) { const k = j * tentLit.w + i, v = tentLit.d[k]; if (v && v !== INK) tentLit.d[k] = v === R.navy[0] || (j > tentLit.h * 0.55 && bayer(i, j) < (j / tentLit.h - 0.4) * 1.6) ? R.lamp[1] : R.lamp[0]; }
@@ -343,6 +372,7 @@ export function makeCamp() {
       // The tent, the stove and its smoke, flags on the tops he has stood on.
       const [cx, cy] = camp;
       scr.put(env.mix > 0.5 ? tentLit : tent, cx - 12, cy, false); scr.put(pot, cx + 9, cy + 3, false);
+      gear(scr, axe, rope, cx, cy);
       for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + 9 + age * (9 + 16 * ge) + Math.sin(age * 6 + k)), Math.round(cy - 4 - age * (24 - 8 * ge)), age < 0.5 ? R.white[1] : R.white[0]); }
       for (const g of geo) if (env.done['spire:' + g.id]) scr.blit(flags[Math.floor(t * (5 + 7 * ge)) & 1], g.x - 2, g.top - 14);
       // The goats on their knoll out on the ice: the nanny looks about, the billy grazes at the lichen, and
