@@ -56,3 +56,45 @@ test('the orca calf keeps beside its mother in deep water through a whole pass',
   expect((await page.evaluate(() => (window as unknown as Pod).__crit.podDoes())).length).toBeLessThanOrEqual(4)
   expect(problems).toEqual([])
 })
+
+type Bird = { home: number; pool: boolean; kind: string; x: number; y: number; down: boolean; room: number }
+type Flats = {
+  __crit: { shore: (t: number) => Bird[]; shoreHomes: () => { birds: number }[]; tideAt: (t: number) => number; pick: (wx: number, wy: number, ox: number, oy: number) => unknown }
+  __api: { now: () => number; showEvent: (id: string) => number; spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number | 'all') => boolean }
+}
+
+// L16: shorebirds feed on the flat the low water bares, beside the pools and the channels, apart from each other.
+// They are scenery: no click finds them. They come with the low tide and are gone before the water is back.
+test('shorebirds feed on the bared flat at low water, answer no click, and leave before the tide returns', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?homes=0&tide=40&arrive=0')
+  await page.evaluate(() => (window as unknown as Flats).__api.showEvent('tide'))
+  const look = () => page.evaluate(() => { const w = window as unknown as Flats, t = w.__api.now(); return { birds: w.__crit.shore(t), tide: w.__crit.tideAt(t) } })
+  await expect.poll(async () => (await look()).birds.filter((b) => b.down).length, { timeout: 10_000 }).toBeGreaterThan(4)
+  // Every one on the ground stands where the shared rule lets a bird that walks wet sand stand, and none on another.
+  for (let k = 0; k < 8; k++) {
+    const { birds } = await look()
+    const down = birds.filter((b) => b.down)
+    for (const b of down) expect(b.room, `${b.kind} at ${Math.round(b.x)}, ${Math.round(b.y)}`).toBeGreaterThanOrEqual(0)
+    for (const [i, a] of down.entries()) for (const b of down.slice(i + 1)) if (a.home === b.home) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1.5)
+    await page.waitForTimeout(500)
+  }
+  // No click finds one.
+  const { birds } = await look()
+  const hit = await page.evaluate((b) => { const w = window as unknown as Flats & { __info: { o: { x: number; y: number } } }; return b.map((p) => w.__crit.pick(p.x, p.y - 1, w.__info.o.x, w.__info.o.y)) }, birds.filter((b) => b.down))
+  expect(hit.every((h) => h === null)).toBe(true)
+  // The water comes back in: none is still on the sand once it is a third of the way in, and none while it is high.
+  await expect.poll(async () => { const { birds, tide } = await look(); return tide < 0.6 && birds.every((b) => !b.down) }, { timeout: 60_000, intervals: [1000] }).toBe(true)
+  for (let k = 0; k < 4; k++) { const { birds, tide } = await look(); if (tide < 0.8) expect(birds.filter((b) => b.down && b.room < 0)).toEqual([]); await page.waitForTimeout(500) }
+  expect(problems).toEqual([])
+})
+
+test('the spawn menu puts shorebirds on every home and brings the low water', async ({ page }) => {
+  const problems = await open(page, '/?tide=0&arrive=0')
+  const kinds = await page.evaluate(() => (window as unknown as Flats).__api.spawnList().find((k) => k.kind === 'shore'))
+  expect(kinds?.homes.length ?? 0).toBeGreaterThanOrEqual(2)
+  expect(await page.evaluate(() => (window as unknown as Flats).__api.spawn('shore', 'all'))).toBe(true)
+  expect((await page.evaluate(() => (window as unknown as Flats).__crit.shoreHomes())).every((h) => h.birds > 0)).toBe(true)
+  await expect.poll(async () => page.evaluate(() => { const w = window as unknown as Flats; return w.__crit.shore(w.__api.now()).filter((b) => b.down).length }), { timeout: 20_000 }).toBeGreaterThan(4)
+  expect(problems).toEqual([])
+})

@@ -663,7 +663,9 @@ test('"everywhere it lives" puts a group of animals on every home, and a second 
   const problems = await open(page, '/?homes=0')
   const kinds = await page.evaluate(() => (window as unknown as Homes).__api.spawnList().map((k): [string, number] => [k.kind, k.homes.length]))
   const count = (kind: string) => page.evaluate((k): [number, number] => { const all = (window as unknown as Homes).__crit.items.filter((a) => a.critter === k); return [all.length, new Set(all.filter((a) => a.home != null).map((a) => a.home)).size] }, kind)
-  for (const [kind, n] of kinds.filter(([k]) => !['eagle', 'osprey'].includes(k))) {
+  // The birds are not walkers with groups: the eagle and the osprey move to a home, and the shorebirds of the low-tide
+  // flats are drawn with the sea (animals.spec.ts checks their spawn).
+  for (const [kind, n] of kinds.filter(([k]) => !['eagle', 'osprey', 'shore'].includes(k))) {
     const [before] = await count(kind)
     expect(await page.evaluate((k) => (window as unknown as Homes).__api.spawn(k, 'all'), kind), `${kind} everywhere`).toBe(true)
     const [after, homes] = await count(kind)
