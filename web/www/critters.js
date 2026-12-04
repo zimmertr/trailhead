@@ -1133,7 +1133,7 @@ export function makeCritters(W, opts = {}) {
     return col.canBe('swimmer', x, y, t, 4) ? [x, y] : null; };
   const podNow = [];   // what each orca in the view is at, for the checks
   function orcas(scr, ox, oy, t) {
-    seen.orca.length = 0; podNow.length = 0;
+    seen.orca.length = 0; podNow.length = 0; calfSeen = null;
     const T = t + orcaAhead - ORCA.first, n = Math.floor(T / ORCA.slot), s = T - n * ORCA.slot; if (T < 0 || s > ORCA.dur) return;
     // As the tide goes out the pod keeps the same depth under it, so its lanes move out with the water (T15).
     POD.forEach((o, i) => {
@@ -1162,6 +1162,39 @@ export function makeCritters(W, opts = {}) {
       // A blow as it comes up, now and then.
       if (q < 0.45 && (kind || hash(Math.floor(s / 4.2), i, 6302) < 0.35)) { const k = q / 0.45, hgt = Math.round(3 + 4 * k); for (let j = 0; j < hgt; j++) { if (k > 0.6 && (j + Math.floor(t * 8)) % 2) continue; const sp = j > hgt - 3 ? 1 : 0; scr.set(x + 3 - sp, y - 3 - j, R.white[1]); if (sp) scr.set(x + 3 + sp, y - 3 - j, R.white[1]); } }
     });
+    calf(scr, ox, oy, t, s);
+  }
+  // The calf (round 8, L15): a small fifth orca at its mother's side, the cow farthest out (POD[1]), a little
+  // behind her in her lane (about six pixels, so the two read apart) and a few pixels farther out to sea, so it is
+  // always in water as deep as hers or deeper.
+  // It comes up in a rhythm of its own, about twice as often as she does, and does nothing else: no breach, no
+  // tail slap, no spyhop with the grown ones. Where no open water is beside her it is not drawn.
+  const MUM = 1, CALF_OUT = [4, 6, 2], CALF_LAG = 0.9;
+  let calfSeen = null;
+  const calfAt = (s, t) => { const p = orcaAt(MUM, s - CALF_LAG, t); if (!p) return null; for (const d of CALF_OUT) if (col.canBe('swimmer', p[0] - d, p[1], t, 4)) return [p[0] - d, p[1]]; return null; };
+  function calf(scr, ox, oy, t, s) {
+    const at = calfAt(s, t); if (!at) return;
+    const x = Math.round(at[0]) - ox, y = Math.round(at[1]) - oy; if (x < -12 || x > scr.VW + 12 || y < -12 || y > scr.VH + 4) return;
+    const q = frac(s / 2.3 + 0.6) / 0.55; if (q >= 1) return; const h = Math.sin(Math.PI * q);
+    calfBack(scr, x, y, h, t);
+    if (h > 0.3) { calfSeen = [x, y]; if (inClear(scr, x, y)) saw('orca'); }
+    // A small blow, now and then, as it comes up.
+    if (q < 0.4 && hash(Math.floor(s / 2.3), 5, 6302) < 0.3) for (let j = 0; j < Math.round(2 + 3 * q / 0.4); j++) if (q < 0.25 || (j + Math.floor(t * 8)) % 2) scr.set(x + 2, y - 2 - j, R.white[1]);
+  }
+  // Its back (drawn without a picture): as a grown one's (orcaBack) at about three fifths the length and two
+  // thirds the height, with a small curved fin. A young orca's white is peach, so the eye patch at the head and
+  // the flank patch low behind the fin are the skin ramp's palest steps.
+  function calfBack(scr, x, y, h, t) {
+    const N = R.navy, top = dx => Math.round(h * 2.4 * (1 - (dx / 5.6) ** 2));
+    for (let dx = -5; dx <= 5; dx++) { const tp = top(dx); for (let j = 1; j <= tp; j++) {
+      let c = j === tp ? (dx < 1 ? N[2] : INK) : N[0];
+      if (h > 0.6 && (dx === 3 || dx === 4) && j === 1) c = R.skin[2];
+      if (h > 0.7 && (dx === -2 || dx === -3) && j === 1) c = R.skin[1];
+      scr.set(x + dx, y - j, c); } }
+    const fh = Math.round(3 * h), base = y - top(0);
+    for (let j = 1; j <= fh; j++) scr.set(x - (j === fh && fh > 2 ? 1 : 0), base - j, j === fh ? INK : N[1]);
+    const beat = Math.floor(t * 6);
+    for (let dx = -7; dx <= 7; dx++) if (Math.abs(dx) > 4 - h * 2 && hash(dx, beat + 41, 6303) < 0.5) scr.set(x + dx, y, R.white[1]);
   }
   // Clear of the water (round 8, D2, after pictures of orcas breaching and porpoising): the whale comes out,
   // goes over in an arc and back in head first, drawn along the arc it travels. u: 0 as the head leaves the
@@ -1557,6 +1590,8 @@ export function makeCritters(W, opts = {}) {
       if (top) return { label: nameOf(top.a), wx: top.a.x, wy: top.y0 - 1, act: 'animal:' + top.i };
       const sx = wx - ox, sy = wy - oy, near = (p, rx, up, dn) => p && Math.abs(sx - p[0]) <= rx && sy >= p[1] - up && sy <= p[1] + dn;
       for (const [i, p] of seen.orca.entries()) if (near(p, 9, 14, 3)) return { label: NAMES.map.orca, wx: p[0] + ox, wy: p[1] + oy - 15, act: 'orca:' + i };
+      // The calf answers as its mother: a click on it is a click on her, and it keeps to its own rhythm beside her.
+      if (near(calfSeen, 6, 8, 3)) return { label: NAMES.map.orca, wx: calfSeen[0] + ox, wy: calfSeen[1] + oy - 9, act: 'orca:' + MUM };
       for (const [i, p] of seen.jelly.entries()) if (near(p, 4, 2, 7)) return { label: NAMES.map.jelly, wx: p[0] + ox, wy: p[1] + oy - 3, act: 'jelly:' + i };
       if (near(seen.whale, 22, 18, 4)) return { label: NAMES.map.whale, wx: seen.whale[0] + ox, wy: seen.whale[1] + oy - 18, act: 'whale' };
       for (const k of ['eagle', 'osprey']) if (near(seen[k], 12, 6, 6)) return { label: NAMES.map[k], wx: seen[k][0] + ox, wy: seen[k][1] + oy - 8, act: 'air:' + k };
@@ -1566,6 +1601,8 @@ export function makeCritters(W, opts = {}) {
     // A click on one of them, by the act pick() gave: what it does, and the sound it makes (or null).
     click(id, px, py, t) { return poke(id, px, py, t); },
     podDoes: () => [...podNow],
+    // Where the calf is at time t, with the room the shared rule gives it there and where its mother is, for the checks.
+    calf: t => { const T = t + orcaAhead - ORCA.first, s = T - Math.floor(T / ORCA.slot) * ORCA.slot; if (T < 0 || s > ORCA.dur) return null; const p = calfAt(s, t), m = orcaAt(MUM, s, t); return p && { x: p[0], y: p[1], room: col.room('swimmer', p[0], p[1], t, 4), mum: m }; },
     // The debug panel's list of acts (round 8, H13): every walker with the five things it does, under the name
     // a click shows for it and where it is now. An animal that has gone to ground for the hour is left out.
     actors: () => items.map((a, i) => a.walker && a.does && !a.gone ? { i, name: nameOf(a), x: a.x, y: a.y, does: a.does } : null).filter(Boolean),

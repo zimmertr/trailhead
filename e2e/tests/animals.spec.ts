@@ -36,3 +36,23 @@ test('four ducklings keep behind the hen, and bunch on the water while she flies
   await expect.poll(async () => { const { brood, hen } = await look(); return !!hen && hen.st !== 'fly' && brood.every((c) => c.wet && Math.hypot(c.x - hen.x, c.y - hen.y) < 45) }, { timeout: 30_000 }).toBe(true)
   expect(problems).toEqual([])
 })
+
+type Calf = { x: number; y: number; room: number; mum: [number, number] | null }
+type Pod = { __crit: { calf: (t: number) => Calf | null; podDoes: () => (string | null)[] }; __api: { trigger: (id: string) => boolean; now: () => number } }
+
+// L15: a calf beside one cow, all through a pass, in water as deep as the shared rule asks of an orca (never in
+// the shallows), farther out to sea than the lane its mother swims, and never one of the pod that breaches.
+test('the orca calf keeps beside its mother in deep water through a whole pass', async ({ page }) => {
+  const problems = await open(page, '/')
+  expect(await page.evaluate(() => (window as unknown as Pod).__api.trigger('orcas'))).toBe(true)
+  const pass = await page.evaluate(() => { const w = window as unknown as Pod, t0 = w.__api.now(); return Array.from({ length: 240 }, (_, k) => w.__crit.calf(t0 + k * 0.5)) })
+  const there = pass.filter((c): c is Calf => c !== null)
+  expect(there.length).toBeGreaterThan(100)
+  for (const c of there) expect(c.room).toBeGreaterThanOrEqual(0)
+  // Beside her: within a few body lengths of where she is.
+  for (const c of there) if (c.mum) expect(Math.hypot(c.x - c.mum[0], c.y - c.mum[1])).toBeLessThan(16)
+  // Four grown orcas still do the pod's things; the calf is not one of them.
+  await page.waitForTimeout(500)
+  expect((await page.evaluate(() => (window as unknown as Pod).__crit.podDoes())).length).toBeLessThanOrEqual(4)
+  expect(problems).toEqual([])
+})
