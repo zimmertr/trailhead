@@ -102,3 +102,18 @@ test('at Dusk the wash and the ferry\'s wake sparkle, and by Day they do not', a
   expect((await light(page)).sparks).toBe(0)
   expect(problems).toEqual([])
 })
+
+// L5: at Dusk mist lies over the rainforest's bog; by Day, or with the Mist layer off, there is none.
+test('at Dusk mist lies over the bog, and not by Day or with the Mist layer off', async ({ page }) => {
+  const problems = await open(page, '/?dusk=1&arrive=0')
+  await page.evaluate(() => window.__api.zoom(-20))
+  await expect.poll(async () => (await light(page)).bog, { timeout: 10_000 }).toBeGreaterThan(500)
+  await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ mode: 'day' }))
+  await expect.poll(async () => (await light(page)).bog, { timeout: 10_000 }).toBe(0)
+  await page.goto('/?dusk=1&arrive=0&debug=-mist')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.evaluate(() => window.__api.zoom(-20))
+  await watch(page)
+  expect((await light(page)).bog).toBe(0)
+  expect(problems).toEqual([])
+})

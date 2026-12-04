@@ -1824,7 +1824,7 @@ for (const br of BRIDGES) {
   rail(-1, Math.floor(Math.min(ay, by)) - 3, br.v1); rail(1, Math.ceil(Math.max(ay, by)) + 4, br.v0);
 }
 const toY = (u, v) => Math.round(SY - v - hAt(u, v));
-return { mesa, eastAmt, g, depth: zb, mat: mb, bare, fogField, mouthFog, jams: JAMS, plants: STREAMSIDE, stacks: STACKS, dest, destBox, DEST, hg, mg, painted, falls: FALLS, glFall: GL.fall, monoCover: MONO_COVER, trackUp: TRACK_UP, MATS, hAt, toY, things: live, C, lookout: LOOK, hills, hillUp, hillList, forestEdge, volc: VOLC, spires: SP, peak: PF, routes, water, trail, coast, forestAmt, fogAmt, dryAmt, sageAmt, palAmt, talusAt, snowPatch, parkAmt, flowerAmt, larchAmt, burnAmt, lakeAt, slope, matAt: (u, v) => MATS[mg[at(clamp(Math.round(u), 0, NW - 1), clamp(Math.round(v), 0, VD - 1))]] };
+return { bog: BOG, mesa, eastAmt, g, depth: zb, mat: mb, bare, fogField, mouthFog, jams: JAMS, plants: STREAMSIDE, stacks: STACKS, dest, destBox, DEST, hg, mg, painted, falls: FALLS, glFall: GL.fall, monoCover: MONO_COVER, trackUp: TRACK_UP, MATS, hAt, toY, things: live, C, lookout: LOOK, hills, hillUp, hillList, forestEdge, volc: VOLC, spires: SP, peak: PF, routes, water, trail, coast, forestAmt, fogAmt, dryAmt, sageAmt, palAmt, talusAt, snowPatch, parkAmt, flowerAmt, larchAmt, burnAmt, lakeAt, slope, matAt: (u, v) => MATS[mg[at(clamp(Math.round(u), 0, NW - 1), clamp(Math.round(v), 0, VD - 1))]] };
 }
 
 // ---- for the scene --------------------------------------------------------------------------------
@@ -2219,6 +2219,8 @@ export function buildTerrain() {
     const cross = []; if (peak) for (let u = peak.cu - 110; u <= peak.cu + 110; u += 3) if (fan(u, peak.cv - 31)) cross.push(sxy(u, peak.cv - 31));
     return { rock, talus, cross };
   })();
+  // The rainforest's bog on the picture (round 8, L5): its middle and its half widths, for the mist over it at Dusk.
+  spots.bog = LAND.bog ? [...sxy(LAND.bog[0], LAND.bog[1]), LAND.bog[2], LAND.bog[3]] : null;
   // The light on the foothills at Dusk (E5j), after the evening light in TJ's photographs: the sun is low
   // in the west, so a hill's crest and the west end of its skyline catch it and the rest is in shade.
   // For each pixel of the picture: how much of that warm rim it catches (1 to 15: the few pixels below a

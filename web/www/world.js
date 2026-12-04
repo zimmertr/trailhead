@@ -524,6 +524,8 @@ export function makeWorld() {
   const [FX0, FX1] = span(W.fog, 72), [DX0, DX1] = span(W.deck, 14);
   // The veils as one flat table, seven of 256: entry (l - 1) * 256 + c is colour c through veil l.
   const VEIL = new Uint8Array(7 * 256); FOGV.forEach((t, k) => VEIL.set(t, k * 256));
+  // The mist over the bog at Dusk (round 8, L5): the four faintest of the fog's veils, and its shape, made once the page is idle.
+  const BOGV = FOGV.slice(0, 4); let bogT = null; (window.requestIdleCallback || setTimeout)(() => { bogT = bogTex(); });
   // How many pixels the headlamp, the mist over the bog and the rivers' flecks drew in the last frame, for the browser suite.
   const DREW = { pool: 0, cap: 0, bog: 0, flecks: 0 }; window.__light = DREW;
   // A drizzle streak's colour over each colour: grey over light ones, pale over dark ones.
@@ -1061,6 +1063,7 @@ export function makeWorld() {
       if (DEBUG.mist && sky.fog > 0.01) fogPass(fb, VW, VH, ox, oy, W.fog, gNow, gWet, wetOn, VEIL, sky, env.hideMe ? null : here, sky.fog * 8 / 255, FX0, FX1);
       if (DEBUG.clouds && sky.deck > 0.06) deckPass(fb, VW, VH, ox, oy, W.deck, VEIL, CHURN, sky, t, sky.deck * 7.4 / 255 / 255, DX0, DX1);
       if (DEBUG.mist) crit.mist(scr, ox, oy, t, env.hideMe ? null : here);
+      DREW.bog = DEBUG.mist && env.mix > 0.3 && bogT && spots.bog ? bogMist(fb, VW, VH, ox, oy, spots.bog, bogT, BOGV, smooth(0.3, 0.9, env.mix), t) : 0;
       if (DEBUG.clouds && sky.rain > 0.02) drizzle(scr, ox, oy, t, sky, W.fog, W.deck, frontAt, STREAK);
       // The conditions board's weather, the tide and the cats, when they are in the view (round 8, F2).
       if (DEBUG.clouds && frontAt(oy + VH / 2, sky) > ox + 40) { if (sky.deck > 0.5) saw('marine'); if (sky.rain > 0.5) saw('rain'); }
@@ -1212,6 +1215,32 @@ function lampPool(fb, VW, VH, ox, oy, x, y, bx, by, k, LIT, D, WW, WH, v) {
       const d = (1 - e) * k; if (bayer(wx, wy) >= d * 1.3) continue;
       if (Math.abs(D[wy * WW + wx] - v) > ahead + 16) continue;
       const i = sy * VW + sx; fb[i] = LIT[d > 0.6 ? 2 : d > 0.3 ? 1 : 0][fb[i]]; n++;
+    }
+  }
+  return n;
+}
+
+// Mist over the bog (round 8, L5): at Dusk a low mist gathers over the rainforest's bog and drifts off east
+// between the trees, reaching well past the clearing, since the bog is small among tall trees and a mist that
+// kept to it would not read. It is the fog's own veils, so the trees show through and it turns lilac with the
+// light as the map's other mist does. Its shape is slow noise worked out once (bogTex, when the page is idle)
+// on a grid that wraps from east to west, read as it drifts, so a frame asks for no noise of its own.
+const BOGW = 128, BOGH = 48;
+function bogTex() {
+  const T = new Float32Array(BOGW * BOGH);
+  for (let y = 0; y < BOGH; y++) for (let x = 0; x < BOGW; x++) { const f = a => fbm(a / 18, y / 5, 991, 3); T[y * BOGW + x] = ((BOGW - x) * f(x) + x * f(x - BOGW)) / BOGW; }
+  return T;
+}
+function bogMist(fb, VW, VH, ox, oy, B, T, V, k, t) {
+  const cx = B[0] + 12, cy = B[1] + 1, RX = B[2] * 2.4 + 30, RY = B[3] + 7, drift = Math.floor(t * 3);
+  const x0 = Math.max(ox, Math.floor(cx - RX * 1.2)), x1 = Math.min(ox + VW, Math.ceil(cx + RX * 1.5)), y0 = Math.max(oy, Math.floor(cy - RY * 1.6)), y1 = Math.min(oy + VH, Math.ceil(cy + RY * 1.3));
+  let n = 0;
+  for (let y = y0; y < y1; y++) {
+    const ny = (y - cy) / RY, row = (((y % BOGH) + BOGH) % BOGH) * BOGW, out = (y - oy) * VW - ox;
+    for (let x = x0; x < x1; x++) {
+      const nx = (x - cx) / RX, r = Math.sqrt(nx * nx + ny * ny), d = ((1 - r) * 1.3 + (T[row + ((((x - drift) % BOGW) + BOGW) % BOGW)] - 0.5) * 1.6) * k;
+      if (d < 0.18 || (d < 0.3 && bayer(x, y) > 0.5)) continue;
+      const i = out + x; fb[i] = V[d > 0.85 ? 3 : d > 0.55 ? 2 : d > 0.3 ? 1 : 0][fb[i]]; n++;
     }
   }
   return n;
