@@ -50,7 +50,16 @@ export async function fresh(page: Page, hash: string): Promise<void> {
 // about: a thrown error, a console error or warning, a file that isn't there.
 export async function open(page: Page, address: string): Promise<string[]> {
   const problems: string[] = []
+  // A module the page was still fetching when the test sent it to another address: Firefox says its load failed,
+  // as a warning from the page being left (round 8, K6: the page fetches the off-route page's code once it is idle,
+  // and a test that goes elsewhere within a second cut it short). Passed over only from the moment a new page is
+  // asked for until it has loaded, so a module that fails on a page that stays put still counts; one that 404s is
+  // caught below either way.
+  let leaving = false
+  page.on('request', (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) leaving = true })
+  page.on('load', () => { leaving = false })
   page.on('console', (message) => {
+    if (leaving && message.type() === 'warning' && /^\[JavaScript Warning: "Loading failed for the module with source /.test(message.text())) return
     if ((message.type() === 'error' || message.type() === 'warning') && !ENGINE_NOTES.some((note) => note.test(message.text()))) problems.push(`console ${message.type()}: ${message.text()}`)
   })
   page.on('pageerror', (error) => problems.push(`page: ${error.message}`))
