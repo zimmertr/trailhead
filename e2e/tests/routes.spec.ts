@@ -3,6 +3,20 @@
 import { type Page, expect, test } from '@playwright/test'
 import { open, info, scrub, watch } from './support.ts'
 
+// The words the tests compare against, read from the game's own tables in the page (round 8, K5): each card's
+// title by its id, each summit's name, the route bar's home button on the map and on a climb, the lines a scene
+// that holds him shows, and the words of base camp's menu and the board.
+type Said = { cards: Record<string, string>; projects: Record<string, string>; order: string[]; home: string[]; wait: Record<string, string>; climbed: string; walkOut: string; broken: string; dest: Record<string, string>; board: Record<string, string> }
+const said = (page: Page) => page.evaluate(async (path) => {
+  type Words = { CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }>; SPIRE_ORDER: string[]; DEST_NAMES: Record<string, string>; UI: { home: string[]; wait: Record<string, string>; broken: string; card: { climbed: string; walkOut: string }; map: { lake: [string]; stack: [string]; spires: [string] }; kiosk: { lakeDone: string; stackDone: string; summits: (n: number) => string } } }
+  const W = (await import(path)) as Words
+  const titles = (o: Record<string, { title?: string; name?: string }>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.title ?? v.name ?? '']))
+  return { cards: titles(W.CARDS), projects: titles(W.PROJECTS), order: W.SPIRE_ORDER, home: W.UI.home, wait: W.UI.wait, climbed: W.UI.card.climbed, walkOut: W.UI.card.walkOut, broken: W.UI.broken, dest: W.DEST_NAMES,
+    board: { lake: W.UI.kiosk.lakeDone, stack: W.UI.kiosk.stackDone, spires: W.UI.kiosk.summits(1), lakeName: W.UI.map.lake[0], stackName: W.UI.map.stack[0], spiresName: W.UI.map.spires[0] } }
+}, '/content.js') as Promise<Said>
+// Where he is, in one value a poll can compare.
+const where = async (page: Page) => { const i = await info(page); return { route: i?.route, p: i?.p, scene: i?.scene } }
+
 test('the Trailhead draws the map', async ({ page }) => {
   const problems = await open(page, '/')
   await watch(page)
@@ -101,6 +115,28 @@ test('Glissade to camp sets off at once from inside the binoculars', async ({ pa
   const before = (await info(page))?.p ?? 0
   await page.locator('#card-go').click()
   await expect.poll(async () => ((await info(page))?.p ?? 0) - before, { timeout: 1_500 }).toBeGreaterThan(0.01)
+  expect(problems).toEqual([])
+})
+
+// The route bar's Trailhead button is the way home that is always on screen (PRD, requirement 7). Part way up the
+// peak it takes him back to the junction; on a climb it says Camp and takes him back to base camp, with the camp's
+// menu of summits up. Round 8, K5.
+test('the Trailhead button takes him home from part way up a route, and to camp from a climb', async ({ page }) => {
+  const problems = await open(page, '/?route=stack&p=0.5&arrive=0')
+  const words = await said(page)
+  await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).not.toBe('world')
+  await expect(page.locator('#home')).toHaveText(words.home[0]!)
+  await page.locator('#home').click()
+  await expect.poll(() => where(page), { timeout: 15_000 }).toEqual({ route: 'lake', p: 0, scene: 'world' })
+  await page.evaluate(() => { location.hash = 'sideproject-spires/bluebird' })
+  await expect(page.locator('#card-title')).toHaveText(words.projects.bluebird!, { timeout: 15_000 })
+  await expect(page.locator('#home')).toHaveText(words.home[1]!)
+  await page.locator('#home').click()
+  await expect.poll(async () => (await where(page)).route, { timeout: 15_000 }).toBe('spires')
+  await expect(page.locator('#card-title')).toHaveText(words.cards['base-camp']!)
+  await expect(page.locator('#card-menu .plank')).toHaveCount(words.order.length + 1)
+  await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).toBe('camp')
+  await expect(page.locator('#home')).toHaveText(words.home[0]!)
   expect(problems).toEqual([])
 })
 
