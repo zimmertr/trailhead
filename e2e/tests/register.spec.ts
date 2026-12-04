@@ -1,0 +1,196 @@
+// The Trailhead's register and conditions board (round 8, K1): the box and its book, the one
+// click target, the board's Observed and Reported lists, its notice and what counts as observed.
+import { expect, test } from '@playwright/test'
+import { open, info, axe, found, watch } from './support.ts'
+
+test('the trail register opens from its address', async ({ page }) => {
+  const problems = await open(page, '/#register')
+  await watch(page)
+  await expect(page.locator('#book')).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+// The register opens on the box seen from a step back (B01): the book zooms into its pages, Close the book
+// zooms back out to the box, and the map on the back wall opens the trail map.
+test('the register book opens to its pages and closes back to the box, and its map opens the trail map', async ({ page }) => {
+  const problems = await open(page, '/#register')
+  const book = page.locator('#book .spot.open')
+  await expect(book).toBeVisible({ timeout: 10_000 })
+  await book.click()
+  await expect(page.locator('#book .page.right')).toBeVisible()
+  await page.locator('#book-x').click()
+  await expect(page.locator('#book .page')).toHaveCount(0)
+  await expect(book).toBeVisible()
+  expect(await axe(page).then(found)).toEqual([])
+  await page.locator('#book .spot.map').click()
+  await expect(page.locator('#sheet')).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+// Round 8, F1: the register's box and the conditions board beside it are one thing to click on the map. Either
+// end of it carries the register's name and opens the register's scene, where the notebook, the conditions
+// and the map open from.
+test('the register and the conditions board are one click target that opens the register', async ({ page }) => {
+  const problems = await open(page, '/')
+  await page.locator('#fork-x').click()
+  await expect.poll(() => page.evaluate(() => window.__api.hitAt('register')), { timeout: 15_000 }).not.toBeNull()
+  expect(await page.evaluate(() => window.__api.hitAt('kiosk'))).toBeNull()
+  const [x, y] = (await page.evaluate(() => window.__api.hitAt('register'))) as [number, number]
+  const scale = await page.evaluate(() => (window.__info as unknown as { S: number }).S / (window.devicePixelRatio || 1))
+  // Its left end is the register's box, its right end the board: 44 map pixels across.
+  for (const dx of [3, 40]) {
+    await page.mouse.move(x + dx * scale, y + 12 * scale)
+    await expect(page.locator('#tip')).toHaveText('Trail register')
+  }
+  await page.mouse.click(x + 40 * scale, y + 12 * scale)
+  await expect(page.locator('#book')).toBeVisible({ timeout: 15_000 })
+  for (const part of ['.spot.open', '.spot.map', '.notice']) await expect(page.locator('#book ' + part)).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+// Round 8, F2: the conditions board sorts what lives and happens here in two lists. Observed holds what has
+// been on the screen this visit and Reported the rest, so each thing is in one of them and never in both.
+test('the conditions board lists what has been seen as Observed and the rest as Reported', async ({ page }) => {
+  const problems = await open(page, '/')
+  type Seer = { __api: { saw: () => Set<string> } }
+  const saw = (name: string) => page.evaluate((n) => (window as unknown as Seer).__api.saw().has(n), name)
+  // The two cats live at the kiosk, in the first view. The forest's owl is a scene away, and the cap cloud
+  // that forms on Mount Monolith in the first seconds is across the map until the view goes there.
+  await expect.poll(() => saw('cats'), { timeout: 15_000 }).toBe(true)
+  expect(await saw('lens')).toBe(false)
+  expect(await saw('owl')).toBe(false)
+  await page.evaluate(() => window.__api.showEvent('lens'))
+  await expect.poll(() => saw('lens'), { timeout: 20_000 }).toBe(true)
+  await page.evaluate(() => { location.hash = 'kiosk' })
+  const seen = page.locator('#sheet .board .seen'), told = page.locator('#sheet .board .told')
+  await expect(seen.locator('dt')).toHaveText('Observed')
+  await expect(told.locator('dt')).toHaveText('Reported')
+  await expect(seen.locator('li').filter({ hasText: 'Two cats at this kiosk' })).toHaveCount(1)
+  await expect(seen.locator('li').filter({ hasText: /cap cloud/i })).toHaveCount(1)
+  await expect(told.locator('li').filter({ hasText: /cap cloud/i })).toHaveCount(0)
+  await expect(told.locator('li').filter({ hasText: 'An owl in the forest' })).toHaveCount(1)
+  await expect(seen.locator('li').filter({ hasText: /owl/i })).toHaveCount(0)
+  expect(problems).toEqual([])
+})
+
+// The trail conditions and the trail register are one place (round 6, note 23): C opens the board over the
+// register box, Escape puts the board away, and the notice on the box's back wall brings it back.
+test('C opens the trail conditions over the register, and its notice opens them again', async ({ page }) => {
+  const problems = await open(page, '/')
+  await page.keyboard.press('KeyC')
+  await expect(page.locator('#sheet .board')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeHidden()
+  const notice = page.locator('#book .notice')
+  await expect(notice).toBeVisible({ timeout: 10_000 })
+  await notice.click()
+  await expect(page.locator('#sheet .board')).toBeVisible()
+  await page.waitForTimeout(1000)
+  expect(await axe(page).then(found)).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// Round 8, H9: a tap on a line under Reported closes the board and moves the view to where that thing lives
+// or happens, and starts nothing. The board is up in the register's scene, so the tap goes back out to the map first.
+test('a tap on a reported line closes the board and moves the view there, without starting anything', async ({ page }) => {
+  type Board = { __api: { saw: () => Set<string>; scene: () => string } }
+  const problems = await open(page, '/')
+  const view = async () => (await info(page))?.o ?? null
+  const before = await view()
+  await page.evaluate(() => { location.hash = 'kiosk' })
+  await expect.poll(() => page.evaluate(() => (window as unknown as Board).__api.scene()), { timeout: 15_000 }).toBe('register')
+  const told = page.locator('#sheet .board .told')
+  // The map knows a place for every reported line, so every one is a button.
+  await expect(told.locator('li button').first()).toBeVisible()
+  expect(await told.locator('li button').count()).toBe(await told.locator('li').count())
+  // The Spires' line: the board closes, the map comes back and the view goes up to the Spires.
+  await told.locator('li button').filter({ hasText: /at Sideproject Spires/ }).click()
+  await expect(page.locator('#sheet')).toBeHidden()
+  await expect.poll(() => page.evaluate(() => (window as unknown as Board).__api.scene()), { timeout: 15_000 }).toBe('world')
+  await expect.poll(async () => { const o = await view(); return o && before ? before.y - o.y : 0 }, { timeout: 10_000 }).toBeGreaterThan(100)
+  // Nothing was started: none of the line's events has been on the screen (the first comes 26 seconds in).
+  for (const id of ['rockfall', 'calve', 'pair']) expect(await page.evaluate((k) => (window as unknown as Board).__api.saw().has(k), id), id).toBe(false)
+  expect(problems).toEqual([])
+})
+
+// Round 8, H10: a thing counts as observed only when it is clear of the page's own panels.
+test('a thing behind one of the page\'s panels does not count as observed', async ({ page }) => {
+  type Cover = { __api: { coveredAt: (x: number, y: number) => boolean; saw: () => Set<string>; trigger: (id: string) => boolean; showEvent: (id: string) => number } }
+  const problems = await open(page, '/')
+  const covered = (x: number, y: number) => page.evaluate(([a, b]) => (window as unknown as Cover).__api.coveredAt(a ?? 0, b ?? 0), [x, y])
+  const seen = (id: string) => page.evaluate((k) => (window as unknown as Cover).__api.saw().has(k), id)
+  const start = (id: string) => page.evaluate((k) => { const w = window as unknown as Cover; w.__api.showEvent(k); return w.__api.trigger(k) }, id)
+  // The junction's placard covers its own part of the view, and the middle of the view is clear.
+  const box = await page.locator('#fork .placard').boundingBox()
+  const size = page.viewportSize()
+  if (!box || !size) throw new Error('the junction\'s placard is not on the page')
+  const mid: [number, number] = [size.width / 2, size.height / 2 - 40]
+  await expect.poll(() => covered(box.x + box.width / 2, box.y + box.height / 2), { timeout: 5_000 }).toBe(true)
+  expect(await covered(...mid)).toBe(false)
+  // With the Keys sheet up nothing behind it counts: a rockfall in the middle of the view comes and goes unobserved.
+  await page.keyboard.press('KeyK')
+  await expect(page.locator('#sheet')).toBeVisible()
+  await expect.poll(() => covered(...mid), { timeout: 5_000 }).toBe(true)
+  expect(await start('rockfall')).toBe(true)
+  await page.waitForTimeout(7500)
+  expect(await seen('rockfall')).toBe(false)
+  // The sheet closed, the next one is observed.
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeHidden()
+  await expect.poll(() => covered(...mid), { timeout: 5_000 }).toBe(false)
+  expect(await start('rockfall')).toBe(true)
+  await expect.poll(() => seen('rockfall'), { timeout: 10_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
+// Round 8, H11: the notice in the register's scene says how much of the board has been observed, under the
+// checklist's count, and all of its lines fit on the card on a desktop and on a phone.
+test('the register\'s notice counts what has been observed, and its lines fit the card', async ({ page }) => {
+  type Board = { __api: { saw: () => Set<string> } }
+  for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size)
+    const problems = await open(page, '/')
+    await page.keyboard.press('KeyC')
+    await expect(page.locator('#sheet .board')).toBeVisible()
+    await page.keyboard.press('Escape')
+    const notice = page.locator('#book .notice')
+    await expect(notice).toBeVisible({ timeout: 10_000 })
+    const lines = notice.locator('span')
+    await expect(lines).toHaveCount(3)
+    await expect(lines.nth(1)).toHaveText(/^Field checklist: \d+ of \d+ found$/)
+    const count = /^(\d+) of (\d+) observed$/.exec(await lines.nth(2).innerText())
+    expect(count, 'the count line').not.toBeNull()
+    // One thing for every name on the board, and those of them the game has reported are the observed ones
+    // (it also reports a few that the board does not list, the ravens over the meadow for one).
+    const [n, of] = await page.evaluate(async () => {
+      const { W } = await import(new URL('./words.js', location.href).href) as { W: { UI: { kiosk: { sightings: { who: Record<string, string> }[] } } } }
+      const names = W.UI.kiosk.sightings.flatMap((s) => Object.keys(s.who)), saw = (window as unknown as Board).__api.saw()
+      return [names.filter((k) => saw.has(k)).length, names.length]
+    })
+    expect([Number(count?.[1]), Number(count?.[2])]).toEqual([n, of])
+    expect(of).toBeGreaterThan(40)
+    // Nothing is cut off: the card is as tall as its words.
+    expect(await notice.evaluate((n) => n.scrollHeight - n.clientHeight), 'words cut off at ' + size.width).toBeLessThanOrEqual(0)
+    expect(problems).toEqual([])
+  }
+})
+
+// Round 8, H12: the pointer on either the register's box or the board lights the one outline round both, and
+// it goes out when the pointer leaves the pair.
+test('the pointer on the register or the board lights one outline round both', async ({ page }) => {
+  type Pair = { __pair: () => number }
+  const problems = await open(page, '/')
+  await page.locator('#fork-x').click()
+  await expect.poll(() => page.evaluate(() => window.__api.hitAt('register')), { timeout: 15_000 }).not.toBeNull()
+  const [x, y] = (await page.evaluate(() => window.__api.hitAt('register'))) as [number, number]
+  const scale = await page.evaluate(() => (window.__info as unknown as { S: number }).S / (window.devicePixelRatio || 1))
+  const lit = () => page.evaluate(() => (window as unknown as Pair).__pair())
+  expect(await lit()).toBe(0)
+  for (const dx of [3, 40]) {
+    await page.mouse.move(x + dx * scale, y + 12 * scale)
+    await expect.poll(lit, { timeout: 5_000 }).toBeGreaterThan(0.9)
+    await page.mouse.move(x - 30 * scale, y - 30 * scale)
+    await expect.poll(lit, { timeout: 5_000 }).toBeLessThan(0.1)
+  }
+  expect(problems).toEqual([])
+})
