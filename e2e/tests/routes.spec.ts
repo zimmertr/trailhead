@@ -349,6 +349,57 @@ test('the debug panel\'s Break this scene puts him on the off-route page and say
   await washedOut(page, words, thrown)
 })
 
+// The addresses a link can carry (round 8, K5): a place's own address sets him on its route with no card up, the
+// Spires' opens base camp, round 3's addresses for the lake and the peak open the same cards as the new ones and
+// the address is rewritten to the new one, and a leading slash is let pass. The page of text opened from a card
+// goes back to that card with its own Back button, and the browser's Back from a card goes to the Trailhead.
+test('addresses that name a place, old addresses, and Back from the page of text and from a card', async ({ page }) => {
+  const problems = await open(page, '/#proficiency-peak')
+  const words = await said(page)
+  const go = (hash: string) => page.evaluate((h) => { location.hash = h }, hash)
+  const card = page.locator('#card'), title = page.locator('#card-title'), hash = () => page.evaluate(() => decodeURIComponent(location.hash))
+  await expect.poll(() => where(page)).toEqual({ route: 'stack', p: 0, scene: 'world' })
+  await expect(card).toBeHidden()
+  await go('reflection-lake')
+  await expect.poll(() => where(page), { timeout: 10_000 }).toEqual({ route: 'lake', p: 0, scene: 'world' })
+  await expect(card).toBeHidden()
+  await go('sideproject-spires')
+  await expect(title).toHaveText(words.cards['base-camp']!, { timeout: 15_000 })
+  await expect(card).toBeVisible()
+  expect((await where(page)).route).toBe('spires')
+  for (const [old, now, id] of [['about-lake/who', 'reflection-lake/who', 'who'], ['the-stack/summit', 'proficiency-peak/summit', 'summit']] as const) {
+    await go(old)
+    await expect(title).toHaveText(words.cards[id]!, { timeout: 15_000 })
+    await expect(card).toBeVisible()
+    await expect.poll(hash).toBe(`#${now}`)
+  }
+  await go('/page')
+  await expect(page.locator('#plain')).toBeVisible()
+  // From a card, P opens the page of text and its Back button goes back to the card, at its address.
+  await go('reflection-lake/who')
+  await expect(page.locator('#plain')).toBeHidden()
+  await expect(title).toHaveText(words.cards.who!, { timeout: 15_000 })
+  await page.keyboard.press('KeyP')
+  await expect(page.locator('#plain')).toBeVisible()
+  await expect.poll(hash).toBe('#page')
+  await page.locator('#plain .band button').click()
+  await expect(page.locator('#plain')).toBeHidden()
+  await expect(card).toBeVisible()
+  await expect(title).toHaveText(words.cards.who!)
+  await expect.poll(hash).toBe('#reflection-lake/who')
+  // The browser's Back from a card opened at the Trailhead goes back to the Trailhead, with no card up.
+  await page.goto('/?arrive=0')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await go('proficiency-peak/summit')
+  await expect(title).toHaveText(words.cards.summit!, { timeout: 15_000 })
+  await expect(card).toBeVisible()
+  await page.goBack()
+  await expect.poll(() => where(page), { timeout: 15_000 }).toEqual({ route: 'lake', p: 0, scene: 'world' })
+  await expect(card).toBeHidden()
+  expect(await hash()).toBe('')
+  expect(problems).toEqual([])
+})
+
 test('an address that is off route still draws', async ({ page }) => {
   const problems = await open(page, '/#no-such-trail')
   await watch(page)
