@@ -113,3 +113,16 @@ for (const [p, scene] of [[0.99, 'camp'], [0.945, 'approach']] as [number, strin
     expect(problems).toEqual([])
   })
 }
+
+// Round 8, L13: a roped pair on a tower. They come on some visits by the dice, and the debug panel's start button
+// sends a party up a tower now; the leader's red jacket shows on the wall, high over camp.
+test('a roped pair climbs a tower when the start button sends one', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Start = { __api: { trigger: (n: string) => boolean; can: (n: string) => boolean } }
+  const problems = await openAt(page, 'spires', 0.99, 'camp')
+  expect(await page.evaluate(() => (window as unknown as Start).__api.can('climbers'))).toBe(true)
+  expect(await page.evaluate(() => (window as unknown as Start).__api.trigger('climbers'))).toBe(true)
+  await page.waitForTimeout(1000)
+  expect(await count(page, [[222, 78, 44]], [0, 0, 1, 0.6])).toBeGreaterThan(2)
+  expect(problems).toEqual([])
+})

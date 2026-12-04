@@ -68,6 +68,28 @@ export function ropeCoil() {
   return b;
 }
 
+// A climber on a far wall (round 8, L13), seen from behind at a few pixels tall: a helmet, a jacket with a pack, arms
+// and legs spread on the rock in the two holds a climber moves between, the hand that goes up next changing
+// sides. Its foot is the harness, where the rope ties in.
+const CLIMBER = [['h...h', '.hH..', '..JJ.', '..JJ.', '.l.l.', 'l...l'], ['....h', 'h.Hh.', '.hJJ.', '..JJ.', '.l.l.', '.l..l']];
+function climber(helmet, jacket) {
+  const C = { H: helmet, J: jacket, h: jacket, l: R.navy[1] };
+  return CLIMBER.map(rows => { const b = new BM(5, 6); b.ox = 2; b.oy = 3; rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') b.set(x, y, C[ch]); })); return b; });
+}
+// The roped pair (round 8, L13): on some visits a party is on one of the towers, any of the six. They climb it in
+// pitches, slowly: the leader goes up a pitch while the second holds the rope, then the second follows to just
+// below the leader, and once at the top they stay there. The rope hangs between them in a slack curve. u: seconds
+// since they were first seen.
+const PITCH = 22, LEAD = 13;
+function party(scr, g, u, who) {
+  const foot = g.by - g.h * 0.3, end = g.top + g.h * 0.2, len = (foot - end) / 4, n = Math.floor(u / PITCH), f = u / PITCH - n;
+  const lead = Math.min(foot - end, len * (n + smooth(0, LEAD / PITCH, f))), second = Math.min(foot - end - 8, Math.max(0, len * (n - 1 + smooth(LEAD / PITCH, 1, f)) + len - 8));
+  const at = d => [Math.round(g.x - g.w * 0.13 + 3 * Math.sin((foot - d) / 17)), Math.round(foot - d)];
+  const [lx, ly] = at(lead), [sx, sy] = at(Math.min(second, lead - 8)), moving = f < LEAD / PITCH ? 0 : 1, beat = Math.floor(u * 1.6) & 1;
+  for (let k = 1; k < 12; k++) { const q = k / 12, x = Math.round(lx + (sx - lx) * q + 2 * Math.sin(Math.PI * q)), y = Math.round(ly + (sy - ly) * q); scr.set(x, y, R.blaze[2]); }
+  scr.put(who[0][lead < foot - end && !moving ? beat : 0], lx, ly, false); scr.put(who[1][lead < foot - end && moving ? beat : 1], sx, sy, false);
+}
+
 // A goat out in the middle distance: the same cream animal as the big one in fauna.js, drawn to a few
 // pixels. pose: 'stand', 'look' with the head up, 'graze' with it down.
 function farGoat(pose, kid) {
@@ -311,6 +333,10 @@ export function makeCamp() {
   ['.XX.XX.', 'XoXXXXX', 'XXXXXXx', '.XXXXx.', '..XXx..', '...x...'].forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') heart.set(x + 1, y + 1, ch === 'o' ? R.red[2] : ch === 'x' ? R.red[0] : R.red[1]); }));
   outline(heart, INK);
   const tent = dome('tent'), pot = stove(), flags = [makeFlag(0), makeFlag(1)], axe = iceAxe(), rope = ropeCoil();
+  // The roped pair on a tower (round 8, L13): on about two visits in five, by the dice as he arrives. climbers.k:
+  // which tower; at: when they were first drawn.
+  const pair = [climber(R.white[1], R.red[1]), climber(R.yellow[1], R.jay[2])]; let climbers = null;
+  const rollClimbers = (yes = Math.random() < 0.4) => { climbers = yes ? { k: Math.floor(Math.random() * SPIRES.length), at: null } : null; };
   // At Dusk the tent glows from inside, as the map's does (round 8, E1): the fabric warm, brightest low down
   // and at the door.
   const tentLit = dome('tent'); for (let j = 0; j < tentLit.h; j++) for (let i = 0; i < tentLit.w; i++) { const k = j * tentLit.w + i, v = tentLit.d[k]; if (v && v !== INK) tentLit.d[k] = v === R.navy[0] || (j > tentLit.h * 0.55 && bayer(i, j) < (j / tentLit.h - 0.4) * 1.6) ? R.lamp[1] : R.lamp[0]; }
@@ -329,7 +355,9 @@ export function makeCamp() {
     dur: () => 1.4,
     stops: () => [{ id: 'base-camp', at: 1 }],
     elev: () => 0,
-    enter(scr) { fit(scr); sat = null; },
+    enter(scr) { fit(scr); sat = null; rollClimbers(); },
+    // The debug panel's start button: a party sets out up a tower now.
+    trigger(name) { if (name !== 'climbers') return false; rollClimbers(true); return true; },
     focus: () => focus,
     // Where each tower's name goes, for the page to label them.
     // A tower he has climbed carries a flag, and its name sits above the flag.
@@ -369,6 +397,7 @@ export function makeCamp() {
         const age = frac(t * 0.42 + k / 14 + g.x * 0.01), x = Math.round(g.x + 2 + age * (20 + (k % 4) * 5)), y = Math.round(g.top + 1 - Math.sin(age * 2.6) * 3 + (k % 3) - age * 2);
         if (age < 0.55 || bayer(x, y) > (age - 0.55) / 0.45) scr.set(x, y, age < 0.3 ? R.snow[4] : R.snow[3]);
       }
+      if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; party(scr, g, t - climbers.at, pair); }
       // The tent, the stove and its smoke, flags on the tops he has stood on.
       const [cx, cy] = camp;
       scr.put(env.mix > 0.5 ? tentLit : tent, cx - 12, cy, false); scr.put(pot, cx + 9, cy + 3, false);
