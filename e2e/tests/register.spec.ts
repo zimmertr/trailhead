@@ -1,7 +1,7 @@
 // The Trailhead's register and conditions board (round 8, K1): the box and its book, the one
 // click target, the board's Observed and Reported lists, its notice and what counts as observed.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, axe, found, watch } from './support.ts'
+import { origin, open, info, axe, found, watch } from './support.ts'
 
 test('the trail register opens from its address', async ({ page }) => {
   const problems = await open(page, '/#register')
@@ -257,5 +257,53 @@ test('Clear my flags clears the routes, the finds, the cairn and the all-done no
   // Opening the board is itself a find, the only one now.
   await expect(page.locator('#sheet .checks li.got')).toHaveCount(1)
   expect(Object.keys(JSON.parse((await stored(page, 'trailhead.found')) ?? '{}'))).toEqual(['kiosk'])
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the register is the reward for finishing all three. Until then its left-hand page is TJ's list of what
+// is still to do; after, it is a form, typing in it is not taken for the game's keys (an M would open the trail map,
+// an F photo mode), an empty field does not sign, and the entry is kept in the browser and waits on the right-hand
+// page for TJ. Opened again, the page thanks the visitor instead of asking again.
+test('the register is signed once all three are done, and the entry stays', async ({ page }) => {
+  const problems = await open(page, '/#register')
+  const w = await said(page)
+  const left = page.locator('#book .page.left'), right = page.locator('#book .page.right')
+  const book = async () => { await page.locator('#book .spot.open').click({ timeout: 15_000 }); await expect(right).toBeVisible() }
+  await book()
+  await expect(left.locator('.todo')).toHaveCount(3)
+  await expect(left.locator('.todo .box')).toHaveCount(3)
+  await expect(left.locator('.field')).toHaveCount(0)
+  await page.goto(`${origin}/?done=lake,stack,spires#register`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await book()
+  const name = left.locator('input.field'), note = left.locator('textarea.field'), sign = left.locator('button[type="submit"]')
+  await expect(name).toBeVisible()
+  await expect(note).toBeVisible()
+  // Empty, it does not sign.
+  await sign.click()
+  await name.pressSequentially('Mel')
+  await expect(page.locator('#sheet')).toBeHidden()
+  await sign.click()
+  expect(await stored(page, 'trailhead.register')).toBeNull()
+  await note.pressSequentially('Fine trail')
+  await expect(page.locator('#sheet')).toBeHidden()
+  expect(await page.evaluate(() => document.documentElement.classList.contains('photo'))).toBe(false)
+  await expect(name).toHaveValue('Mel')
+  await expect(note).toHaveValue('Fine trail')
+  await sign.click()
+  await expect(page.locator('#toast')).toHaveText(w.signed)
+  expect(JSON.parse((await stored(page, 'trailhead.register')) ?? '[]')).toEqual([expect.objectContaining({ name: 'Mel', note: 'Fine trail' })])
+  const mine = right.locator('.hand').filter({ has: page.locator('.who', { hasText: /^Mel$/ }) })
+  await expect(mine).toHaveCount(1)
+  await expect(mine.locator('.pending')).toHaveCount(1)
+  await expect(left).toContainText(w.thanks)
+  await expect(left.locator('.field')).toHaveCount(0)
+  // Another visit: the page thanks them, and the entry is still waiting on the right.
+  await page.reload()
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await book()
+  await expect(left).toContainText(w.thanks)
+  await expect(left.locator('.field')).toHaveCount(0)
+  await expect(right.locator('.hand').filter({ has: page.locator('.who', { hasText: /^Mel$/ }) }).locator('.pending')).toHaveCount(1)
   expect(problems).toEqual([])
 })
