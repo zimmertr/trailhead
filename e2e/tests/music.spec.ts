@@ -162,3 +162,32 @@ test('the tune, the set and Sound off are kept between visits, and the clock is 
   expect(await mode()).toBe('auto')
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: the tune and the set change only at the bottom of a fade, never in the middle of a bar (ENGINE.md,
+// Music). __set().lowAt is how loud the music was at the moment the tune last changed: a change of place fades it
+// out first, and so does a tune picked by hand.
+test('the music changes only at the bottom of a fade', async ({ page, browserName }) => {
+  test.skip(!heard(browserName), 'this engine plays no sound here, so the music never fades')
+  type Band = { __set: () => { lowAt: number | null }; __api: { jumpTo: (n: string) => Promise<boolean> } }
+  const problems = await open(page, '/')
+  const low = () => page.evaluate(() => (window as unknown as Band).__set().lowAt)
+  const button = page.locator('#b-track')
+  await button.click()
+  await expect.poll(() => page.evaluate(() => window.__sound()), { timeout: 5_000 }).toBe(true)
+  expect(await low()).toBeNull()
+  // A change of place: the forest's tune.
+  const before = await button.innerText()
+  expect(await page.evaluate(() => (window as unknown as Band).__api.jumpTo('forest'))).toBe(true)
+  await expect.poll(low, { timeout: 10_000 }).not.toBeNull()
+  expect(await button.innerText()).not.toBe(before)
+  const first = await low()
+  expect(first).toBeLessThan(0.02)
+  // A tune picked by hand, through the quick fade.
+  const w = await words(page)
+  const menu = await menuOpen(page)
+  await menu.getByRole('menuitemradio', { name: w.tracks[0] ?? '', exact: true }).click()
+  await expect(button).toContainText(w.tracks[0] ?? '')
+  await expect.poll(low, { timeout: 5_000 }).not.toBe(first)
+  expect(await low()).toBeLessThan(0.02)
+  expect(problems).toEqual([])
+})
