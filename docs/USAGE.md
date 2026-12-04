@@ -11,7 +11,7 @@ What a visitor and TJ see, and what to do when it breaks.
 ## What TJ sees
 
 - The admin panel on its home-network host: one placeholder page until the summit register arrives.
-- `GET /version.json` on the site, `/api/version` on the API and `/version` on the panel: the running version and commit.
+- `GET /version.json` on the site, `/api/version` on the API and `/version` on the panel: the running version and commit. The site's also carries the build time, which the trail conditions board shows.
 - The fetcher's runs in the CronJob's history, one structured log line per repo.
 
 ## When it breaks
