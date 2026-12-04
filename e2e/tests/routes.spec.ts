@@ -1,17 +1,17 @@
 // The opening and the routes (round 8, K1): he runs in as the page opens, every route draws,
 // the lake's scenes load as he needs them, he carries on up the Spires' trail when sent on, and the off-route page.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, scrub, watch, spotOf } from './support.ts'
+import { origin, LIVE, open, info, scrub, watch, spotOf } from './support.ts'
 
 // The words the tests compare against, read from the game's own tables in the page (round 8, K5): each card's
 // title by its id, each summit's name, the route bar's home button on the map and on a climb, the lines a scene
 // that holds him shows, and the words of base camp's menu and the board.
-type Said = { cards: Record<string, string>; projects: Record<string, string>; order: string[]; home: string[]; wait: Record<string, string>; climbed: string; walkOut: string; broken: string; dest: Record<string, string>; board: Record<string, string> }
+type Said = { cards: Record<string, string>; projects: Record<string, string>; order: string[]; home: string[]; wait: Record<string, string>; climbed: string; walkOut: string; broken: string; breakScene: string; dest: Record<string, string>; board: Record<string, string> }
 const said = (page: Page) => page.evaluate(async (path) => {
-  type Words = { CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }>; SPIRE_ORDER: string[]; DEST_NAMES: Record<string, string>; UI: { home: string[]; wait: Record<string, string>; broken: string; card: { climbed: string; walkOut: string }; map: { lake: [string]; stack: [string]; spires: [string] }; kiosk: { lakeDone: string; stackDone: string; summits: (n: number) => string } } }
+  type Words = { CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }>; SPIRE_ORDER: string[]; DEST_NAMES: Record<string, string>; UI: { home: string[]; wait: Record<string, string>; broken: string; debug: { breakScene: string }; card: { climbed: string; walkOut: string }; map: { lake: [string]; stack: [string]; spires: [string] }; kiosk: { lakeDone: string; stackDone: string; summits: (n: number) => string } } }
   const W = (await import(path)) as Words
   const titles = (o: Record<string, { title?: string; name?: string }>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.title ?? v.name ?? '']))
-  return { cards: titles(W.CARDS), projects: titles(W.PROJECTS), order: W.SPIRE_ORDER, home: W.UI.home, wait: W.UI.wait, climbed: W.UI.card.climbed, walkOut: W.UI.card.walkOut, broken: W.UI.broken, dest: W.DEST_NAMES,
+  return { cards: titles(W.CARDS), projects: titles(W.PROJECTS), order: W.SPIRE_ORDER, home: W.UI.home, wait: W.UI.wait, climbed: W.UI.card.climbed, walkOut: W.UI.card.walkOut, broken: W.UI.broken, breakScene: W.UI.debug.breakScene, dest: W.DEST_NAMES,
     board: { lake: W.UI.kiosk.lakeDone, stack: W.UI.kiosk.stackDone, spires: W.UI.kiosk.summits(1), lakeName: W.UI.map.lake[0], stackName: W.UI.map.stack[0], spiresName: W.UI.map.spires[0] } }
 }, '/content.js') as Promise<Said>
 // Where he is, in one value a poll can compare.
@@ -308,6 +308,45 @@ test('stopped with the Stop button on the way to the Spires, he carries on to th
   await expect.poll(() => page.evaluate(() => window.__api.running()), { timeout: 2_000 }).toBe(false)
   await sentOn(page)
   expect(problems).toEqual([])
+})
+
+// A scene that fails puts him in the fog (PRD): he is put on the off-route page, and a toast says the stretch has
+// washed out. It is not the off-route find, which is for an address that goes nowhere. Three ways a scene fails:
+// it throws as it draws (break=forest), its code cannot be loaded (break=load:forest), and the debug panel's
+// Break this scene. The scene's error is logged on purpose, so only thrown errors are collected, as in the other
+// broken-page tests. Round 8, K5.
+async function washedOut(page: Page, words: Said, thrown: string[]) {
+  await expect.poll(() => where(page), { timeout: 15_000 }).toMatchObject({ route: 'off-route', scene: 'offroute' })
+  await expect(page.locator('#toast')).toHaveText(words.broken)
+  expect(Object.keys(await page.evaluate(() => (window.__api as unknown as { found: () => object }).found()))).not.toContain('offroute')
+  expect(Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('trailhead.found') ?? '{}')) as object)).not.toContain('offroute')
+  expect(thrown).toEqual([])
+}
+const openBroken = async (page: Page, address: string) => {
+  const thrown: string[] = []
+  page.on('pageerror', (error) => thrown.push(error.message))
+  await page.route(`${origin}/api/v1/projects`, (route) => route.fulfill({ json: LIVE }))
+  await page.goto(origin + address)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  return thrown
+}
+for (const [how, address] of [['throws as it draws', '/?route=lake&break=forest'], ['cannot be loaded', '/?route=lake&break=load:forest']]) {
+  test(`a scene that ${how} puts him on the off-route page and says why, and is not the off-route find`, async ({ page }) => {
+    const thrown = await openBroken(page, address!)
+    const words = await said(page)
+    // On to the lake's first milestone, in the forest.
+    await page.keyboard.press('ArrowRight')
+    await washedOut(page, words, thrown)
+  })
+}
+test('the debug panel\'s Break this scene puts him on the off-route page and says why', async ({ page }) => {
+  const thrown = await openBroken(page, '/?route=stack')
+  const words = await said(page)
+  expect(await page.evaluate(() => (window.__api as unknown as { jumpTo: (n: string) => Promise<boolean> }).jumpTo('larches'))).toBe(true)
+  await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).toBe('larches')
+  await page.locator('#b-debug').click()
+  await page.locator('#debug button', { hasText: words.breakScene }).click()
+  await washedOut(page, words, thrown)
 })
 
 test('an address that is off route still draws', async ({ page }) => {
