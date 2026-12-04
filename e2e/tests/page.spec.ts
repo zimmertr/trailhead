@@ -55,8 +55,7 @@ for (const [width, height] of [[320, 568], [375, 667]] as [number, number][]) {
       const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { slug: string; title: string; kind: string; go?: string | null }>; PROJECTS: Record<string, { name: string }> } }
       const one: Record<string, [string, string]> = {}
       for (const c of Object.values(W.CARDS)) if (c.slug && c.go && !one[c.kind]) one[c.kind] = [c.slug, c.title]
-      const [id, p] = Object.entries(W.PROJECTS)[0]
-      one.project = ['sideproject-spires/' + id, p.name]
+      for (const [id, p] of Object.entries(W.PROJECTS).slice(0, 1)) one.project = ['sideproject-spires/' + id, p.name]
       return one
     })
     expect(Object.keys(kinds).sort()).toEqual(['guide', 'journal', 'map', 'project', 'rack', 'sign', 'summit', 'watch'])
