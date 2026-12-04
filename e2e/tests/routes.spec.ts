@@ -400,6 +400,23 @@ test('addresses that name a place, old addresses, and Back from the page of text
   expect(problems).toEqual([])
 })
 
+// A place picked on the trail map while the register is open takes him there and leaves the register: its book,
+// the notice on its wall and its Close button go, and the route bar comes back. Until round 8 (K5) they stayed up
+// over the forest, with no route bar under them.
+test('a place picked on the trail map from inside the register leaves the register', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const words = await said(page)
+  await page.keyboard.press('KeyR')
+  await expect(page.locator('#book .spot.map')).toBeVisible({ timeout: 15_000 })
+  await page.locator('#book .spot.map').click()
+  await page.locator('#sheet .key button', { hasText: words.cards.who! }).click()
+  await expect(page.locator('#card-title')).toHaveText(words.cards.who!, { timeout: 15_000 })
+  await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).toBe('forest')
+  for (const id of ['#book', '#book-x']) await expect(page.locator(id)).toBeHidden()
+  await expect(page.locator('#bar')).toBeVisible()
+  expect(problems).toEqual([])
+})
+
 test('an address that is off route still draws', async ({ page }) => {
   const problems = await open(page, '/#no-such-trail')
   await watch(page)
