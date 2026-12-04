@@ -10,8 +10,9 @@ export default defineConfig({
   retries: 0,
   // Two workers (round 8, K1). Left to itself Playwright runs half as many as the machine has CPUs, which is two on
   // CI's runner (GitHub's ubuntu-latest has four for a public repo) and more on a bigger machine. The game draws
-  // every frame, so each page keeps about a CPU busy, and a page more than the CPUs can carry makes tests miss
-  // their time limits rather than finish sooner. So the number is written down, and a run here is a run on CI.
+  // every frame, so each page keeps about a CPU busy: on four CPUs a third worker made every test slower and the
+  // run longer (Chromium, 584 s against 539 s), and slower tests miss their time limits. So the number is written
+  // down, and a run on a workstation is paced as CI's is.
   workers: 2,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
