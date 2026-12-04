@@ -144,3 +144,24 @@ test('a whole visit by keyboard with reduced motion on: a route, a milestone, th
   expect(problems).toEqual([])
   await page.close()
 })
+
+// Round 8, K5: a visitor who asked for reduced motion gets no look round the map when they leave it alone (tour=1
+// starts it after a second for everyone else), and a change of scene is a cut: the scene is the new one by the next
+// frame or the one after, where the round window would take a quarter of a second to close and open.
+test('under reduced motion the view does not tour the map, and a scene changes with no closing window', async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  const problems = await open(page, '/?arrive=0&tour=1')
+  type Api = { __api: { touring: () => boolean; jumpTo: (name: string) => Promise<boolean> } }
+  // Left alone for four seconds, read every quarter of one.
+  const toured = await page.evaluate(() => new Promise<boolean>((done) => { let any = false, n = 0; const t = setInterval(() => { any ||= (window as unknown as Api).__api.touring(); if (++n >= 16) { clearInterval(t); done(any) } }, 250) }))
+  expect(toured).toBe(false)
+  const frames = await page.evaluate(async () => {
+    await (window as unknown as Api).__api.jumpTo('larches')
+    let n = 0
+    while (window.__info?.scene !== 'larches' && n < 60) { await new Promise((r) => requestAnimationFrame(r)); n++ }
+    return n
+  })
+  expect(frames, 'frames from the jump to the larches').toBeLessThanOrEqual(2)
+  expect(problems).toEqual([])
+  await page.close()
+})
