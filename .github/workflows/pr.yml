@@ -139,11 +139,13 @@ jobs:
   # The suite in each of the three engines, one job each. Chromium's keeps the
   # name the default branch's ruleset requires. The lab is the soak and the
   # sound lab (tools/pixel/lib), in Chromium, in a job of its own (round 8, K4).
+  # An engine's run takes 13 to 16 minutes on two workers: two pages drawing at
+  # once slow each other on the runner, so the limit leaves room (round 8, K1).
   browser:
     name: ${{ matrix.name }}
     needs: docker-build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read # the checkout
     strategy:

@@ -45,7 +45,7 @@ The game is in `web/www/` and runs in the browser as it is ([`web/CLAUDE.md`](..
 | `refs.sh` | The standard set of views, for comparing two builds |
 | `bake.sh` | Writes `web/www/ground.png`, the baked map. Run it after any change to `land.js` or the palette |
 | `slow.sh` | How long a frame takes on a slow phone: every scene, by Day and at Dusk, in a phone's window with the processor slowed four times, and where any slow frame fell. `PROFILE=1` names the functions the time went to |
-| `soak.sh` | Leaves the map and every scene running at eight times speed for an hour of game time each, and fails on animals stuck, on top of each other or where they may not stand, console errors, a scene that broke, or a growing heap. `crowd` puts every animal on every home first |
+| `soak.sh` | Leaves the map and every scene running at eight times speed for an hour of game time each, and fails on animals stuck, on top of each other or where they may not stand, console errors, a scene that broke, or a growing heap. `crowd` puts every animal on every home first. Each case prints how many animals it saw at most and how many checks asked the map's rules, and the browser suite's soak fails when the map or the crowded map saw none |
 | `sound.sh` | The audio lab: how loud every tune through every set, every effect and every bed is, and whether anything clips. It runs `audio.js` itself into a buffer, about a minute for all of it |
 | `check.sh` | One item's check: every module parses, `make browser` in Chromium (CI runs all three), frame time, what moved on the map, and the sound's balance |
 
@@ -64,7 +64,7 @@ Plain ES modules with no dependencies:
 ### Looking at it
 
 - Queries: `route=lake|stack|spires|spire:<id>`, `p=0..1`, `dusk=1`, `time=<s>`, `debug=roam,-trees,-mist`, `done=lake,stack,spires`, `speed=0|0.5|1|2|4|8`, `start=<event,...>` and `break=<scene>|load:<scene>|renderer|mount`.
-- `window.__api` drives the page from a test or a tool (`trigger`, `hitAt`, `trailAt`, `walkTo`, `scrub`, `jumpTo`, `running`, `clock` and more), and `window.__info` says where it is (`{p, route, running, scene, VW, VH, S, o}`). For round 8's part L: `__lit()` (what is outlined and how far, and where the signs, the lookout and the tide pool are on screen), `__sent()` (the board's ring), `__towers()` (the tower names on the walk to camp), `__api.walked()` (the trails walked this visit), `__api.resting()` (the place the look round rests on), `__light` and `__sea` (how many pixels the headlamp, the bog's mist, the rivers' flecks and the sea's sparkle drew in the last frame).
+- `window.__api` drives the page from a test or a tool (`trigger`, `hitAt`, `trailAt`, `walkTo`, `scrub`, `jumpTo`, `running`, `clock` and more), and `window.__info` says where it is (`{p, route, running, scene, VW, VH, S, o}`). For round 8's part L: `__lit()` (what is outlined and how far, and where the signs, the lookout and the tide pool are on screen), `__sent()` (the board's ring), `__towers()` (the tower names on the walk to camp), `__api.walked()` (the trails walked this visit), `__api.resting()` (the place the look round rests on), `__light` and `__sea` (how many pixels the headlamp, the bog's mist, the rivers' flecks and the sea's sparkle drew in the last frame). `__api.pickAt(x, y)` says what answers a click at a point of the window in CSS pixels, `__api.view()` gives the view's size in the canvas's pixels, `__lit().lifted` how far each destination is raised, and `__events` how far into the tumbleweed, the dust devil and the shooting star the last frame was (-1 when none).
 - Steps for `shot.sh` and `frames.sh` are separated by semicolons (`wait=600;key=Space;wheel=x,y,dy;click=<css>;eval=<js>`), so an `eval` step can't contain one.
 - `WWW=<folder>` points any tool at another build. To compare with what is merged, export it into its own folder (`git archive origin/main web/www | tar -x -C <folder>`) and render the same views from both.
 
@@ -95,6 +95,8 @@ TypeScript runs as written: Node strips the types of `.ts` files, so scripts run
 - Each suite builds its fakes in its own `test/fixtures.ts`: content files in `content/test/fixtures.ts`, store rows in `api/test/fixtures.ts`, every GitHub answer (and failure) in `fetcher/test/fixtures.ts`. Tests compose them and never spell a fake inline.
 - No test touches the network. GitHub is always the fake fetch from the fixtures; the database suite gets a fresh database per file from `common/test/database.ts`.
 - Time is fixed: every suite runs in UTC, and dates come from `START` and `daysAfterStart` in `common/test/fixtures.ts`.
+- The browser tests are a file for each part of the game in `e2e/tests/`, on two workers that share them out one test at a time. So a browser test opens its own page (`open()` or `fresh()`) and leans on no other test. A new one goes in the file for its part of the game, or a new `e2e/tests/<part>.spec.ts`, and anything two files share goes in `support.ts`.
+- A browser test is given a minute. One whose own waits add up to more sets `test.setTimeout` to cover them.
 - Coverage has no floor. A file left out of it carries its reason beside the exclusion in `vitest.config.ts`.
 
 ## Content

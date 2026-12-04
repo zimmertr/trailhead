@@ -646,7 +646,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 - **Firefox and WebKit as Required Checks** (round 8, I7). The two new browser jobs could join "Browser Smoke & Axe" in the default branch's ruleset, so a change that breaks Safari cannot be merged.
-- **The Suite on More Than One Worker** (round 8, I7). Every test is in one file, so the suite runs on one worker in each engine. `fullyParallel: true`, or a file for each part of the game, would let CI's two workers halve it.
 - **Climbers on the Board** (round 8, L13). The roped pair on a tower could count on the conditions board and get a line of its own there. It needs TJ's words.
 - **Headlamps on the Wall at Dusk** (round 8, L13). A party still on a tower at Dusk could show two dots of lamp light, as the glacier's party does on the map.
 - **Lilies Close at Dusk** (round 8, L11). The glacier lilies could fold to a closed bud at Dusk instead of going into the meadow's dark.
@@ -664,4 +663,8 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Rings for the Sea and the Sky** (round 8, L19). The board's ring could close on the whale, an orca or the osprey too, from the points the map already keeps for their clicks.
 - **A Walked Trail on the Trail Map** (round 8, L20). The trail map's sheet could show this visit's walked trails as the register's map does, from the same record.
 - **Young That Find Their Way** (round 8, K2). A kid or a cub that falls far behind its mother could be given a way to her round the trees and the water, as a herd is given one to its place for the hour. The soak found a goat's kid 100 to 280 pixels from its nanny for 40 minutes.
-- **A Scene's Animals Counted Only When Asked** (round 8, K3). Each side scene notes where its animals are in every frame, for the soak. It could do so only in a frame after `window.__animals` was asked, so a visit makes none of those notes.
+- **Photo Mode Focus From F** (round 8, K6). Photo mode started with F leaves the focus where it was, which can be a top-bar button the panels' going hides. It could move the focus to Show the panels, as the Keys sheet's plank now does.
+- **The Name Tag Follows the Pointer** (round 8, K6). The hover tag is placed once per mouse move, so after a zoom or while the view follows him it stays where it was. Asking what is under the mouse each frame, as the outline does, would keep it on the thing.
+- **The Page Says When the View Is at Rest** (round 8, K1). Some tests wait a fixed time for the view to settle (the tide pool's 2.5 s), and on a busy machine they miss. The page could say when the view has come to rest, so a test waits for that.
+- **The Browser Jobs in Halves** (round 8, K1). Each engine's suite cut into two CI jobs with Playwright's `--shard` would take about half as long. The ruleset's required check "Browser Smoke & Axe" would need to follow.
+- **The Off-Route Page's Snow From the Bake** (round 8, K6). On a slow machine the off-route page still carves some of its snow in its first frame. The carving could be written into a picture at build time, as the map's ground is, at no cost to the start page.

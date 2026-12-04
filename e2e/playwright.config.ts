@@ -14,6 +14,10 @@ export default defineConfig({
   // run longer (Chromium, 584 s against 539 s), and slower tests miss their time limits. So the number is written
   // down, and a run on a workstation is paced as CI's is.
   workers: 2,
+  // A minute for a test (round 8, K1), where Playwright gives 30 seconds. Two pages drawing side by side make each
+  // other slower: on CI's runner the same tests took four tenths longer each once they ran two at a time, and one
+  // whose waits fitted in 30 seconds alone ran out. A test whose own waits add up to more than a minute sets its own.
+  timeout: 60_000,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.BASE_URL ?? 'http://localhost:8080',
