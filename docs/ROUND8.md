@@ -179,9 +179,9 @@ Thirteen notes TJ sent on 2026-11-25 while section I was under way, built before
 ### K. Hardening (TJ, 2026-12-04)
 
 - [ ] **K1 The Suite in Files.** The browser tests leave their one file for a file for each part of the game, with what they share in one module, so each engine's run uses every worker CI has.
-- [ ] **K2 The Review's Open Findings.** The five logged under I7: the off-route page's snow carved in its first frame, the Shade button on the map, the herd's way to water worked out in the frame the hour turns, the tide seen from 60 pixels off screen, a young animal left behind by a place for the hour.
+- [x] **K2 The Review's Open Findings.** The five logged under I7: the off-route page's snow carved in its first frame, the Shade button on the map, the herd's way to water worked out in the frame the hour turns, the tide seen from 60 pixels off screen, a young animal left behind by a place for the hour.
 - [ ] **K3 The Side Scenes in the Soak.** Each scene says where its animals are, as `window.__animals` does for the map, and the soak checks them.
-- [ ] **K4 The Soak and the Sound in CI.** A game hour of the map and the crowded map, and the sound lab, run against the built image in CI.
+- [x] **K4 The Soak and the Sound in CI.** A game hour of the map and the crowded map, and the sound lab, run against the built image in CI.
 - [ ] **K5 Tests for What Has None.** The behaviours no browser test covers are listed and given tests.
 - [ ] **K6 A Second Review.** Everything added since the first review is read again by agents that did not write it, and what holds is fixed.
 
@@ -272,6 +272,17 @@ Picked on 2026-11-24.
 **What TJ answered on 2026-11-25, later** (J14 and J15). The alpenglow glows at sunset and at sunrise. With Dusk held by its button it plays once, as the light turns. Its button stays, labelled "(Dusk)" as the others are: "No need to make it appear in daylight, or change the time to dusk." And: "things that can only happen during certain times should grey out when not possible."
 
 **What TJ answered on 2026-11-25** (section J). The rainbow: to the meadow below Mount Monolith. The ducks: they stay on the lake, a click on one, and a quack; not a flock. "Everywhere it lives": a group at every home, topped up and never piled up. Stopping events: "Nevermind this one". The humpback: a breach about every 2 to 3 minutes. When: now, before I4.
+
+**Draft words that wait for TJ, parts K and L** (2026-12-04). In the debug panel: "Climbers on a tower" (camp's events), "Shorebirds" (the spawn menu), and "Dust devil (Midday)", which was "Dust devil". Photo mode: "Photo mode", "Save the picture", "Show the panels", the saved file's name "trailhead.png", and on the Keys sheet "F: photo mode, to hide the panels and save the view". On the conditions board: "{n} hours", "{n} days" and "{version}, commit {commit}".
+
+**What parts K and L leave for TJ to decide** (2026-12-04).
+
+- **An Animal Behind a Bush** (L18) - it is outlined whole, through the bush, and its tag hangs over the bush. The other way is to outline only what shows.
+- **The Board** (L4, L10, L13) - the roped pair, the bow in the spray and the sea's sparkle are not lines on the conditions board. Each needs his words if it should be.
+- **Deployed and Uptime** (L27) - "Deployed" now shows the image's build time and "Uptime" counts from it, not from the page's load.
+- **The First Minutes** (L1, L7) - with the afternoon start a first visit sees no dust devil for about five minutes, the first whale breach falls at Dusk and the first duck flight in the sunset.
+- **The Stylesheet's Budget** (L23 to L26) - it stands at 12,850 B, inside the 13,000 B he allowed.
+- **CI's New Jobs** (I7, K4) - "Soak & Sound Lab", and the Firefox and WebKit jobs, are not required checks. The ruleset is his to change.
 
 ## 6. Links
 
@@ -745,3 +756,8 @@ Every call, one line each, newest last.
 - L21 done: on the walk to camp a tap on a tower shows its name for 2.2 s in camp's own tag, mirrored when the walk turns round, with at least 6 pixels each side for a fingertip (`pick` and `act('tower:')` in `approach.js`). No new words.
 - L22 done: while the look round rests on a place, the junction sign's plank for it takes the hover look (`restOn` in `world.js`, `lightPlank` in `app.js`). The keyboard's focus does not move, and nothing lights while the sign is closed. On an upright phone it is subtle, since it is the hover look as it was.
 - L18 to L22, the runs: `answers.spec.ts` 24 of 24 in the three engines, and `game.spec.ts` 81 of 81 in Chromium after both merges of round8.
+- K2 done, all five of the review's open findings (they held when checked against the code again). 1: the off-route page carves its snow ahead, from the moment its module loads and again on a resize, at most 1.5 ms a frame, and a frame makes only a row it reads that is still missing; the frames are equal pixel for pixel to the old ones at four sizes and at Dusk, and on a phone no row is made in a frame (it was 250). At 1440 by 900 on a loaded machine the first frame still makes about 40 of its 86 rows. 2: the Shade button moves the first cloud to his row on the map, so its shadow crosses him (the ground round him on the Spires' trail darkens 16%); the floor that kept a moved cloud off the low rows is gone. 3: the herds' places for the hour are found ahead, in idle time, in the order the change of hour uses, so each animal gets the place it would have had (`placeAhead` in `critters.js`, `whenIdle` in `core.js`). 4: the tide counts as seen only with the big pool or the flat beside it in the view; nothing in the history gave a reason for the 60 pixels of margin. 5: a mother the hour places at once takes her young with her (`youngWith`), and `rules.js` fails young more than 120 pixels from a mother the hour has moved.
+- K2, one call: the rule for young asks only where the hour has moved the mother. Without that the soak failed it in ordinary play: a goat's kid on the crowded map stayed 100 to 280 pixels from its nanny for 40 minutes, and a cub fell behind its sow while she dug. Both were so before this round (an idea).
+- K4 done: the soak and the sound lab are modules (`tools/pixel/lib/soak.mjs`, `sound.mjs`) that the tools and two Playwright tests share, so the limits are the same in both. `e2e/tests/soak.spec.ts` soaks the map and the crowded map for a game hour each and `sound.spec.ts` checks the balance, in a project of their own (`lab`: Chromium, 960 by 600) and a CI job of their own, "Soak & Sound Lab", about five minutes. `make browser PROJECT=lab` runs it. The job is not a required check.
+- K2 to K4, the runs: `harden.spec.ts` 18 of 18 in the three engines; the lab 3 of 3; `game.spec.ts` 81 of 81 in Chromium on the merged branch; the music at -26.7 LUFS within 0.7 LU from tune to tune. Two slips: the agent ran `python3` on the workstation twice early on.
+- Parts K and L, the lists: the 31 ideas built were taken out of `docs/IDEAS.md` and moved to Built on the ranked page (485 ranked, 108 built), 18 new ideas went under Newest, and every drawing made without a picture is in a comment on issue 37.

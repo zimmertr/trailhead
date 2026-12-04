@@ -28,6 +28,8 @@ Each job of the repo's own runs a `make` target, so a red check reruns locally i
 | `Smoke (web)`, `Smoke (api)`, `Smoke (admin)`, `Smoke (fetcher)` | `pr.yml` | `make smoke` against the image `Docker Build` saved |
 | `Dependency Review / Dependency Review` | `pr.yml` | yggdrasil's `dependency-review` module: fails a PR that adds a package version with a known High or Critical vulnerability |
 | `Browser Smoke & Axe` | `pr.yml` | `make browser-run` against the web image `Docker Build` saved |
+| `Browser Smoke & Axe (Firefox)`, `Browser Smoke & Axe (WebKit)` | `pr.yml` | The same suite in the other two engines. Not required by the ruleset |
+| `Soak & Sound Lab` | `pr.yml` | A game hour of the map and of the crowded map, and the sound lab, as Playwright tests against the same image (`make browser-run PROJECT=lab`). Not required by the ruleset |
 | `Lighthouse / Lighthouse` | `pr.yml` | yggdrasil's `lighthouse` module against the same image, with the URLs and budgets in `.github/lighthouserc.json`. `make lighthouse` runs the same config locally |
 | `Compose` | `pr.yml` | `make compose-smoke`: `docker-compose.yml` up, checked from outside |
 

@@ -25,7 +25,7 @@ Each target is what one CI job runs ([CICD.md](CICD.md)).
 | `make smoke SERVICE=api` | `scripts/smoke/<service>.sh` against the built image |
 | `make scan SERVICE=api` | Trivy over the built image, failing on a fixable Critical or High |
 | `make hadolint` | hadolint over the four Dockerfiles |
-| `make browser` | Builds the web image, then the Playwright suite and axe against it in Chromium, Firefox and WebKit. `PROJECT=firefox` (or `chromium`, `webkit`) runs one. A message an engine prints about itself goes in `ENGINE_NOTES` in `game.spec.ts`, with a comment saying how it was shown not to be the page's |
+| `make browser` | Builds the web image, then the Playwright suite and axe against it in Chromium, Firefox and WebKit. `PROJECT=firefox` (or `chromium`, `webkit`) runs one, and `PROJECT=lab` the soak and the sound lab (`tools/pixel/lib`), which CI runs as the job "Soak & Sound Lab". A message an engine prints about itself goes in `ENGINE_NOTES` in `e2e/tests/support.ts`, with a comment saying how it was shown not to be the page's |
 | `make lighthouse` | Builds the web image, then Lighthouse's budgets against it |
 | `make compose-smoke` | `docker-compose.yml` up, checked from outside, then down |
 | `make check-unused` | Knip over the workspaces. Not in CI: run it before a refactor lands |
