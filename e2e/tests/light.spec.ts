@@ -1,7 +1,7 @@
 // Light on the map (round 8, L1 to L7): the clock that starts in the afternoon, his headlamp, the ferry's
 // windows, the sparkle in the sea, the mist over the bog, the rivers that run and the dust devil.
 import { expect, test } from '@playwright/test'
-import { open, watch } from './support.ts'
+import { open, info, watch } from './support.ts'
 
 // Each test opens the page more than once or waits on the clock, which takes longer than the default allows.
 test.describe.configure({ timeout: 120_000 })
@@ -144,6 +144,30 @@ test('flecks run down the rivers and down the beach channel at low tide', async 
   expect(problems).toEqual([])
 })
 
+// Round 8, K6: ground.png's text chunks are read whole, however long. Read with one argument per byte, a chunk past
+// about 120,000 bytes overflowed Chromium's stack (WebKit and Firefox took 500,000), and the rivers' chunk is
+// already 29,466. So the bake is served here with one more chunk of 200,000 bytes, and the page must still read it.
+test('the bake is read with a text chunk longer than an engine takes as arguments', async ({ page }) => {
+  test.setTimeout(60_000)
+  // The page's own fetch of ground.png hands back the file with the chunk put in after the signature and the header
+  // chunk (8 + 4 + 4 + 13 + 4 bytes). readBake checks no CRC, so it is left 0.
+  await page.addInitScript(() => {
+    const real = window.fetch.bind(window)
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const res = await real(input, init)
+      if (!(input instanceof Request ? input.url : String(input)).endsWith('/ground.png')) return res
+      const png = new Uint8Array(await res.arrayBuffer()), at = 33, text = new TextEncoder().encode('pad\0' + 'x'.repeat(200_000)), out = new Uint8Array(png.length + 12 + text.length)
+      out.set(png.subarray(0, at)); new DataView(out.buffer).setUint32(at, text.length); out.set(new TextEncoder().encode('tEXt'), at + 4); out.set(text, at + 8); out.set(png.subarray(at), at + 12 + text.length)
+      return new Response(out, { status: res.status, headers: res.headers })
+    }
+  })
+  const problems = await open(page, '/?arrive=0')
+  const i = await info(page)
+  expect(i?.bakeNote).toBe('')
+  expect(i?.baked).toBe(true)
+  expect(problems).toEqual([])
+})
+
 // L7: the dust devil spins up only at midday, and its start button is greyed at any other hour, as the
 // debug panel greys every button whose event cannot happen now. At midday it starts and is seen.
 test('the dust devil comes only at midday, and is seen when started then', async ({ page }) => {
@@ -157,5 +181,26 @@ test('the dust devil comes only at midday, and is seen when started then', async
   expect(await page.evaluate(() => window.__api.trigger('devil'))).toBe(true)
   await page.evaluate(() => window.__api.showEvent('devil'))
   await expect.poll(() => page.evaluate(() => (window as unknown as { __api: { saw: () => Set<string> } }).__api.saw().has('devil')), { timeout: 15_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K6: the hour is asked once, as a devil starts, so one started late in midday plays out whole after
+// midday ends rather than vanishing in the middle.
+test('a dust devil started late in midday plays out whole after midday ends', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0&time=181')
+  const devil = () => page.evaluate(() => (window as unknown as { __events: { devil: number } }).__events.devil)
+  await page.evaluate(() => window.__api.showEvent('devil'))
+  await page.waitForTimeout(1000)
+  expect((await clockNow(page)).hour).toBe('midday')
+  expect(await page.evaluate(() => window.__api.trigger('devil'))).toBe(true)
+  // Into the evening, the devil goes on. The world clock is put just short of the evening rather than waited for:
+  // on a slow machine it moves slower than the scenes' clock (its step is capped), and the devil would be over first.
+  await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ t: 189.6 }))
+  await expect.poll(async () => (await clockNow(page)).hour, { timeout: 20_000 }).toBe('evening')
+  expect(await devil()).toBeGreaterThan(0)
+  // And to its end: the last moment drawn is near its twelve seconds.
+  let last = 0
+  await expect.poll(async () => { const s = await devil(); if (s > 0) last = s; return s }, { timeout: 20_000, intervals: [100] }).toBe(-1)
+  expect(last).toBeGreaterThan(10)
   expect(problems).toEqual([])
 })

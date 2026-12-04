@@ -124,3 +124,27 @@ test('the debug panel has the sign and home rings, a list of animal acts and a l
   expect(await axe(page).then(found)).toEqual([])
   expect(problems).toEqual([])
 })
+
+// Round 8, K6: a timed event asks whether it may happen (the hour, the light) once, when it is first met, and plays
+// out whole or not at all (L7). The shared clock of every event table, makeClock in events.js, keeps the answer.
+test('a timed event that could not happen when it started stays away, and one that could plays out whole', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  const got = await page.evaluate(async (path) => {
+    type Clock = { now: (k: string, t: number) => [number, number] | null }
+    const { makeClock } = (await import(path)) as { makeClock: (EV: Record<string, { slot: number; first: number; dur: number; ok: () => boolean }>) => Clock }
+    const run = (ok: (i: number) => boolean) => { let i = 0; const c = makeClock({ x: { slot: 10, first: 5, dur: 4, ok: () => ok(i) } }), out: number[] = []; for (; i < 400; i++) { const e = c.now('x', i / 10); out.push(e ? e[0] : 0) } return out }
+    // Where the first two happenings fall when nothing stands in their way.
+    const all = run(() => true), first = all.find((n) => n > 0) ?? 0, second = all.find((n) => n > first) ?? 0
+    const of = (n: number) => all.flatMap((m, i) => (m === n ? [i] : []))
+    const A = of(first), B = of(second), midA = A[A.length >> 1] ?? 0, midB = B[B.length >> 1] ?? 0
+    // The first may not happen as it starts, and may by its middle; the second may as it starts, and not after its middle.
+    const some = run((i) => (A.includes(i) ? i >= midA : B.includes(i) ? i < midB : true))
+    return { a: A.map((i) => some[i]), b: B.map((i) => some[i]), lengths: [A.length, B.length] }
+  }, `${new URL('/events.js', page.url()).href}`)
+  expect(got.lengths[0]).toBeGreaterThan(30)
+  expect(got.lengths[1]).toBeGreaterThan(30)
+  expect(got.a.every((n) => n === 0)).toBe(true)
+  expect(got.b.every((n) => (n ?? 0) > 0)).toBe(true)
+  expect(problems).toEqual([])
+})
