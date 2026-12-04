@@ -51,6 +51,9 @@ export async function soak(page, origin, name, mins = 60, { ignore = [] } = {}) 
   else if (name === 'crowd') had = await page.evaluate(() => { const n = window.__animals ? window.__animals().length : 0; for (const k of new Set(window.__api.spawnList().map(s => s.kind))) window.__api.spawn(k, 'all'); return n; });
   else if (name !== 'map' && name !== 'offroute') await page.evaluate(n => { window.__api.jumpTo(n); }, name);
   for (let i = 0; i < 200; i++) { await page.clock.runFor(100); if (await page.evaluate(() => window.__info && window.__info.scene) === want) break; await new Promise(r => setTimeout(r, 20)); }
+  // A side scene notes its animals only once it has been asked for them (side.js, census), so it is asked here, and
+  // the frames before the first check fill its list.
+  await page.evaluate(() => { if (window.__animals) window.__animals(); });
   await page.clock.runFor(2000);
   const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Runtime.getHeapUsage')).usedSize; };
   // Frames are counted, so a soak that skipped through its hour in a few long steps says so. The page's clock
