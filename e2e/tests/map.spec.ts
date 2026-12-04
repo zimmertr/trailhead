@@ -95,6 +95,124 @@ test('the animals on the map and in the forest answer a click without counting a
   expect(problems).toEqual([])
 })
 
+// Round 8, K5: the map by pointer. A drag far past any edge keeps the view on the map (it may go past the map's foot
+// only by the route bar's height) and, let go, has not set him walking as a click on open ground would. Two fingers
+// apart zoom in. The wheel zooms in steps the picture glides through, and comes to rest on whole pixels, never past
+// the sizes the map allows. A destination clicked once rises; clicked again, he sets off for it. Each finger of the
+// pinch is a pointer event sent by hand, since Firefox and WebKit make no second finger for a test.
+test('the map by pointer: a drag stays on the map, a pinch and the wheel zoom, a destination clicked twice sets off', async ({ page }) => {
+  test.setTimeout(90_000)
+  type View = { o: { x: number; y: number }; VW: number; VH: number; S: number; route: string; running: boolean; scene: string }
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  const view = () => page.evaluate(() => window.__info as unknown as View)
+  const [WW, WH] = await page.evaluate(async (path) => { const m = (await import(path)) as { NW: number; NH: number }; return [m.NW, m.NH] }, `${new URL('/land.js', page.url()).href}`)
+  // The route bar and the gap under it, in the view's pixels: the most the view may show past the map's foot.
+  const bar = async () => page.evaluate(() => (innerHeight - (document.getElementById('bar') as HTMLElement).offsetTop) * (window.devicePixelRatio || 1) / (window.__info as unknown as View).S)
+  const offMap = async (v: View) => { const b = await bar(); return v.o.x < -1 || v.o.y < -1 || v.o.x + v.VW > WW + 1 || v.o.y + v.VH > WH + b + 1 ? `the view at ${Math.round(v.o.x)}, ${Math.round(v.o.y)} (${v.VW} by ${v.VH}) leaves the map of ${WW} by ${WH}` : '' }
+  // A point near (x, y) where the map itself takes the press: not a panel, a name tag or anything that answers a click.
+  const ground = (x: number, y: number) => page.evaluate(([x, y]) => {
+    for (const [dx, dy] of [[0, 0], [-60, 0], [60, 0], [0, -60], [0, 60], [-120, -60], [120, 60], [-120, 60], [120, -60]]) {
+      const px = x + (dx ?? 0), py = y + (dy ?? 0)
+      if (document.elementFromPoint(px, py)?.id === 'c' && !(window.__api as unknown as { pickAt: (x: number, y: number) => unknown }).pickAt(px, py)) return [px, py] as [number, number]
+    }
+    return null
+  }, [x, y] as [number, number])
+  const misses: string[] = []
+  // Far past the map's right and foot, then past its left and top: eight strokes each way, each pressed and let go
+  // inside the window (Firefox sends nothing for a pointer outside it).
+  for (const s of [-1, 1]) {
+    const was = await view()
+    for (let n = 0; n < 8; n++) {
+      const g = await ground(720 - s * 175, 450 - s * 125)
+      expect(g, 'a point of open ground').not.toBeNull()
+      const [gx, gy] = g as [number, number]
+      await page.mouse.move(gx, gy)
+      await page.mouse.down()
+      for (let k = 1; k <= 10; k++) await page.mouse.move(gx + s * 35 * k, gy + s * 25 * k)
+      // Still held, where the view is pushed furthest past where it rests.
+      const m = await offMap(await view()); if (m) misses.push(`dragging: ${m}`)
+      await page.mouse.up()
+    }
+    await page.waitForTimeout(600)
+    const now = await view(), m = await offMap(now)
+    if (m) misses.push(`let go: ${m}`)
+    expect(Math.abs(now.o.x - was.o.x), 'how far the drag moved the view').toBeGreaterThan(50)
+    // It went as far as the map lets it.
+    expect(s < 0 ? WW - now.o.x - now.VW : now.o.x, 'the view against the side of the map').toBeLessThan(60)
+    if (s > 0) expect(now.o.y, 'the view against the top of the map').toBeLessThan(60)
+    expect(now.route, 'a drag sets him walking nowhere').toBe('lake')
+    expect(now.running).toBe(false)
+  }
+  expect(misses).toEqual([])
+  const [gx, gy] = (await ground(720, 450)) ?? [720, 450]
+  // Two fingers moving apart.
+  const S0 = (await view()).S
+  await page.evaluate(([x, y]) => {
+    const c = document.getElementById('c') as HTMLCanvasElement
+    const fire = (type: string, id: number, px: number) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 11, clientX: px, clientY: y, bubbles: true, cancelable: true }))
+    fire('pointerdown', 11, x - 60); fire('pointerdown', 12, x + 60)
+    for (let k = 1; k <= 8; k++) { fire('pointermove', 11, x - 60 - k * 20); fire('pointermove', 12, x + 60 + k * 20) }
+    fire('pointerup', 11, x - 220); fire('pointerup', 12, x + 220)
+  }, [gx, gy] as [number, number])
+  await expect.poll(async () => (await view()).S, { timeout: 10_000, message: 'the pinch zooms in' }).toBeGreaterThan(S0)
+  // The wheel, recorded every frame: three steps out, then many in.
+  const [lo, hi] = await page.evaluate(async (path) => {
+    const { NW, NH } = (await import(path)) as { NW: number; NH: number }, dpr = window.devicePixelRatio || 1, S0 = (window.__api as unknown as { scale: () => number }).scale() * dpr
+    return [Math.min(S0, Math.max(innerWidth * dpr / NW, innerHeight * dpr / NH)), S0 * 2]
+  }, `${new URL('/land.js', page.url()).href}`)
+  const record = () => page.evaluate(() => { const w = window as unknown as { sizes: number[] }; w.sizes = []; const f = () => { w.sizes.push((window.__info as unknown as View).S); if (w.sizes.length < 600) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+  const sizes = () => page.evaluate(() => (window as unknown as { sizes: number[] }).sizes)
+  const settled = async () => { await expect.poll(async () => { const a = (await view()).S; await page.waitForTimeout(400); return a === (await view()).S && Number.isInteger(a) }, { timeout: 10_000 }).toBe(true); return (await view()).S }
+  const pinched = await settled()
+  await page.mouse.move(gx, gy)
+  await record()
+  for (let k = 0; k < 3; k++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(60) }
+  const out = await settled(), went = await sizes()
+  expect(out, 'the wheel zooms out').toBeLessThan(pinched)
+  expect(went.some((s) => !Number.isInteger(s)), 'the picture glides between sizes').toBe(true)
+  expect(Math.min(...went)).toBeGreaterThanOrEqual(lo - 1e-6)
+  await record()
+  for (let k = 0; k < 15; k++) { await page.mouse.wheel(0, -240); await page.waitForTimeout(40) }
+  expect(await settled()).toBe(hi)
+  expect(Math.max(...(await sizes()))).toBeLessThanOrEqual(hi + 1e-6)
+  // A press on the trail itself, dragged and let go: the map under the pointer is still the trail when it is let go,
+  // so only the drag keeps it from being a click that sets him walking there. A click on the same spot does.
+  await page.goto(`${origin}/?arrive=0&x=1`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.locator('#fork-x').click()
+  const onTrail = await page.evaluate(() => {
+    const a = window.__api as unknown as { trailAt: (p: string, s: number) => [number, number]; pickAt: (x: number, y: number) => unknown }
+    for (const s of [0.04, 0.07, 0.1, 0.14, 0.18, 0.22]) { const [x, y] = a.trailAt('lake', s).map(Math.round) as [number, number]; if (x > 200 && x < innerWidth - 200 && y > 150 && y < innerHeight - 200 && document.elementFromPoint(x, y)?.id === 'c' && !a.pickAt(x, y)) return [x, y] }
+    return null
+  })
+  expect(onTrail, 'a point of the trail in the open').not.toBeNull()
+  const [tx, ty] = onTrail as [number, number]
+  await page.mouse.move(tx, ty)
+  await page.mouse.down()
+  for (let k = 1; k <= 10; k++) await page.mouse.move(tx + k * 12, ty + k * 6)
+  await page.mouse.up()
+  await page.waitForTimeout(500)
+  expect((await view()).route, 'a drag that starts on the trail sets him walking nowhere').toBe('lake')
+  await page.mouse.click(tx + 120, ty + 60)
+  await expect.poll(async () => (await view()).route, { timeout: 5_000, message: 'a click on the same spot of the trail sets him walking' }).toBe('walk')
+  // A destination on a page of its own, at the opening's size.
+  await page.goto(`${origin}/?arrive=0&x=2`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.locator('#fork-x').click()
+  await expect.poll(() => page.evaluate(() => window.__api.hitAt('dest:')), { timeout: 15_000 }).not.toBeNull()
+  const at = (await page.evaluate(() => window.__api.hitAt('dest:'))) as [number, number]
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, at), 'the destination is not under a panel').toBe('c')
+  const dest = (await page.evaluate(([x, y]) => (window.__api as unknown as { pickAt: (x: number, y: number) => string }).pickAt(x, y), at)).slice(5)
+  await page.mouse.click(at[0], at[1])
+  await page.waitForTimeout(300)
+  expect((await view()).route, 'one click only raises it').toBe('lake')
+  await expect.poll(() => page.evaluate(() => Math.max(...(window as unknown as { __lit: () => { lifted: number[] } }).__lit().lifted)), { timeout: 10_000 }).toBeGreaterThan(0.5)
+  await page.mouse.click(at[0], at[1])
+  await expect.poll(async () => { const v = await view(); return [v.route, v.running] }, { timeout: 10_000 }).toEqual([dest, true])
+  expect(problems).toEqual([])
+})
+
 // web/ENGINE.md: every plant sways, only rocks, snags, logs, driftwood, sea stacks and ferns stand still,
 // every solid thing is known to collide.js, and every animal has two drawings and asks collide.js.
 test('the map keeps the engine rules', async ({ page }) => {
