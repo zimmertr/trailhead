@@ -191,3 +191,49 @@ test('the music changes only at the bottom of a fade', async ({ page, browserNam
   expect(await low()).toBeLessThan(0.02)
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: on Auto the tune follows the place (ENGINE.md, Music: PLACES in audio.js, the first tune of each
+// place's list), a tune picked by hand plays and turns Sound off back on, and the music menu takes its keys.
+test('on Auto the tune follows the place, a tune picked by hand plays, and the music menu takes its keys', async ({ page, browserName }) => {
+  test.setTimeout(90_000)
+  type Go = { __api: { jumpTo: (n: string) => Promise<boolean>; scene: () => string } }
+  const problems = await open(page, '/')
+  const w = await words(page)
+  const button = page.locator('#b-track'), menu = page.locator('#music')
+  await button.click()
+  if (await menu.isVisible()) await page.keyboard.press('Escape')
+  // Each place's own first tune; back on the map from a scene, the walk out's (Glissade).
+  for (const [scene, k] of [['forest', 1], ['lakeside', 5], ['wall', 2], ['camp', 3], ['climb', 3], ['world', 6]] as [string, number][]) {
+    expect(await page.evaluate((n) => (window as unknown as Go).__api.jumpTo(n), scene), scene).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Go).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    await expect(button, scene).toContainText(w.auto[k] ?? '')
+  }
+  // A tune by its name: the button names it, and it plays.
+  await (await menuOpen(page)).getByRole('menuitemradio', { name: w.tracks[4] ?? '', exact: true }).click()
+  await expect(button).toHaveText(w.tracks[4] ?? '')
+  if (heard(browserName)) await expect.poll(() => page.evaluate(() => window.__sound()), { timeout: 5_000 }).toBe(true)
+  // With Sound off, picking a tune turns the sound back on.
+  await (await menuOpen(page)).getByRole('menuitemradio', { name: w.off, exact: true }).click()
+  await expect(button).toHaveText(w.off)
+  await (await menuOpen(page)).getByRole('menuitemradio', { name: w.tracks[0] ?? '', exact: true }).click()
+  await expect(button).toHaveText(w.tracks[0] ?? '')
+  await expect(button).toHaveAttribute('data-state', 'playing')
+  // The menu's keys: the arrows move along it, Tab closes it and gives the button the focus back.
+  await menuOpen(page)
+  const focused = () => page.evaluate(() => document.activeElement?.textContent ?? '')
+  const first = await focused()
+  await page.keyboard.press('ArrowDown')
+  expect(await focused()).not.toBe(first)
+  await page.keyboard.press('ArrowUp')
+  expect(await focused()).toBe(first)
+  await page.keyboard.press('Tab')
+  await expect(menu).toBeHidden()
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe('b-track')
+  // A click anywhere else closes it too.
+  await menuOpen(page)
+  const box = await page.locator('#c').boundingBox()
+  if (!box) throw new Error('the canvas is not on the page')
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.3)
+  await expect(menu).toBeHidden()
+  expect(problems).toEqual([])
+})
