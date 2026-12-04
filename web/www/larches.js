@@ -360,12 +360,20 @@ function buildLarches() {
     for (let n = 0; n < 150; n++) { const x = Math.round(-OFF + br() * (edge + OFF)), y = 135 + Math.round(br() * 420), v = (br() * FWB.length) | 0; if (fbm(x / 26, y / 12, 656, 2) > 0.46 && br() < burnt(x)) main.stamp(FWB[v], x, g(x) + y, false); }
     for (let n = 0; n < 16; n++) { const x = Math.round(-OFF + 30 + br() * (edge - 60 + OFF)), y = 170 + Math.round(br() * 330), tall = br(), flip = br() < 0.5; things.push({ bm: makeBurnSnag(760 + n, Math.round(110 + tall * 60), n % 6 === 0), x, y: g(x) + y, flip }); } }
   for (let x = X0 - 60; x < SW; x += 1) if (bench(x + 1) < bench(x) && bench(x) >= bench(x - 3)) { things.push({ bm: makeCairn(670 + x), x: x + 6, y: g(x + 6) - 3 + bench(x) - bench(x + 6) }); x += 60; }
-  // Goats (G5). A nanny and her kid (behind her, facing her) on the first broad slab below the trail past the scene's first third;
-  // a billy on the verge above it past two thirds, who turns to watch him go by.
+  // Goats (G5). A nanny and her kid (behind her, facing her) on a slab below the trail, between the scene's
+  // first third and four fifths; a billy on the verge above it past two thirds, who turns to watch him go by.
+  // The pair stand where every hoof of both has bare slab under it and two rows more below (`hooves`), so
+  // none stands on the slab's shaded foot or off its edge. The nanny's feet are at least 24 rows below the
+  // trail, as they always were: she is 21 rows tall, so her horns stay below the trail and she never covers
+  // him as he goes by. The search used to want one slab 43 wide and 12 deep, which the slabs here never
+  // are, so the pair stood on the heather at its fallback, `was` (round 8, K3: the soak's ground check). Of
+  // the places that fit, the one nearest `was` is taken, so they stay as near where the scene has always
+  // shown them as the slab allows.
   const G = { stand: goat('stand'), look: goat('look'), graze: goat('graze'), kid: goat('stand', true), hop: goat('stand', true, 1) };
-  let nanny = null;
-  for (let x = X0 + LEN * 0.33; x < X0 + LEN * 0.8 && !nanny; x += 4) for (let r = 16; r < 44 && !nanny; r += 2) { let ok = true; for (let k = -24; k <= 18 && ok; k += 4) for (const d of [-3, 0, 4, 8]) ok = ok && slabAt(x + k, r + d); if (ok) nanny = { x: Math.round(x), y: g(x) + r }; }
-  if (!nanny) nanny = { x: X0 + LEN * 0.45, y: g(X0 + LEN * 0.45) + 24 };
+  const hooves = (x, y, a, b) => { for (let k = a; k <= b; k++) for (let d = 0; d <= 2; d++) if (!slabAt(x + k, y + d - g(x + k))) return false; return true; };
+  const was = { x: X0 + LEN * 0.45, y: g(X0 + LEN * 0.45) + 24 };
+  let nanny = was, best = Infinity;
+  for (let x = Math.round(X0 + LEN * 0.33); x < X0 + LEN * 0.8; x++) for (let r = 24; r < 44; r++) { const y = g(x) + r, d = Math.hypot(x - was.x, y - was.y); if (d < best && hooves(x, y, -6, 6) && hooves(x - 21, y + 3, -5, 5)) { best = d; nanny = { x, y }; } }
   const kidAt = { x: nanny.x - 21, y: nanny.y + 3 }, billy = { x: Math.round(X0 + LEN * 0.7), y: g(X0 + LEN * 0.7) - 7 };
   // The pika (G7, moved here from Proficiency Peak's talus): two rocks on the verge above the trail, on the first stretch
   // past halfway with no larch within 30, and the pika shuttling between them with flowers for its haystack.

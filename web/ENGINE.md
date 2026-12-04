@@ -17,6 +17,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - The shorebirds of the low-tide flats are drawn with the sea in `critters.js` and are not map items, so they take no click and have no line on the board. They are the kind `wader` in `collide.js`: only wet sand the tide has bared, off the stacks. They come while the water is out past four fifths of low water, and leave the pools as the water reaches the rims.
 - A call that is drawn, on the map or in a scene, is drawn by `callMarks()` with a length from `CALL` in `calls.js`, and shows only while the call lasts, with the sound on or off.
 - A young animal that keeps beside its mother and is not an item of its own (the orca's calf, the hen's ducklings) answers a click as its mother does.
+- The places for the hour are found ahead, in idle time, in the order the change of hour uses (`placeAhead()` in `critters.js`). A mother the hour places at once takes her young along (`youngWith()`), and `rules.js` fails young more than 120 pixels from a mother the hour has moved.
 
 ## Weather
 
@@ -90,6 +91,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - A side scene's ground is painted as deep as a tall, narrow window sees. On a narrow window the trail sits at 62% of the height (`baseline()` in `side.js`), so more than a third of the window is below it, and `drawStrip()` fills whatever lies below a strip with one flat colour. `tools/pixel/sweep.sh` on a phone notes a picture that ends in such a band, and a browser test fails on one in the forest, at the lakeside and on the West Ridge.
 - Rows added under a picture get their plants and stones from an `rng()` of their own, so nothing above them moves.
 - The view stays on the painted strip. A scene whose strip does not wrap clamps its camera between 0 and the strip's width less the window's (`climb.js`, `ridge.js`).
+- A scene notes each animal as it draws it (`census()` in `side.js`), in the shape the map's animals have. `window.__animals` answers for whatever scene is drawn, `ground` says whether an animal stands on its ground where the scene knows it, and the soak checks every scene.
 
 ## Keyboard
 
@@ -132,3 +134,4 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - What does not change over time is worked out once for a size of window, and smooth noise that does change is worked out on a coarse grid and read between its points, never asked for afresh at every pixel.
 - What a rule finds over the whole map goes into the bake. The page's first paint waits for `land.js`, so a rule that throws dice over the map (the animals' homes, the streamside plants) writes what it found into `ground.png` as a text chunk and reads it back when the page opens. Time a new rule in the page before it ships: Lighthouse fails the build past 3,000 ms to the largest paint, with the processor slowed four times.
 - A local is never given the name of a `core.js` export. A local `const LIGHT` once hid the imported table and drew black bands where light shafts and the still water's glints belong.
+- A table a scene needs for the window's size is made from that size (`windowPx()` in `core.js`) as soon as its module loads, a few rows a frame or in idle time (`whenIdle()`). The frame that first wants it makes only the part it reads that is still missing.
