@@ -10,7 +10,7 @@ import { makeRunner, sideFig } from './tj.js';
 import { goat, pika, shyPika } from './fauna.js';
 import { NAMES } from './content.js';
 import { PROFICIENCY } from './land.js';
-import { shadow } from './weather.js';
+import { shadow, alpenglow } from './weather.js';
 
 // SW: the near strip's width; he walks LEN of it, from X0, in WALK seconds.
 const SW = 1500, X0 = 320, LEN = 700, WALK = 9;
@@ -443,6 +443,8 @@ function buildLarches() {
       // height above them at the start to 90% at the end.
       const foot = base - 20, k = lerp(0.45, 0.9, smooth(0, 1, q)) * (foot - 4) / PKH;
       blitScaled(fb, VW, VH, peak, Math.round(VW * (scr.narrow ? 0.62 : 0.74) - (camX - X0) * P_PEAK + LEN * P_PEAK * 0.5), foot, k);
+      // The map's alpenglow on Proficiency Peak and the far range (round 8, L8), before the benches go on.
+      alpenglow(scr, env, foot, 0.38, 6, dir < 0);
       const midX = camX * P_MID + 120;
       drawStrip(scr, mid, midX, base - 30, false, R.rock[2]);
       // The tarn glints, and the cascade below it runs.

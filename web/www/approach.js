@@ -8,13 +8,13 @@
 // the glacier to camp on its rock island, the Spires and the walls beside them growing as he nears.
 import { covered, clamp, lerp, smooth, frac, sq, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, windAt, veilTable, saw } from './core.js';
 import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks } from './side.js';
-import { paintSpires, dome, stove, tower, wallTall } from './camp.js';
+import { paintSpires, dome, stove, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
 import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
 import { makeRunner } from './tj.js';
 import { marmot, shyPika } from './fauna.js';
 import { NAMES } from './content.js';
-import { veil, cloudSea, flurry, spindrift, shadow } from './weather.js';
+import { veil, cloudSea, flurry, spindrift, shadow, alpenglow } from './weather.js';
 
 // SW: the near strip's width; he walks LEN of it, from X0, in DUR seconds: LEN1 of flower slope (part
 // one), then LEN2 along the moraine's crest beside the glacier (part two), which starts at XM, then
@@ -230,6 +230,21 @@ function paintMain(S) {
   for (const dx of [-2, 2]) { S.set(RUNNEL + dx, g(RUNNEL) + 1, R.rock[3]); S.set(RUNNEL + dx + 1, g(RUNNEL) + 1, R.rock[2]); }
 }
 
+// Glacier lilies (round 8, L11): a ring of them in the wet ground just clear of each snow patch, where the snow
+// has only lately gone, on the meadow and the verge but not the trail, the stream or the drop. Each nods: a
+// stalk that arches over and a yellow bloom hanging from it, its petals swept back up, lit from the upper left,
+// so it reads apart from the upright spikes and dots of the meadow's other flowers. From dice of their own.
+const LILY = ['.gg..', 'g.ysy', 'g..Y.', 'g..o.', 'g....'];
+function paintLilies(S) {
+  const C = { g: R.grass[0], s: R.grass[1], y: R.sun[2], Y: R.yellow[1], o: R.yellow[0] };
+  for (const p of PATCHES) for (let x = Math.round(p.x - p.w * 1.5); x <= p.x + p.w * 1.5; x += 3) for (let r = Math.round(p.r - p.back * 1.6); r <= p.r + p.front * 1.6; r += 3) {
+    const jx = x + Math.floor(3 * hash(x, r, 4301)), jr = r + Math.floor(3 * hash(x, r, 4302)), k = snowIn(jx, jr);
+    if (k > -0.04 || k < -0.32 - 0.12 * hash(jx, jr, 4303) || hash(jx, jr, 4304) > 0.55) continue;
+    if ((jr >= -1 && jr <= 3) || Math.abs(jx - STREAM) < 5 || mor(jx) > 0.05 || (jr < 0 && jr < lipAt(jx) + 2)) continue;
+    const flip = hash(jx, jr, 4305) < 0.5, y0 = g(jx) + jr - LILY.length + 1;
+    LILY.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') S.set(jx + (flip ? 2 - i : i - 2), y0 + j, C[ch]); }));
+  }
+}
 // A crevasse at this spot of the ice, or 0: its blue depth, or the white lip beside it. rl: rows in
 // front of the ice's near edge (behind it is less than 0); d: how far back toward the far edge, 0 to 1,
 // and below 0 in front of the trail, where the same cracks run on toward the camera and gape wider.
@@ -384,7 +399,7 @@ function buildApproach() {
   const floor = new Strip(1300, FLOOR_H + 2, 30); paintFloor(floor, haze2, th, haze);
   const floorFill = haze[R.conifer[0]];
   // Tall enough above its zero for the trail's whole climb plus the glacier's far edge behind it.
-  const main = new Strip(SW, ICE_UP + 70, 600); paintMain(main);
+  const main = new Strip(SW, ICE_UP + 70, 600); paintMain(main); paintLilies(main);
   const spiresPic = makeSpires(), west = makeWall(WEST), east = makeWall(EAST);
   // The Spires' highest point in their picture, where the wind's banner of snow streams from (round 8, E1).
   const spTop = (() => { for (let i = 0; i < spiresPic.d.length; i++) if (spiresPic.d[i]) return [i % SPW, (i / SPW) | 0]; return [SPW >> 1, 0]; })();
@@ -442,7 +457,7 @@ function buildApproach() {
   for (let i = things.length - 1; i >= 0; i--) if (P.some(p => things[i].x > p.x - 18 && things[i].x < p.sx + 16 && Math.abs(things[i].y - p.y) < 12)) things.splice(i, 1);
   for (const p of P) { things.push({ bm: p.rock, x: p.x, y: p.y }, { bm: p.side, x: p.sx, y: p.y + 1 }); for (const [dx, dy] of [[0, -1], [0, -2], [1, -1]]) main.set(p.hx + dx, p.y + dy, INK); }
   const marm = { sun: marmot('sun'), up: marmot('up') };
-  const tent = dome('tent'), pot = stove(), kayti = makeKayti(); let waved = -9, now = 0;
+  const tent = dome('tent'), pot = stove(), kayti = makeKayti(), axe = iceAxe(), rope = ropeCoil(); let waved = -9, now = 0;
 
   let cam = 0, last = { camX: 0, base: 0, dir: 1, VW: 0 };
   const list = [];
@@ -495,6 +510,8 @@ function buildApproach() {
         const hz = base + g(camX + spx) + Math.round(iceTop(camX + spx)), kB = Math.max(kA, Math.min(VW * 0.98 / 240, (hz - 6) / 120, wallTall(VH, scr.narrow) / 120));
         const k = lerp(kA, kB, u3 * (0.45 + 0.55 * u3)), foot = Math.round(lerp(foot0, hz - 4 + (SPH - SPY - 5) * k, up)), far0 = kB / k - 1;
         blitScaled(fb, VW, VH, spiresPic, spx, foot, k);
+        // The map's alpenglow on the Spires and the far peaks (round 8, L8), before the nearer walls go on.
+        alpenglow(scr, env, Math.max(foot, hor + 4), 0.38, 6, dir < 0);
         spindrift(scr, t, blow, [[spx + (spTop[0] - (SPW >> 1)) * k, foot - (SPH - 1 - spTop[1]) * k]], 26 + 60 * k, 1);
         // The walls stand nearer than the Spires, so they go on over them (a phone has no room for them,
         // as at camp). The west one's foot is level with the foot of the Spires' picture, down behind the
@@ -547,7 +564,7 @@ function buildApproach() {
       // from the stove beside it, and Kayti beyond them painting the towers.
       if (TENT - camX < VW + 30) {
         list.push({ bm: tent, x: TENT, y: g(TENT) - 2 }, { bm: pot, x: STOVE, y: g(STOVE) - 1 });
-        list.push({ kayti: true, x: KAYTI, y: g(KAYTI) });
+        list.push({ kayti: true, x: KAYTI, y: g(KAYTI) }, { gear: true, x: TENT + 12, y: g(TENT) - 2.5 });
       }
       list.push({ me: true, x: mx, y: g(mx) + 0.5 });
       list.sort((a, b) => (a.z || a.y) - (b.z || b.y));
@@ -558,6 +575,7 @@ function buildApproach() {
           scr.shadow(Math.round(sx), Math.round(base + g(mx)), 5 - Math.min(2, hop), 1);
           scr.put(env.moving ? run.side[hop ? 1 : Math.floor(d / 4.2) % 6] : run.sideIdle[0], sx, base + my, false);
         } else if (th.kayti) kayti.draw(scr, Math.round(sx), Math.round(sy), t, t - waved < 1.6);
+        else if (th.gear) gear(scr, axe, rope, Math.round(sx), Math.round(sy + 0.5));
         else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
         } else scr.put(th.bm, sx, sy, !!th.flip);
