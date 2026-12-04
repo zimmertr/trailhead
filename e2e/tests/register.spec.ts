@@ -222,7 +222,7 @@ type Said = { cleared: string; clear: string; open: string; lake: string; signed
 const said = (page: Page) => page.evaluate(async () => {
   type UI = { UI: { map: { cleared: string; clear: string; lake: [string] }; kiosk: { open: string }; register: { signed: string; thanks: string }; allDone: string }; CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }> }
   const { UI, CARDS, PROJECTS } = (await import(new URL('./content.js', location.href).href)) as UI
-  return { cleared: UI.map.cleared, clear: UI.map.clear, open: UI.kiosk.open, lake: UI.map.lake[0], signed: UI.register.signed, thanks: UI.register.thanks, allDone: UI.allDone, camp: CARDS['base-camp'].title, bluebird: PROJECTS.bluebird?.name ?? '' } satisfies Said
+  return { cleared: UI.map.cleared, clear: UI.map.clear, open: UI.kiosk.open, lake: UI.map.lake[0], signed: UI.register.signed, thanks: UI.register.thanks, allDone: UI.allDone, camp: CARDS['base-camp']?.title ?? '', bluebird: PROJECTS.bluebird?.name ?? '' } satisfies Said
 })
 const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key)
 
