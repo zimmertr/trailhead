@@ -1,6 +1,5 @@
 // The page round the canvas (round 8, L23 to L27): the card's button, the stop labels on a phone, the clock's
 // button, photo mode and the release on the conditions board.
-import { readFileSync } from 'node:fs'
 import { type Page, expect, test } from '@playwright/test'
 import { info, open, origin } from './support.ts'
 
@@ -125,11 +124,14 @@ test('F hides the panels and saves the view as a picture, and F or Escape brings
   for (const panel of ['#top', '#bar', '#fork']) await expect(page.locator(panel), `${panel} is hidden`).toBeHidden()
   await expect(page.locator('#c')).toBeVisible()
   await expect(page.locator('#c')).toHaveAttribute('aria-label', /mountain world/)
-  // The picture: the canvas, each of its pixels a square of the size the window shows it at.
+  // The picture: the canvas, each of its pixels a square of the size the window shows it at. The page keeps the
+  // blob it makes, so its size can be read where it was made.
+  type Kept = { kept?: Blob }
+  await page.evaluate(() => { const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b: Blob) => { (window as unknown as Kept).kept = b; return make(b) } })
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#snap .plank').first().click()])
   expect(download.suggestedFilename()).toBe('trailhead.png')
-  const png = readFileSync((await download.path())!)
-  const [w, h] = [png.readUInt32BE(16), png.readUInt32BE(20)]
+  const [w, h, type] = await page.evaluate(async () => { const b = (window as unknown as Kept).kept as Blob, i = await createImageBitmap(b); return [i.width, i.height, b.type] })
+  expect(type).toBe('image/png')
   const want = await page.evaluate(() => { const c = document.getElementById('c') as HTMLCanvasElement, k = Math.max(1, Math.round(c.getBoundingClientRect().width * devicePixelRatio / c.width)); return [c.width * k, c.height * k] })
   expect([w, h]).toEqual(want)
   expect(w).toBeGreaterThanOrEqual(1440)
