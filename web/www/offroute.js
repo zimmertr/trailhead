@@ -1,6 +1,6 @@
 // Off route: what an address with no trail behind it looks like. A whiteout, one wand, and a sign
 // pointing back the way you came.
-import { clamp, frac, hash, fbm, bayer, R, INK, BM, outline, windowPx, whenIdle } from './core.js';
+import { clamp, frac, hash, fbm, bayer, R, INK, BM, outline, windowPx } from './core.js';
 import { baseline } from './side.js';
 import { makeRunner, frontFig } from './tj.js';
 import { makeSmallSign } from './sprites.js';
@@ -39,11 +39,10 @@ function maskFor(gc) {
 // horizon in each column, and the snow's wind-carved bands by their depth below it. The cloud's drifting noise is
 // smooth, so each frame works it out on a grid (every 4 pixels across, every 2 down) and reads between the grid's
 // points. Asked for whole at every pixel, the page took 60 ms a frame on a slow phone.
-// The carving is made ahead (round 8, K2), in idle time from the moment this module arrives, for the size the window
-// shows a side scene at, and again after the window changes. pixel.js fetches the module once the page is idle after
-// opening (round 8, K6), so it is done long before the page is asked for; a page opened on it carves while the view
-// comes in. The frame that first wants it makes only what is not made yet of the rows it reads (those below the
-// horizon). made.inFrame counts the rows a frame had to make, for the browser suite.
+// The carving is made ahead (round 8, K2), a few rows a frame from the moment this module arrives, which is as the
+// page is asked for and while the view it leaves is still closing, for the size the window shows a side scene at;
+// and again after the window changes. The frame that first wants it makes only what is not made yet of the rows it
+// reads (those below the horizon). made.inFrame counts the rows a frame had to make, for the browser suite.
 let FIELD = null;
 const made = { inFrame: 0 };
 function newField(VW, VH) {
@@ -65,21 +64,16 @@ function fieldFor(VW, VH, need) {
   if (F.rows < need) { made.inFrame += need - F.rows; carveRows(F, need); }
   return F;
 }
-// In the browser's idle time (whenIdle), as long as it lasts, and when the page is never idle, at most 1.5 ms each
-// time (round 8, K6: it took 1.5 ms of every frame). Once the page has been asked for (soon, set by makeOffroute),
-// its first frame is a moment away and a busy page may give no idle time before it, which only comes every half
-// second, so the rest is carved 1.5 ms a frame. idle and framed: a step is waiting for that.
-let idle = false, framed = false, soon = false;
-const BUSY = { timeRemaining: () => 0 };
+// At most 1.5 ms of each frame, so the frames it shares stay inside theirs.
+let ahead = 0;
 function carveAhead() {
-  if (soon ? framed : idle || framed) return;
-  if (soon) { framed = true; requestAnimationFrame(() => { framed = false; carveStep(BUSY); }); }
-  else { idle = true; whenIdle(dl => { idle = false; carveStep(dl); }); }
-}
-function carveStep(dl) {
-  const { Wd, Hd, S0 } = windowPx(), VW = Math.ceil(Wd / S0), VH = Math.ceil(Hd / S0), F = FIELD && FIELD.VW === VW && FIELD.VH === VH ? FIELD : newField(VW, VH), t0 = performance.now();
-  while (F.rows < VH) { carveRows(F, Math.min(VH, F.rows + 2)); if (dl.timeRemaining() < 1 && performance.now() - t0 > 1.5) break; }
-  if (F.rows < VH) carveAhead();
+  if (ahead) return;
+  const step = () => {
+    const { Wd, Hd, S0 } = windowPx(), VW = Math.ceil(Wd / S0), VH = Math.ceil(Hd / S0), F = FIELD && FIELD.VW === VW && FIELD.VH === VH ? FIELD : newField(VW, VH), t0 = performance.now();
+    while (F.rows < VH && performance.now() - t0 < 1.5) carveRows(F, Math.min(VH, F.rows + 2));
+    ahead = F.rows < VH ? requestAnimationFrame(step) : 0;
+  };
+  ahead = requestAnimationFrame(step);
 }
 if (typeof window !== 'undefined') { carveAhead(); addEventListener('resize', carveAhead); }
 // For the browser suite: the size the carving is made for, how many of its rows are made, and how many a frame made.
@@ -102,7 +96,6 @@ function paintFog(scr, t, base, M, gx0, gy0) {
 }
 
 export function makeOffroute() {
-  soon = true; carveAhead();
   const run = makeRunner('alpine'), idle = frontFig('alpine'), st = {}, focus = { x: 0, y: 0 }, at = { cx: -999, my: -999 };
   const sign = makeSmallSign();
   // A bamboo wand, darker at each joint; its flag is drawn each frame so it can stream.

@@ -73,9 +73,7 @@ test('the Trailhead times every route without loading the scenes it does not nee
   const problems = await open(page, '/')
   await expect(page.locator('#signs button[data-route="stack"] small br')).toHaveCount(1)
   await watch(page)
-  // side.js is not in the list: it comes with the off-route page's code, which the page fetches once it is idle
-  // after opening (round 8, K6).
-  for (const scene of ['ridge', 'approach', 'larches', 'camp', 'climb', 'forest', 'lakeside']) expect(loaded).not.toContain(`/${scene}.js`)
+  for (const scene of ['ridge', 'approach', 'larches', 'camp', 'climb', 'forest', 'lakeside', 'side']) expect(loaded).not.toContain(`/${scene}.js`)
   type Timer = { __api: { routeTime: (r: string) => Promise<number>; setRoute: (r: string) => Promise<void> } }
   for (const route of ['lake', 'stack', 'spires']) {
     const before = await page.evaluate((r) => (window as unknown as Timer).__api.routeTime(r), route)
