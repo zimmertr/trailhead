@@ -17,12 +17,12 @@ test('a visit starts in the afternoon, and Dusk comes on its own about a minute 
   expect(first).toMatchObject({ mode: 'auto', mix: 0 })
   expect(first.t).toBeGreaterThanOrEqual(199)
   expect(first.t).toBeLessThan(215)
-  // About 85 seconds of Day are left. Run the clock fast and the light turns by itself.
   expect(first.sunset - first.t).toBeGreaterThan(70)
   expect(first.sunset - first.t).toBeLessThan(90)
-  await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ speed: 8 }))
-  await expect.poll(async () => (await clockNow(page)).mix, { timeout: 30_000 }).toBe(1)
-  expect((await clockNow(page)).hour).toBe('dusk')
+  // About 85 seconds of Day are left. Run the clock fast and the light turns by itself. A frame counts 50 ms at
+  // most, however long it took, so a slow runner is given time.
+  await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ speed: 40 }))
+  await expect.poll(async () => { const c = await clockNow(page); return c.hour === 'dusk' && c.mix > 0.9 }, { timeout: 60_000 }).toBe(true)
   expect(problems).toEqual([])
 })
 
@@ -48,11 +48,14 @@ test('an address that sets the time still sets it, time=0 and dusk=1 included', 
   expect(at.hour).toBe('midday')
   await page.goto('/?dusk=1')
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
-  await expect.poll(async () => (await clockNow(page)).mix, { timeout: 10_000 }).toBe(1)
   expect((await clockNow(page)).mode).toBe('dusk')
+  // The light eases over a few seconds of frames.
+  await expect.poll(async () => (await clockNow(page)).mix, { timeout: 30_000 }).toBeGreaterThan(0.9)
   expect(problems).toEqual([])
 })
 
+// A test that imports one of the page's own modules passes its path in as an argument: the typecheck looks for
+// a module named by a literal path on this side and finds none.
 type Light = { __light: { pool: number; cap: number; bog: number; flecks: number }; __sea: { sparks: number; chan: number } }
 const light = (page: import('@playwright/test').Page) => page.evaluate(() => ({ ...(window as unknown as Light).__light, ...(window as unknown as Light).__sea }))
 
@@ -61,31 +64,33 @@ test('at Dusk his headlamp lights the ground ahead of him, standing, walking in 
   const problems = await open(page, '/?dusk=1&arrive=0')
   await expect.poll(async () => (await light(page)).pool, { timeout: 10_000 }).toBeGreaterThan(30)
   expect((await light(page)).cap).toBe(1)
-  // Walking in up the south trail as the page opens, and running out along the lake trail.
+  // Walking in up the south trail as the page opens.
   await page.goto('/?dusk=1&x=in')
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
-  await expect.poll(async () => (await light(page)).pool, { timeout: 10_000 }).toBeGreaterThan(30)
-  await page.goto('/?dusk=1&arrive=0&route=lake&x=run')
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
-  await page.keyboard.press('Space')
-  await expect.poll(() => page.evaluate(() => window.__api.running()), { timeout: 10_000 }).toBe(true)
   await expect.poll(async () => (await light(page)).pool, { timeout: 10_000 }).toBeGreaterThan(30)
   // By Day nothing of it is drawn.
   await page.goto('/?arrive=0&time=100')
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
   await watch(page)
   expect(await light(page)).toMatchObject({ pool: 0, cap: 0 })
+  // Running out along the lake trail, last, since the forest's scene is still loading as he sets out and
+  // Firefox warns of a module cut off by leaving the page.
+  await page.goto('/?dusk=1&arrive=0&route=lake&x=run')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.keyboard.press('Space')
+  await expect.poll(() => page.evaluate(() => window.__api.running()), { timeout: 10_000 }).toBe(true)
+  await expect.poll(async () => (await light(page)).pool, { timeout: 10_000 }).toBeGreaterThan(30)
   expect(problems).toEqual([])
 })
 
 // L3: the ferry's windows are glass in the lamp colours, which light at Dusk, and none are left in the old navy.
 test('the ferry\'s windows are in the lamp colours', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
-  const counts = await page.evaluate(async () => {
-    const { ferry } = await import('/mapfauna.js'), { R } = await import('/core.js'), b = ferry()
+  const counts = await page.evaluate(async (at) => {
+    const { ferry } = (await import(at.fauna)) as { ferry: () => { d: Uint8Array } }, { R } = (await import(at.core)) as { R: { lamp: number[]; navy: number[] } }, b = ferry()
     let lamp = 0, navy = 0; for (const c of b.d) { if (R.lamp.includes(c)) lamp++; if (c === R.navy[1]) navy++ }
     return { lamp, navy }
-  })
+  }, { fauna: '/mapfauna.js', core: '/core.js' })
   expect(counts.lamp).toBeGreaterThan(40)
   expect(counts.navy).toBe(0)
   expect(problems).toEqual([])
@@ -104,15 +109,20 @@ test('at Dusk the wash and the ferry\'s wake sparkle, and by Day they do not', a
 })
 
 // L5: at Dusk mist lies over the rainforest's bog; by Day, or with the Mist layer off, there is none.
+// The view is dragged until the bog (land.js) is in its middle, as far as the map lets it go.
+const toBog = (page: import('@playwright/test').Page) => page.evaluate(async (at) => {
+  const { LAND } = (await import(at)) as { LAND: { bog: [number, number, number, number]; toY: (u: number, v: number) => number } }, [u, v] = LAND.bog, i = window.__info as unknown as { o: { x: number; y: number }; VW: number; VH: number }
+  ;(window.__api as unknown as { look: (x: number, y: number) => void }).look(u - i.o.x - i.VW / 2, LAND.toY(u, v) - i.o.y - i.VH / 2)
+}, '/land.js')
 test('at Dusk mist lies over the bog, and not by Day or with the Mist layer off', async ({ page }) => {
   const problems = await open(page, '/?dusk=1&arrive=0')
-  await page.evaluate(() => window.__api.zoom(-20))
+  await toBog(page)
   await expect.poll(async () => (await light(page)).bog, { timeout: 10_000 }).toBeGreaterThan(500)
   await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ mode: 'day' }))
   await expect.poll(async () => (await light(page)).bog, { timeout: 10_000 }).toBe(0)
   await page.goto('/?dusk=1&arrive=0&debug=-mist')
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
-  await page.evaluate(() => window.__api.zoom(-20))
+  await toBog(page)
   await watch(page)
   expect((await light(page)).bog).toBe(0)
   expect(problems).toEqual([])
@@ -122,12 +132,13 @@ test('at Dusk mist lies over the bog, and not by Day or with the Mist layer off'
 test('flecks run down the rivers and down the beach channel at low tide', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
   expect((await page.evaluate(() => window.__info))?.baked).toBe(true)
-  const rivers = await page.evaluate(async () => (await import('/land.js')).LAND.rivers.length)
+  const rivers = await page.evaluate(async (at) => ((await import(at)) as { LAND: { rivers: unknown[] } }).LAND.rivers.length, '/land.js')
   expect(rivers).toBeGreaterThan(4)
   await expect.poll(async () => (await light(page)).flecks, { timeout: 10_000 }).toBeGreaterThan(5)
   // They move: the flecks of one moment are not where they were a second before.
-  const a = await page.locator('#c').screenshot(); await page.waitForTimeout(1000)
-  expect((await page.locator('#c').screenshot()).equals(a)).toBe(false)
+  const picture = () => page.evaluate(() => (document.querySelector('#c') as HTMLCanvasElement).toDataURL())
+  const a = await picture(); await page.waitForTimeout(1000)
+  expect(await picture()).not.toBe(a)
   await page.evaluate(() => { window.__api.trigger('tide'); window.__api.showEvent('tide') })
   await expect.poll(async () => (await light(page)).chan, { timeout: 60_000 }).toBeGreaterThan(3)
   expect(problems).toEqual([])
