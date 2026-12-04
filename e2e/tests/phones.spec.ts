@@ -1,7 +1,7 @@
 // Phones (round 8, K1): the Debug button in the top bar, the scenes painted to the bottom of a
 // tall window, and every card, sheet and menu fitting with what can be tapped big enough.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, fresh, open, axe, found } from './support.ts'
+import { origin, fresh, open, info, axe, found } from './support.ts'
 
 // On a phone the Debug button stays in the top bar and opens its panel (round 8, note 23). The bar's planks
 // all fit across the screen at the widths phones come in.
@@ -22,32 +22,74 @@ for (const width of [390, 360, 320]) {
   })
 }
 
-test('on a phone the forest, the lakeside and the West Ridge are painted to the bottom of the window', async ({ page }) => {
-  // Round 8, I1: each of the three stopped painting its ground above the bottom of a tall, narrow window,
-  // which showed as a band of one flat colour under the scene. The picture's last rows are read from the
-  // canvas: the rows, counted up from the bottom, that are all the colour of the bottom row.
+// How many rows at the foot of the view, counted up from the bottom, are all the colour of the bottom row. The canvas
+// stays as large as the largest view so far, and a frame draws its top-left corner (core.js), so only the view is
+// read, through a copy made for reading (Chromium warns when the game's own canvas is read many times).
+type Phone = { __api: { scene: () => string; view: () => [number, number]; jumpTo: (n: string) => Promise<boolean>; setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> | void; spires: () => string[] } }
+const flatRows = (page: Page) => page.evaluate(() => {
+  const [w, h] = (window as unknown as Phone).__api.view(), copy = document.createElement('canvas')
+  copy.width = w; copy.height = h
+  const g = copy.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
+  g.drawImage(document.querySelector('#c') as HTMLCanvasElement, 0, 0, w, h, 0, 0, w, h)
+  const d = g.getImageData(0, 0, w, h).data, last = (h - 1) * w * 4
+  const same = (a: number, b: number) => d[a] === d[b] && d[a + 1] === d[b + 1] && d[a + 2] === d[b + 2]
+  let n = 0
+  for (let y = h - 1; y >= 0; y--, n++) {
+    const o = y * w * 4
+    let flat = same(o, last)
+    for (let x = 3; x < w && flat; x += 3) flat = same(o, o + x * 4)
+    if (!flat) break
+  }
+  return n
+})
+const sceneOf = (page: Page) => page.evaluate(() => (window as unknown as Phone).__api.scene())
+// Puts him half way up a Spires summit's own climb and reads the foot of the view there.
+const climbRows = async (page: Page, id: string) => {
+  await page.evaluate(async (r) => { const a = (window as unknown as Phone).__api; await a.setRoute(r); await a.scrub(0.5) }, 'spire:' + id)
+  await expect.poll(async () => [await sceneOf(page), (await info(page))?.route], { timeout: 15_000 }).toEqual(['climb', 'spire:' + id])
+  await page.waitForTimeout(800)
+  return flatRows(page)
+}
+
+test('on a phone every side scene and every kind of climb is painted to the bottom of the window', async ({ page }) => {
+  test.setTimeout(120_000)
+  // Round 8, I1: each of the forest, the lakeside and the West Ridge stopped painting its ground above the bottom of
+  // a tall, narrow window, which showed as a band of one flat colour under the scene.
+  // Round 8, K5: the larches, the walk to camp, base camp and the climbs, one of each kind, are held to it too, but
+  // for the knife-edge (the test below).
   await page.setViewportSize({ width: 390, height: 844 })
-  const flatRows = () => page.evaluate(() => {
-    const c = document.querySelector('#c') as HTMLCanvasElement, w = c.width, h = c.height
-    const d = (c.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, w, h).data, last = (h - 1) * w * 4
-    const same = (a: number, b: number) => d[a] === d[b] && d[a + 1] === d[b + 1] && d[a + 2] === d[b + 2]
-    let n = 0
-    for (let y = h - 1; y >= 0; y--, n++) {
-      const o = y * w * 4
-      let flat = same(o, last)
-      for (let x = 3; x < w && flat; x += 3) flat = same(o, o + x * 4)
-      if (!flat) break
-    }
-    return n
-  })
   const places: [string, string][] = [['/?route=lake&p=0.36', 'forest'], ['/?route=lake&p=0.72', 'lakeside'], ['/?route=stack&p=0.25', 'wall']]
-  for (const [address, scene] of places) {
+  for (const [address, name] of places) {
     const problems = await open(page, address)
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __api: { scene: () => string } }).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    await expect.poll(() => sceneOf(page), { timeout: 15_000 }).toBe(name)
     await page.waitForTimeout(800)
-    expect(await flatRows(), scene).toBeLessThan(12)
+    expect(await flatRows(page), name).toBeLessThan(12)
     expect(problems).toEqual([])
   }
+  // The rest on one page, each reached as the debug panel reaches it.
+  const problems = await open(page, '/?arrive=0')
+  for (const name of ['larches', 'approach', 'camp']) {
+    await page.evaluate((n) => (window as unknown as Phone).__api.jumpTo(n), name)
+    await expect.poll(() => sceneOf(page), { timeout: 15_000 }).toBe(name)
+    await page.waitForTimeout(800)
+    expect(await flatRows(page), name).toBeLessThan(12)
+  }
+  const ids = await page.evaluate(() => (window as unknown as Phone).__api.spires())
+  expect(ids).toContain('trailhead')
+  for (const id of ids.filter((s) => s !== 'trailhead')) expect(await climbRows(page, id), `the climb of ${id}`).toBeLessThan(12)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: half way up the knife-edge (the climb of the trailhead summit) a phone held upright shows about 93 rows
+// of one flat pale blue under the fin of rock, the air under it (`hazeAt()` in climb.js). Its far ridges reach about
+// 70 pixels below the crest, and below them the haze darkens too slowly to change colour on a tall window, so it ends
+// in the band the rule in web/ENGINE.md (Side scenes) forbids. Whether the air should take more ridges or a deeper
+// fade is a matter of the picture, TJ's to say, so this waits for him.
+test.fixme('on a phone the knife-edge is painted to the bottom of the window', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const problems = await open(page, '/?arrive=0')
+  expect(await climbRows(page, 'trailhead')).toBeLessThan(12)
+  expect(problems).toEqual([])
 })
 
 // What does not fit a window, among everything inside the given parts of the page that shows: something
