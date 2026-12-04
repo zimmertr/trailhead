@@ -190,3 +190,29 @@ test('the shooting star and the owl start at Dusk where the view is sent, and th
   for (const [id, names] of [['star', ['star']], ['hoot', ['hoot']]] as [string, string[]][]) await startAndSee(page, id, names)
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: a sound plays once per happening and only when the event is in the view (ENGINE.md, Events; sound()
+// in life.js). window.__sfx keeps the effects asked for, with the sound on or off. A rockfall started while the view
+// is at the Trailhead, far from the Spires, is neither heard nor seen; one started where the view was sent is heard
+// once, a clack as the block lets go and a rumble as it lands, and not again for the rest of it.
+test('a rockfall is heard once, and only when it is in the view', async ({ page }) => {
+  type Heard = { __sfx: string[]; __api: { saw: () => Set<string>; showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+  const problems = await open(page, '/?arrive=0')
+  const asked = () => page.evaluate(() => { const s = (window as unknown as Heard).__sfx; return { clack: s.filter((n) => n === 'clack').length, rumble: s.filter((n) => n === 'rumble').length } })
+  // A serac falling on the Spires' icefall rumbles too, every 40 seconds or so: one is let fall now, out of sight, so
+  // the next comes after the test.
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.trigger('serac'))).toBe(true)
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.trigger('rockfall'))).toBe(true)
+  // Its six and a half seconds play out off screen.
+  await page.waitForTimeout(7500)
+  expect(await asked()).toEqual({ clack: 0, rumble: 0 })
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.saw().has('rockfall'))).toBe(false)
+  const ms = await page.evaluate(() => (window as unknown as Heard).__api.showEvent('rockfall'))
+  await page.waitForTimeout(ms)
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.trigger('rockfall'))).toBe(true)
+  await expect.poll(async () => (await asked()).rumble, { timeout: 10_000 }).toBe(1)
+  // The rest of it: the dust drifts and settles for a few seconds more, and neither sound comes again.
+  await page.waitForTimeout(4000)
+  expect(await asked()).toEqual({ clack: 1, rumble: 1 })
+  expect(problems).toEqual([])
+})
