@@ -3,6 +3,9 @@
 import { expect, test } from '@playwright/test'
 import { open, watch } from './support.ts'
 
+// Each test opens the page more than once or waits on the clock, which takes longer than the default allows.
+test.describe.configure({ timeout: 120_000 })
+
 type Clock = { mode: string; t: number; mix: number; hour: string; sunset: number }
 type ClockApi = { __api: { clock: () => Clock; setClock: (c: { mode?: string; t?: number; speed?: number }) => void } }
 const clockNow = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as ClockApi).__api.clock())
@@ -47,5 +50,30 @@ test('an address that sets the time still sets it, time=0 and dusk=1 included', 
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
   await expect.poll(async () => (await clockNow(page)).mix, { timeout: 10_000 }).toBe(1)
   expect((await clockNow(page)).mode).toBe('dusk')
+  expect(problems).toEqual([])
+})
+
+type Light = { __light: { pool: number; cap: number; bog: number; flecks: number }; __sea: { sparks: number; chan: number } }
+const light = (page: import('@playwright/test').Page) => page.evaluate(() => ({ ...(window as unknown as Light).__light, ...(window as unknown as Light).__sea }))
+
+// L2: at Dusk a pool of warm light lies ahead of him and a dot shows on his cap; by Day there is none.
+test('at Dusk his headlamp lights the ground ahead of him, standing, walking in and running', async ({ page }) => {
+  const problems = await open(page, '/?dusk=1&arrive=0')
+  await expect.poll(async () => (await light(page)).pool, { timeout: 10_000 }).toBeGreaterThan(30)
+  expect((await light(page)).cap).toBe(1)
+  // Walking in up the south trail as the page opens, and running out along the lake trail.
+  await page.goto('/?dusk=1&x=in')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await expect.poll(async () => (await light(page)).pool, { timeout: 10_000 }).toBeGreaterThan(30)
+  await page.goto('/?dusk=1&arrive=0&route=lake&x=run')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.keyboard.press('Space')
+  await expect.poll(() => page.evaluate(() => window.__api.running()), { timeout: 10_000 }).toBe(true)
+  await expect.poll(async () => (await light(page)).pool, { timeout: 10_000 }).toBeGreaterThan(30)
+  // By Day nothing of it is drawn.
+  await page.goto('/?arrive=0&time=100')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await watch(page)
+  expect(await light(page)).toMatchObject({ pool: 0, cap: 0 })
   expect(problems).toEqual([])
 })

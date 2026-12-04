@@ -1,6 +1,7 @@
 // The world map: the top-down view of the Trailhead and its three destinations.
 import { covered, DEBUG, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, RAMP_OF, STEP_OF, INK, SHADE, LIGHT, KIND, BM, makePath } from './core.js';
 import { breeze, gustOver, askGust, veilTable, saw } from './core.js';
+import { DUSK, N } from './core.js';
 import { makeCloud, makeSmallSign, makeKiosk, makeLookout, makeTent, makeJournal, makeFlag, makeRegister } from './sprites.js';
 import { speck } from './fauna.js';
 import { SIGNS, NAMES, DEST_NAMES, UI } from './content.js';
@@ -523,6 +524,8 @@ export function makeWorld() {
   const [FX0, FX1] = span(W.fog, 72), [DX0, DX1] = span(W.deck, 14);
   // The veils as one flat table, seven of 256: entry (l - 1) * 256 + c is colour c through veil l.
   const VEIL = new Uint8Array(7 * 256); FOGV.forEach((t, k) => VEIL.set(t, k * 256));
+  // How many pixels the headlamp, the mist over the bog and the rivers' flecks drew in the last frame, for the browser suite.
+  const DREW = { pool: 0, cap: 0, bog: 0, flecks: 0 }; window.__light = DREW;
   // A drizzle streak's colour over each colour: grey over light ones, pale over dark ones.
   const STREAK = new Uint8Array(256).map((_, c) => { const p = DAY[c] || [0, 0, 0]; return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] > 150 ? R.nebel[1] : R.fog[1]; });
   // A snowflake's colour over each colour (the summit squall): grey-blue over light ones, white over dark ones.
@@ -605,6 +608,16 @@ export function makeWorld() {
   const birds = [speck(0), speck(1)];
   const clouds = [0, 1, 2, 3, 4, 5].map(i => ({ bm: makeCloud(600 + i), x: i * 330 + 40, y: 50 + (i & 1) * 70 + i * 18, v: 3 + (i % 4) }));
   const runner = makeRunner('trail');
+  // In by headlamp (round 8, L2): the pool's three strengths, where the lamp sits on each drawing of him, and the
+  // way the beam points, which swings round as he turns rather than jumping (lampPool, below makeWorld).
+  const LIT = [0.2, 0.36, 0.52].map(lampLit), LAMP = new Map(), beam = { x: 0, y: 1 };
+  for (const [set, view] of [['side', 'side'], ['sideIdle', 'side'], ['down', 'front'], ['downIdle', 'front'], ['up', 'back'], ['upIdle', 'back']]) for (const bm of runner[set]) LAMP.set(bm, lampSpot(bm, R.blaze[0], view));
+  function headlamp(scr, x, y, dt, k) {
+    const [tx, ty] = facing === 'side' ? [flip ? -1 : 1, 0] : [0, facing === 'up' ? -1 : 1], e = Math.min(1, dt * 6);
+    beam.x += (tx - beam.x) * e; beam.y += (ty - beam.y) * e; const n = Math.hypot(beam.x, beam.y) || 1;
+    return lampPool(scr.fb, scr.VW, scr.VH, last.ox, last.oy, x, y, beam.x / n, beam.y / n, k, LIT, W.depth, WW, WH, W.depth[Math.round(y) * WW + Math.round(x)]);
+  }
+  const capLamp = (scr, bm, X, Y) => { const s = LAMP.get(bm), f = flip && facing === 'side'; if (!s) return 0; scr.set(f ? X + bm.ox - s[0] : X - bm.ox + s[0], Y - bm.oy + s[1], R.lamp[1]); return 1; };
   const kit = makeCats(); window.__cats = kit;
   const flags = [makeFlag(0), makeFlag(1)];
   const FLAGS = spots.flags;
@@ -987,6 +1000,7 @@ export function makeWorld() {
       { const over = env.ptr && !env.fixed ? destUnder(env.ptr[0] + ox, env.ptr[1] + oy) : 0, want = over || (t < tapUntil ? tapped : 0);
         for (let k = 1; k < 4; k++) { lifted[k] += ((k === want ? 1 : 0) - lifted[k]) * Math.min(1, dt * 9); const d = Math.round(2 * lifted[k]); if (d > 0) liftDest(scr, k, d, ox, oy); } }
 
+      DREW.cap = 0; DREW.pool = env.mix > 0.5 && !env.hideMe ? headlamp(scr, here.x, here.y, dt, smooth(0.5, 0.8, env.mix)) : 0;
       // Everything that stands, back to front.
       // The Trees switch hides trees, not the flowers, bushes and sage that sway like them (marked low).
       if (!still) { still = things.filter(th => !th.critter).sort((a, b) => a.y - b.y); moves = things.filter(th => th.critter); }
@@ -1013,6 +1027,7 @@ export function makeWorld() {
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) saved[n++] = fb[y * VW + x]; }
           scr.shadow(X, Y, 5, 2);
           scr.put(bm, th.x - ox, th.y - oy, flip && facing === 'side');
+          if (env.mix > 0.5) DREW.cap = capLamp(scr, bm, X, Y);
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++, n++) if (W.vAt(x + ox, y + OY) < vMe - 3) fb[y * VW + x] = saved[n]; }
           focus = { x: Math.round(th.x - ox), y: Math.round(th.y - oy) - 14 };
         } else if (th.ferryHull) {
@@ -1157,3 +1172,48 @@ function tinyText(scr, cx, y, str, c) {
   for (let j = -1; j <= 5; j++) for (let i = -1; i <= w; i++) scr.set(x0 + i, y + j, INK);
   for (let n = 0; n < str.length; n++) { const g = GLYPHS[str[n]]; if (!g) continue; for (let k = 0; k < 15; k++) if (g[k] === '1') scr.set(x0 + n * 4 + (k % 3), y + ((k / 3) | 0), c); }
 }
+
+// In by headlamp (round 8, L2). At Dusk a pool of warm light lies on the ground ahead of him, walking in,
+// running and standing at the Trailhead, and a dot of the lamp's light shows on the front of his cap.
+// lampLit(a): each colour as the palette's nearest to itself mixed toward the lamp's bright Dusk yellow by a. Nearest is
+// judged in Dusk alone, since the pool shows only then; the colours that cycle or only show in the sky are
+// never picked, nor the lamp's own (blue glass by Day), so the pool keeps the ground's own texture, warmed.
+function lampLit(a) {
+  const out = new Uint8Array(256), L = DUSK[R.lamp[1]], skip = new Set(['glint', 'ink', 'star', 'aurora', 'lamp'].flatMap(k => R[k])), WK = [3, 4, 2];
+  for (let i = 1; i < N; i++) {
+    const want = DUSK[i].map((c, k) => c + (L[k] - c) * a); let best = i, bd = Infinity;
+    for (let j = 1; j < N; j++) { if (skip.has(j)) continue; let d = 0; for (let k = 0; k < 3; k++) { const e = want[k] - DUSK[j][k]; d += e * e * WK[k]; } if (d < bd) { bd = d; best = j; } }
+    out[i] = best;
+  }
+  return out;
+}
+// Where the lamp sits on a drawing of him: just above the middle of the cap's brim seen from the front, just
+// above its peak from the side, and nowhere from behind, where the lamp faces away. The brim is the row with
+// the most of its colour. [i, j] in the drawing, or null.
+function lampSpot(bm, brim, view) {
+  if (view === 'back') return null;
+  let row = -1, most = 0; for (let j = 0; j < bm.h; j++) { let n = 0; for (let i = 0; i < bm.w; i++) if (bm.d[j * bm.w + i] === brim) n++; if (n > most) { most = n; row = j; } }
+  if (row < 1) return null;
+  let a = bm.w, b = -1; for (let i = 0; i < bm.w; i++) if (bm.d[row * bm.w + i] === brim) { a = Math.min(a, i); b = Math.max(b, i); }
+  return [view === 'side' ? b - 3 : (a + b) >> 1, row - 1];
+}
+// The pool: an oval ahead of his feet along the beam (bx, by, eased round as he turns), on ground no farther from
+// him than the pool reaches, so it never spills onto ground far behind a rise or onto the sky. Three strengths,
+// the strongest at its heart, through a dither that thins out to a ragged edge (the oval wobbles by a hash
+// of the ground under it).
+function lampPool(fb, VW, VH, ox, oy, x, y, bx, by, k, LIT, D, WW, WH, v) {
+  const ahead = by < 0 ? 18 - 18 * by : 18 - 8 * by, cx = x + bx * ahead, cy = y + by * ahead + 1, RX = 9 + 3 * Math.abs(bx), RY = 4.5 + 1.5 * Math.abs(by);
+  let n = 0;
+  for (let wy = Math.floor(cy - RY - 1); wy <= cy + RY + 1; wy++) {
+    const sy = wy - oy; if (sy < 0 || sy >= VH || wy < 0 || wy >= WH) continue;
+    for (let wx = Math.floor(cx - RX - 1); wx <= cx + RX + 1; wx++) {
+      const sx = wx - ox; if (sx < 0 || sx >= VW || wx < 0 || wx >= WW) continue;
+      const nx = (wx - cx) / RX, ny = (wy - cy) / RY, e = nx * nx + ny * ny + 0.35 * (hash(wx >> 1, wy >> 1, 4931) - 0.5); if (e >= 1) continue;
+      const d = (1 - e) * k; if (bayer(wx, wy) >= d * 1.3) continue;
+      if (Math.abs(D[wy * WW + wx] - v) > ahead + 16) continue;
+      const i = sy * VW + sx; fb[i] = LIT[d > 0.6 ? 2 : d > 0.3 ? 1 : 0][fb[i]]; n++;
+    }
+  }
+  return n;
+}
+
