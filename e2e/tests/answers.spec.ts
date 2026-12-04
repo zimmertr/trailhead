@@ -25,7 +25,8 @@ test('the pointer on a sign or an animal lights an outline round it', async ({ p
   const signs = (await lit(page)).signs
   const i = signs.findIndex(([x, y]) => x > 20 && x < VW - 20 && y > 40 && y < VH - 60)
   expect(i, 'a sign in the opening view').toBeGreaterThanOrEqual(0)
-  await page.mouse.move(signs[i][0] * k, signs[i][1] * k)
+  const [sx, sy] = signs[i] as [number, number]
+  await page.mouse.move(sx * k, sy * k)
   await expect.poll(async () => { const l = await lit(page); return l.key === 'sign:' + i && l.drawn && l.lit > 0.9 }, { timeout: 10_000 }).toBe(true)
   // Off the map (onto the top bar), it goes out.
   await page.mouse.move(4, 4)
@@ -36,7 +37,9 @@ test('the pointer on a sign or an animal lights an outline round it', async ({ p
   await page.evaluate((n) => (window.__api as unknown as Api).showActor(n), who)
   const where = () => page.evaluate((n) => {
     const v = window.__info as unknown as { S: number; VW: number; VH: number; o: { x: number; y: number } }, s = v.S / (window.devicePixelRatio || 1)
-    const a = (window as unknown as Herd).__crit.items[n], x = a.x - v.o.x, y = a.y - 4 - v.o.y
+    const a = (window as unknown as Herd).__crit.items[n]
+    if (!a) return null
+    const x = a.x - v.o.x, y = a.y - 4 - v.o.y
     return x > 30 && x < v.VW - 30 && y > 50 && y < v.VH - 70 ? [x * s, y * s] : null
   }, who)
   await expect.poll(where, { timeout: 20_000 }).not.toBeNull()
@@ -108,7 +111,7 @@ const wallMap = async (page: Page) => {
     const m = (window.__api as unknown as Pages).pages()?.map as { x: number; y: number; w: number; h: number }, c = document.querySelector('canvas') as HTMLCanvasElement
     // The canvas holds the scene a pixel to a pixel at its top left (it may be kept bigger than the view).
     const d = (c.getContext('2d') as CanvasRenderingContext2D).getImageData(m.x, m.y, m.w, m.h).data
-    let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0
+    let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + (d[i] ?? 0)) | 0
     return h
   })
 }
