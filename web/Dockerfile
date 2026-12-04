@@ -38,8 +38,9 @@ COPY LICENSE /usr/share/doc/trailhead/LICENSE
 # Below every COPY on purpose: APP_COMMIT changes on every build, and BuildKit
 # keys a RUN on every ARG in scope, so the upgrade under it runs against
 # Alpine's index of the day while nothing above it rebuilds (security.md 10).
-# version.json is written here, from the same two values, for the rollout's
-# version check and the trail conditions board.
+# version.json is written here, from the same three values, for the rollout's
+# version check and the trail conditions board, which shows the version, the
+# commit and the build time (round 8, L27).
 ARG APP_VERSION=dev
 ARG APP_COMMIT=dev
 ARG APP_BUILT_AT=dev
@@ -47,7 +48,7 @@ USER 0
 RUN apk upgrade --no-cache \
     && addgroup -S -g 10001 trailhead \
     && adduser -S -D -H -u 10001 -G trailhead trailhead \
-    && printf '{"version":"%s","commit":"%s"}\n' "${APP_VERSION}" "${APP_COMMIT}" > /usr/share/nginx/html/version.json
+    && printf '{"version":"%s","commit":"%s","builtAt":"%s"}\n' "${APP_VERSION}" "${APP_COMMIT}" "${APP_BUILT_AT}" > /usr/share/nginx/html/version.json
 # uid and gid 10001, what the chart runs every pod as, by number so
 # runAsNonRoot can check it. nginx writes only under /tmp (nginx.conf).
 USER 10001:10001

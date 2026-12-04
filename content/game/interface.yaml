@@ -312,6 +312,11 @@ UI:
       second: '{n} second'
       seconds: '{n} seconds'
       minutes: '{n} minutes'
+      # Since the board reads the real build time (round 8, L27), it can be up for longer than an hour. Drafts for TJ.
+      hours: '{n} hours'
+      days: '{n} days'
+    # The running version and its commit, from the web image's version.json (round 8, L27). Draft for TJ.
+    release: '{version}, commit {commit}'
     status:
       - Status
       - All trails open

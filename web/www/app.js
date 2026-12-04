@@ -12,7 +12,6 @@ const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]); else if (k === 'style') n.style.cssText = attrs[k]; else n.setAttribute(k, attrs[k]); } n.append(...kids.filter(k => k != null)); return n; };
 const status = $('status'), fork = $('fork'), card = $('card'), line = $('line'), sheet = $('sheet'), plain = $('plain'), tip = $('tip'), toast = $('toast'), tab = $('tab');
 const audio = makeAudio();
-const BUILT = new Date(), VERSION = 'v0.1.5, pixel build';
 let api, shown = null, profile = [], toastT = 0;
 // A scene may hold him at a spot with no card (a stop whose id starts with 'wait:'), until Space or Start: one line says so.
 let waiting = false;
@@ -448,9 +447,28 @@ function trailMap() {
     el('button', { class: 'plank debug-sign', onclick: () => { closeSheet(); openDebug(true); } }, el('span', { text: UI.debug.title })));
   return [el('div', { class: 'band' }, el('h2', { text: UI.map.title }), el('p', { text: UI.map.sub })), el('div', { class: 'cols' }, el('div', {}, box, key), side)];
 }
+// The release that is really running (round 8, L27): the web image writes version.json as it is built, with the
+// version, the commit and the build time, and the board reads it each time it opens, filling in its first three
+// cells when the answer comes. A local build says dev, and the board shows that as it is; so does a copy of the
+// game served without the file, as the render tools serve it.
+let rel = null;
+function release() {
+  fetch('version.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null).then(j => {
+    rel = j && typeof j.version === 'string' ? j : { version: 'dev', commit: 'dev', builtAt: 'dev' };
+    const cells = sheet.hidden ? [] : $('sheet-body').querySelectorAll('.board > div:nth-child(-n+3) dd');
+    releaseLines().forEach((t, i) => { if (cells[i]) cells[i].textContent = t; });
+  });
+  return releaseLines();
+}
+function releaseLines() {
+  if (!rel) return ['', '', ''];
+  const at = Date.parse(rel.builtAt), known = !isNaN(at);
+  return [UI.kiosk.release(String(rel.version), String(rel.commit)), known ? new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : String(rel.builtAt),
+    known ? UI.kiosk.up(Math.max(0, Math.round((Date.now() - at) / 1000))) : String(rel.builtAt)];
+}
 function kiosk() {
   api.find('kiosk');
-  const done = api.done(), up = Math.round((Date.now() - BUILT) / 1000), found = api.found(), ids = Object.keys(FINDS);
+  const done = api.done(), found = api.found(), ids = Object.keys(FINDS), [running, deployed, up] = release();
   const cell = (k, v, cls) => el('div', {}, el('dt', { text: k }), el('dd', { class: cls || '', text: v }));
   // What lives and happens here, in two lists (round 8, F2): what has been on the screen this visit, and the rest.
   // A line of the second list is a button where the map knows a place for what it names (round 8, H9): it
@@ -459,7 +477,7 @@ function kiosk() {
   const lookFor = async keys => { closeSheet(); if (api.scene() !== 'world') await home(); let n = 0; const go = () => { if (!api.showPlace(keys) && n++ < 50) setTimeout(go, 100); }; go(); };
   const [seen, told, names] = UI.kiosk.sightings(api.saw()), list = (cls, [head, none], lines, keys) => el('div', { class: 'wide ' + cls }, el('dt', { text: head }), el('dd', {}, lines.length ? el('ul', {}, ...lines.map((s, i) => keys && api.hasPlace(keys[i]) ? el('li', {}, el('button', { text: s, onclick: () => lookFor(keys[i]) })) : el('li', { text: s }))) : el('span', { text: none })));
   return [el('div', { class: 'band' }, el('h2', { text: UI.kiosk.title }), el('p', { text: UI.kiosk.sub })),
-    el('dl', { class: 'board' }, cell(UI.kiosk.version, VERSION), cell(UI.kiosk.deployed, BUILT.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })), cell(UI.kiosk.uptime, UI.kiosk.up(up)), cell(UI.kiosk.status[0], UI.kiosk.status[1], 'open'),
+    el('dl', { class: 'board' }, cell(UI.kiosk.version, running), cell(UI.kiosk.deployed, deployed), cell(UI.kiosk.uptime, up), cell(UI.kiosk.status[0], UI.kiosk.status[1], 'open'),
       cell(UI.map.lake[0], done.lake ? UI.kiosk.lakeDone : UI.kiosk.open), cell(UI.map.stack[0], done.stack ? UI.kiosk.stackDone : UI.kiosk.open), cell(UI.map.spires[0], UI.kiosk.summits(SPIRE_ORDER.filter(s => done['spire:' + s]).length)), list('seen', UI.kiosk.observed, seen), list('told', UI.kiosk.reported, told, names)),
     el('h3', { text: UI.kiosk.checklist(ids.filter(k => found[k]).length, ids.length) }),
     el('ul', { class: 'checks' }, ...ids.map(k => el('li', { class: found[k] ? 'got' : '' }, el('b', { text: found[k] ? FINDS[k][0] : UI.kiosk.notFound }), el('span', { text: found[k] ? UI.kiosk.got : FINDS[k][1] }))))];

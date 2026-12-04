@@ -861,8 +861,11 @@ export const W = {
    "up": {
     "second": "{n} second",
     "seconds": "{n} seconds",
-    "minutes": "{n} minutes"
+    "minutes": "{n} minutes",
+    "hours": "{n} hours",
+    "days": "{n} days"
    },
+   "release": "{version}, commit {commit}",
    "status": [
     "Status",
     "All trails open"
