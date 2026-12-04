@@ -260,3 +260,54 @@ test('the jay and the deer in the forest answer a click', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
+// Round 8, K5: the view stays on the painted strip (ENGINE.md, Side scenes: a scene whose strip does not wrap clamps
+// its camera between 0 and the strip's width less the window's). At both ends of the West Ridge and of two climbs, the
+// first and the last 12 columns of the picture are each read from a copy of the frame, and neither may be a band of one
+// colour from top to bottom. This sees a picture that stops short of the window's edge; it cannot see a camera past
+// the strip's end, which shows the strip's other end (the strips are drawn round and round), and only the wall's
+// start brings the camera to its clamp at 1440 by 900.
+const flatEdges = (page: Page) => page.evaluate(() => {
+  const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }
+  const copy = document.createElement('canvas'); copy.width = v.VW; copy.height = v.VH
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(c, 0, 0, v.VW, v.VH, 0, 0, v.VW, v.VH)
+  const d = g.getImageData(0, 0, v.VW, v.VH).data
+  const flat = (x0: number) => { const o0 = x0 * 4; for (let y = 0; y < v.VH; y++) for (let x = x0; x < x0 + 12; x++) { const o = (y * v.VW + x) * 4; if (d[o] !== d[o0] || d[o + 1] !== d[o0 + 1] || d[o + 2] !== d[o0 + 2]) return false } return true }
+  return { left: flat(0), right: flat(v.VW - 12) }
+})
+type Ends = { __api: { scrub: (p: number) => Promise<void>; scene: () => string } }
+const scrubTo = async (page: Page, p: number, scene: string) => {
+  await page.evaluate((q) => (window as unknown as Ends).__api.scrub(q), p)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Ends).__api.scene()), { timeout: 15_000 }).toBe(scene)
+  await page.waitForTimeout(800)
+}
+test('the view stays on the painted strip at both ends of the West Ridge', async ({ page }) => {
+  test.setTimeout(90_000)
+  // Where the wall's stretch of the route starts and ends: jumpTo puts him 3% into it, and the end is found by halving.
+  const problems = await open(page, '/?arrive=0')
+  await clear(page)
+  await goTo(page, 'wall')
+  const a = (await info(page))?.p ?? 0
+  const end = await page.evaluate(async (from) => {
+    const api = (window as unknown as Ends).__api
+    let lo = from, hi = 1
+    for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; await api.scrub(mid); if (api.scene() === 'wall') lo = mid; else hi = mid }
+    return lo
+  }, a)
+  const start = (a - 0.03 * end) / 0.97, span = end - start
+  for (const p of [start + 0.01 * span, end - 0.01 * span]) {
+    await scrubTo(page, p, 'wall')
+    expect(await flatEdges(page), `the wall at ${p.toFixed(3)}`).toEqual({ left: false, right: false })
+  }
+  expect(problems).toEqual([])
+})
+for (const id of ['bluebird', 'kubernetes-manifests']) {
+  test(`the view stays on the painted strip at both ends of the climb of ${id}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const problems = await openAt(page, `spire:${id}`, 0.01, 'climb')
+    expect(await flatEdges(page), 'its foot').toEqual({ left: false, right: false })
+    await scrubTo(page, 0.99, 'climb')
+    expect(await flatEdges(page), 'its top').toEqual({ left: false, right: false })
+    expect(problems).toEqual([])
+  })
+}
