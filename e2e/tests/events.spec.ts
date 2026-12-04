@@ -148,3 +148,45 @@ test('a timed event that could not happen when it started stays away, and one th
   expect(got.b.every((n) => (n ?? 0) > 0)).toBe(true)
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: the map's start buttons that no other test presses. Every event has a start button that starts it
+// where where() sends the view, and every event calls saw() (ENGINE.md, Events), so each is sent for and started as
+// its button does it and must reach the board within 15 seconds. What has been seen is cleared before each, so
+// one event is never counted for another: an animal's event is seen under its animal's name, and a bear family is
+// either of the board's two. The Trailhead's sign is closed first: the humpback's blow comes up anywhere in the view,
+// and under the sign it is not observed (only what is clear of the page's panels counts).
+type Board = { __api: { saw: () => Set<string>; showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+const openMap = async (page: Page, address: string) => {
+  const problems = await open(page, address)
+  await page.locator('#fork-x').click()
+  return problems
+}
+const startAndSee = async (page: Page, id: string, names: string[], wait = 15_000) => {
+  await page.evaluate(() => (window as unknown as Board).__api.saw().clear())
+  const ms = await page.evaluate((n) => (window as unknown as Board).__api.showEvent(n), id)
+  expect(ms, `${id} has a place on the map`).toBeGreaterThan(0)
+  // The button's own wait, the view's glide there (showEvent says how long it takes).
+  await page.waitForTimeout(ms)
+  expect(await page.evaluate((n) => (window as unknown as Board).__api.trigger(n), id), `${id} starts`).toBe(true)
+  await expect.poll(() => page.evaluate((all) => all.some((n) => (window as unknown as Board).__api.saw().has(n)), names), { timeout: wait, message: `${id} is observed as ${names.join(' or ')}` }).toBe(true)
+}
+// At eight times the game's speed: the pod comes onto the map at the north end of its lane and swims down the coast
+// past where the view is sent, about 40 seconds at the game's own speed.
+test('the sea\'s and the sky\'s start buttons start their events where the view is sent, and the board sees them', async ({ page }) => {
+  const problems = await openMap(page, '/?arrive=0&speed=8')
+  for (const [id, names] of [['breach', ['whale']], ['blow', ['whale']], ['ferry', ['ferry']], ['orcas', ['orca']], ['eagle', ['eagle']], ['osprey', ['osprey']]] as [string, string[]][]) await startAndSee(page, id, names)
+  expect(problems).toEqual([])
+})
+test('the mountain\'s and the land\'s start buttons start their events where the view is sent, and the board sees them', async ({ page }) => {
+  test.setTimeout(150_000)
+  const problems = await openMap(page, '/?arrive=0')
+  const bears = ['bear', 'bear2']
+  for (const [id, names] of [['cubplay', bears], ['cubclimb', bears], ['marmot', ['marmot']], ['serac', ['serac']], ['ava0', ['avalanche']], ['ava1', ['avalanche']], ['ava2', ['avalanche']], ['avalanche', ['avalanche']], ['lens', ['lens']], ['tumble', ['tumble']]] as [string, string[]][]) await startAndSee(page, id, names)
+  expect(problems).toEqual([])
+})
+// The two that wait for Dusk, in a page opened at Dusk.
+test('the shooting star and the owl start at Dusk where the view is sent, and the board sees them', async ({ page }) => {
+  const problems = await openMap(page, '/?arrive=0&dusk=1')
+  for (const [id, names] of [['star', ['star']], ['hoot', ['hoot']]] as [string, string[]][]) await startAndSee(page, id, names)
+  expect(problems).toEqual([])
+})
