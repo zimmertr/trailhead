@@ -130,3 +130,20 @@ test('a young animal is never left behind when the hour moves its mother', async
   expect(broken.some((r) => /young .* left far from its mother/.test(r))).toBe(true)
   expect(problems).toEqual([])
 })
+
+// K3: every side scene says where its animals are, in the shape the map's window.__animals gives, so the soak can
+// check them as it checks the map's. Each scene below has these in its first view.
+test('each side scene says where its animals are, for the soak', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Zoo = { __api: { jumpTo: (s: string) => Promise<void> }; __animals: () => { k: string; col: string; x: number; y: number; w: number; st: string; mum: number }[] }
+  const problems = await open(page, '/?arrive=0')
+  const want: Record<string, string[]> = { forest: ['elk', 'owl', 'slug'], lakeside: ['chick', 'loon', 'marmot'], larches: ['goat', 'pika'], approach: ['marmot'], camp: ['goat'] }
+  for (const [scene, kinds] of Object.entries(want)) {
+    await page.evaluate((s) => (window as unknown as Zoo).__api.jumpTo(s), scene)
+    await expect.poll(async () => (await info(page))?.scene, { timeout: 15_000 }).toBe(scene)
+    await expect.poll(() => page.evaluate(() => [...new Set((window as unknown as Zoo).__animals().map((a) => a.k))].sort()), { timeout: 10_000, message: scene }).toEqual(expect.arrayContaining(kinds))
+    const all = await page.evaluate(() => (window as unknown as Zoo).__animals())
+    for (const a of all) expect(typeof a.x === 'number' && typeof a.y === 'number' && a.w >= 0 && ['land', 'swimmer', 'flyer', 'perch'].includes(a.col), `${scene}: ${JSON.stringify(a)}`).toBe(true)
+  }
+  expect(problems).toEqual([])
+})

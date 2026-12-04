@@ -3,7 +3,7 @@
 // comes down through the canopy in slanting shafts. He runs right to left, the way the map sends him
 // in: west, away from the Trailhead.
 import { covered, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, INK, LIGHT, SHADE, pick, BM, outline, disc, windAt, veilTable, saw } from './core.js';
-import { Strip, drawStrip, blitTall, baseline, shell, puffs } from './side.js';
+import { Strip, drawStrip, blitTall, baseline, shell, puffs, census } from './side.js';
 import { makeMaple, makeSpruce, makeFir, makeConifer, makeBoulder } from './sprites.js';
 import { elk, sasquatch, jay, slug, owl } from './fauna.js';
 import { makeRunner, sideFig } from './tj.js';
@@ -794,6 +794,7 @@ function buildForest() {
   // the slug draws its eyestalks in, the deer's eyes blink out as it bounds off, the gray jay flutters up.
   const poked = { elk: -99, owl: -99, slug: -99, deer: -99, jay: -99 };
   let eyesAt = null, jayAt = null;   // where the deer's eyes and the jay were drawn this frame, for a click
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   // The marine layer (note 13): while its deck is in over the rainforest (world.js, weather), rain falls through
   // the forest and fog closes in, in three veils (thickest on the far trees, thinner on the bench and the
   // bank, faint on what stands nearest), and the light beams and motes go with the sun.
@@ -805,6 +806,7 @@ function buildForest() {
     ...META,
     enter(scr, arg, q) { cam = along(q * TOTAL)[0]; st.y = null; sasGo = null; },
     focus: () => focus,
+    animals: zoo.animals,
     // The debug panel's start button (E5f): Sasquatch steps out at the far edge of the view, even if he has been seen this visit.
     // The deer's eyes shine only at Dusk, so by Day their button is greyed out.
     can: name => name !== 'eyeshine' || last.mix > 0.5,
@@ -833,6 +835,7 @@ function buildForest() {
     },
     draw(scr, env, arg, q) {
       const { VW, VH, fb } = scr, { t, tq } = env;
+      zoo.start();
       if (!bench) { bench = things.filter(th => th.bench).sort((a, b) => (a.z || a.y) - (b.z || b.y)); front = things.filter(th => !th.bench); }
       const d = q * TOTAL, [mx, my, face, leg] = along(d);
       // He stands right of the middle: clear of the card, and with more of the way ahead in view.
@@ -876,6 +879,7 @@ function buildForest() {
       if (!sasquatchSeen && sasGo === null && d >= SAS_AT * LEN && d < 0.9 * LEN) { sasGo = t; sasX = Math.max(camX - 12, giant ? giant.x : 0); sasOn = 0; }
       if (!sasquatchSeen && sasGo !== null) {
         const wx = sasX + (t - sasGo) * 26, bm = sas[Math.floor((t - sasGo) * 2.6) & 1];
+        zoo.note('sasquatch', wx, -24, bm, { st: 'walk' });
         // He stands a little up the bank, shin-deep in the ferns, so the low growth by the trail cannot hide him.
         { const sx = Math.round(wx - camX) - bm.ox, sy = base - 24 - bm.oy; for (let j = 0; j < bm.h - 5; j++) for (let i = 0; i < bm.w; i++) { const c = bm.d[j * bm.w + bm.w - 1 - i]; if (c) scr.set(sx + i, sy + j, c); } }
         const seen = wx - camX > 0 && wx - camX < VW; if (seen) sasOn += env.dt;
@@ -893,12 +897,13 @@ function buildForest() {
       for (const th of front) { const w = th.tree ? 30 : th.bm.w; if (th.x + w > camX && th.x - w < camX + VW) list.push(th); }
       // The elk lifts his head while he passes.
       const bugle = t - poked.elk < 2.6;
-      { const up = bugle || Math.abs(d - D_ELK + 20) < 90 || frac(t / 7) >= 0.7; list.push({ bm: up ? elkBM[!bugle && frac(t / 2.9) < 0.07 ? 'ear' : 'up'] : elkBM[Math.floor(t * 2.2) & 1 ? 'bite' : 'graze'], x: elkX, y: elkY, flip: false }); }
+      { const up = bugle || Math.abs(d - D_ELK + 20) < 90 || frac(t / 7) >= 0.7; list.push({ bm: up ? elkBM[!bugle && frac(t / 2.9) < 0.07 ? 'ear' : 'up'] : elkBM[Math.floor(t * 2.2) & 1 ? 'bite' : 'graze'], x: elkX, y: elkY, flip: false }); zoo.note('elk', elkX, elkY, elkBM.up, { st: up ? 'look' : 'graze' }); }
       list.push({ bm: slugBM[t - poked.slug < 3.5 ? 4 : Math.floor(t * 2.2) & 3], x: slugX, y: g(slugX) + 1, flip: true });
+      zoo.note('slug', slugX, g(slugX) + 1, slugBM[0]);
       slime(scr, slugX - camX, base, camX, t);
       // The owl turns its head to follow him: looking right as he comes, at you as he passes under, then left.
       // Clicked, it turns its head to face you, blinks twice slowly and hoots.
-      if (perch) { const rel = mx - perch.x, o = t - poked.owl, f = o < 2.6 ? 'f' : rel > 26 ? 'r' : rel < -26 ? 'l' : 'f', blink = o < 2.6 ? (o > 0.5 && o < 0.75) || (o > 1.3 && o < 1.55) : frac(t / 4.3) < 0.04; list.push({ bm: owlBM[blink ? f + 'b' : f], x: perch.x, y: perch.y, z: perch.z }); if (perch.x - camX > 8 && perch.x - camX < VW - 8 && !covered(perch.x - camX, base + perch.y)) saw('owl'); }
+      if (perch) { const rel = mx - perch.x, o = t - poked.owl, f = o < 2.6 ? 'f' : rel > 26 ? 'r' : rel < -26 ? 'l' : 'f', blink = o < 2.6 ? (o > 0.5 && o < 0.75) || (o > 1.3 && o < 1.55) : frac(t / 4.3) < 0.04; list.push({ bm: owlBM[blink ? f + 'b' : f], x: perch.x, y: perch.y, z: perch.z }); zoo.note('owl', perch.x, perch.y, owlBM.f, { col: 'perch' }); if (perch.x - camX > 8 && perch.x - camX < VW - 8 && !covered(perch.x - camX, base + perch.y)) saw('owl'); }
       // He hops the slug.
       const ds = d - D_SLUG, hop = Math.abs(ds) < 16 ? Math.round(15 * Math.cos(ds / 16 * Math.PI / 2)) : 0;
       const snack = !env.running && env.still > 60;
@@ -916,7 +921,7 @@ function buildForest() {
           scr.put(bm, sx, base + my - hop + (snack ? 2 : 0), face < 0);
           jayAt = null;
           if (snack) { const u = clamp((env.still - 63) / 1.2, 0, 1), fl = t - poked.jay < 1.2 ? Math.sin(Math.PI * (t - poked.jay) / 1.2) : 0, jx = Math.round(sx - 16 - (1 - u) * 60), jy = Math.round(base + my - (1 - u) * 50 - 8 * fl);
-            scr.put(u < 1 || fl > 0 ? (Math.floor(t * 9) & 1 ? gray.up : gray.down) : gray.sit, jx, jy, false); if (u >= 1) jayAt = [jx, jy]; }
+            scr.put(u < 1 || fl > 0 ? (Math.floor(t * 9) & 1 ? gray.up : gray.down) : gray.sit, jx, jy, false); zoo.note('jay', jx + camX, jy - base, gray.sit, { col: 'flyer' }); if (u >= 1) jayAt = [jx, jy]; }
         } else drawThing(scr, th, camX, base, tq);
       }
 
@@ -928,7 +933,7 @@ function buildForest() {
       // Clicked, they blink out: the deer has bounded off, and comes back with the next slot.
       eyesAt = null;
       if (eyeX !== null && env.mix > 0.5 && t - poked.deer > EYES.dur) { const s = eyeGo !== null && t - eyeGo < EYES.dur ? t - eyeGo : frac(t / EYES.slot) * EYES.slot;
-        if (s < EYES.dur && frac(s / 2.7) > 0.05) { const turn = Math.round(1.5 * Math.sin(s * 0.9)), ex = eyeX - camX + turn, ey = base + g(eyeX) - 42; eyesAt = [ex, ey];
+        if (s < EYES.dur && frac(s / 2.7) > 0.05) { const turn = Math.round(1.5 * Math.sin(s * 0.9)), ex = eyeX - camX + turn, ey = base + g(eyeX) - 42; eyesAt = [ex, ey]; zoo.note('deer', eyeX + turn, g(eyeX) - 42, null, { col: 'perch' });
           for (const dx of [0, 4]) { scr.set(ex + dx, ey, R.lamp[1]); scr.set(ex + dx - 1, ey, R.lamp[0]); scr.set(ex + dx + 1, ey, R.lamp[0]); } } }
       fogVeil(scr, fogK * 0.35, FOGV);
       // Shafts of light (issue #36), warm at sunset and gone at Dusk or under the marine layer; then what drifts

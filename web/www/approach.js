@@ -7,7 +7,7 @@
 // moraine's crest beside the glacier. In part three he steps off the moraine onto the ice and walks up
 // the glacier to camp on its rock island, the Spires and the walls beside them growing as he nears.
 import { covered, clamp, lerp, smooth, frac, sq, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, windAt, veilTable, saw } from './core.js';
-import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks } from './side.js';
+import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } from './side.js';
 import { paintSpires, dome, stove, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
 import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
@@ -463,10 +463,12 @@ function buildApproach() {
   const list = [];
   const xOf = q => X0 + q * LEN;
 
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
     enter(scr, arg, q) { cam = xOf(q); st.y = null; for (const p of P) p.shy.reset(); },
     focus: () => focus,
+    animals: zoo.animals,
     act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('pika')) { if (P[+id.slice(4)].shy.startle(env.t)) env.sfx('eep'); return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
@@ -477,6 +479,7 @@ function buildApproach() {
       return null;
     },
     draw(scr, env, arg, q) {
+      zoo.start();
       const { VW, VH, fb } = scr, { t, tq } = env, dir = arg.dir < 0 ? -1 : 1; now = t;
       const mx = xOf(q), d = q * LEN;
       // He hops the stream: a small jump as he crosses it.
@@ -550,7 +553,7 @@ function buildApproach() {
         const m = M[k], near = Math.abs(mx - m.x) < 60; if (m.x - camX > 8 && m.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (m.x - camX) : m.x - camX, base + m.y)) saw('marmot');
         if (near && env.running && t - m.seen > 6) { m.seen = t; env.sfx('whistle'); }
         // Clicked, it whistles and dives behind its rock, and is back up a few seconds later (round 6, note 10).
-        if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) list.push({ bm: near || t - m.seen < 1.6 ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x });
+        if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) { list.push({ bm: near || t - m.seen < 1.6 ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x }); zoo.note('marmot', m.x + 1, m.y - m.top + 3, marm.sun, { col: 'perch' }); }
       }
       // The pika: each calls and bolts for its gap as he comes up, and looks out once he has gone by.
       for (const p of P) {
@@ -558,7 +561,7 @@ function buildApproach() {
         const a = p.shy.step(t, Math.abs(mx - p.x));
         if (p.shy.called) env.sfx('eep');
         if (a && p.x - camX > 8 && p.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (p.x - camX) : p.x - camX, base + p.y)) saw('pika');
-        if (a) list.push({ bm: a.bm, x: Math.round(lerp(p.x, p.hx, a.go)), y: Math.round(lerp(p.y - p.top + 2, p.y, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: p.y + (a.peek ? 1.5 : 0.6), flip: !!a.back });
+        if (a) { list.push({ bm: a.bm, x: Math.round(lerp(p.x, p.hx, a.go)), y: Math.round(lerp(p.y - p.top + 2, p.y, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: p.y + (a.peek ? 1.5 : 0.6), flip: !!a.back }); zoo.note('pika', lerp(p.x, p.hx, a.go), lerp(p.y - p.top + 2, p.y, a.go), a.bm, { col: 'perch' }); }
       }
       // Camp comes into view on its island ahead in the last seconds: the tent just behind the trail, smoke
       // from the stove beside it, and Kayti beyond them painting the towers.

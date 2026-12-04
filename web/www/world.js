@@ -605,8 +605,9 @@ export function makeWorld() {
   let pokeAt = [0, 0];   // where the last animal under the pointer was, so a click on it knows which way to flee
   // For the browser suite: every engine rule the map breaks (rules.js).
   window.__rules = () => checkRules(W.things, crit.items, crit.collide);
-  // For the soak (tools/pixel/soak.sh): where every map animal is and what it is doing.
-  window.__animals = () => crit.items.map(a => ({ k: a.critter, col: a.col, x: a.x, y: a.y, st: (a.st || '') + (a.act ? ':' + a.act : '') + (a.goal ? '>' + a.goal : '') + (a.homing ? ' homing' : ''), w: a.bm ? a.bm.w : 0, walker: !!a.walker, perch: !!a.perch, mum: a.mum ? crit.items.indexOf(a.mum) : -1, with: a.with ? crit.items.indexOf(a.with) : -1 }));
+  // For the soak (tools/pixel/soak.sh): where every map animal is and what it is doing. pixel.js asks whatever scene
+  // is drawn (round 8, K3: the side scenes say where theirs are, in this shape, with census() in side.js).
+  const animals = () => crit.items.map(a => ({ k: a.critter, col: a.col, x: a.x, y: a.y, st: (a.st || '') + (a.act ? ':' + a.act : '') + (a.goal ? '>' + a.goal : '') + (a.homing ? ' homing' : ''), w: a.bm ? a.bm.w : 0, walker: !!a.walker, perch: !!a.perch, mum: a.mum ? crit.items.indexOf(a.mum) : -1, with: a.with ? crit.items.indexOf(a.with) : -1 }));
   const ev = makeEvents(W, crit.collide), life = makeLife(W, STILL); window.__life = life; window.__wet = Object.assign(WET, window.__wet);
   // The streamside plants by kind, each with its spot and how far it stands from the water (H8), for the checks.
   window.__plants = () => W.things.filter(th => th.tree && th.tree.what).map(th => [th.tree.what, th.x, th.y, th.near || 0]);
@@ -791,6 +792,7 @@ export function makeWorld() {
     return { kind, name: UI.debug.animals[kind] || kind, homes: names.map(n => names.filter(m => m === n).length > 1 ? n + ' ' + (seen[n] = (seen[n] || 0) + 1) : n) }; });
 
   return {
+    animals,
     name: 'world', paths, spawnList, homeAt: (kind, i) => { const k = crit.homes().find(q => q.kind === kind); return (k && k.homes[i]) || null; }, actors: () => crit.actors(), doAct: (i, name, t) => crit.doAct(i, name, t), spawn: (kind, i) => { const ok = crit.spawn(kind, i); for (const it of crit.items) if (!things.includes(it)) { things.push(it); still = null; } return ok; }, lakeIn, lakeMid, lakeOut, spiresIn, stackIn, T, WW, WH,
     // For the trail map sheet (L9): the peak's summit and the six Spires summits on the map, and the picture's
     // frame: the box round the Trailhead and the three destinations' countries with a margin, widened to the

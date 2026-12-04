@@ -436,6 +436,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   }
   drawn.scene.enter(scr, drawn.arg, 0);
   requestAnimationFrame(draw);
+  // For the soak (tools/pixel/lib/soak.mjs): where the animals of the scene on screen are, in one shape for every
+  // scene (round 8, K3), and nothing for a scene that has none.
+  window.__animals = () => (drawn.scene.animals ? drawn.scene.animals() : []);
 
   // Drag to look around. The view pushes back as it nears a scene's limit. A press that does not move is a click on
   // whatever is under it.

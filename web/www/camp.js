@@ -3,6 +3,7 @@
 // far ranges behind. Click a summit and he sets off. The picture is painted to fit the screen it is on, at the same pixel size
 // as everything else, and keeps the towers and the camp clear of the card.
 import { clamp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, BM, outline, thick } from './core.js';
+import { census } from './side.js';
 import { makeCloud, makeFlag, makeBoulder } from './sprites.js';
 import { ell, speck } from './fauna.js';
 import { makeRunner, sideFig } from './tj.js';
@@ -350,6 +351,7 @@ export function makeCamp() {
 
   function fit(scr) { const k = scr.VW + 'x' + scr.VH; if (k !== key) { key = k; pic = build(scr.VW, scr.VH, scr.narrow); } }
 
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     name: 'camp',
     dur: () => 1.4,
@@ -359,6 +361,7 @@ export function makeCamp() {
     // The debug panel's start button: a party sets out up a tower now.
     trigger(name) { if (name !== 'climbers') return false; rollClimbers(true); return true; },
     focus: () => focus,
+    animals: zoo.animals,
     // Where each tower's name goes, for the page to label them.
     // A tower he has climbed carries a flag, and its name sits above the flag.
     labels() { return pic ? pic.geo.map(g => ({ id: g.id, name: g.name, x: g.x, y: Math.max(13, g.top - (flown['spire:' + g.id] ? 16 : 4)) })) : []; },
@@ -375,6 +378,7 @@ export function makeCamp() {
     // two grown ones turn to look.
     act(id, env) { if (id === 'goats') { if (now - goatsGo > 1.6) { goatsGo = now; if (env) env.sfx('bleat'); } return true; } if (id !== 'kayti') return false; waved = now; return true; },
     draw(scr, env, arg, q) {
+      zoo.start();
       fit(scr); now = env.t; flown = env.done;
       const { VW, fb } = scr, { t } = env, { geo, camp, rx, yh } = pic;
       fb.set(pic.back.d);
@@ -407,7 +411,8 @@ export function makeCamp() {
       // The goats on their knoll out on the ice: the nanny looks about, the billy grazes at the lichen, and
       // every few seconds the kid bounces twice on the spot.
       { const [gx, gy] = pic.knoll, g = t - goatsGo, up = g < 1.6 ? Math.round(4 * Math.abs(Math.sin(g * Math.PI / 0.8))) : 0;
-        scr.put(g < 1.6 || frac(t / 5) >= 0.6 ? goats.look : goats.stand, gx - 9, gy - 7 - up, g < 1.6 ? false : true); scr.put(g < 1.6 ? goats.look : frac(t / 7.3) < 0.7 ? goats.graze : goats.stand, gx + 9, gy - 5 - up, g < 1.6); const u = frac(t / 5.9) / 0.14, hop = g < 1.6 ? up + 1 : u < 1 ? Math.round(2 * Math.abs(Math.sin(u * 2 * Math.PI))) : 0; scr.put(goats.kid, gx, gy - 2 - hop, frac(t / 3.3) < 0.5); }
+        scr.put(g < 1.6 || frac(t / 5) >= 0.6 ? goats.look : goats.stand, gx - 9, gy - 7 - up, g < 1.6 ? false : true); scr.put(g < 1.6 ? goats.look : frac(t / 7.3) < 0.7 ? goats.graze : goats.stand, gx + 9, gy - 5 - up, g < 1.6); const u = frac(t / 5.9) / 0.14, hop = g < 1.6 ? up + 1 : u < 1 ? Math.round(2 * Math.abs(Math.sin(u * 2 * Math.PI))) : 0; scr.put(goats.kid, gx, gy - 2 - hop, frac(t / 3.3) < 0.5);
+        const n = zoo.note('goat', gx - 9, gy - 7, goats.stand); zoo.note('goat', gx + 9, gy - 5, goats.stand, { st: 'graze' }); zoo.note('goat', gx, gy - 2, goats.kid, { mum: n }); }
 
       { const [kx, ky] = seat(); kayti.draw(scr, kx, ky, t, t - waved < 1.6); }
 

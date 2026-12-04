@@ -6,10 +6,12 @@
 // The checks, once a simulated minute:
 //   errors   anything on the console that is an error or a warning, and anything thrown
 //   rules    on the map, every engine rule the map's animals break (rules.js), such as standing in water
-//   stuck    on the map, an animal that has been walking for two checks running without moving a pixel
-//   overlap  on the map, two land animals drawn on top of each other (closer than half the narrower one's
+//   stuck    an animal that has been walking for two checks running without moving a pixel, on the map and in
+//            every scene (each says where its animals are through window.__animals, round 8, K3)
+//   overlap  two land animals drawn on top of each other (closer than half the narrower one's
 //            width across and two pixels deep) for two checks running, mother and young, twins, and a pair
 //            met head to head, and two that have just butted heads, excepted
+//   ground   in a scene that knows the ground an animal may stand on, one off it for two checks running
 //   scene    the scene is still the one asked for (a scene that throws is replaced)
 //   memory   the page's heap after a forced collection, at the start and at the end; it fails when it grew by
 //            more than a fifth and by more than 8 MB
@@ -50,20 +52,24 @@ export async function soak(page, origin, name, mins = 60, { ignore = [] } = {}) 
   await page.evaluate(() => { window.__frames = 0; const raf = window.requestAnimationFrame; window.requestAnimationFrame = cb => raf(t => { window.__frames++; cb(t); }); });
   await page.clock.runFor(500);
   const h0 = await heap(), sim0 = await page.evaluate(() => window.__api.now()), f0 = await page.evaluate(() => window.__frames);
-  let before = null, stuckOnce = new Set(), overOnce = new Set(), minutes = 0;
+  let before = null, stuckOnce = new Set(), overOnce = new Set(), offOnce = new Set(), minutes = 0;
   const note = (m, what) => { if (found.length < 40) found.push('minute ' + m + ': ' + what); };
   for (let m = 1; m <= +mins; m++) {
     await page.clock.runFor(MINUTE); minutes = m;
-    const s = await page.evaluate(() => ({ scene: window.__info && window.__info.scene, rules: window.__rules && window.__info && window.__info.scene === 'world' ? window.__rules() : [], animals: window.__animals && window.__info && window.__info.scene === 'world' ? window.__animals() : [] }));
+    const s = await page.evaluate(() => ({ scene: window.__info && window.__info.scene, rules: window.__rules && window.__info && window.__info.scene === 'world' ? window.__rules() : [], animals: window.__animals ? window.__animals() : [] }));
     if (s.scene !== want) { note(m, 'the scene is ' + s.scene + ', not ' + want); break; }
     for (const r of s.rules) note(m, 'rule: ' + r);
-    const A = s.animals, stuck = new Set(), over = new Set();
-    if (before && before.length === A.length) A.forEach((a, i) => { const b = before[i]; if (a.walker && a.st === 'walk' && b.st === 'walk' && a.x === b.x && a.y === b.y) stuck.add(i); });
+    // A scene notes only the animals it draws, so its list can change length; the checks then start again.
+    const A = s.animals, stuck = new Set(), over = new Set(), off = new Set(), same = before && before.length === A.length;
+    if (!same) { stuckOnce.clear(); overOnce.clear(); offOnce.clear(); }
+    if (same) A.forEach((a, i) => { const b = before[i]; if (a.walker && a.st === 'walk' && b.st === 'walk' && a.x === b.x && a.y === b.y) stuck.add(i); });
     for (const i of stuck) if (stuckOnce.has(i)) note(m, A[i].k + ' walking without moving at ' + Math.round(A[i].x) + ', ' + Math.round(A[i].y));
     A.forEach((a, i) => { if (a.col !== 'land') return; A.forEach((b, j) => { if (j <= i || b.col !== 'land' || a.mum === j || b.mum === i || (a.mum >= 0 && a.mum === b.mum) || a.with === j || (/:butt/.test(a.st) && /:butt/.test(b.st))) return;
       if (Math.abs(a.x - b.x) < Math.min(a.w, b.w) / 2 && Math.abs(a.y - b.y) < 2) over.add(i + ':' + j); }); });
     for (const k of over) if (overOnce.has(k)) { const [i, j] = k.split(':').map(Number); note(m, A[i].k + ' and ' + A[j].k + ' on top of each other at ' + Math.round(A[i].x) + ', ' + Math.round(A[i].y) + ' (' + (A[i].st || 'still') + ', ' + (A[j].st || 'still') + ')'); }
-    stuckOnce = stuck; overOnce = over; before = A;
+    A.forEach((a, i) => { if (a.ground === false) off.add(i); });
+    for (const i of off) if (offOnce.has(i)) note(m, A[i].k + ' off the ground it may stand on at ' + Math.round(A[i].x) + ', ' + Math.round(A[i].y));
+    stuckOnce = stuck; overOnce = over; offOnce = off; before = A;
   }
   const h1 = await heap(), sim = Math.round((await page.evaluate(() => window.__api.now())) - sim0), frames = (await page.evaluate(() => window.__frames)) - f0;
   if (frames < minutes * FRAMES * 0.9) found.push('only ' + frames + ' frames were drawn where ' + minutes * FRAMES + ' were wanted');
