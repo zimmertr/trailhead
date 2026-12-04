@@ -76,6 +76,13 @@ UI:
   keys:
     title: Keys
     note: Everything also works by touch.
+  # Photo mode (round 8, L26): F, or the button on the Keys sheet, hides the panels so only the view is left; a button
+  # saves it as a picture under the file name below, and another brings the panels back. Drafts for TJ.
+  photo:
+    open: Photo mode
+    save: Save the picture
+    done: Show the panels
+    file: trailhead.png
   # The debug panel behind the backtick key and the small sign at the foot of the trail map.
   debug:
     ground:
@@ -437,6 +444,8 @@ HELP:
     - the page of text
   - - K
     - these keys
+  - - F
+    - photo mode, to hide the panels and save the view
   - - '`'
     - the debug menu
   - - Drag

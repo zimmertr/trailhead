@@ -630,6 +630,12 @@ export const W = {
    "title": "Keys",
    "note": "Everything also works by touch."
   },
+  "photo": {
+   "open": "Photo mode",
+   "save": "Save the picture",
+   "done": "Show the panels",
+   "file": "trailhead.png"
+  },
   "debug": {
    "ground": [
     "Ground: read from the bake",
@@ -1115,6 +1121,10 @@ export const W = {
   [
    "K",
    "these keys"
+  ],
+  [
+   "F",
+   "photo mode, to hide the panels and save the view"
   ],
   [
    "`",

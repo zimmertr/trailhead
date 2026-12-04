@@ -277,6 +277,7 @@ function openSheet(name, from = null) {
   else if (name === 'kiosk') body.append(...kiosk());
   else body.append(el('div', { class: 'band' }, el('h2', { text: UI.keys.title }), el('p', { text: UI.keys.note })), el('dl', { class: 'keys' }, ...HELP.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])));
   // The dialog is named by its own heading.
+  if (name === 'keys') body.append(el('button', { class: 'plank', onclick: () => { closeSheet(); photo(true); } }, el('span', { text: UI.photo.open })));
   const title = body.querySelector('h2'); if (title) { title.id = 'sheet-title'; sheet.setAttribute('aria-labelledby', 'sheet-title'); }
   sheet.hidden = false; for (const e of document.body.children) if (e !== sheet && e.tagName !== 'SCRIPT') e.inert = true;
   audio.sfx('open'); audio.focus(2); $('close').focus();
@@ -287,6 +288,40 @@ function closeSheet() {
   audio.sfx('close'); audio.focus(shown ? 1 : 0);
   const back = sheetFrom; sheetFrom = null;
   if (back && back.isConnected && back !== document.body && (!back.checkVisibility || back.checkVisibility())) back.focus({ preventScroll: true });
+}
+
+// ------------------------------------------------------------------ photo mode
+
+// Photo mode (round 8, L26): the panels go (the class on the page, style.css), so only the view is left, and two
+// planks in the corner save it or bring them back; F or Escape does too. The picture is the canvas itself, each of
+// its pixels a square as big as the window shows it, with no smoothing, and it is saved from a blob address, since
+// the site's policy allows no data: address. The canvas keeps its words for a screen reader all the while.
+let snap = null;
+function photo(on) {
+  const root = document.documentElement; if (on === root.classList.contains('photo')) return;
+  if (!snap) {
+    snap = el('div', { id: 'snap', hidden: '' }, el('button', { class: 'plank', onclick: savePhoto }, el('span', { text: UI.photo.save })), el('button', { class: 'plank', onclick: e => { e.currentTarget.blur(); photo(false); } }, el('span', { text: UI.photo.done })));
+    document.body.append(snap);
+  }
+  root.classList.toggle('photo', on); snap.hidden = !on; audio.sfx(on ? 'open' : 'close');
+}
+function savePhoto() {
+  const c = $('c'), k = Math.max(1, Math.round(c.getBoundingClientRect().width * (window.devicePixelRatio || 1) / c.width));
+  const big = document.createElement('canvas'); big.width = c.width * k; big.height = c.height * k;
+  const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, big.width, big.height);
+  big.toBlob(b => {
+    if (!b) return;
+    const url = URL.createObjectURL(b), a = el('a', { href: url, download: UI.photo.file }); snap.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000); audio.sfx('select');
+  }, 'image/png');
+}
+// F, and Escape while the panels are away. A key held with Command, Control or Alt belongs to the browser, and
+// while a sheet or the page of text is open the keys are theirs.
+function photoKey(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey || !sheet.hidden || !plain.hidden) return false;
+  const on = document.documentElement.classList.contains('photo');
+  if (e.code !== 'KeyF' && !(on && e.code === 'Escape')) return false;
+  photo(!on); e.preventDefault(); return true;
 }
 
 // ------------------------------------------------------------------ the debug panel
@@ -403,6 +438,8 @@ function trailMap() {
     el('button', { class: 'plank', onclick: () => navigate('#page') }, el('span', { text: UI.map.plain })),
     el('button', { class: 'plank', onclick: () => navigate('#kiosk') }, el('span', { text: UI.kiosk.title })),
     el('button', { class: 'plank', onclick: () => navigate('#register') }, el('span', { text: UI.register.link }), el('small', { text: all ? UI.register.canSign : UI.register.canRead })),
+    // The Keys sheet, which a phone has no button for in the top bar, holds photo mode's (round 8, L26).
+    el('button', { class: 'plank', onclick: () => openSheet('keys') }, el('span', { text: UI.keys.title })),
     el('h3', { text: UI.map.settings }),
     // Clear my flags (L11): the finished routes and the finds, and the note that the register is open, so
     // finishing all three again says so again. A signed register entry is the visitor's own words and stays.
@@ -613,7 +650,7 @@ try {
   // H10), so that a thing behind one does not count as observed: the junction's placard and signs, a card,
   // the debug panel, the music menu, the buttons along the top, the route bar and a message. While a sheet
   // or the plain page is up, nothing behind it counts.
-  const PANELS = '#fork .placard, #fork .post, #card, #debug, #music, #bar, #toast, #tab, #top .plank';
+  const PANELS = '#fork .placard, #fork .post, #card, #debug, #music, #bar, #toast, #tab, #top .plank, #snap';
   const tellCover = () => { if (!sheet.hidden || !plain.hidden) { api.cover([], true); return; } const out = []; for (const n of document.querySelectorAll(PANELS)) { const r = n.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(r); } api.cover(out, false); };
   setInterval(tellCover, 250); tellCover();
   // For screenshot scripts: the debug panel's controls (speed, start buttons) without clicking.
@@ -670,6 +707,7 @@ addEventListener('keydown', e => {
   if (worldDown) return;
   if (e.target.closest && e.target.closest('input, textarea')) return;
   audio.start();
+  if (photoKey(e)) return;
   if (e.code === 'Backquote' && !e.metaKey && !e.ctrlKey && !e.altKey) { openDebug(debug.hidden); e.preventDefault(); return; }
   if (e.code === 'Escape' && !book.hidden && sheet.hidden && plain.hidden) { closeBook(); e.preventDefault(); return; }
   if (e.code === 'Escape') { if (!plain.hidden) leavePlain(); else if (!sheet.hidden) closeSheet(); else if (!debug.hidden) openDebug(false); else openSheet('map'); e.preventDefault(); return; }

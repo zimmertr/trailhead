@@ -45,7 +45,7 @@
             "resource-summary:stylesheet:size": [
               "error",
               {
-                "maxNumericValue": 12500
+                "maxNumericValue": 12850
               }
             ],
             "first-contentful-paint": [

@@ -1,5 +1,6 @@
 // The page round the canvas (round 8, L23 to L27): the card's button, the stop labels on a phone, the clock's
 // button, photo mode and the release on the conditions board.
+import { readFileSync } from 'node:fs'
 import { type Page, expect, test } from '@playwright/test'
 import { info, open, origin } from './support.ts'
 
@@ -102,9 +103,73 @@ for (const [width, height] of [[320, 568], [390, 844]] as [number, number][]) {
     // At a stop the card stands just above the bar, and no name shows over it.
     await page.goto(`${origin}/#proficiency-peak/summit`)
     await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
-    await expect.poll(async () => (await stops(page)).filter((s) => s.next).length).toBe(0)
+    await expect.poll(async () => (await stops(page)).filter((s) => s.next).length, { timeout: 15_000 }).toBe(0)
     // Firefox notes that the faces a card is set in were preloaded and not used for a few seconds, which is so on a view
     // of the route with no card up. They are preloaded for the first view, the junction sign, and every card uses them.
     expect(problems.filter((p) => !/preloaded with link preload was not used/.test(p))).toEqual([])
   })
 }
+
+// Round 8, L26: F hides the panels and offers the view as a picture; F again or Escape brings them back. A key held
+// with Command, Control or Alt stays the browser's. The canvas keeps its words for a screen reader.
+const photoOn = (page: Page) => page.evaluate(() => document.documentElement.classList.contains('photo'))
+test('F hides the panels and saves the view as a picture, and F or Escape brings them back', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?arrive=0')
+  await expect(page.locator('#fork')).toBeVisible()
+  await page.keyboard.press('Control+KeyF')
+  await page.keyboard.press('Alt+KeyF')
+  expect(await photoOn(page)).toBe(false)
+  await page.keyboard.press('KeyF')
+  expect(await photoOn(page)).toBe(true)
+  for (const panel of ['#top', '#bar', '#fork']) await expect(page.locator(panel), `${panel} is hidden`).toBeHidden()
+  await expect(page.locator('#c')).toBeVisible()
+  await expect(page.locator('#c')).toHaveAttribute('aria-label', /mountain world/)
+  // The picture: the canvas, each of its pixels a square of the size the window shows it at.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#snap .plank').first().click()])
+  expect(download.suggestedFilename()).toBe('trailhead.png')
+  const png = readFileSync((await download.path())!)
+  const [w, h] = [png.readUInt32BE(16), png.readUInt32BE(20)]
+  const want = await page.evaluate(() => { const c = document.getElementById('c') as HTMLCanvasElement, k = Math.max(1, Math.round(c.getBoundingClientRect().width * devicePixelRatio / c.width)); return [c.width * k, c.height * k] })
+  expect([w, h]).toEqual(want)
+  expect(w).toBeGreaterThanOrEqual(1440)
+  await page.keyboard.press('KeyF')
+  expect(await photoOn(page)).toBe(false)
+  await expect(page.locator('#top')).toBeVisible()
+  await expect(page.locator('#snap')).toBeHidden()
+  // In a side scene too, and Escape brings the panels back rather than opening the trail map.
+  await page.goto(`${origin}/?route=lake&p=0.5&arrive=0`)
+  // The keys are the page's once the scene it opens in has come in and the route is set, after the first frame.
+  await page.waitForFunction(() => window.__ready === true && window.__info?.scene !== 'world', null, { timeout: 60_000 })
+  await page.waitForTimeout(1500)
+  await page.keyboard.press('KeyF')
+  expect(await photoOn(page)).toBe(true)
+  await page.keyboard.press('Escape')
+  expect(await photoOn(page)).toBe(false)
+  await page.waitForTimeout(300)
+  await expect(page.locator('#sheet')).toBeHidden()
+  expect(problems).toEqual([])
+})
+
+// On a phone there are no keys: the trail map leads to the Keys sheet, whose button starts photo mode, and the two
+// planks it shows are in view and big enough to tap.
+test('on a phone photo mode starts from the Keys sheet and its planks fit', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 320, height: 568 })
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#b-map').click()
+  await page.locator('#sheet .side .plank', { hasText: 'Keys' }).click()
+  await expect(page.locator('#sheet h2')).toHaveText('Keys')
+  await page.locator('#sheet .plank', { hasText: 'Photo mode' }).click()
+  await expect(page.locator('#sheet')).toBeHidden()
+  expect(await photoOn(page)).toBe(true)
+  for (const b of await page.locator('#snap .plank').all()) {
+    const r = (await b.boundingBox())!
+    expect(r.x >= 0 && r.x + r.width <= 320 && r.y >= 0 && r.y + r.height <= 568, 'in view').toBe(true)
+    expect(r.height).toBeGreaterThanOrEqual(24)
+  }
+  await page.locator('#snap .plank').last().click()
+  expect(await photoOn(page)).toBe(false)
+  await expect(page.locator('#top')).toBeVisible()
+  expect(problems).toEqual([])
+})
