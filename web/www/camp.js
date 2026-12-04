@@ -8,7 +8,7 @@ import { ell, speck } from './fauna.js';
 import { makeRunner, sideFig } from './tj.js';
 import { makeKayti } from './people.js';
 import { NAMES } from './content.js';
-import { veil, flurry, spindrift, shadow } from './weather.js';
+import { veil, flurry, spindrift, shadow, alpenglow } from './weather.js';
 
 // The six projects, west to east along the wall (where each summit stands is in paintSpires).
 export const SPIRES = [
@@ -265,7 +265,12 @@ function build(VW, VH, narrow) {
     for (let y = top; y <= foot; y++) front.set(x, y, y === top ? (vnoise(x / 5, 5, 292) > 0.45 ? R.snow[4] : R.granite[5]) : y - top < 2 && vnoise(x / 5, 5, 292) > 0.45 ? R.snow[3] : pick('granite', 0.62 - (y - top) * 0.045 - u * 0.16 + 0.2 * (hash(x >> 1, y >> 1, 293) - 0.5), x, y, 0.7));
     front.set(x, foot + 1, R.glac[1]); if (u > -0.6) front.set(x + 3, foot + 2, R.glac[2]);
   }
-  return { back, front, geo, camp, rx, yh, knoll };
+  // Where the alpenglow may reach down to in each column (round 8, L8): a tower's foot, or the far ranges' own;
+  // none on the walls at the sides, which stand in the shade of the Spires.
+  const glowFoot = new Int16Array(VW).fill(yh + 3);
+  for (const [x, foot] of feet) if (x >= 0 && x < VW) glowFoot[x] = Math.max(glowFoot[x], foot);
+  for (let x = 0; x < VW; x++) if (side.d[yh * VW + x]) glowFoot[x] = 0;
+  return { back, front, geo, camp, rx, yh, knoll, glowFoot };
 }
 
 export function makeCamp() {
@@ -320,6 +325,8 @@ export function makeCamp() {
       for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (VW + 140)) - 70, c.y * yh * 0.8);
       for (let k = 0; k < 3; k++) { const bx = ((t * 14 + k * 17) % (VW + 120)) - 60; scr.put(bird[(Math.floor(t * 4) + k) & 1], bx + [0, 9, -7][k], yh * 0.3 + [0, 5, 9][k], false); }
       scr.blit(pic.front, 0, 0);
+      // The map's alpenglow on the towers and the far ranges (round 8, L8).
+      alpenglow(scr, env, pic.glowFoot, 0.38, 6);
       // The world's weather over the Spires (round 8, E1): the volcano's squall greys the towers and the ice
       // and sends its snow across camp, the shadow of one of the map's clouds crosses the ice, and each of
       // the map's gusts takes more snow off the tops, bends the stove's smoke and snaps the flags.

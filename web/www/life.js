@@ -321,12 +321,15 @@ export function makeLife(W, STILL) {
     scr.set(sx, sy + 1, P[1]); scr.set(sx - 1, sy + 1, P[2]); scr.set(sx + 1, sy + 1, P[2]);
   }
 
+  // The light at t: as it crosses to Dusk with the map (or a scene that shows the glow, round 8, L8) on screen,
+  // the alpenglow starts. A map that comes back on screen at Dusk, or a page that opens at Dusk (dusk=1 turns the
+  // light in its first frames), has not seen the light turn.
+  function turn(t, m) { const was = mix; mix = m || 0; if (born == null) born = t; if (was <= 0.5 && mix > 0.5 && t - drawnAt < 1 && t - born > 2) start('alpenglow', t); drawnAt = t; }
+
   return {
+    turn,
     draw(scr, ox, oy, t, env, sky) {
-      // The light has just turned to Dusk with the map on screen: the alpenglow. A map that comes back on
-      // screen at Dusk, or a page that opens at Dusk (dusk=1 turns the light in its first frames), has not
-      // seen the light turn.
-      { const was = mix; mix = env.mix || 0; if (born == null) born = t; if (was <= 0.5 && mix > 0.5 && t - drawnAt < 1 && t - born > 2) start('alpenglow', t); drawnAt = t; }
+      turn(t, env.mix);
       let e;
       if ((e = on('rockfall', t))) rockfall(scr, ox, oy, e[0], e[1], env);
       if ((e = on('calve', t))) calve(scr, ox, oy, e[0], e[1], env);

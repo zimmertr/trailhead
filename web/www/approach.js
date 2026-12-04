@@ -14,7 +14,7 @@ import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
 import { makeRunner } from './tj.js';
 import { marmot, shyPika } from './fauna.js';
 import { NAMES } from './content.js';
-import { veil, cloudSea, flurry, spindrift, shadow } from './weather.js';
+import { veil, cloudSea, flurry, spindrift, shadow, alpenglow } from './weather.js';
 
 // SW: the near strip's width; he walks LEN of it, from X0, in DUR seconds: LEN1 of flower slope (part
 // one), then LEN2 along the moraine's crest beside the glacier (part two), which starts at XM, then
@@ -495,6 +495,8 @@ function buildApproach() {
         const hz = base + g(camX + spx) + Math.round(iceTop(camX + spx)), kB = Math.max(kA, Math.min(VW * 0.98 / 240, (hz - 6) / 120, wallTall(VH, scr.narrow) / 120));
         const k = lerp(kA, kB, u3 * (0.45 + 0.55 * u3)), foot = Math.round(lerp(foot0, hz - 4 + (SPH - SPY - 5) * k, up)), far0 = kB / k - 1;
         blitScaled(fb, VW, VH, spiresPic, spx, foot, k);
+        // The map's alpenglow on the Spires and the far peaks (round 8, L8), before the nearer walls go on.
+        alpenglow(scr, env, Math.max(foot, hor + 4), 0.38, 6, dir < 0);
         spindrift(scr, t, blow, [[spx + (spTop[0] - (SPW >> 1)) * k, foot - (SPH - 1 - spTop[1]) * k]], 26 + 60 * k, 1);
         // The walls stand nearer than the Spires, so they go on over them (a phone has no room for them,
         // as at camp). The west one's foot is level with the foot of the Spires' picture, down behind the
