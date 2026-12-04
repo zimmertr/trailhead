@@ -1305,8 +1305,12 @@ export function makeCritters(W, opts = {}) {
   // foxfire's colours and goes out a fifth of a second later, the wake's churn more often than the wash. By Day,
   // and until the light has turned, it is null and nothing changes. The jellies stay as they are.
   // SEAFX counts what each drew in the last frame, for the browser suite.
-  const SEAFX = { sparks: 0 }; if (typeof window !== 'undefined') window.__sea = SEAFX;
+  const SEAFX = { sparks: 0, chan: 0 }; if (typeof window !== 'undefined') window.__sea = SEAFX;
   const sparkle = rate => part === 'dusk' ? (wx, wy, t) => { const h = hash(wx, wy, Math.floor(t * 5 + 7 * hash(wx, wy, 6301))); if (h >= rate) return 0; SEAFX.sparks++; return R.foxfire[h < rate * 0.25 ? 1 : 0]; } : null;
+  // The rivers run on across the bared sand (round 8, L6): flecks go down the channel toward the sea, along the
+  // tide's own measure of how far out a spot lies (k), each band of it lit at a few spots that change from band
+  // to band, so they never line up across the channel.
+  const chanFleck = (k, wx, wy, flow) => { const q = (k - flow) / 3, b = Math.floor(q); if (q - b >= 0.34 || hash(b, (wx * 3 + wy) >> 1, 6601) >= 0.22) return false; SEAFX.chan++; return true; };
   function drawWake(scr, ox, oy, t) {
     const at = ferryAt(t + ferryAhead); if (!at) return;
     const [s, dir] = at, [fx, fy] = shipPt(s, t), { VW, VH } = scr;
@@ -1654,7 +1658,7 @@ export function makeCritters(W, opts = {}) {
       const shift = Math.floor(t * 46) % 240, far = R.sea[4], nearC = R.sea[5], white = R.white[1], tw = t * 4.6, ebb = ebbAt(t), CS = SEA.cs, sea4 = R.sea[4], sand0 = R.sand[0], sand1 = R.sand[1], wat3 = R.water[3], wat4 = R.water[4];
       const PH = SEA.ph, GATE = SEA.gate;
       const sp = sparkle(0.03);
-      SEAFX.sparks = 0;
+      const flow = t * 6, wat5 = R.water[5]; SEAFX.sparks = SEAFX.chan = 0;
       for (let wy = ya; wy < yb; wy++) {
         const r = wy - SEA.y0, row = r * SEA.w, irow = (wy - oy) * VW - ox, { runs, glints } = seaRow(r);
         // Out in the open water only the glints change.
@@ -1665,7 +1669,7 @@ export function makeCritters(W, opts = {}) {
         for (let wx = x0; wx < x1; wx++, j++, i++) {
           const k = CS[j], cs = k ? k - 4 - ebb : 99;
           // Bared by the tide: wet sand, shining just above the water, ripple-marked higher up.
-          if (k >= 4 && cs < 0) { const f = FILM[j], c = CHAN[j]; fb[i] = c === 2 ? ((wx + 2 * wy) % 5 < 2 ? wat4 : wat3) : c === 1 || cs > -3 || (f & 15) > ((wx * 3 + wy * 5) & 7) ? ((wx + wy) & 1 ? sea4 : sand0) : f & 16 ? sand1 : sand0; if (cs > -4) { const w = up0(wx, wy, tw); if (cs > -w && (cs < -w + 1.3 || ((wx + wy) & 1))) fb[i] = (sp && sp(wx, wy, t)) || white; } continue; }
+          if (k >= 4 && cs < 0) { const f = FILM[j], c = CHAN[j]; fb[i] = c === 2 ? (chanFleck(k, wx, wy, flow) ? wat5 : (wx + 2 * wy) % 5 < 2 ? wat4 : wat3) : c === 1 || cs > -3 || (f & 15) > ((wx * 3 + wy * 5) & 7) ? ((wx + wy) & 1 ? sea4 : sand0) : f & 16 ? sand1 : sand0; if (cs > -4) { const w = up0(wx, wy, tw); if (cs > -w && (cs < -w + 1.3 || ((wx + wy) & 1))) fb[i] = (sp && sp(wx, wy, t)) || white; } continue; }
           const gt = SEA.gate[j];
           if (gt && cs >= 8) { let p = SEA.ph[j] + shift; if (p >= 240) p -= 240; if (p < 22) fb[i] = gt === 2 ? nearC : far; continue; }
           if (!k || cs >= 8) continue;

@@ -117,3 +117,18 @@ test('at Dusk mist lies over the bog, and not by Day or with the Mist layer off'
   expect((await light(page)).bog).toBe(0)
   expect(problems).toEqual([])
 })
+
+// L6: flecks run down the rivers, whose lines came from the bake, and down the beach channel at low tide.
+test('flecks run down the rivers and down the beach channel at low tide', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  expect((await page.evaluate(() => window.__info))?.baked).toBe(true)
+  const rivers = await page.evaluate(async () => (await import('/land.js')).LAND.rivers.length)
+  expect(rivers).toBeGreaterThan(4)
+  await expect.poll(async () => (await light(page)).flecks, { timeout: 10_000 }).toBeGreaterThan(5)
+  // They move: the flecks of one moment are not where they were a second before.
+  const a = await page.locator('#c').screenshot(); await page.waitForTimeout(1000)
+  expect((await page.locator('#c').screenshot()).equals(a)).toBe(false)
+  await page.evaluate(() => { window.__api.trigger('tide'); window.__api.showEvent('tide') })
+  await expect.poll(async () => (await light(page)).chan, { timeout: 60_000 }).toBeGreaterThan(3)
+  expect(problems).toEqual([])
+})
