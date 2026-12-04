@@ -1,7 +1,7 @@
 // The map, its places and its rules (round 8, K1): the engine rules on every home an animal can
 // take, the names on the trail map, the driftwood and the streamside plants, and animals that answer a click.
 import { expect, test } from '@playwright/test'
-import { open } from './support.ts'
+import { origin, open } from './support.ts'
 
 // Round 8, C10: the places TJ named stand on the map as signs, and the trail map's legend lists every sign's
 // name, so the five new names are there and the woods' old name is gone.
@@ -12,6 +12,65 @@ test('the trail map lists the places named in round 8', async ({ page }) => {
   await expect(sheet).toBeVisible()
   for (const name of ['Git Blame Grove', 'Rolling Release Hills', 'Wildcard Meadow', 'Old Growth Backlog', 'Feature Creep Lake']) await expect(sheet).toContainText(name)
   await expect(sheet).not.toContainText('Monorepo Woods')
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the trail map sheet by pointer. Close and a click on the dark round it shut it; a dot on the map opens
+// its card; its planks open the page of text, the trail conditions, the register and the Keys sheet; its six links go
+// where the game's table says; and the faint debug sign at its foot opens the debug panel. The keyboard test reaches
+// most of these with Tab and Enter; nothing pressed them with a pointer, which is how most visitors come.
+test('the trail map sheet\'s Close, backdrop, dots, planks, links and debug sign each do what they say', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?arrive=0')
+  type Words = { LINKS: Record<string, [string, string]>; UI: { map: { plain: string }; kiosk: { title: string }; register: { link: string }; keys: { title: string } } }
+  const w = await page.evaluate(async () => {
+    const { LINKS, UI } = (await import(new URL('./content.js', location.href).href)) as Words
+    return { links: ['resume', 'linkedin', 'github', 'strava', 'peakbagger', 'mountainproject'].map((k) => LINKS[k]), page: UI.map.plain, board: UI.kiosk.title, register: UI.register.link, keys: UI.keys.title }
+  })
+  const sheet = page.locator('#sheet'), plank = (name: string) => page.locator('#sheet .side .plank', { hasText: name })
+  const openMap = async () => { await page.locator('#b-map').click(); await expect(sheet).toBeVisible(); await expect(page.locator('#sheet h2').first()).toBeVisible() }
+  await openMap()
+  expect(await page.locator('#sheet .side .links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual(w.links)
+  await page.locator('#close').click()
+  await expect(sheet).toBeHidden()
+  // The dark round the sheet: a corner of the window, where nothing but the sheet itself is.
+  await openMap()
+  expect(await page.evaluate(() => document.elementFromPoint(5, 5)?.id)).toBe('sheet')
+  await page.mouse.click(5, 5)
+  await expect(sheet).toBeHidden()
+  await openMap()
+  await plank(w.keys).click()
+  await expect(page.locator('#sheet h2')).toHaveText(w.keys)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await openMap()
+  await plank(w.page).click()
+  await expect(page.locator('#plain')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#plain')).toBeHidden()
+  await openMap()
+  await page.locator('#sheet .debug-sign').click()
+  await expect(sheet).toBeHidden()
+  await expect(page.locator('#debug')).toBeVisible()
+  await page.keyboard.press('Backquote')
+  await expect(page.locator('#debug')).toBeHidden()
+  // A dot on the map: the first one that names a milestone opens that milestone's card.
+  await openMap()
+  const dot = page.locator('.mapbox .dot:not(.big)').first()
+  await expect(dot).toBeVisible({ timeout: 15_000 })
+  const name = (await dot.getAttribute('aria-label')) ?? ''
+  await dot.click()
+  await expect(sheet).toBeHidden()
+  await expect(page.locator('#card-title')).toHaveText(name, { timeout: 20_000 })
+  await page.goto(`${origin}/?arrive=0&x=1`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await openMap()
+  await plank(w.register).click()
+  await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 15_000 })
+  await expect(sheet).toBeHidden()
+  await openMap()
+  await plank(w.board).click()
+  await expect(page.locator('#sheet .board')).toBeVisible({ timeout: 15_000 })
   expect(problems).toEqual([])
 })
 
