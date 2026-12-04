@@ -219,12 +219,17 @@ test('the ducklings are right when the view comes back to the lake', async ({ pa
 // already 29,466. So the bake is served here with one more chunk of 200,000 bytes, and the page must still read it.
 test('the bake is read with a text chunk longer than an engine takes as arguments', async ({ page }) => {
   test.setTimeout(60_000)
-  await page.route('**/ground.png', async (route) => {
-    const response = await route.fetch(), png = Buffer.from(await response.body())
-    // After the signature and the header chunk (8 + 4 + 4 + 13 + 4 bytes). readBake checks no CRC, so it is left 0.
-    const at = 33, text = Buffer.from('pad\0' + 'x'.repeat(200_000), 'latin1'), head = Buffer.alloc(8)
-    head.writeUInt32BE(text.length, 0); head.write('tEXt', 4, 'latin1')
-    await route.fulfill({ response, body: Buffer.concat([png.subarray(0, at), head, text, Buffer.alloc(4), png.subarray(at)]) })
+  // The page's own fetch of ground.png hands back the file with the chunk put in after the signature and the header
+  // chunk (8 + 4 + 4 + 13 + 4 bytes). readBake checks no CRC, so it is left 0.
+  await page.addInitScript(() => {
+    const real = window.fetch.bind(window)
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const res = await real(input, init)
+      if (!(input instanceof Request ? input.url : String(input)).endsWith('/ground.png')) return res
+      const png = new Uint8Array(await res.arrayBuffer()), at = 33, text = new TextEncoder().encode('pad\0' + 'x'.repeat(200_000)), out = new Uint8Array(png.length + 12 + text.length)
+      out.set(png.subarray(0, at)); new DataView(out.buffer).setUint32(at, text.length); out.set(new TextEncoder().encode('tEXt'), at + 4); out.set(text, at + 8); out.set(png.subarray(at), at + 12 + text.length)
+      return new Response(out, { status: res.status, headers: res.headers })
+    }
   })
   const problems = await open(page, '/?arrive=0')
   const i = await info(page)
