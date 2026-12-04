@@ -56,6 +56,8 @@ test('the mallards live on Reflection Lake, and a click sends both round the lak
 // Round 8, H2: the cubs copy her. They dig beside the sow while she digs, and one after the other tries the
 // trunk she has just rubbed.
 test('the cubs copy the sow: they dig when she digs and try the trunk she rubbed', async ({ page }) => {
+  // Its own waits add up to more than the 30 seconds a test is given, and on a busy machine it ran out (round 8, K1).
+  test.setTimeout(180_000)
   const problems = await open(page, '/?homes=0&bear=0')
   type Bear = { critter: string; sow?: boolean; roamer?: boolean; cub?: boolean; mum?: Bear; st: string; act?: string }
   type Den = { __crit: { items: Bear[]; doAct: (i: number, name: string, t: number) => boolean }; __api: { now: () => number } }
@@ -102,6 +104,8 @@ test('a goat lives on the ledge of the larch basin wall and keeps to it', async 
 // Round 8, H4: answers and followers. A second bull answers a bugle from off the map and the herd turns to
 // listen, and when one orca spyhops the one behind it follows a second later.
 test('a far bull answers the bugle and the orca behind follows a spyhop', async ({ page }) => {
+  // Its own waits add up to 66 seconds (round 8, K1).
+  test.setTimeout(90_000)
   const problems = await open(page, '/?homes=0')
   type Elk = { critter: string; walker?: boolean; does?: string[]; st: string; far?: number; flip?: boolean; faces?: number }
   type Sea = { __crit: { items: Elk[]; doAct: (i: number, name: string, t: number) => boolean; click: (id: string, x: number, y: number, t: number) => unknown; podDoes: () => (string | null)[] }; __api: { now: () => number; showEvent: (id: string) => number; trigger: (id: string) => boolean } }
