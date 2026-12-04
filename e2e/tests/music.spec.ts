@@ -1,6 +1,6 @@
 // The music and the sound (round 8, K1): the music menu, the sets of instruments and Auto, and
 // the sound stopping while the page is out of sight.
-import { expect, test } from '@playwright/test'
+import { type Page, expect, test } from '@playwright/test'
 import { heard, open, axe, found } from './support.ts'
 
 // One button for the music and the sound (round 6, note 29): the first click turns sound on if the
@@ -106,5 +106,59 @@ test('on Auto the set of instruments follows the place, and a set picked by hand
   await button.click()
   await menu.getByRole('menuitemradio', { name: 'Auto: Quartet', exact: true }).click()
   await expect.poll(playing, { timeout: 8_000 }).toBe('Quartet')
+  expect(problems).toEqual([])
+})
+
+// The music's words as the game has them: the tunes', the sets' and Sound off.
+type Words = { tracks: string[]; sets: string[]; off: string; auto: string[] }
+const words = (page: Page): Promise<Words> => page.evaluate(async (path) => {
+  const c = (await import(path)) as { TRACK_NAMES: string[]; SET_NAMES: string[]; UI: { soundOff: string; auto: (name: string) => string } }
+  return { tracks: c.TRACK_NAMES, sets: c.SET_NAMES, off: c.UI.soundOff, auto: c.TRACK_NAMES.map((n) => c.UI.auto(n)) }
+}, `${new URL('/content.js', page.url()).href}`)
+// Opens the music menu: the first click of a visit turns the sound on, and the next opens it.
+const menuOpen = async (page: Page) => {
+  const button = page.locator('#b-track'), menu = page.locator('#music')
+  await button.click()
+  if (await menu.isHidden()) await button.click()
+  await expect(menu).toBeVisible()
+  return menu
+}
+const reload = async (page: Page) => {
+  await page.reload()
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+}
+
+// Round 8, K5: a tune or a set picked by hand, and Sound off, are kept between visits (ENGINE.md, Music), and the
+// clock is not: every visit starts on Auto.
+test('the tune, the set and Sound off are kept between visits, and the clock is not', async ({ page }) => {
+  const problems = await open(page, '/')
+  const w = await words(page)
+  // A tune and a set that are not the ones Auto plays at the Trailhead.
+  const tune = w.tracks[2] ?? '', set = w.sets[3] ?? ''
+  await (await menuOpen(page)).getByRole('menuitemradio', { name: tune, exact: true }).click()
+  await (await menuOpen(page)).getByRole('menuitemradio', { name: set, exact: true }).click()
+  await reload(page)
+  let menu = await menuOpen(page)
+  await expect(menu.getByRole('menuitemradio', { name: tune, exact: true })).toHaveAttribute('aria-checked', 'true')
+  await expect(menu.getByRole('menuitemradio', { name: set, exact: true })).toHaveAttribute('aria-checked', 'true')
+  // Sound off is kept.
+  await menu.getByRole('menuitemradio', { name: w.off, exact: true }).click()
+  await reload(page)
+  await expect(page.locator('#b-track')).toContainText(w.off)
+  // Auto for the tune (which turns the sound back on) and Auto for the set are kept too.
+  menu = await menuOpen(page)
+  await menu.getByRole('menuitemradio', { name: /^Auto: / }).first().click()
+  menu = await menuOpen(page)
+  await menu.getByRole('menuitemradio', { name: /^Auto: / }).nth(1).click()
+  await reload(page)
+  menu = await menuOpen(page)
+  for (const k of [0, 1]) await expect(menu.getByRole('menuitemradio', { name: /^Auto: / }).nth(k)).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Escape')
+  // Dusk picked on the clock is not kept: the next visit is on Auto.
+  type Clock = { __api: { clock: () => { mode: string } } }
+  const mode = () => page.evaluate(() => (window as unknown as Clock).__api.clock().mode)
+  while ((await mode()) !== 'dusk') await page.locator('#b-dusk').click()
+  await reload(page)
+  expect(await mode()).toBe('auto')
   expect(problems).toEqual([])
 })
