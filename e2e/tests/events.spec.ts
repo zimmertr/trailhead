@@ -216,3 +216,43 @@ test('a rockfall is heard once, and only when it is in the view', async ({ page 
   expect(await asked()).toEqual({ clack: 1, rumble: 1 })
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: the side scenes' own start buttons, and words on every debug button in every scene. Each scene's
+// events start (the eyes in the dark wait for Dusk) and draw for a second and a half with nothing complaining, and
+// no button in the panel is without a name, as one whose words are missing from interface.yaml would be. On the
+// map, every act the panel lists for an animal has its words (a missing one would show its raw key).
+test('the side scenes\' start buttons start their events, and every debug button in every scene has a name', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Panel = { __api: { jumpTo: (n: string) => Promise<boolean>; scene: () => string; trigger: (id: string) => boolean; can: (id: string) => boolean; setTheme: (t: string) => void; actList: () => { does: string[] }[] } }
+  const problems = await open(page, '/?arrive=0')
+  const acts = await page.evaluate(async (path) => {
+    const { UI } = (await import(path)) as { UI: { debug: { act: Record<string, string> } } }
+    return (window as unknown as Panel).__api.actList().flatMap((a) => a.does).filter((k) => !UI.debug.act[k])
+  }, `${new URL('/content.js', page.url()).href}`)
+  expect(acts, 'acts with no words').toEqual([])
+  const unnamed = () => page.evaluate(() => [...document.querySelectorAll('#debug button')].filter((b) => !(b.textContent ?? '').trim() && !(b.getAttribute('aria-label') ?? '').trim() || /undefined/.test(b.textContent ?? '')).map((b) => b.outerHTML.slice(0, 80)))
+  await page.locator('#b-debug').click()
+  await expect(page.locator('#debug')).toBeVisible()
+  expect(await unnamed(), 'on the map').toEqual([])
+  const start = (id: string) => page.evaluate((n) => (window as unknown as Panel).__api.trigger(n), id)
+  for (const [scene, events] of [['forest', ['sasquatch']], ['lakeside', ['lens']], ['larches', ['gust']], ['wall', ['ridgegust', 'raven']], ['camp', ['climbers']]] as [string, string[]][]) {
+    expect(await page.evaluate((n) => (window as unknown as Panel).__api.jumpTo(n), scene), scene).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    // The panel is made again for the scene it is in, with that scene's own events under its name.
+    await expect(page.locator('#debug h3').filter({ hasText: /: / })).toHaveCount(1)
+    expect(await unnamed(), scene).toEqual([])
+    // Once the scene has come in (no button works while one scene gives way to the next).
+    for (const id of events) {
+      await expect.poll(() => start(id), { timeout: 5_000, message: `${id} in ${scene}` }).toBe(true)
+      await page.waitForTimeout(1500)
+    }
+  }
+  // The eyes in the dark of the forest wait for Dusk.
+  expect(await page.evaluate(() => (window as unknown as Panel).__api.jumpTo('forest'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.scene()), { timeout: 15_000 }).toBe('forest')
+  await page.evaluate(() => (window as unknown as Panel).__api.setTheme('dark'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.can('eyeshine')), { timeout: 15_000 }).toBe(true)
+  await expect.poll(() => start('eyeshine'), { timeout: 5_000 }).toBe(true)
+  await page.waitForTimeout(1500)
+  expect(problems).toEqual([])
+})
