@@ -1,0 +1,164 @@
+// The map, its places and its rules (round 8, K1): the engine rules on every home an animal can
+// take, the names on the trail map, the driftwood and the streamside plants, and animals that answer a click.
+import { expect, test } from '@playwright/test'
+import { open } from './support.ts'
+
+// Round 8, C10: the places TJ named stand on the map as signs, and the trail map's legend lists every sign's
+// name, so the five new names are there and the woods' old name is gone.
+test('the trail map lists the places named in round 8', async ({ page }) => {
+  const problems = await open(page, '/')
+  await page.locator('#b-map').click()
+  const sheet = page.locator('#sheet')
+  await expect(sheet).toBeVisible()
+  for (const name of ['Git Blame Grove', 'Rolling Release Hills', 'Wildcard Meadow', 'Old Growth Backlog', 'Feature Creep Lake']) await expect(sheet).toContainText(name)
+  await expect(sheet).not.toContainText('Monorepo Woods')
+  expect(problems).toEqual([])
+})
+
+test('the animals on the map and in the forest answer a click without counting as a find', async ({ page }) => {
+  const problems = await open(page, '/?route=lake&p=0.31')
+  const finds = () => page.evaluate(() => JSON.stringify(localStorage))
+  const before = await finds()
+  for (const act of ['elk', 'owl', 'slug']) {
+    await expect.poll(() => page.evaluate((a) => window.__api.hitAt(a), act), { timeout: 10_000 }).not.toBeNull()
+    const at = await page.evaluate((a) => window.__api.hitAt(a), act)
+    if (!at) throw new Error(`nothing in the forest answers to ${act}`)
+    await page.mouse.click(at[0], at[1])
+  }
+  await page.goto(new URL('/', page.url()).href)
+  await page.locator('#fork-x').click()
+  await expect.poll(() => page.evaluate(() => window.__api.hitAt('animal:')), { timeout: 15_000 }).not.toBeNull()
+  const at = await page.evaluate(() => window.__api.hitAt('animal:'))
+  if (!at) throw new Error('no animal on the map answers a click')
+  await page.mouse.click(at[0], at[1])
+  await page.waitForTimeout(500)
+  expect(await finds()).toBe(before)
+  expect(problems).toEqual([])
+})
+
+// web/ENGINE.md: every plant sways, only rocks, snags, logs, driftwood, sea stacks and ferns stand still,
+// every solid thing is known to collide.js, and every animal has two drawings and asks collide.js.
+test('the map keeps the engine rules', async ({ page }) => {
+  const problems = await open(page, '/')
+  expect(await page.evaluate(() => window.__rules?.() ?? ['the map did not report its rules'])).toEqual([])
+  expect(problems).toEqual([])
+})
+
+test('every home a map animal can take keeps the engine rules', async ({ page }) => {
+  // homes=0 puts every animal on its first home; the debug panel's spawn list then names every home there is.
+  type Homes = { __api: { spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number) => boolean } }
+  const problems = await open(page, '/?homes=0')
+  const kinds = await page.evaluate(() => (window as unknown as Homes).__api.spawnList().map((k): [string, number] => [k.kind, k.homes.length]))
+  expect(kinds.length).toBeGreaterThanOrEqual(9)
+  for (const [kind, n] of kinds) {
+    expect(n, `the homes of ${kind}`).toBeGreaterThanOrEqual(3)
+    for (let i = 0; i < n; i++) {
+      expect(await page.evaluate(([k, j]) => (window as unknown as Homes).__api.spawn(k as string, j as number), [kind, i]), `${kind} to home ${i}`).toBe(true)
+      await page.waitForTimeout(100)
+      expect(await page.evaluate(() => window.__rules?.()), `${kind} at home ${i}`).toEqual([])
+    }
+  }
+  expect(problems).toEqual([])
+})
+
+// TJ's notes of 25 November: "everywhere it lives" makes a group on every home that has none.
+test('"everywhere it lives" puts a group of animals on every home, and a second press adds none', async ({ page }) => {
+  type Animal = { critter: string; home?: number }
+  type Homes = { __api: { spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number | 'all') => boolean }; __crit: { items: Animal[] } }
+  const problems = await open(page, '/?homes=0')
+  const kinds = await page.evaluate(() => (window as unknown as Homes).__api.spawnList().map((k): [string, number] => [k.kind, k.homes.length]))
+  const count = (kind: string) => page.evaluate((k): [number, number] => { const all = (window as unknown as Homes).__crit.items.filter((a) => a.critter === k); return [all.length, new Set(all.filter((a) => a.home != null).map((a) => a.home)).size] }, kind)
+  // The birds are not walkers with groups: the eagle and the osprey move to a home, and the shorebirds of the low-tide
+  // flats are drawn with the sea (animals.spec.ts checks their spawn).
+  for (const [kind, n] of kinds.filter(([k]) => !['eagle', 'osprey', 'shore'].includes(k))) {
+    const [before] = await count(kind)
+    expect(await page.evaluate((k) => (window as unknown as Homes).__api.spawn(k, 'all'), kind), `${kind} everywhere`).toBe(true)
+    const [after, homes] = await count(kind)
+    expect(homes, `the homes of ${kind} that have a group`).toBe(n)
+    expect(after, `more ${kind} than before`).toBeGreaterThan(before)
+    expect(await page.evaluate((k) => (window as unknown as Homes).__api.spawn(k, 'all'), kind), `${kind} everywhere, again`).toBe(true)
+    expect((await count(kind))[0], `${kind} after a second press`).toBe(after)
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => window.__rules?.()), `${kind} on every home`).toEqual([])
+  }
+  expect(problems).toEqual([])
+})
+
+// Round 8, D2: every animal of the map has five things to do, and a click steps through them in order.
+test('every map animal has five things to do and keeps the engine rules through them', async ({ page }) => {
+  type Animal = { critter: string; walker?: boolean; does?: string[]; x: number; y: number }
+  type Crit = { __crit: { items: Animal[]; click: (id: string, x: number, y: number, t: number) => unknown }; __api: { now: () => number } }
+  for (const homes of [0, 5]) {
+    const problems = await open(page, `/?homes=${homes}`)
+    const lists = await page.evaluate(() => (window as unknown as Crit).__crit.items.filter((a) => a.walker).map((a): [string, number] => [a.critter, (a.does ?? []).length]))
+    expect(lists.length, `walkers at homes=${homes}`).toBeGreaterThanOrEqual(10)
+    for (const [kind, n] of lists) expect(n, `the things a ${kind} does`).toBeGreaterThanOrEqual(5)
+    const broken = new Set<string>()
+    for (let round = 0; round < 8; round++) {
+      await page.evaluate(() => {
+        const w = window as unknown as Crit, t = w.__api.now()
+        w.__crit.items.forEach((a, i) => w.__crit.click(`animal:${i}`, a.x, a.y - 4, t))
+        for (const id of ['whale', 'orca:0', 'orca:1', 'air:osprey', 'air:eagle']) w.__crit.click(id, 0, 0, t)
+      })
+      for (let k = 0; k < 2; k++) {
+        await page.waitForTimeout(300)
+        for (const rule of await page.evaluate(() => window.__rules?.() ?? ['the map did not report its rules'])) broken.add(rule)
+      }
+    }
+    expect([...broken], `homes=${homes}`).toEqual([])
+    expect(problems).toEqual([])
+  }
+})
+
+test('the homes the dice draw keep the engine rules and leave an animal to click', async ({ page }) => {
+  for (const seed of [1, 2, 3, 4]) {
+    const problems = await open(page, `/?homes=${seed}`)
+    expect(await page.evaluate(() => window.__rules?.() ?? ['the map did not report its rules']), `homes=${seed}`).toEqual([])
+    await page.locator('#fork-x').click()
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('animal:')), { timeout: 15_000 }).not.toBeNull()
+    expect(problems).toEqual([])
+  }
+})
+
+// Round 8, H7: the beach's driftwood lies in jams at the creek mouths and against the headlands, and the
+// sand between them is clean.
+test('the driftwood lies in heaps at the creek mouths and headlands, with clean sand between', async ({ page }) => {
+  type Jams = { __jams: { spots: [number, number, string, number][]; logs: [number, number][] } }
+  const problems = await open(page, '/')
+  const { spots, logs } = await page.evaluate(() => (window as unknown as Jams).__jams)
+  expect(spots.filter((s) => s[2] === 'mouth').length).toBeGreaterThanOrEqual(2)
+  expect(spots.filter((s) => s[2] === 'head').length).toBeGreaterThanOrEqual(1)
+  // Ten logs in all (B4), every one of them showing, and two or more in each jam.
+  expect(logs.length).toBe(10)
+  expect(spots.reduce((n, s) => n + s[3], 0)).toBe(10)
+  expect(spots.every((s) => s[3] >= 2)).toBe(true)
+  // Every log lies at a jam and beside another log; none lies alone on the open sand.
+  for (const [x, y] of logs) {
+    expect(Math.min(...spots.map(([a, b]) => Math.hypot(a - x, b - y))), `the log at ${x}, ${y} from its jam`).toBeLessThan(50)
+    expect(logs.filter(([a, b]) => Math.hypot(a - x, b - y) < 26).length, `logs round the one at ${x}, ${y}`).toBeGreaterThanOrEqual(2)
+  }
+  expect(problems).toEqual([])
+})
+
+// Round 8, H8: monkeyflower and marsh marigold along the meadow's streams and devil's club along the
+// forest's, planted by the rule that plants skunk cabbage: on the bank, two to seven from running water.
+test('monkeyflower, marsh marigold and devil\'s club stand on the stream banks', async ({ page }) => {
+  type Plants = { __plants: () => [string, number, number, number][] }
+  const problems = await open(page, '/')
+  const plants = await page.evaluate(() => (window as unknown as Plants).__plants())
+  const of = (kind: string) => plants.filter((p) => p[0] === kind)
+  expect(of('monkeyflower').length).toBeGreaterThanOrEqual(40)
+  expect(of('marigold').length).toBeGreaterThanOrEqual(40)
+  expect(of('club').length).toBeGreaterThanOrEqual(20)
+  // The skunk cabbage is where it was (C3 and C8).
+  expect(of('cabbage').length).toBe(56)
+  // Every new plant is on a bank, and no two stand on the same spot.
+  for (const [kind, x, y, near] of plants.filter((p) => p[0] !== 'cabbage')) {
+    expect(near, `${kind} at ${x}, ${y} from the water`).toBeGreaterThanOrEqual(2)
+    expect(near, `${kind} at ${x}, ${y} from the water`).toBeLessThanOrEqual(7)
+    expect(plants.filter(([, a, b]) => Math.abs(a - x) < 2 && Math.abs(b - y) < 2).length, `plants at ${x}, ${y}`).toBe(1)
+  }
+  // Devil's club keeps to the forest in the west, and the two meadow plants to the open ground east of it.
+  expect(Math.max(...of('club').map((p) => p[1]))).toBeLessThan(900)
+  expect(problems).toEqual([])
+})
