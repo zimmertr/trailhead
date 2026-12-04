@@ -675,3 +675,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Only the Letters Used** (round 5, J3). Subset Jersey 10, Tiny5 and Silkscreen to the characters the site's own words use, which could halve the 40 KB the first screen waits for.
 
 ## Newest
+- **Firefox and WebKit as Required Checks** (round 8, I7). The two new browser jobs could join "Browser Smoke & Axe" in the default branch's ruleset, so a change that breaks Safari cannot be merged.
+- **The Suite on More Than One Worker** (round 8, I7). Every test is in one file, so the suite runs on one worker in each engine. `fullyParallel: true`, or a file for each part of the game, would let CI's two workers halve it.
+- **The Snow Carved Ahead of Time** (round 8, review). The off-route page could work out its snow's carving while the browser is idle, or a few rows a frame, so its first frame is as quick as the rest.

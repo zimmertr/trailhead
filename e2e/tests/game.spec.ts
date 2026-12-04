@@ -1422,6 +1422,9 @@ test('a whole visit by keyboard with reduced motion on: a route, a milestone, th
   expect(await tabTo('#card-go'), 'Tab reaches the card button').toBe(true)
   await page.keyboard.press('Enter')
   await expect.poll(async () => (await info(page))?.running, { timeout: 10_000 }).toBe(true)
+  // The card goes once he has left the stop. Until then the focus is on its button, and Space on a button
+  // presses the button, as it does anywhere; so Space stops him once the card has gone (round 8, I7).
+  await expect(page.locator('#card')).toBeHidden({ timeout: 20_000 })
   await page.keyboard.press('Space')
   await expect.poll(async () => (await info(page))?.running, { timeout: 10_000 }).toBe(false)
   // M opens the trail map with the focus on Close; a name in it goes to that milestone.
