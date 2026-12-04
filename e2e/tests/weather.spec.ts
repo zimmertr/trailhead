@@ -188,3 +188,40 @@ test('each side scene draws the weather it is given, and none when the sky is cl
   expect(problems).toEqual([])
 })
 
+// Round 8, K5: rain shows on what it falls on, and the map's ground and rock go a step darker while it is wet
+// (ENGINE.md, Weather: the map's wet copy of the ground, west of where the marine layer came in). rain=95 opens the
+// page some 85 seconds into the layer's round: the drizzle is over and the deck gone, and the ground is still wet.
+// The fog left in the trees, the trees and the animals are switched off (the Mist, Trees and Animals layers, as the
+// debug panel does it), so little but the ground can differ.
+// The view is sent to where the rain comes in, and the west half of the frame is copied while wet and again once
+// Clear sky has dried it: far more of its pixels are darker wet than are lighter (a tree's sway goes both ways).
+test('the map\'s ground is a step darker while it is wet', async ({ page }) => {
+  type Wet = { __api: { showPlace: (keys: string[]) => boolean; trigger: (id: string) => boolean; skyNow: () => string[] }; __info: { o: { x: number; y: number }; VW: number; VH: number } }
+  type Held = { __wetFrame?: Uint8ClampedArray }
+  const problems = await open(page, '/?arrive=0&rain=95')
+  await page.evaluate(async (path) => { const { DEBUG } = (await import(path)) as { DEBUG: Record<string, unknown> }; DEBUG.mist = false; DEBUG.trees = false; DEBUG.animals = false }, `${new URL('/core.js', page.url()).href}`)
+  expect(await page.evaluate(() => (window as unknown as Wet).__api.skyNow())).not.toContain('drizzle')
+  expect(await page.evaluate(() => (window as unknown as Wet).__api.showPlace(['rain']))).toBe(true)
+  const view = () => page.evaluate(() => JSON.stringify((window as unknown as Wet).__info.o))
+  await expect.poll(async () => { const a = await view(); await page.waitForTimeout(500); return a === (await view()) }, { timeout: 10_000 }).toBe(true)
+  // The west half of the frame, from a copy of it: kept in the page while wet, and compared with it once dry.
+  const frame = (keep: boolean) => page.evaluate((k) => {
+    const c = document.querySelector('#c') as HTMLCanvasElement, v = (window as unknown as Wet).__info, w = v.VW >> 1
+    const copy = document.createElement('canvas'); copy.width = w; copy.height = v.VH
+    const g = copy.getContext('2d') as CanvasRenderingContext2D
+    g.drawImage(c, 0, 0, w, v.VH, 0, 0, w, v.VH)
+    const d = g.getImageData(0, 0, w, v.VH).data, held = window as unknown as Held
+    if (k) { held.__wetFrame = d; return { darker: 0, lighter: 0 } }
+    const was = held.__wetFrame ?? d
+    let darker = 0, lighter = 0
+    for (let j = 0; j < d.length; j += 4) { const e = ((was[j] ?? 0) + (was[j + 1] ?? 0) + (was[j + 2] ?? 0)) - ((d[j] ?? 0) + (d[j + 1] ?? 0) + (d[j + 2] ?? 0)); if (e < -15) darker++; else if (e > 15) lighter++ }
+    return { darker, lighter }
+  }, keep)
+  await frame(true)
+  expect(await page.evaluate(() => (window as unknown as Wet).__api.trigger('clear'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Wet).__api.skyNow()), { timeout: 5_000 }).toEqual(['clear'])
+  await page.waitForTimeout(500)
+  const { darker, lighter } = await frame(false)
+  expect(darker, `pixels darker wet than dry (${darker}) against lighter (${lighter})`).toBeGreaterThan(Math.max(2000, lighter * 4))
+  expect(problems).toEqual([])
+})
