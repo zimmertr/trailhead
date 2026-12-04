@@ -113,8 +113,41 @@ for (const [width, height] of [[320, 568], [390, 844]] as [number, number][]) {
 // Round 8, L26: F hides the panels and offers the view as a picture; F again or Escape brings them back. A key held
 // with Command, Control or Alt stays the browser's. The canvas keeps its words for a screen reader.
 const photoOn = (page: Page) => page.evaluate(() => document.documentElement.classList.contains('photo'))
+// Saves the view with the first plank and reads the picture where the page made it (the page keeps the blob, below):
+// its size, the window's in device pixels, the pixel size the view is drawn at, and the share of its last column and
+// last row that is pure black, as the canvas beyond the view is.
+type Kept = { kept?: Blob }
+type Shot = { type: string; w: number; h: number; win: [number, number]; S: number; col: number; row: number }
+const shoot = async (page: Page): Promise<Shot> => {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#snap .plank').first().click()])
+  expect(download.suggestedFilename()).toBe('trailhead.png')
+  return page.evaluate(async () => {
+    const b = (window as unknown as Kept).kept as Blob, i = await createImageBitmap(b), c = document.createElement('canvas')
+    c.width = i.width; c.height = i.height
+    const g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
+    g.drawImage(i, 0, 0)
+    const black = (d: Uint8ClampedArray) => { let n = 0; for (let j = 0; j < d.length; j += 4) if (d[j] === 0 && d[j + 1] === 0 && d[j + 2] === 0) n++; return n / (d.length / 4) }
+    return { type: b.type, w: i.width, h: i.height, win: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)] as [number, number], S: (window.__info as unknown as { S: number }).S,
+      col: black(g.getImageData(i.width - 1, 0, 1, i.height).data), row: black(g.getImageData(0, i.height - 1, i.width, 1).data) }
+  })
+}
+// The picture is the window, each pixel of the view a square of the size the window shows it at: as wide and as
+// high as the window, or up to one pixel of the view more where the window is not a whole number of them. Its edges
+// are the view's, not black.
+const isTheWindow = (s: Shot, where: string) => {
+  expect(s.type).toBe('image/png')
+  expect(Number.isInteger(s.S), `${where}: the view has whole pixels (${s.S})`).toBe(true)
+  for (const [got, win] of [[s.w, s.win[0]], [s.h, s.win[1]]]) {
+    expect(got, `${where}: the picture is ${s.w} by ${s.h} for a window of ${s.win.join(' by ')}`).toBeGreaterThanOrEqual(win as number)
+    expect(got, `${where}: the picture is ${s.w} by ${s.h} for a window of ${s.win.join(' by ')}`).toBeLessThan((win as number) + s.S)
+  }
+  expect(s.col, `${where}: the last column is black`).toBeLessThan(0.5)
+  expect(s.row, `${where}: the last row is black`).toBeLessThan(0.5)
+}
+// Whether the canvas is larger than the view it shows, as it stays after the view's pixels grow.
+const canvasBigger = (page: Page) => page.evaluate(() => { const c = document.getElementById('c') as HTMLCanvasElement, i = window.__info as unknown as { VW: number; VH: number }; return c.width > i.VW && c.height > i.VH })
 test('F hides the panels and saves the view as a picture, and F or Escape brings them back', async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const problems = await open(page, '/?arrive=0')
   await expect(page.locator('#fork')).toBeVisible()
   await page.keyboard.press('Control+KeyF')
@@ -125,21 +158,29 @@ test('F hides the panels and saves the view as a picture, and F or Escape brings
   for (const panel of ['#top', '#bar', '#fork']) await expect(page.locator(panel), `${panel} is hidden`).toBeHidden()
   await expect(page.locator('#c')).toBeVisible()
   await expect(page.locator('#c')).toHaveAttribute('aria-label', /mountain world/)
-  // The picture: the canvas, each of its pixels a square of the size the window shows it at. The page keeps the
-  // blob it makes, so its size can be read where it was made.
-  type Kept = { kept?: Blob }
   await page.evaluate(() => { const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b: Blob) => { (window as unknown as Kept).kept = b; return make(b) } })
-  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#snap .plank').first().click()])
-  expect(download.suggestedFilename()).toBe('trailhead.png')
-  const [w, h, type] = await page.evaluate(async () => { const b = (window as unknown as Kept).kept as Blob, i = await createImageBitmap(b); return [i.width, i.height, b.type] })
-  expect(type).toBe('image/png')
-  const want = await page.evaluate(() => { const c = document.getElementById('c') as HTMLCanvasElement, k = Math.max(1, Math.round(c.getBoundingClientRect().width * devicePixelRatio / c.width)); return [c.width * k, c.height * k] })
-  expect([w, h]).toEqual(want)
-  expect(w).toBeGreaterThanOrEqual(1440)
+  isTheWindow(await shoot(page), 'the opening map')
   await page.keyboard.press('KeyF')
   expect(await photoOn(page)).toBe(false)
   await expect(page.locator('#top')).toBeVisible()
   await expect(page.locator('#snap')).toBeHidden()
+  // After a zoom in on the map: the canvas keeps the size it had, and the view is its top-left corner.
+  const S = (await page.evaluate(() => (window.__info as unknown as { S: number }).S))
+  await page.keyboard.press('Equal')
+  await expect.poll(() => page.evaluate(() => (window.__info as unknown as { S: number }).S), { timeout: 15_000 }).toBe(S + 1)
+  expect(await canvasBigger(page)).toBe(true)
+  await page.keyboard.press('KeyF')
+  isTheWindow(await shoot(page), 'the map zoomed in')
+  await page.keyboard.press('KeyF')
+  // In a side scene after the map, whose pixels are bigger than the map's.
+  await page.evaluate(async () => { const a = (window as unknown as { __api: { setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> } }).__api; await a.setRoute('lake'); await a.scrub(0.5) })
+  await expect.poll(async () => (await info(page))?.scene, { timeout: 15_000 }).toBe('forest')
+  await page.waitForTimeout(1500)
+  expect(await canvasBigger(page)).toBe(true)
+  await page.keyboard.press('KeyF')
+  isTheWindow(await shoot(page), 'the forest after the map')
+  await page.keyboard.press('KeyF')
+  expect(await photoOn(page)).toBe(false)
   // In a side scene too, and Escape brings the panels back rather than opening the trail map.
   await page.goto(`${origin}/?route=lake&p=0.5&arrive=0`)
   // The keys are the page's once the scene it opens in has come in and the route is set, after the first frame.

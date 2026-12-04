@@ -292,9 +292,9 @@ function closeSheet() {
 // ------------------------------------------------------------------ photo mode
 
 // Photo mode (round 8, L26): the panels go (the class on the page, style.css), so only the view is left, and two
-// planks in the corner save it or bring them back; F or Escape does too. The picture is the canvas itself, each of
-// its pixels a square as big as the window shows it, with no smoothing, and it is saved from a blob address, since
-// the site's policy allows no data: address. The canvas keeps its words for a screen reader all the while.
+// planks in the corner save it or bring them back; F or Escape does too. The picture is the view, each of its pixels
+// a square as big as the window shows it, with no smoothing, and it is saved from a blob address, since the site's
+// policy allows no data: address. The canvas keeps its words for a screen reader all the while.
 let snap = null;
 function photo(on) {
   const root = document.documentElement; if (on === root.classList.contains('photo')) return;
@@ -305,9 +305,11 @@ function photo(on) {
   root.classList.toggle('photo', on); snap.hidden = !on; audio.sfx(on ? 'open' : 'close');
 }
 function savePhoto() {
-  const c = $('c'), k = Math.max(1, Math.round(c.getBoundingClientRect().width * (window.devicePixelRatio || 1) / c.width));
-  const big = document.createElement('canvas'); big.width = c.width * k; big.height = c.height * k;
-  const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, big.width, big.height);
+  // Only the view: the canvas stays at the largest size any frame has asked for (core.js), and a frame draws its
+  // top-left corner, so after a zoom in, or in a scene with bigger pixels than the map's, the rest is black.
+  const c = $('c'), [w, h] = api.view(), k = Math.max(1, Math.round(c.getBoundingClientRect().width * (window.devicePixelRatio || 1) / c.width));
+  const big = document.createElement('canvas'); big.width = w * k; big.height = h * k;
+  const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, w, h, 0, 0, big.width, big.height);
   big.toBlob(b => {
     if (!b) return;
     const url = URL.createObjectURL(b), a = el('a', { href: url, download: UI.photo.file }); snap.append(a); a.click(); a.remove();
