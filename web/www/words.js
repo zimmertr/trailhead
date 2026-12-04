@@ -630,6 +630,12 @@ export const W = {
    "title": "Keys",
    "note": "Everything also works by touch."
   },
+  "photo": {
+   "open": "Photo mode",
+   "save": "Save the picture",
+   "done": "Show the panels",
+   "file": "trailhead.png"
+  },
   "debug": {
    "ground": [
     "Ground: read from the bake",
@@ -857,8 +863,11 @@ export const W = {
    "up": {
     "second": "{n} second",
     "seconds": "{n} seconds",
-    "minutes": "{n} minutes"
+    "minutes": "{n} minutes",
+    "hours": "{n} hours",
+    "days": "{n} days"
    },
+   "release": "{version}, commit {commit}",
    "status": [
     "Status",
     "All trails open"
@@ -1117,6 +1126,10 @@ export const W = {
   [
    "K",
    "these keys"
+  ],
+  [
+   "F",
+   "photo mode, to hide the panels and save the view"
   ],
   [
    "`",
