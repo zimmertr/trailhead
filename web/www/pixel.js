@@ -740,7 +740,10 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     mapFrame: () => world.mapFrame(),
     mapImage(x, y, w, h) {
       const cv = document.createElement('canvas'), still = new Screen(cv, [w, h]);
-      world.still(still, x, y, env); still.present(env.t, mix);
+      // The picture is not the view: what it draws is not observed, as nothing behind the sheet or the page it sits in
+      // is (round 8, K5). It drew every animal on the map into the board's Observed list as the trail map opened.
+      const seen = [...SAW]; world.still(still, x, y, env); SAW.clear(); for (const k of seen) SAW.add(k);
+      still.present(env.t, mix);
       return cv;
     },
     spires: () => SPIRES.slice(),
