@@ -416,6 +416,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     if (coverS && (coverS !== scr.S || coverW !== scr.VW || coverH !== scr.VH)) coverView();
     const q = drawn === legAt(p) ? local(drawn, p) : (p > drawn.t1 ? 1 : 0);
     env.t = t; env.tq = Math.floor(t * 10) / 10; env.dt = sdt; env.mix = mix; env.hour = hourNow(); if (drawn.s !== 'world') world.tick(t); env.sky = DEBUG.clouds ? world.sky(t) : null; if (env.sky && window.__sky) Object.assign(env.sky, window.__sky);
+    // What the weather helpers drew counts from nothing in every frame (weather.js sets it up, for the browser suite).
+    { const wx = window.__weather; if (wx) wx.rain = wx.fog = wx.snow = wx.banner = wx.shade = 0; }
     env.walkMark = route === 'walk' && p < 1 ? walkMark : null;
     env.running = running; env.moving = running || scrubbing > 0; env.shown = shown ? shown.id : null;
     if (arrive) {

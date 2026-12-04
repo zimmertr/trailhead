@@ -1650,6 +1650,11 @@ export function makeCritters(W, opts = {}) {
   if (draw) for (const a of items) if (a.does) { begin(a, a.does[Math.floor(draw() * a.does.length)], 0); a.say = null; a.answerAt = null; }
   return {
     items,
+    // For the browser suite (round 8, K5): the chance that item i takes up each of its acts the next time it
+    // chooses, by the hour it is now (HOURS: more and often), and how far it strays (its range, which roam
+    // widens or narrows). Worked out only when asked; null for an animal with no acts of its own.
+    weights(i) { const a = items[i]; if (!a || !a.does) return null; const h = hourOf(a), own = a.does.filter(n => ACTS[n]), wt = own.map(n => (h.more && h.more[n]) || 1), sum = wt.reduce((s, v) => s + v, 0), p = Math.min(1, 0.3 * (h.often || 1)), acts = {};
+      own.forEach((n, k) => { acts[n] = p * wt[k] / sum; }); return { hour: part, acts, range: a.r }; },
     // Sounds the animals made while they were drawn this frame; the map plays them and empties the list.
     sounds,
     // hour: the part of the day (morning, midday, evening or dusk), for what each kind does by the hour (HOURS).
