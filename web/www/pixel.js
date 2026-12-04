@@ -2,7 +2,7 @@
 // that says how far along a route he is, and the cut from one scene to the next. Each scene lives
 // in its own file and only has to draw itself for a given place along its stretch of the route.
 
-import { clamp, lerp, Screen, DEBUG, R, SAW, COVER, covered } from './core.js';
+import { clamp, lerp, Screen, DEBUG, R, SAW, COVER, covered, whenIdle } from './core.js';
 import { makeWorld } from './world.js';
 import { BAKE } from './land.js';
 
@@ -446,6 +446,10 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   }
   drawn.scene.enter(scr, drawn.arg, 0);
   requestAnimationFrame(draw);
+  // The off-route page's code is fetched once the page is idle after opening (round 8, K6), and it carves its snow in
+  // idle time from then on, so a bad address finds it made. Fetched only when asked for, it still had rows to carve in
+  // its first frame on a slow phone. The scene itself is made when it is asked for, as every other scene is (need).
+  whenIdle(() => import('./offroute.js').catch(() => { /* need() reports it, if the page is ever asked for */ }));
   // For the soak (tools/pixel/lib/soak.mjs): where the animals of the scene on screen are, in one shape for every
   // scene (round 8, K3), and nothing for a scene that has none.
   window.__animals = () => (drawn.scene.animals ? drawn.scene.animals() : []);

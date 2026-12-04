@@ -8,12 +8,13 @@ type Crit = { __crit: { items: Beast[] }; __api: { look: (x: number, y: number) 
 const crit = (page: Page) => page.evaluate(() => (window as unknown as Crit).__crit.items.length)
 
 // K2.1: the off-route page's snow is carved while the browser is idle, before the page is shown, so its first
-// frame makes none of it.
+// frame makes none of it. The page fetches the module itself once it is idle after opening (K6), as a visitor's
+// does; the test reads it only after that, since importing it would start the carving.
 test('the off-route page has its snow carved before its first frame', async ({ page }) => {
   const problems = await open(page, '/')
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((e) => new URL(e.name).pathname.endsWith('/offroute.js'))), { timeout: 15_000, message: 'the page fetches offroute.js on its own' }).toBe(true)
   const made = () => page.evaluate(async () => { const m = (await import(new URL('./offroute.js', location.href).href)) as { fieldMade: () => Field }; return m.fieldMade() })
-  // The module arrives as the off-route page is asked for; the map is still on screen while the idle time carves.
-  await expect.poll(async () => { const f = await made(); return f ? f.rows === f.VH && f.inFrame === 0 : false }, { timeout: 10_000 }).toBe(true)
+  await expect.poll(async () => { const f = await made(); return f ? f.rows === f.VH && f.inFrame === 0 : false }, { timeout: 30_000 }).toBe(true)
   expect((await info(page))?.scene).toBe('world')
   await page.evaluate(() => { location.hash = 'no-such-trail' })
   await expect.poll(async () => (await info(page))?.scene, { timeout: 15_000 }).toBe('offroute')
