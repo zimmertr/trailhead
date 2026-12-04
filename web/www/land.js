@@ -1856,12 +1856,15 @@ async function readBake() {
   if (globalThis.__noBake) { BAKE.note = 'switched off'; return null; }
   try {
     const res = await fetch(new URL('./ground.png', import.meta.url)); if (!res.ok) { BAKE.note = 'ground.png answered ' + res.status; return null; }
-    const b = new Uint8Array(await res.arrayBuffer()), dv = new DataView(b.buffer), parts = []; let w = 0, h = 0, sig = '', falls = null, homes = null, plants = null, rivers = null;
+    // The text chunks are decoded whole (round 8, K6): one argument per byte, as they were read, overflowed the
+    // stack past about 120,000 bytes in Chromium. bake.mjs writes them as latin1; the decoder's latin1 is the web's
+    // windows-1252, which differs only in 0x80 to 0x9f, and the chunks are plain ASCII (numbers and JSON).
+    const b = new Uint8Array(await res.arrayBuffer()), dv = new DataView(b.buffer), parts = [], text = new TextDecoder('latin1'); let w = 0, h = 0, sig = '', falls = null, homes = null, plants = null, rivers = null;
     for (let p = 8; p + 12 <= b.length;) {
       const n = dv.getUint32(p), type = String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]);
       if (type === 'IHDR') { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); }
       else if (type === 'IDAT') parts.push(b.subarray(p + 8, p + 8 + n));
-      else if (type === 'tEXt') { const t = String.fromCharCode(...b.subarray(p + 8, p + 8 + n)); if (t.startsWith('sig\0')) sig = t.slice(4); else if (t.startsWith('falls\0')) falls = JSON.parse(t.slice(6)); else if (t.startsWith('homes\0')) homes = JSON.parse(t.slice(6)); else if (t.startsWith('plants\0')) plants = JSON.parse(t.slice(7)); else if (t.startsWith('rivers\0')) rivers = JSON.parse(t.slice(7)); }
+      else if (type === 'tEXt') { const t = text.decode(b.subarray(p + 8, p + 8 + n)); if (t.startsWith('sig\0')) sig = t.slice(4); else if (t.startsWith('falls\0')) falls = JSON.parse(t.slice(6)); else if (t.startsWith('homes\0')) homes = JSON.parse(t.slice(6)); else if (t.startsWith('plants\0')) plants = JSON.parse(t.slice(7)); else if (t.startsWith('rivers\0')) rivers = JSON.parse(t.slice(7)); }
       p += 12 + n;
     }
     const want = await sourceSig();

@@ -213,3 +213,22 @@ test('the ducklings are right when the view comes back to the lake', async ({ pa
   expect(v2.brood.every((c) => c.wet && Math.hypot(c.x - (v2.hen?.x ?? 0), c.y - (v2.hen?.y ?? 0)) < 45)).toBe(true)
   expect(problems).toEqual([])
 })
+
+// ground.png's text chunks are read whole, however long (round 8, K6). Read with one argument per byte, a chunk
+// past about 120,000 bytes overflowed Chromium's stack (WebKit and Firefox took 500,000), and the rivers' chunk is
+// already 29,466. So the bake is served here with one more chunk of 200,000 bytes, and the page must still read it.
+test('the bake is read with a text chunk longer than an engine takes as arguments', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.route('**/ground.png', async (route) => {
+    const response = await route.fetch(), png = Buffer.from(await response.body())
+    // After the signature and the header chunk (8 + 4 + 4 + 13 + 4 bytes). readBake checks no CRC, so it is left 0.
+    const at = 33, text = Buffer.from('pad\0' + 'x'.repeat(200_000), 'latin1'), head = Buffer.alloc(8)
+    head.writeUInt32BE(text.length, 0); head.write('tEXt', 4, 'latin1')
+    await route.fulfill({ response, body: Buffer.concat([png.subarray(0, at), head, text, Buffer.alloc(4), png.subarray(at)]) })
+  })
+  const problems = await open(page, '/?arrive=0')
+  const i = await info(page)
+  expect(i?.bakeNote).toBe('')
+  expect(i?.baked).toBe(true)
+  expect(problems).toEqual([])
+})
