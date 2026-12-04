@@ -317,12 +317,16 @@ function savePhoto() {
   }, 'image/png');
 }
 // F, and Escape while the panels are away. A key held with Command, Control or Alt belongs to the browser, and
-// while a sheet or the page of text is open the keys are theirs.
+// while a sheet or the page of text is open the keys are theirs. A key held down repeats, and its repeats do
+// nothing: a held F turned the panels off and on with every repeat, and the repeats of an Escape that ended photo
+// mode went on to open the trail map. photoHeld is the key that last started or ended it, until it comes up.
+let photoHeld = '';
 function photoKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey || !sheet.hidden || !plain.hidden) return false;
   const on = document.documentElement.classList.contains('photo');
+  if (e.repeat && (e.code === 'KeyF' || e.code === photoHeld)) { e.preventDefault(); return true; }
   if (e.code !== 'KeyF' && !(on && e.code === 'Escape')) return false;
-  photo(!on); e.preventDefault(); return true;
+  photo(!on); photoHeld = e.code; e.preventDefault(); return true;
 }
 
 // ------------------------------------------------------------------ the debug panel
@@ -747,7 +751,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && chosen) pressDown(); return; }
   if (api.key(e.code)) e.preventDefault();
 });
-addEventListener('keyup', e => { if (api) api.grab(e.code, false); if (e.code === 'Space') pressUp(); });
+addEventListener('keyup', e => { if (e.code === photoHeld) photoHeld = ''; if (api) api.grab(e.code, false); if (e.code === 'Space') pressUp(); });
 
 let dragging = false;
 const scrubTo = e => { const r = line.getBoundingClientRect(); api.scrub((e.clientX - r.left) / r.width); };

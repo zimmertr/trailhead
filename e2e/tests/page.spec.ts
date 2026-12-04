@@ -195,6 +195,32 @@ test('F hides the panels and saves the view as a picture, and F or Escape brings
   expect(ours(problems)).toEqual([])
 })
 
+// Round 8, K6: a key held down repeats. The repeats of F, and of the Escape that ends photo mode, do nothing and go
+// nowhere else: held F used to turn the panels off and on with every repeat, and Escape's repeats opened the trail map.
+test('holding F or Escape does not flicker photo mode or open the trail map', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  await expect(page.locator('#fork')).toBeVisible()
+  // Each repeat as the page's own listener left it: whether it was taken, and photo mode after it.
+  await page.evaluate(() => { const w = window as unknown as { seen: [boolean, boolean][] }; w.seen = []; addEventListener('keydown', (e) => { if (e.repeat) w.seen.push([e.defaultPrevented, document.documentElement.classList.contains('photo')]) }) })
+  const seen = () => page.evaluate(() => { const w = window as unknown as { seen: [boolean, boolean][] }, s = w.seen; w.seen = []; return s })
+  await page.keyboard.down('KeyF')
+  for (let k = 0; k < 5; k++) await page.keyboard.down('KeyF')
+  await page.keyboard.up('KeyF')
+  expect(await seen()).toEqual(Array(5).fill([true, true]))
+  expect(await photoOn(page)).toBe(true)
+  await page.keyboard.down('Escape')
+  for (let k = 0; k < 5; k++) await page.keyboard.down('Escape')
+  await page.keyboard.up('Escape')
+  expect(await seen()).toEqual(Array(5).fill([true, false]))
+  expect(await photoOn(page)).toBe(false)
+  await page.waitForTimeout(300)
+  await expect(page.locator('#sheet')).toBeHidden()
+  // A new press of Escape is the page's again: it opens the trail map.
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeVisible()
+  expect(ours(problems)).toEqual([])
+})
+
 // On a phone there are no keys: the trail map leads to the Keys sheet, whose button starts photo mode, and the two
 // planks it shows are in view and big enough to tap.
 test('on a phone photo mode starts from the Keys sheet and its planks fit', async ({ page }) => {
