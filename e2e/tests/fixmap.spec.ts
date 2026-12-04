@@ -237,3 +237,25 @@ test('the bake is read with a text chunk longer than an engine takes as argument
   expect(i?.baked).toBe(true)
   expect(problems).toEqual([])
 })
+
+// The panels' rectangles, where the game asks whether a thing is clear of them (H10), are in the view's pixels, so
+// they are worked out again when the pixel size changes. The canvas is kept as large as the widest view so far, so
+// after a zoom out and back in it reaches past the window, and its size says nothing of the view's pixels.
+test('the panels cover the same part of the view after a zoom out and back in', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  await page.keyboard.press('Minus')
+  await page.waitForTimeout(1500)
+  await page.keyboard.press('Equal')
+  await page.waitForTimeout(2000)
+  const got = await page.evaluate(async (path) => {
+    const { COVER } = (await import(path)) as { COVER: number[][] }
+    const b = (document.getElementById('bar') as HTMLElement).getBoundingClientRect(), c = (document.getElementById('c') as HTMLElement).getBoundingClientRect()
+    const k = (window.devicePixelRatio || 1) / ((window as unknown as { __info: { S: number } }).__info.S)
+    return { canvas: c.width, window: innerWidth, want: [b.left * k, b.top * k, b.right * k, b.bottom * k], cover: COVER.map((r) => [...r]) }
+  }, `${new URL('/core.js', page.url()).href}`)
+  expect(got.canvas).toBeGreaterThan(got.window)
+  const near = (r: number[]) => r.every((v, i) => Math.abs(v - (got.want[i] ?? 0)) <= 1)
+  expect(got.cover.some(near)).toBe(true)
+  expect(problems).toEqual([])
+})

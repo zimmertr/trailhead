@@ -412,6 +412,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // changes that size under a mouse that has not moved, and the outline and the destination's lift ask
     // every frame what is under it.
     if (ptrCss) { const k = (window.devicePixelRatio || 1) / scr.S; ptrV[0] = ptrCss[0] * k; ptrV[1] = ptrCss[1] * k; env.ptr = ptrV; } else env.ptr = null;
+    // The panels, likewise, as soon as the size changes, not at the page's next report of them.
+    if (coverS && (coverS !== scr.S || coverW !== scr.VW || coverH !== scr.VH)) coverView();
     const q = drawn === legAt(p) ? local(drawn, p) : (p > drawn.t1 ? 1 : 0);
     env.t = t; env.tq = Math.floor(t * 10) / 10; env.dt = sdt; env.mix = mix; env.hour = hourNow(); if (drawn.s !== 'world') world.tick(t); env.sky = DEBUG.clouds ? world.sky(t) : null; if (env.sky && window.__sky) Object.assign(env.sky, window.__sky);
     env.walkMark = route === 'walk' && p < 1 ? walkMark : null;
@@ -460,6 +462,12 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // The mouse's spot in CSS pixels, which a zoom does not change (null when it is off the world or not a mouse);
   // each frame turns it into env.ptr.
   let ptrCss = null; const ptrV = [0, 0];
+  // The page's panels in CSS pixels from the canvas's corner (cover() below), and the view they were last turned
+  // into COVER for. A view pixel is S / dpr CSS pixels; the canvas is kept as large as the widest view so far, so
+  // its own size does not say how large one is.
+  let coverCss = [], coverAll = false, coverS = 0, coverW = 0, coverH = 0;
+  const coverView = () => { const k = (window.devicePixelRatio || 1) / scr.S; coverS = scr.S; coverW = scr.VW; coverH = scr.VH; COVER.length = 0;
+    if (coverAll) COVER.push([0, 0, scr.VW, scr.VH]); else for (const r of coverCss) COVER.push([Math.floor(r[0] * k), Math.floor(r[1] * k), Math.ceil(r[2] * k), Math.ceil(r[3] * k)]); };
   const toView = e => { const k = (window.devicePixelRatio || 1) / scr.S; return [e.clientX * k, e.clientY * k]; };
   // What is under a point. A fingertip is blunt, so a touch that misses also tries the ground close around it.
   const probe = (x, y, blunt) => { if (!drawn.scene.pick) return null; let h = drawn.scene.pick(x, y); if (!h && blunt) for (const r of [5, 9]) for (let a = 0; a < 8 && !h; a++) h = drawn.scene.pick(x + r * Math.cos(a * Math.PI / 4), y + r * Math.sin(a * Math.PI / 4)); return h; };
@@ -536,11 +544,11 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     },
     hasPlace: keys => keys.some(k => world.whereIs(k)),
     // The page says which parts of the window its panels cover (round 8, H10), as rectangles in the window's
-    // own pixels; they are kept in view pixels, where the game asks whether a thing is clear of them. all:
-    // a sheet or the plain page is up, and nothing behind it counts. coveredAt answers for a spot of the window.
-    cover(rects, all) { const b = canvas.getBoundingClientRect(), kx = scr.VW / (b.width || 1), ky = scr.VH / (b.height || 1); COVER.length = 0;
-      if (all) COVER.push([0, 0, scr.VW, scr.VH]); else for (const r of rects) COVER.push([Math.floor((r.left - b.left) * kx), Math.floor((r.top - b.top) * ky), Math.ceil((r.right - b.left) * kx), Math.ceil((r.bottom - b.top) * ky)]); },
-    coveredAt(x, y) { const b = canvas.getBoundingClientRect(); return covered((x - b.left) * scr.VW / (b.width || 1), (y - b.top) * scr.VH / (b.height || 1)); },
+    // own pixels. They are kept in CSS pixels and turned into the view's (coverView), where the game asks whether
+    // a thing is clear of them, again whenever the pixel size changes (K6). all: a sheet or the plain page is up,
+    // and nothing behind it counts. coveredAt answers for a spot of the window.
+    cover(rects, all) { const b = canvas.getBoundingClientRect(); coverAll = !!all; coverCss = rects.map(r => [r.left - b.left, r.top - b.top, r.right - b.left, r.bottom - b.top]); coverView(); },
+    coveredAt(x, y) { const b = canvas.getBoundingClientRect(), k = (window.devicePixelRatio || 1) / scr.S; return covered((x - b.left) * k, (y - b.top) * k); },
     // For the debug menu (C4): the scene on screen, the map animals and their homes, placing one, and a jump to
     // the start of any scene (the first route that has it, a little way in).
     scene: () => drawn ? drawn.s : null,
