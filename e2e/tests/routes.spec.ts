@@ -178,6 +178,91 @@ test('base camp: its menu climbs a summit, the glissade lands back at camp marke
   expect(problems).toEqual([])
 })
 
+// Walks him on to the end of the route he is on, as a visitor does (round 8, K5): each card's button sends him
+// on, and where a scene holds him with no card, Space does, as its line says. Answers what he met on the way, in
+// order: a card by its title and a hold by its line. over says when the walk has ended.
+async function walkOn(page: Page, words: Said, over: () => Promise<boolean>): Promise<string[]> {
+  const met: string[] = [], lines = Object.values(words.wait)
+  for (let n = 0; n < 40; n++) {
+    let now = ''
+    await expect.poll(async () => (now = await page.evaluate((holds) => {
+      if (window.__api.running()) return ''
+      const card = document.getElementById('card'), go = document.getElementById('card-go'), toast = document.getElementById('toast')
+      if (card && !card.hidden && go && !go.hidden) return 'card'
+      return toast && !toast.hidden && holds.includes(toast.textContent ?? '') ? 'hold' : ''
+    }, lines)) || ((await over()) ? (now = 'over') : ''), { timeout: 30_000 }).not.toBe('')
+    if (now === 'over') return met
+    if (now === 'card') { met.push(await page.locator('#card-title').innerText()); await page.locator('#card-go').click() }
+    else {
+      met.push(await page.locator('#toast').innerText())
+      // Space on a button presses the button, so the focus the last click left is let go first, as a visitor's next click would.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await page.keyboard.press('Space')
+    }
+  }
+  throw new Error(`the walk did not end: ${JSON.stringify(met)}`)
+}
+// What each of the route's stops shows him, in order: a card's title, or the line of a scene that holds him.
+const shows = async (page: Page, words: Said) => (await page.evaluate(() => (window.__api as unknown as { stops: () => { id: string }[] }).stops()))
+  .map(({ id }) => (id.startsWith('wait:') ? words.wait[id.slice(5)] : words.cards[id] ?? words.projects[id]) ?? id)
+const doneKept = async (page: Page) => Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('trailhead.done') ?? '{}')) as object).sort()
+// The board's cell for a place: what it says beside the place's name.
+const boardSays = (page: Page, name: string) => page.locator('#sheet .board div').filter({ has: page.getByText(name, { exact: true }) }).locator('dd')
+
+// Every route walked end to end at eight times the pace (PRD, the routes): each stop's card comes up as he reaches
+// it and its button sends him on, the West Ridge holds him at the belay until Space, and the route finishes: he is
+// home at the junction, the route is kept as done, its tag on the map is marked and the board says the flag is
+// flying. The clock is held at Day first, so the find that comes with the Dusk sky cannot take the toast that says
+// to press Space. Nothing else in the suite finishes a route. Round 8, K5.
+for (const route of ['lake', 'stack'] as const) {
+  test(`the ${route} route walked end to end: each stop's card as he reaches it, and home with the flag up`, async ({ page }) => {
+    test.setTimeout(120_000)
+    const problems = await open(page, '/?speed=8&arrive=0')
+    const words = await said(page)
+    await page.locator('#b-dusk').click()
+    await expect.poll(() => page.evaluate(() => (window.__api as unknown as { clock: () => { mode: string } }).clock().mode)).toBe('day')
+    await page.locator(`#signs [data-route="${route}"]`).click()
+    await expect.poll(async () => (await info(page))?.running, { timeout: 10_000 }).toBe(true)
+    expect((await info(page))?.route).toBe(route)
+    const stops = await shows(page, words)
+    expect(stops.length, 'the route has its stops').toBeGreaterThan(2)
+    if (route === 'stack') expect(stops).toContain(words.wait.belay)
+    const met = await walkOn(page, words, async () => (await doneKept(page)).includes(route) && JSON.stringify(await where(page)) === JSON.stringify({ route: 'lake', p: 0, scene: 'world' }))
+    expect(met).toEqual(stops)
+    expect(await doneKept(page)).toEqual([route])
+    await expect(page.locator('#names .name.done')).toHaveText([words.dest[route]!])
+    await page.keyboard.press('KeyC')
+    await expect(boardSays(page, words.board[`${route}Name`]!)).toHaveText(words.board[route]!)
+    expect(problems).toEqual([])
+  })
+}
+
+// The Spires walked end to end: up the trail to base camp, whose card is the end of the walk, then the last of
+// the summits on its menu climbed and the glissade back down, which finishes it: he is at camp, the summit and the
+// Spires are kept as done, the summit's tag at camp is marked and the board counts one summit. Round 8, K5.
+test('the Spires walked end to end: to base camp, a summit climbed, and back at camp with the flag up', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?speed=8&arrive=0')
+  const words = await said(page), last = words.order[words.order.length - 1]!
+  await page.locator('#b-dusk').click()
+  await page.locator('#signs [data-route="spires"]').click()
+  await expect.poll(async () => (await info(page))?.running, { timeout: 10_000 }).toBe(true)
+  expect(await shows(page, words)).toEqual([words.cards['base-camp']])
+  const camp = async () => (await page.locator('#card').isVisible()) && (await page.locator('#card-title').innerText()) === words.cards['base-camp']
+  expect(await walkOn(page, words, camp)).toEqual([])
+  await page.locator('#card-menu .plank', { hasText: words.projects[last]! }).click()
+  await expect.poll(async () => (await where(page)).route, { timeout: 10_000 }).toBe(`spire:${last}`)
+  const stops = await shows(page, words)
+  expect(await walkOn(page, words, async () => (await camp()) && (await doneKept(page)).length > 0)).toEqual(stops)
+  expect(stops).toEqual([words.projects[last]])
+  expect(await doneKept(page)).toEqual([`spire:${last}`, 'spires'])
+  await expect.poll(async () => (await where(page)).scene, { timeout: 10_000 }).toBe('camp')
+  await expect(page.locator('#names .name.done')).toHaveText([words.projects[last]!])
+  await page.keyboard.press('KeyC')
+  await expect(boardSays(page, words.board.spiresName!)).toHaveText(words.board.spires!)
+  expect(problems).toEqual([])
+})
+
 // Round 6, G2 (TJ): on the way toward Sideproject Spires, stopped part way and sent on to the Spires again,
 // he carries on up the Spires' trail. He used to turn round and walk back toward the Trailhead first. Two
 // ways of stopping: walking to a point on the trail and standing there, and the Stop button on the way.
