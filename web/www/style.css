@@ -75,8 +75,7 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 .arrow { flex: none; width: calc(var(--px) * 7); height: calc(var(--px) * 5); background: var(--routed); clip-path: polygon(28.57% 0, 42.86% 0, 42.86% 40%, 100% 40%, 100% 60%, 42.86% 60%, 42.86% 100%, 28.57% 100%, 28.57% 80%, 14.29% 80%, 14.29% 60%, 0 60%, 0 40%, 14.29% 40%, 14.29% 20%, 28.57% 20%); }
 .arrow.right { transform: scaleX(-1); }
 .arrow.up { transform: rotate(90deg); }
-.arrow.go { width: calc(var(--px) * 5); }
-.arrow.go { clip-path: polygon(0 0, 20% 0, 20% 20%, 60% 20%, 60% 40%, 100% 40%, 100% 60%, 60% 60%, 60% 80%, 20% 80%, 20% 100%, 0 100%); background: var(--sun); }
+.arrow.go { width: calc(var(--px) * 5); clip-path: polygon(0 0, 20% 0, 20% 20%, 60% 20%, 60% 40%, 100% 40%, 100% 60%, 60% 60%, 60% 80%, 20% 80%, 20% 100%, 0 100%); background: var(--sun); }
 .note { flex: none; width: calc(var(--px) * 5); height: calc(var(--px) * 5); background: var(--routed); clip-path: polygon(40% 0, 80% 0, 80% 20%, 100% 20%, 100% 40%, 80% 40%, 80% 20%, 60% 20%, 60% 100%, 0 100%, 0 60%, 40% 60%); }
 .choice .arrow { transition: translate .1s steps(2); }
 .choice:hover .arrow.left, .choice:focus-visible .arrow.left { translate: calc(var(--px) * -1) 0; }
@@ -90,9 +89,7 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
   box-shadow: inset 0 0 0 var(--px) var(--paper), inset 0 0 0 calc(var(--px) * 2) var(--paper-2), calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--shade);
   padding: calc(var(--px) * 5) calc(var(--px) * 6);
 }
-.placard h1, .placard h2 { line-height: 1; }
-.placard h1 { font-size: 30px; }
-.placard h2 { font-size: 30px; }
+.placard h1, .placard h2, .key h3, .side h3, .board + h3 { font-size: 30px; line-height: 1; }
 .placard p { max-width: 36em; }
 .rule { height: var(--px); background: repeating-linear-gradient(90deg, var(--paper-ink) 0 calc(var(--px) * 2), transparent calc(var(--px) * 2) calc(var(--px) * 4)); opacity: .55; }
 
@@ -149,9 +146,10 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 /* The three planks share one left edge, so their arrows and words line up (round 6, note 31). */
 
 /* The card. Where it came from decides its paper. */
-#card { padding: calc(var(--px) * 5) calc(var(--px) * 6) calc(var(--px) * 4); max-height: calc(100% - var(--px) * 54); overflow: auto; }
+#card { --cl: calc(var(--px) * 6); --cr: calc(var(--px) * 6); --cb: calc(var(--px) * 4); padding: calc(var(--px) * 5) var(--cr) var(--cb) var(--cl); max-height: calc(100% - var(--px) * 54); overflow: auto; }
 #card > * { flex-shrink: 0; }
 #card-go { min-height: max(calc(var(--px) * 11), 24px); }
+#card .foot { display: flex; justify-content: flex-end; }
 .from { font-family: var(--small); font-size: 15px; color: var(--dim); display: flex; align-items: center; gap: calc(var(--px) * 2); }
 .from::before { content: ""; width: calc(var(--px) * 3); height: calc(var(--px) * 3); background: var(--blaze); box-shadow: 0 0 0 var(--px) var(--ink); margin: var(--px); }
 #card-body { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
@@ -173,7 +171,7 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 #card[data-kind="sign"] .from, #card[data-kind="sign"] .aside, #card[data-kind="sign"] .draft { color: #ecd6a2; border-color: #ecd6a2; }
 #card[data-kind="sign"] .rule { background: repeating-linear-gradient(90deg, var(--routed) 0 calc(var(--px) * 2), transparent calc(var(--px) * 2) calc(var(--px) * 4)); }
 #card[data-kind="map"] { background: linear-gradient(90deg, transparent calc(33.3% - var(--px)), rgba(44, 32, 48, .1) 33.3%, transparent calc(33.3% + var(--px)), transparent calc(66.6% - var(--px)), rgba(44, 32, 48, .1) 66.6%, transparent calc(66.6% + var(--px))), repeating-radial-gradient(circle at 78% 18%, rgba(70, 122, 48, 0) 0 calc(var(--px) * 5), rgba(70, 122, 48, .2) calc(var(--px) * 5) calc(var(--px) * 6)), var(--paper); }
-#card[data-kind="journal"] { background: linear-gradient(90deg, transparent calc(var(--px) * 12), rgba(224, 88, 36, .45) calc(var(--px) * 12), rgba(224, 88, 36, .45) calc(var(--px) * 13), transparent calc(var(--px) * 13)), repeating-linear-gradient(0deg, transparent 0 calc(1.12em - var(--px)), rgba(26, 118, 136, .28) calc(1.12em - var(--px)) 1.12em), var(--paper); padding-left: calc(var(--px) * 16); }
+#card[data-kind="journal"] { background: linear-gradient(90deg, transparent calc(var(--px) * 12), rgba(224, 88, 36, .45) calc(var(--px) * 12), rgba(224, 88, 36, .45) calc(var(--px) * 13), transparent calc(var(--px) * 13)), repeating-linear-gradient(0deg, transparent 0 calc(1.12em - var(--px)), rgba(26, 118, 136, .28) calc(1.12em - var(--px)) 1.12em), var(--paper); --cl: calc(var(--px) * 16); }
 #card[data-kind="watch"] { background: #17241c; color: var(--lcd); border-radius: calc(var(--px) * 4); box-shadow: inset 0 0 0 var(--px) #17241c, inset 0 0 0 calc(var(--px) * 2) #2f4a30, calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--shade); }
 #card[data-kind="watch"] .from, #card[data-kind="watch"] .draft { color: #7a9a40; border-color: #7a9a40; }
 #card[data-kind="watch"] .rule { background: repeating-linear-gradient(90deg, var(--lcd) 0 calc(var(--px) * 2), transparent calc(var(--px) * 2) calc(var(--px) * 4)); }
@@ -194,12 +192,12 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 /* The summit and the projects: a flag in the corner of the card, the same one he plants. */
 #card[data-kind="summit"]::after, #card[data-kind="project"]::after { content: ""; position: absolute; right: calc(var(--px) * 16); top: calc(var(--px) * 5); width: calc(var(--px) * 9); height: calc(var(--px) * 12); background: linear-gradient(var(--ink), var(--ink)) 0 0 / var(--px) 100% no-repeat, linear-gradient(var(--blaze), var(--blaze)) var(--px) var(--px) / calc(var(--px) * 7) calc(var(--px) * 5) no-repeat; clip-path: polygon(0 0, 100% 0, 100% 8%, 78% 8%, 78% 16%, 100% 16%, 100% 50%, 78% 50%, 78% 42%, 56% 42%, 56% 50%, 11% 50%, 11% 100%, 0 100%); }
 #card[data-kind="summit"] h2, #card[data-kind="project"] h2, #card[data-kind="summit"] .from, #card[data-kind="project"] .from { padding-right: calc(var(--px) * 23); }
-#card[data-kind="guide"] { padding-right: calc(var(--px) * 26); }
+#card[data-kind="guide"] { --cr: calc(var(--px) * 26); }
 #card[data-kind="guide"]::after { content: ""; position: absolute; right: calc(var(--px) * 7); top: calc(var(--px) * 7); bottom: calc(var(--px) * 7); width: calc(var(--px) * 14); background: linear-gradient(var(--paper-ink), var(--paper-ink)) 50% 100% / var(--px) 100% no-repeat, radial-gradient(circle, var(--blaze) 0 calc(var(--px) * 2), transparent calc(var(--px) * 2)) 50% 12% / calc(var(--px) * 6) calc(var(--px) * 6) no-repeat, radial-gradient(circle, var(--paper-ink) 0 calc(var(--px) * 1.5), transparent calc(var(--px) * 1.5)) 50% 40% / calc(var(--px) * 6) calc(var(--px) * 6) no-repeat, radial-gradient(circle, var(--paper-ink) 0 calc(var(--px) * 1.5), transparent calc(var(--px) * 1.5)) 50% 70% / calc(var(--px) * 6) calc(var(--px) * 6) no-repeat, linear-gradient(var(--paper-ink), var(--paper-ink)) 0 30% / 100% var(--px) no-repeat, var(--paper-2); border: var(--px) solid var(--paper-ink); }
 
 /* Tags hung along the top, and the names pinned on things in the world. */
 #top { position: fixed; z-index: 3; left: max(14px, env(safe-area-inset-left, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); top: calc(env(safe-area-inset-top, 0px)); display: flex; gap: calc(var(--px) * 2); pointer-events: none; }
-#top .plank { pointer-events: auto; border-top: 0; min-height: max(calc(var(--px) * 9), 24px); padding: calc(var(--px) * 1) calc(var(--px) * 3); font-size: 16px; }
+#top .plank { pointer-events: auto; border-top: 0; min-height: max(calc(var(--px) * 9), 24px); padding: calc(var(--px) * 1) calc(var(--px) * 3); }
 #top .gap { flex: 1; }
 /* A split start button in the debug panel (note 27): the name starts one at random, the arrow lists each. */
 .split-row { display: flex; gap: var(--px); }
@@ -208,16 +206,18 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 #debug .split-list .plank { width: auto; }
 .split-list { display: flex; flex-direction: column; gap: var(--px); margin: var(--px) 0 0 calc(var(--px) * 6); }
 .arrow.down { transform: rotate(-90deg); }
-/* The sun or the moon on the clock's button (note 30): seven pixels square, drawn as one pixel and its copies. */
-.sky { flex: none; position: relative; width: calc(var(--px) * 7); height: calc(var(--px) * 7); }
-.sky::before { content: ""; position: absolute; left: 0; top: 0; width: var(--px); height: var(--px); }
-.sky.sun::before { color: var(--sun); box-shadow: calc(var(--px) * 3) calc(var(--px) * 0) 0 0 currentColor, calc(var(--px) * 1) calc(var(--px) * 1) 0 0 currentColor, calc(var(--px) * 5) calc(var(--px) * 1) 0 0 currentColor, calc(var(--px) * 0) calc(var(--px) * 3) 0 0 currentColor, calc(var(--px) * 6) calc(var(--px) * 3) 0 0 currentColor, calc(var(--px) * 1) calc(var(--px) * 5) 0 0 currentColor, calc(var(--px) * 5) calc(var(--px) * 5) 0 0 currentColor, calc(var(--px) * 3) calc(var(--px) * 6) 0 0 currentColor, calc(var(--px) * 2) calc(var(--px) * 2) 0 0 currentColor, calc(var(--px) * 2) calc(var(--px) * 3) 0 0 currentColor, calc(var(--px) * 2) calc(var(--px) * 4) 0 0 currentColor, calc(var(--px) * 3) calc(var(--px) * 2) 0 0 currentColor, calc(var(--px) * 3) calc(var(--px) * 3) 0 0 currentColor, calc(var(--px) * 3) calc(var(--px) * 4) 0 0 currentColor, calc(var(--px) * 4) calc(var(--px) * 2) 0 0 currentColor, calc(var(--px) * 4) calc(var(--px) * 3) 0 0 currentColor, calc(var(--px) * 4) calc(var(--px) * 4) 0 0 currentColor; }
-.sky.moon::before { color: var(--routed); box-shadow: calc(var(--px) * 2) calc(var(--px) * 0) 0 0 currentColor, calc(var(--px) * 3) calc(var(--px) * 0) 0 0 currentColor, calc(var(--px) * 4) calc(var(--px) * 0) 0 0 currentColor, calc(var(--px) * 1) calc(var(--px) * 1) 0 0 currentColor, calc(var(--px) * 2) calc(var(--px) * 1) 0 0 currentColor, calc(var(--px) * 3) calc(var(--px) * 1) 0 0 currentColor, calc(var(--px) * 0) calc(var(--px) * 2) 0 0 currentColor, calc(var(--px) * 1) calc(var(--px) * 2) 0 0 currentColor, calc(var(--px) * 2) calc(var(--px) * 2) 0 0 currentColor, calc(var(--px) * 0) calc(var(--px) * 3) 0 0 currentColor, calc(var(--px) * 1) calc(var(--px) * 3) 0 0 currentColor, calc(var(--px) * 2) calc(var(--px) * 3) 0 0 currentColor, calc(var(--px) * 0) calc(var(--px) * 4) 0 0 currentColor, calc(var(--px) * 1) calc(var(--px) * 4) 0 0 currentColor, calc(var(--px) * 2) calc(var(--px) * 4) 0 0 currentColor, calc(var(--px) * 1) calc(var(--px) * 5) 0 0 currentColor, calc(var(--px) * 2) calc(var(--px) * 5) 0 0 currentColor, calc(var(--px) * 3) calc(var(--px) * 5) 0 0 currentColor, calc(var(--px) * 2) calc(var(--px) * 6) 0 0 currentColor, calc(var(--px) * 3) calc(var(--px) * 6) 0 0 currentColor, calc(var(--px) * 4) calc(var(--px) * 6) 0 0 currentColor; }
+/* The sun or the moon on the clock's button (note 30): seven pixels square, drawn as one pixel and its copies. Through
+   the sunset it sinks under a line of horizon, a pixel at a time, and the moon rises after it (round 8, L25: --sink). */
+.sky { flex: none; position: relative; width: calc(var(--px) * 7); height: calc(var(--px) * 7); overflow: hidden; }
+.sky::before { content: ""; position: absolute; left: 0; top: calc(var(--px) * var(--sink, 0)); width: var(--px); height: var(--px); }
+.sky.sun::before { color: var(--sun); box-shadow: calc(var(--px) * 3) 0, var(--px) var(--px), calc(var(--px) * 5) var(--px), 0 calc(var(--px) * 3), calc(var(--px) * 6) calc(var(--px) * 3), var(--px) calc(var(--px) * 5), calc(var(--px) * 5) calc(var(--px) * 5), calc(var(--px) * 3) calc(var(--px) * 6), calc(var(--px) * 2) calc(var(--px) * 2), calc(var(--px) * 2) calc(var(--px) * 3), calc(var(--px) * 2) calc(var(--px) * 4), calc(var(--px) * 3) calc(var(--px) * 2), calc(var(--px) * 3) calc(var(--px) * 3), calc(var(--px) * 3) calc(var(--px) * 4), calc(var(--px) * 4) calc(var(--px) * 2), calc(var(--px) * 4) calc(var(--px) * 3), calc(var(--px) * 4) calc(var(--px) * 4); }
+.sky.moon::before { color: var(--routed); box-shadow: calc(var(--px) * 2) 0, calc(var(--px) * 3) 0, calc(var(--px) * 4) 0, var(--px) var(--px), calc(var(--px) * 2) var(--px), calc(var(--px) * 3) var(--px), 0 calc(var(--px) * 2), var(--px) calc(var(--px) * 2), calc(var(--px) * 2) calc(var(--px) * 2), 0 calc(var(--px) * 3), var(--px) calc(var(--px) * 3), calc(var(--px) * 2) calc(var(--px) * 3), 0 calc(var(--px) * 4), var(--px) calc(var(--px) * 4), calc(var(--px) * 2) calc(var(--px) * 4), var(--px) calc(var(--px) * 5), calc(var(--px) * 2) calc(var(--px) * 5), calc(var(--px) * 3) calc(var(--px) * 5), calc(var(--px) * 2) calc(var(--px) * 6), calc(var(--px) * 3) calc(var(--px) * 6), calc(var(--px) * 4) calc(var(--px) * 6); }
+.sky.low::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--px); background: var(--routed); }
 /* The music button's menu (note 29): the tracks, the music styles and Sound off, under the button. */
 #b-track { min-width: max(calc(var(--px) * 9), 24px); justify-content: center; }
 #music { position: fixed; z-index: 6; display: flex; flex-direction: column; gap: var(--px); padding: calc(var(--px) * 3); width: max-content; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow: auto; }
 #music .from { margin-top: calc(var(--px) * 1); }
-#music .plank { justify-content: flex-start; min-height: 24px; padding: 0 calc(var(--px) * 3); font-size: 16px; white-space: nowrap; }
+#music .plank { justify-content: flex-start; min-height: 24px; padding: 0 calc(var(--px) * 3); white-space: nowrap; }
 #music .plank[aria-checked="true"] { background: #3d6c2a; }
 #music .rule { margin: calc(var(--px) * 2) 0; }
 .name { position: fixed; z-index: 1; transform: translate(-50%, calc(-100% - var(--lift, 0) * 1px)); filter: brightness(calc(1 + var(--lift, 0) * 0.035)); padding: 0 calc(var(--px) * 2); font-family: var(--small); font-size: 15px; line-height: 1.2; white-space: nowrap; color: var(--routed); background: var(--wood-2); border: var(--px) solid var(--ink); box-shadow: 0 var(--px) 0 var(--shade); pointer-events: none; }
@@ -246,7 +246,7 @@ button.name:hover, .name.done { background: var(--moss); }
 #toast { position: fixed; z-index: 4; left: 50%; top: max(calc(var(--px) * 16), calc(var(--top, 0px) + 4px)); transform: translateX(-50%); max-width: calc(100% - 32px); padding: calc(var(--px) * 1) calc(var(--px) * 4); font-size: 20px; background: var(--paper); border: var(--px) solid var(--ink); box-shadow: var(--px) var(--px) 0 var(--shade); text-align: center; }
 
 /* The route along the bottom: its profile, a flag at each milestone, a marker for him. */
-#bar { position: fixed; z-index: 2; left: max(14px, env(safe-area-inset-left, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(var(--px) * 3 + env(safe-area-inset-bottom, 0px)); display: flex; align-items: stretch; gap: calc(var(--px) * 2); }
+#bar, #snap { position: fixed; z-index: 2; left: max(14px, env(safe-area-inset-left, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(var(--px) * 3 + env(safe-area-inset-bottom, 0px)); display: flex; align-items: stretch; gap: calc(var(--px) * 2); }
 #bar .plank { justify-content: center; min-width: calc(var(--px) * 26); }
 #line { position: relative; flex: 1; min-width: 0; height: max(calc(var(--px) * 22), 26px); cursor: pointer; touch-action: none; background: var(--wood-1); border: var(--px) solid var(--ink); box-shadow: inset 0 var(--px) 0 #1f1208, var(--px) calc(var(--px) * 2) 0 var(--shade); }
 #prof { position: absolute; left: 0; top: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
@@ -273,14 +273,13 @@ button.name:hover, .name.done { background: var(--moss); }
 .dot:hover span, .dot:focus-visible span, .dot.big span { display: block; }
 .dot.big { width: calc(var(--u) * 7); height: calc(var(--u) * 7); margin: calc(var(--u) * -3.5); background: var(--sun); }
 .key { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--px) * 5); margin-top: calc(var(--px) * 5); }
-.key h3 { font-size: 30px; line-height: 1; }
 .key small { display: block; font-family: var(--small); font-size: 15px; color: var(--dim); margin-bottom: calc(var(--px) * 2); }
 .key li { display: flex; align-items: baseline; gap: calc(var(--u) * 2); }
 .key li::before { content: ""; flex: none; width: calc(var(--u) * 2); height: calc(var(--u) * 2); background: var(--blaze); box-shadow: 0 0 0 var(--u) var(--ink); transform: translateY(calc(var(--u) * -1)); margin-left: var(--u); }
 .key button { min-height: 24px; text-align: left; border-bottom: var(--px) solid transparent; }
 .key button:hover, .key button:focus-visible { border-bottom-color: var(--blaze); }
 .side { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
-.side h3 { font-size: 30px; line-height: 1; margin-top: calc(var(--px) * 2); }
+.side h3 { margin-top: calc(var(--px) * 2); }
 .side .plank { width: 100%; }
 .legend { font-family: var(--small); font-size: 15px; line-height: 1.3; color: var(--dim); }
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: calc(var(--px) * 4); }
@@ -301,7 +300,7 @@ button.name:hover, .name.done { background: var(--moss); }
 .board > .told button { text-align: left; border-bottom: var(--px) solid transparent; }
 .board > .told button:hover, .board > .told button:focus-visible { color: var(--paper-ink); border-bottom-color: var(--blaze); }
 .open { color: var(--moss); }
-.board + h3 { font-size: 30px; line-height: 1; margin: calc(var(--px) * 6) 0 calc(var(--px) * 3); }
+.board + h3 { margin: calc(var(--px) * 6) 0 calc(var(--px) * 3); }
 .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: calc(var(--px) * 3) calc(var(--px) * 5); }
 .checks li { position: relative; padding-left: calc(var(--u) * 9); color: var(--dim); }
 .checks li::before { content: ""; position: absolute; left: var(--u); top: calc(var(--u) * 1); width: calc(var(--u) * 5); height: calc(var(--u) * 5); border: var(--u) solid var(--paper-ink); background: #fffcee; }
@@ -309,12 +308,8 @@ button.name:hover, .name.done { background: var(--moss); }
 .checks b { display: block; font-family: var(--read); font-size: 20px; color: var(--paper-ink); }
 .checks li:not(.got) b { color: var(--dim); }
 .checks span { font-family: var(--small); font-size: 15px; }
-.entries { display: flex; flex-direction: column; gap: calc(var(--px) * 3); margin-bottom: calc(var(--px) * 5); }
-.entries li { padding-bottom: calc(var(--px) * 2); border-bottom: var(--px) dashed rgba(44, 32, 48, .4); }
-.entries b { font-size: 30px; line-height: 1; margin-right: calc(var(--px) * 3); }
-.entries time, .pending { font-family: var(--small); font-size: 15px; color: var(--dim); }
+.pending { font-family: var(--small); font-size: 15px; color: var(--dim); }
 form { display: grid; gap: calc(var(--px) * 2); max-width: 520px; }
-label { font-family: var(--small); font-size: 15px; color: var(--dim); }
 input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; border: var(--px) solid var(--paper-ink); padding: calc(var(--px) * 1) calc(var(--px) * 2); width: 100%; }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--px) * 2) calc(var(--px) * 5); }
 .keys dt { font-family: var(--sign); font-size: 16px; }
@@ -323,8 +318,6 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
 #plain .band { margin: 0 0 20px; position: sticky; top: 0; z-index: 1; }
 #plain canvas { width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; border: var(--px) solid var(--ink); }
 #plain h1 { font-size: 45px; line-height: 1; }
-#plain .aside { color: var(--dim); }
-#plain .draft { align-self: flex-start; }
 #plain h1:focus { outline: none; }
 .wrap h2 { font-size: 30px; margin-top: 26px; padding-bottom: 4px; border-bottom: var(--px) solid var(--ink); }
 .wrap h3 { font-family: var(--read); font-size: 20px; color: var(--blaze-ink); margin: 12px 0 0; }
@@ -334,7 +327,6 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
   #fork, #card { left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); width: auto; }
   #tab { left: max(12px, env(safe-area-inset-left, 0px)); }
   #card { max-height: 50%; }
-  .mark { display: none; }
   .cols { grid-template-columns: 1fr; }
   .key { grid-template-columns: 1fr; }
   /* The heading band runs the full width under the Close button, with its note on a line of its own. */
@@ -342,12 +334,9 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
   .band h2 { font-size: 26px; }
   .band p { text-align: left; }
   #plain .band { display: flex; align-items: center; }
-  /* A phone has no keys, so Keys goes; Debug stays (round 8, note 23), and the planks sit closer to make room for it. */
+  /* Debug stays on a phone (round 8, note 23), and the planks sit closer to make room for it. */
   #top { gap: calc(var(--px) * 1); }
   #top .plank { padding: calc(var(--px) * 1) calc(var(--px) * 2); }
-  #b-help { display: none; }
-  /* The music button keeps its words until sound is on, then shows only its note; the track is in its menu. */
-  #b-track[data-state="playing"] span { display: none; }
   .name { font-size: 10px; }
   /* A tag that can be tapped is at least 24 px tall, the touch target WCAG asks for. */
   button.name { min-height: 24px; display: inline-flex; align-items: center; }
@@ -360,7 +349,7 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
 
 @media (max-height: 480px) and (orientation: landscape) {
   #fork, #card { width: min(456px, 46%); bottom: calc(var(--px) * 30 + env(safe-area-inset-bottom, 0px)); }
-  #card { max-height: var(--room); padding: calc(var(--px) * 3) calc(var(--px) * 4); }
+  #card { max-height: var(--room); padding-top: calc(var(--px) * 3); --cl: calc(var(--px) * 4); --cr: calc(var(--px) * 4); --cb: calc(var(--px) * 3); }
   /* A project's licence goes on one row with its label here, so the card is a row shorter and its last
      line and button stay on the screen. */
   .facts dt:nth-of-type(4) { grid-column: 1; margin-top: 0; align-self: baseline; }
@@ -368,12 +357,12 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
   #fork .placard { padding: calc(var(--px) * 3) calc(var(--px) * 4); }
   .plank .where { display: none; }
   #line { height: max(calc(var(--px) * 16), 26px); }
-  .mark { display: none; }
-  #b-help { display: none; }
-  #b-track[data-state="playing"] span { display: none; }
 }
 @media (max-height: 340px) and (orientation: landscape) { #fork { max-height: var(--room); overflow-y: auto; } #fork > * { flex-shrink: 0; } }
-@media (max-width: 760px), (max-height: 480px) { #book .notice { font-size: 11px; padding: 1px 5px; gap: 0; } #book .notice b { font-size: 10px; } .side .debug-sign.plank { min-height: 24px; } }
+/* A phone, upright or on its side, has no keys, so Keys goes. The music button keeps its words until sound is on,
+   then shows only its note; the track is in its menu. Round 8: a card's button stays in view on a strip of its paper
+   (L23), and a stop is a post, the next one named (L24). */
+@media (max-width: 760px), (max-height: 480px) { #b-help, #b-track[data-state="playing"] span { display: none; } .mark { font-size: 0; padding: 0; width: calc(var(--u) * 2); height: calc(var(--u) * 4); margin-bottom: 0; background: var(--wood-3); } .mark.next { z-index: 1; font-size: 15px; width: auto; height: auto; padding: 0 calc(var(--px) * 2); margin-bottom: var(--px); background: var(--paper); } #card .foot { position: sticky; bottom: calc(var(--cb) * -1); margin: 0 calc(var(--cr) * -1) calc(var(--cb) * -1) calc(var(--cl) * -1); padding: calc(var(--px) * 3) var(--cr) var(--cb) var(--cl); background: inherit; box-shadow: inherit; } #book .notice { font-size: 11px; padding: 1px 5px; gap: 0; } #book .notice b { font-size: 10px; } .side .debug-sign.plank { min-height: 24px; } }
 /* Signs drop into place in a few steps, the way a sprite moves, never a slide. */
 @keyframes drop { from { transform: translateY(calc(var(--px) * -5)); opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
@@ -387,6 +376,10 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* The timeline's thumb covers its line; set here because the site's policy allows no inline style. */
 #thumb { position: absolute; inset: 0; }
+/* Photo mode (round 8, L26): only the view is left, and the planks that save it or bring the panels back. */
+.photo body > :not(#c, #snap, #sheet, #plain, #status) { display: none !important; }
+#snap { flex-wrap: wrap; justify-content: flex-end; }
+#snap .plank { min-height: max(calc(var(--px) * 9), 24px); }
 /* The pointer is drawn like everything else: an arrow in the sprites' ink, yellow over anything that
    can be pressed. Files, because the site's policy allows no data: image and no inline style. */
 body, canvas#c { cursor: url(cursor.png) 1 1, auto; }

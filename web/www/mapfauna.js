@@ -26,13 +26,16 @@ function ferry() {
     for (const [cu, cv, c] of CARS) if (Math.abs(u - cu) < 1.1 && Math.abs(v - cv) < 0.8) return c;
     return R.rock[3];
   });
+  // The windows are glass in the lamp colours (round 8, L3), as the lookout's are: dark blue by Day, a touch
+  // lighter than the navy they were, and lit at Dusk, so the boat crossing the dark water reads as a string of lights.
+  const GLASS = R.lamp[0];
   // Two tiers of passenger decks, each wall a band of windows two rows deep over a shaded foot (one row
   // breaks into dashes on the slant, where the rows above and below land on the same pixels), the upper
   // tier set back with a strip of shade on the deck in front of it.
-  deck(0, 15, 4.2, 1.6, 3, 6, (u, z) => z === 0 ? LOW : R.navy[1], (u, v) => v < -2.8 && Math.abs(u) < 12.5 ? LOW : W1);
-  deck(0, 12.5, 3.4, 1.4, 6, 9, (u, z) => z === 0 ? LOW : R.navy[1], () => W1);
+  deck(0, 15, 4.2, 1.6, 3, 6, (u, z) => z === 0 ? LOW : GLASS, (u, v) => v < -2.8 && Math.abs(u) < 12.5 ? LOW : W1);
+  deck(0, 12.5, 3.4, 1.4, 6, 9, (u, z) => z === 0 ? LOW : GLASS, () => W1);
   // A pilothouse at each end, dark glass all round, and the funnel between them banded green.
-  for (const u0 of [-11, 11]) deck(u0, 1.8, 1.8, 0.8, 9, 11, (u, z) => z === 1 ? R.navy[1] : WALL, () => W1);
+  for (const u0 of [-11, 11]) deck(u0, 1.8, 1.8, 0.8, 9, 11, (u, z) => z === 1 ? GLASS : WALL, () => W1);
   deck(0, 1.6, 1.2, 0.8, 9, 13, (u, z) => z === 2 ? R.kit[0] : z === 3 ? R.kit[1] : WALL, () => R.kit[0]);
   outline(b, INK);
   return b;

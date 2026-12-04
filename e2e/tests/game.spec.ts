@@ -201,7 +201,8 @@ test('the trail map lists the places named in round 8', async ({ page }) => {
 // animals' own system: at Dusk the elk go down to the water and the marmots go to ground, and with the
 // morning they are back.
 test('the animals live by the hour: the herd goes to water at Dusk and the marmots go to ground', async ({ page }) => {
-  const problems = await open(page, '/?homes=0')
+  // A visit starts in the afternoon (round 8, L1), so the morning is asked for.
+  const problems = await open(page, '/?homes=0&time=2')
   type Beast = { critter: string; x: number; y: number; hx: number; hy: number; gone?: boolean; away?: unknown; homing?: boolean }
   type Hours = { __crit: { items: Beast[] }; __api: { clock: () => { hour: string }; setClock: (c: { t: number }) => void } }
   const state = () => page.evaluate(() => {
@@ -663,7 +664,9 @@ test('"everywhere it lives" puts a group of animals on every home, and a second 
   const problems = await open(page, '/?homes=0')
   const kinds = await page.evaluate(() => (window as unknown as Homes).__api.spawnList().map((k): [string, number] => [k.kind, k.homes.length]))
   const count = (kind: string) => page.evaluate((k): [number, number] => { const all = (window as unknown as Homes).__crit.items.filter((a) => a.critter === k); return [all.length, new Set(all.filter((a) => a.home != null).map((a) => a.home)).size] }, kind)
-  for (const [kind, n] of kinds.filter(([k]) => !['eagle', 'osprey'].includes(k))) {
+  // The birds are not walkers with groups: the eagle and the osprey move to a home, and the shorebirds of the low-tide
+  // flats are drawn with the sea (animals.spec.ts checks their spawn).
+  for (const [kind, n] of kinds.filter(([k]) => !['eagle', 'osprey', 'shore'].includes(k))) {
     const [before] = await count(kind)
     expect(await page.evaluate((k) => (window as unknown as Homes).__api.spawn(k, 'all'), kind), `${kind} everywhere`).toBe(true)
     const [after, homes] = await count(kind)

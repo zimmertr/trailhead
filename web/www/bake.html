@@ -23,5 +23,5 @@ let homes; { const W = buildTerrain(); homes = JSON.stringify(W.homesFound); all
 // it is in and how far down it (as monolith.js packs them).
 for (const M of LAND.monoCover) for (let j = 0; j < M.at.length; j++) { all[10 * n + 4 * m + M.at[j]] = M.snow[j]; all[11 * n + 4 * m + M.at[j]] = (M.k << 6) | (M.q[j] >> 2); }
 let s = ''; for (let i = 0; i < all.length; i += 32768) s += String.fromCharCode.apply(null, all.subarray(i, i + 32768));
-window.__bake = { w: NW, h: BAKE_ROWS, data: btoa(s), sig: await sourceSig(), falls: JSON.stringify(LAND.falls), homes, plants: JSON.stringify(LAND.plants) }; window.__ready = true;
+window.__bake = { w: NW, h: BAKE_ROWS, data: btoa(s), sig: await sourceSig(), falls: JSON.stringify(LAND.falls), homes, plants: JSON.stringify(LAND.plants), rivers: JSON.stringify(LAND.rivers) }; window.__ready = true;
 </script>

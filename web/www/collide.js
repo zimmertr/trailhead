@@ -24,6 +24,9 @@ const KINDS = {
   whale: { sea: true, depth: 40, stack: 10 },
   swimmer: { sea: true, depth: 22, stack: 6 },
   floater: { sea: true, depth: 26, stack: 4 },
+  // The shorebirds (round 8, L16): they walk the wet sand the tide has bared, never the water, and keep off a stack's foot.
+  // Their room is how far above the water the spot lies at the tide asked about.
+  wader: { flat: true, stack: 2 },
   land: { sea: false },
   flyer: { free: true }
 };
@@ -62,6 +65,7 @@ export function makeCollide(W, { ebbAt, stacks }) {
     const K = KINDS[kind];
     if (K.free) return 1e4;
     if (K.sea) { const c = csAt(x, y); if (!c) return -1e4; return Math.min(c - 4 - (typeof t === 'number' ? ebbAt(t) : t.ebb) - K.depth - r, sdAt(x, y) - K.stack - r); }
+    if (K.flat) { const c = csAt(x, y); if (c < 4) return -1e4; return Math.min((typeof t === 'number' ? ebbAt(t) : t.ebb) - (c - 4) - r, sdAt(x, y) - K.stack - r); }
     if (x < 4 || y < 4 || x >= NW - 4 || y >= NH - 4 || !W.open(x, y) || onFoot(x, y)) return -1;
     let m = 1e4; for (const [p, need] of built) m = Math.min(m, Math.hypot(x - p[0], (y - p[1]) * 1.6) - need - r);
     return m;
@@ -90,7 +94,7 @@ export function makeCollide(W, { ebbAt, stacks }) {
   // The debug overlay: every spot of the view the kind may not be on, tinted.
   // For a sea kind only the sea and the beach are tinted, since no boat is asked about dry land.
   function overlay(scr, kind, ox, oy, t, c) {
-    const { VW, VH } = scr, sea = KINDS[kind].sea;
+    const { VW, VH } = scr, sea = KINDS[kind].sea || KINDS[kind].flat;
     for (let y = 0; y < VH; y += 1) for (let x = (y & 1); x < VW; x += 2) if ((!sea || csAt(x + ox, y + oy)) && !canBe(kind, x + ox, y + oy, t)) scr.set(x, y, c);
   }
   return { canBe, steer, clear, room, overlay, kinds: COLLIDE_KINDS, solid: onFoot };

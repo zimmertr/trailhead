@@ -143,17 +143,20 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   let route = 'lake', legs = [], stops = [], cues = [], total = 1;
   let p = 0, running = false, shown = null, mix = theme === 'dark' ? 1 : 0;
   // One world clock for day and dusk (T76), on the map and in every scene. A cycle is 390 s: 285 of day, a 20 s
-  // sunset, 65 of dusk, a 20 s sunrise, so about three quarters of it is day (round 6, note 32); a visit starts
-  // at the beginning of day. AUTO follows it; DAY or DUSK
+  // sunset, 65 of dusk, a 20 s sunrise, so about three quarters of it is day (round 6, note 32). A visit starts
+  // in the afternoon, FIRST seconds in (round 8, L1), so the first sunset comes about a minute and a half into
+  // it, before most visitors have left; every later day is whole. AUTO follows it; DAY or DUSK
   // hold that light until switched back. The palettes blend through the sunset and the sunrise (the LUT in
   // core.js is rebuilt in 65 steps, so the blend costs nothing per pixel). time=<seconds into the cycle> in the
   // address sets the clock, for screenshots.
-  const CYCLE = 390, FADE = 20, SUNSET = 285, DUSK_AT = SUNSET + FADE, SUNRISE = CYCLE - FADE;
-  const clock = { mode: theme === 'dark' ? 'dusk' : 'auto', t: (typeof location !== 'undefined' && +(/[?&]time=([\d.]+)/.exec(location.search) || [])[1]) || 0, speed: 1 };
-  const cycleMix = s => { s = ((s % CYCLE) + CYCLE) % CYCLE; const e = v => v * v * (3 - 2 * v); return s < SUNSET ? 0 : s < DUSK_AT ? e((s - SUNSET) / FADE) : s < SUNRISE ? 1 : 1 - e((s - SUNRISE) / FADE); };
+  const CYCLE = 390, FADE = 20, SUNSET = 285, DUSK_AT = SUNSET + FADE, SUNRISE = CYCLE - FADE, FIRST = 200;
   // A visitor who asked for reduced motion gets no day going by on its own (K1): AUTO holds Day until they
-  // choose Dusk or Day themselves.
+  // choose Dusk or Day themselves. Their visit starts at the beginning of day as before, since they will
+  // not see the sunset come sooner, and the animals keep the morning's ways.
   const stillQ = typeof window !== 'undefined' && window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null, still = () => !!stillQ && stillQ.matches;
+  const asked = typeof location !== 'undefined' && /[?&]time=([\d.]+)/.exec(location.search);
+  const clock = { mode: theme === 'dark' ? 'dusk' : 'auto', t: asked ? +asked[1] % CYCLE : still() ? 0 : FIRST, speed: 1 };
+  const cycleMix = s => { s = ((s % CYCLE) + CYCLE) % CYCLE; const e = v => v * v * (3 - 2 * v); return s < SUNSET ? 0 : s < DUSK_AT ? e((s - SUNSET) / FADE) : s < SUNRISE ? 1 : 1 - e((s - SUNRISE) / FADE); };
   const autoMix = () => (still() ? 0 : cycleMix(clock.t));
   if (clock.mode === 'auto') mix = autoMix();   // the first frame already has the light of its time
   // The part of the day, for what the animals do by the hour (round 8, H1): dusk while the light is Dusk's,

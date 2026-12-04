@@ -1,6 +1,7 @@
 // The world map: the top-down view of the Trailhead and its three destinations.
 import { covered, DEBUG, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, RAMP_OF, STEP_OF, INK, SHADE, LIGHT, KIND, BM, makePath } from './core.js';
 import { breeze, gustOver, askGust, veilTable, saw } from './core.js';
+import { DUSK, N } from './core.js';
 import { makeCloud, makeSmallSign, makeKiosk, makeLookout, makeTent, makeJournal, makeFlag, makeRegister } from './sprites.js';
 import { speck } from './fauna.js';
 import { SIGNS, NAMES, DEST_NAMES, UI } from './content.js';
@@ -11,6 +12,7 @@ import { makeEvents, drawLens, startLens, inClear } from './events.js';
 import { makeLife } from './life.js';
 import { makeRunner } from './tj.js';
 import { buildTerrain, NW as WW, NH as WH, T } from './land.js';
+import { LAND } from './land.js';
 import { faceSnow } from './monolith.js';
 // How much of the bottom of the window the timeline bar covers, in page pixels: from its top edge down, measured
 // from its layout once it shows (F9; 32 of its own pixels, the old guess, was a third too tall on a big window and
@@ -523,6 +525,14 @@ export function makeWorld() {
   const [FX0, FX1] = span(W.fog, 72), [DX0, DX1] = span(W.deck, 14);
   // The veils as one flat table, seven of 256: entry (l - 1) * 256 + c is colour c through veil l.
   const VEIL = new Uint8Array(7 * 256); FOGV.forEach((t, k) => VEIL.set(t, k * 256));
+  // The mist over the bog at Dusk (round 8, L5): the four faintest of the fog's veils, and its shape, made once the page is idle,
+  // or after two seconds at most, since a busy page may never be idle.
+  const BOGV = FOGV.slice(0, 4); let bogT = null; const makeBog = () => { bogT = bogTex(); };
+  if (window.requestIdleCallback) requestIdleCallback(makeBog, { timeout: 2000 }); else setTimeout(makeBog, 300);
+  // The rivers' lines a pixel apart, for the flecks that run down them (round 8, L6).
+  const RIVP = riverPaths(LAND.rivers);
+  // How many pixels the headlamp, the mist over the bog and the rivers' flecks drew in the last frame, for the browser suite.
+  const DREW = { pool: 0, cap: 0, bog: 0, flecks: 0 }; window.__light = DREW;
   // A drizzle streak's colour over each colour: grey over light ones, pale over dark ones.
   const STREAK = new Uint8Array(256).map((_, c) => { const p = DAY[c] || [0, 0, 0]; return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] > 150 ? R.nebel[1] : R.fog[1]; });
   // A snowflake's colour over each colour (the summit squall): grey-blue over light ones, white over dark ones.
@@ -610,6 +620,16 @@ export function makeWorld() {
   const birds = [speck(0), speck(1)];
   const clouds = [0, 1, 2, 3, 4, 5].map(i => ({ bm: makeCloud(600 + i), x: i * 330 + 40, y: 50 + (i & 1) * 70 + i * 18, v: 3 + (i % 4) }));
   const runner = makeRunner('trail');
+  // In by headlamp (round 8, L2): the pool's three strengths, where the lamp sits on each drawing of him, and the
+  // way the beam points, which swings round as he turns rather than jumping (lampPool, below makeWorld).
+  const LIT = [0.2, 0.36, 0.52].map(lampLit), LAMP = new Map(), beam = { x: 0, y: 1 };
+  for (const [set, view] of [['side', 'side'], ['sideIdle', 'side'], ['down', 'front'], ['downIdle', 'front'], ['up', 'back'], ['upIdle', 'back']]) for (const bm of runner[set]) LAMP.set(bm, lampSpot(bm, R.blaze[0], view));
+  function headlamp(scr, x, y, dt, k) {
+    const [tx, ty] = facing === 'side' ? [flip ? -1 : 1, 0] : [0, facing === 'up' ? -1 : 1], e = Math.min(1, dt * 6);
+    beam.x += (tx - beam.x) * e; beam.y += (ty - beam.y) * e; const n = Math.hypot(beam.x, beam.y) || 1;
+    return lampPool(scr.fb, scr.VW, scr.VH, last.ox, last.oy, x, y, beam.x / n, beam.y / n, k, LIT, W.depth, WW, WH, W.depth[Math.round(y) * WW + Math.round(x)]);
+  }
+  const capLamp = (scr, bm, X, Y) => { const s = LAMP.get(bm), f = flip && facing === 'side'; if (!s) return 0; scr.set(f ? X + bm.ox - s[0] : X - bm.ox + s[0], Y - bm.oy + s[1], R.lamp[1]); return 1; };
   const kit = makeCats(); window.__cats = kit;
   const flags = [makeFlag(0), makeFlag(1)];
   const FLAGS = spots.flags;
@@ -814,7 +834,7 @@ export function makeWorld() {
   };
 
   // The roam areas' colours, one per kind, none of them a colour of the ground (T32).
-  const ROAM_C = { elk: R.yellow[1], moose: R.lupine[2], goat: R.white[1], sheep: R.lamp[0], bear: R.pink[2], marmot: R.sky[4] || R.white[0], squirrel: R.red[1], gulls: R.jay[3], birds: R.aurora[2] };
+  const ROAM_C = { elk: R.yellow[1], moose: R.lupine[2], goat: R.white[1], sheep: R.lamp[0], bear: R.pink[2], marmot: R.sky[4] || R.white[0], squirrel: R.red[1], gulls: R.jay[3], birds: R.aurora[2], shore: R.sand[2] };
   function roamArea(scr, a, ox, oy) {
     const c = a.c || ROAM_C[a.kind] || R.white[1], cx = a.x - ox, cy = a.y - oy, x0 = Math.floor(cx - a.rx - 2), x1 = Math.ceil(cx + a.rx + 2), y0 = Math.floor(cy - a.ry - 2), y1 = Math.ceil(cy + a.ry + 2);
     if (x1 < 0 || y1 < 0 || x0 >= scr.VW || y0 >= scr.VH) return;
@@ -1047,6 +1067,7 @@ export function makeWorld() {
         for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { if (skyTop[x] < 0) continue; const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow);
           for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { const i = (y - oy) * VW + (x - ox); if (!PEAK[fb[i]] || W.dest[y * WW + x] >= 6) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow) fb[i] = ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][fb[i]]; } } }
       crit.sea(via('sea', scr), ox, oy, t); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); stillWater(fb, VW, VH, ox, oy, STILL, t, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, t);
+      DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, t);
       crit.update(dt, t, env.hideMe ? null : here, env.hour);
       if (DEBUG.clouds) for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (WW + 120)) - 60 - ox, c.y - oy);
       if (DEBUG.clouds) lenticular(scr, ox, oy, t);
@@ -1056,6 +1077,7 @@ export function makeWorld() {
       { const over = env.ptr && !env.fixed ? destUnder(env.ptr[0] + ox, env.ptr[1] + oy) : 0, want = over || (t < tapUntil ? tapped : 0);
         for (let k = 1; k < 4; k++) { lifted[k] += ((k === want ? 1 : 0) - lifted[k]) * Math.min(1, dt * 9); const d = Math.round(2 * lifted[k]); if (d > 0) liftDest(scr, k, d, ox, oy); } }
 
+      DREW.cap = 0; DREW.pool = env.mix > 0.5 && !env.hideMe ? headlamp(scr, here.x, here.y, dt, smooth(0.5, 0.8, env.mix)) : 0;
       // Everything that stands, back to front.
       // The Trees switch hides trees, not the flowers, bushes and sage that sway like them (marked low).
       if (!still) { still = things.filter(th => !th.critter).sort((a, b) => a.y - b.y); moves = things.filter(th => th.critter); }
@@ -1082,6 +1104,7 @@ export function makeWorld() {
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) saved[n++] = fb[y * VW + x]; }
           scr.shadow(X, Y, 5, 2);
           scr.put(bm, th.x - ox, th.y - oy, flip && facing === 'side');
+          if (env.mix > 0.5) DREW.cap = capLamp(scr, bm, X, Y);
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++, n++) if (W.vAt(x + ox, y + OY) < vMe - 3) fb[y * VW + x] = saved[n]; }
           focus = { x: Math.round(th.x - ox), y: Math.round(th.y - oy) - 14 };
         } else if (th.ferryHull) {
@@ -1095,7 +1118,7 @@ export function makeWorld() {
       }
 
       if (crit.sounds.length) { for (const name of crit.sounds) env.sfx(name); crit.sounds.length = 0; }
-      ev.draw(scr, ox, oy, t, env.mix || 0); life.draw(via('life', scr), ox, oy, t, env, DEBUG.clouds ? sky : null);
+      ev.draw(scr, ox, oy, t, env.mix || 0, env.hour); life.draw(via('life', scr), ox, oy, t, env, DEBUG.clouds ? sky : null);
       if (env.mix > 0.02) duskHills(fb, VW, VH, ox, oy, HLIT, gNow, env.mix, WARM);
       // Cloud shadows cross the meadow: everything under one goes a step darker, with a soft edge. Each is
       // cast by a small fair-weather cloud drifting above it (E5a), drawn after the mist.
@@ -1112,6 +1135,7 @@ export function makeWorld() {
       if (DEBUG.mist && sky.fog > 0.01) fogPass(fb, VW, VH, ox, oy, W.fog, gNow, gWet, wetOn, VEIL, sky, env.hideMe ? null : here, sky.fog * 8 / 255, FX0, FX1);
       if (DEBUG.clouds && sky.deck > 0.06) deckPass(fb, VW, VH, ox, oy, W.deck, VEIL, CHURN, sky, t, sky.deck * 7.4 / 255 / 255, DX0, DX1);
       if (DEBUG.mist) crit.mist(scr, ox, oy, t, env.hideMe ? null : here);
+      DREW.bog = DEBUG.mist && env.mix > 0.3 && bogT && spots.bog ? bogMist(fb, VW, VH, ox, oy, spots.bog, bogT, BOGV, smooth(0.3, 0.9, env.mix), t) : 0;
       if (DEBUG.clouds && sky.rain > 0.02) drizzle(scr, ox, oy, t, sky, W.fog, W.deck, frontAt, STREAK);
       // The conditions board's weather, the tide and the cats, when they are in the view (round 8, F2).
       if (DEBUG.clouds && frontAt(oy + VH / 2, sky) > ox + 40) { if (sky.deck > 0.5) saw('marine'); if (sky.rain > 0.5) saw('rain'); }
@@ -1285,4 +1309,105 @@ function tinyText(scr, cx, y, str, c) {
   const w = str.length * 4 - 1, x0 = cx - (w >> 1);
   for (let j = -1; j <= 5; j++) for (let i = -1; i <= w; i++) scr.set(x0 + i, y + j, INK);
   for (let n = 0; n < str.length; n++) { const g = GLYPHS[str[n]]; if (!g) continue; for (let k = 0; k < 15; k++) if (g[k] === '1') scr.set(x0 + n * 4 + (k % 3), y + ((k / 3) | 0), c); }
+}
+
+// In by headlamp (round 8, L2). At Dusk a pool of warm light lies on the ground ahead of him, walking in,
+// running and standing at the Trailhead, and a dot of the lamp's light shows on the front of his cap.
+// lampLit(a): each colour as the palette's nearest to itself mixed toward the lamp's bright Dusk yellow by a. Nearest is
+// judged in Dusk alone, since the pool shows only then; the colours that cycle or only show in the sky are
+// never picked, nor the lamp's own (blue glass by Day), so the pool keeps the ground's own texture, warmed.
+function lampLit(a) {
+  const out = new Uint8Array(256), L = DUSK[R.lamp[1]], skip = new Set(['glint', 'ink', 'star', 'aurora', 'lamp'].flatMap(k => R[k])), WK = [3, 4, 2];
+  for (let i = 1; i < N; i++) {
+    const want = DUSK[i].map((c, k) => c + (L[k] - c) * a); let best = i, bd = Infinity;
+    for (let j = 1; j < N; j++) { if (skip.has(j)) continue; let d = 0; for (let k = 0; k < 3; k++) { const e = want[k] - DUSK[j][k]; d += e * e * WK[k]; } if (d < bd) { bd = d; best = j; } }
+    out[i] = best;
+  }
+  return out;
+}
+// Where the lamp sits on a drawing of him: just above the middle of the cap's brim seen from the front, just
+// above its peak from the side, and nowhere from behind, where the lamp faces away. The brim is the row with
+// the most of its colour. [i, j] in the drawing, or null.
+function lampSpot(bm, brim, view) {
+  if (view === 'back') return null;
+  let row = -1, most = 0; for (let j = 0; j < bm.h; j++) { let n = 0; for (let i = 0; i < bm.w; i++) if (bm.d[j * bm.w + i] === brim) n++; if (n > most) { most = n; row = j; } }
+  if (row < 1) return null;
+  let a = bm.w, b = -1; for (let i = 0; i < bm.w; i++) if (bm.d[row * bm.w + i] === brim) { a = Math.min(a, i); b = Math.max(b, i); }
+  return [view === 'side' ? b - 3 : (a + b) >> 1, row - 1];
+}
+// The pool: an oval ahead of his feet along the beam (bx, by, eased round as he turns), on ground no farther from
+// him than the pool reaches, so it never spills onto ground far behind a rise or onto the sky. Three strengths,
+// the strongest at its heart, through a dither that thins out to a ragged edge (the oval wobbles by a hash
+// of the ground under it).
+function lampPool(fb, VW, VH, ox, oy, x, y, bx, by, k, LIT, D, WW, WH, v) {
+  const ahead = by < 0 ? 18 - 18 * by : 18 - 8 * by, cx = x + bx * ahead, cy = y + by * ahead + 1, RX = 9 + 3 * Math.abs(bx), RY = 4.5 + 1.5 * Math.abs(by);
+  let n = 0;
+  for (let wy = Math.floor(cy - RY - 1); wy <= cy + RY + 1; wy++) {
+    const sy = wy - oy; if (sy < 0 || sy >= VH || wy < 0 || wy >= WH) continue;
+    for (let wx = Math.floor(cx - RX - 1); wx <= cx + RX + 1; wx++) {
+      const sx = wx - ox; if (sx < 0 || sx >= VW || wx < 0 || wx >= WW) continue;
+      const nx = (wx - cx) / RX, ny = (wy - cy) / RY, e = nx * nx + ny * ny + 0.35 * (hash(wx >> 1, wy >> 1, 4931) - 0.5); if (e >= 1) continue;
+      const d = (1 - e) * k; if (bayer(wx, wy) >= d * 1.3) continue;
+      if (Math.abs(D[wy * WW + wx] - v) > ahead + 16) continue;
+      const i = sy * VW + sx; fb[i] = LIT[d > 0.6 ? 2 : d > 0.3 ? 1 : 0][fb[i]]; n++;
+    }
+  }
+  return n;
+}
+
+// Mist over the bog (round 8, L5): at Dusk a low mist gathers over the rainforest's bog and drifts off east
+// between the trees, reaching well past the clearing, since the bog is small among tall trees and a mist that
+// kept to it would not read. It is the fog's own veils, so the trees show through and it turns lilac with the
+// light as the map's other mist does. Its shape is slow noise worked out once (bogTex, when the page is idle)
+// on a grid that wraps from east to west, read as it drifts, so a frame asks for no noise of its own.
+const BOGW = 128, BOGH = 48;
+function bogTex() {
+  const T = new Float32Array(BOGW * BOGH);
+  for (let y = 0; y < BOGH; y++) for (let x = 0; x < BOGW; x++) { const f = a => fbm(a / 18, y / 5, 991, 3); T[y * BOGW + x] = ((BOGW - x) * f(x) + x * f(x - BOGW)) / BOGW; }
+  return T;
+}
+function bogMist(fb, VW, VH, ox, oy, B, T, V, k, t) {
+  const cx = B[0] + 12, cy = B[1] + 1, RX = B[2] * 2.4 + 30, RY = B[3] + 7, drift = Math.floor(t * 3);
+  const x0 = Math.max(ox, Math.floor(cx - RX * 1.2)), x1 = Math.min(ox + VW, Math.ceil(cx + RX * 1.5)), y0 = Math.max(oy, Math.floor(cy - RY * 1.6)), y1 = Math.min(oy + VH, Math.ceil(cy + RY * 1.3));
+  let n = 0;
+  for (let y = y0; y < y1; y++) {
+    const ny = (y - cy) / RY, row = (((y % BOGH) + BOGH) % BOGH) * BOGW, out = (y - oy) * VW - ox;
+    for (let x = x0; x < x1; x++) {
+      const nx = (x - cx) / RX, r = Math.sqrt(nx * nx + ny * ny), d = ((1 - r) * 1.3 + (T[row + ((((x - drift) % BOGW) + BOGW) % BOGW)] - 0.5) * 1.6) * k;
+      if (d < 0.18 || (d < 0.3 && bayer(x, y) > 0.5)) continue;
+      const i = out + x; fb[i] = V[d > 0.85 ? 3 : d > 0.55 ? 2 : d > 0.3 ? 1 : 0][fb[i]]; n++;
+    }
+  }
+  return n;
+}
+
+// Rivers that run (round 8, L6): pale flecks drift down every river on the map, so it shows which way the water
+// goes. Each river's line, which the bake keeps (land.js), is laid out once a pixel apart (riverPaths). A fleck
+// runs down it at the river's pace, a little faster or slower than the next, from a start of its own, a short
+// streak along the flow off to one side of the middle, and shows for part of a slow cycle of its own, so the
+// flecks come and go and never line up into a dashed line. It is drawn only where the picture shows the river's
+// water, so a tree, a bridge or a bank in front hides it.
+function riverPaths(rivers) {
+  return rivers.map(P => {
+    const X = [], Y = [], Wd = [];
+    for (let n = 1; n < P.length; n++) { const [x0, y0, w0] = P[n - 1], [x1, y1, w1] = P[n], L = Math.hypot(x1 - x0, y1 - y0); for (let s = 0; s < L; s++) { X.push(x0 + (x1 - x0) * s / L); Y.push(y0 + (y1 - y0) * s / L); Wd.push(w0 + (w1 - w0) * s / L); } }
+    const wide = Wd.reduce((a, b) => a + b, 0) / Math.max(1, Wd.length);
+    return { X: Float32Array.from(X), Y: Float32Array.from(Y), W: Float32Array.from(Wd), L: X.length, v: 8 + 4 * wide, box: [Math.min(...X) - 4, Math.min(...Y) - 4, Math.max(...X) + 4, Math.max(...Y) + 4] };
+  }).filter(p => p.L > 8);
+}
+function riverFlecks(fb, VW, VH, ox, oy, P, t) {
+  let drawn = 0;
+  for (let r = 0; r < P.length; r++) {
+    const p = P[r], b = p.box; if (b[2] < ox || b[0] >= ox + VW || b[3] < oy || b[1] >= oy + VH) continue;
+    for (let k = 0, n = (p.L / 8) | 0; k < n; k++) {
+      const h = hash(k, r, 6501), g = hash(k, r, 6502); if (frac(t / (2 + 2 * g) + h) > 0.6) continue;
+      const s = Math.floor((h * p.L + t * p.v * (0.75 + 0.5 * g)) % p.L); if (s < 1) continue;
+      const o = (hash(k, r, 6503) - 0.5) * 1.3 * p.W[s], dx = p.X[s] - p.X[s - 1], dy = p.Y[s] - p.Y[s - 1];
+      for (let e = 0; e < 2; e++) {
+        const x = Math.round(p.X[s - e] - dy * o) - ox, y = Math.round(p.Y[s - e] + dx * o) - oy; if (x < 0 || y < 0 || x >= VW || y >= VH) continue;
+        const i = y * VW + x, rp = RAMP_OF[fb[i]]; if (rp === 'water' || rp === 'glint') { fb[i] = e ? R.water[4] : R.water[5]; drawn++; }
+      }
+    }
+  }
+  return drawn;
 }

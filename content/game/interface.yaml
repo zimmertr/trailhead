@@ -76,6 +76,13 @@ UI:
   keys:
     title: Keys
     note: Everything also works by touch.
+  # Photo mode (round 8, L26): F, or the button on the Keys sheet, hides the panels so only the view is left; a button
+  # saves it as a picture under the file name below, and another brings the panels back. Drafts for TJ.
+  photo:
+    open: Photo mode
+    save: Save the picture
+    done: Show the panels
+    file: trailhead.png
   # The debug panel behind the backtick key and the small sign at the foot of the trail map.
   debug:
     ground:
@@ -105,6 +112,8 @@ UI:
       osprey: Osprey
       gulls: Gulls
       birds: Crows
+      # Round 8, L16: the shorebirds of the low-tide flats, in the spawn menu only. A draft for TJ.
+      shore: Shorebirds
     spawn: Spawn
     spawnAll: everywhere it lives
     near: near
@@ -230,7 +239,7 @@ UI:
       squall: Summit squall
       lens: Lenticular cloud
       tumble: Tumbleweed
-      devil: Dust devil
+      devil: Dust devil (Midday)
       star: Shooting star (Dusk)
       sasquatch: Sasquatch
       eyeshine: Deer eyeshine (Dusk)
@@ -307,6 +316,11 @@ UI:
       second: '{n} second'
       seconds: '{n} seconds'
       minutes: '{n} minutes'
+      # Since the board reads the real build time (round 8, L27), it can be up for longer than an hour. Drafts for TJ.
+      hours: '{n} hours'
+      days: '{n} days'
+    # The running version and its commit, from the web image's version.json (round 8, L27). Draft for TJ.
+    release: '{version}, commit {commit}'
     status:
       - Status
       - All trails open
@@ -439,6 +453,8 @@ HELP:
     - the page of text
   - - K
     - these keys
+  - - F
+    - photo mode, to hide the panels and save the view
   - - '`'
     - the debug menu
   - - Drag
