@@ -13,6 +13,7 @@ import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
 import { makeRunner } from './tj.js';
 import { marmot, shyPika } from './fauna.js';
+import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
 import { veil, cloudSea, flurry, spindrift, shadow, alpenglow } from './weather.js';
 
@@ -469,7 +470,7 @@ function buildApproach() {
     enter(scr, arg, q) { cam = xOf(q); st.y = null; for (const p of P) p.shy.reset(); },
     focus: () => focus,
     animals: zoo.animals,
-    act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('pika')) { if (P[+id.slice(4)].shy.startle(env.t)) env.sfx('eep'); return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
+    act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('pika')) { const p = P[+id.slice(4)]; if (p.shy.startle(env.t)) { env.sfx('eep'); p.callAt = env.t; } return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
       const wx = sx + last.camX, wy = sy - last.base, mx = v => last.dir < 0 ? last.VW - 1 - (v - last.camX) : v - last.camX;
@@ -553,15 +554,15 @@ function buildApproach() {
         const m = M[k], near = Math.abs(mx - m.x) < 60; if (m.x - camX > 8 && m.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (m.x - camX) : m.x - camX, base + m.y)) saw('marmot');
         if (near && env.running && t - m.seen > 6) { m.seen = t; env.sfx('whistle'); }
         // Clicked, it whistles and dives behind its rock, and is back up a few seconds later (round 6, note 10).
-        if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) { list.push({ bm: near || t - m.seen < 1.6 ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x }); zoo.note('marmot', m.x + 1, m.y - m.top + 3, marm.sun, { col: 'perch' }); }
+        if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) { list.push({ bm: near || t - m.seen < 1.6 ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x, call: [t - m.seen, CALL.whistle] }); zoo.note('marmot', m.x + 1, m.y - m.top + 3, marm.sun, { col: 'perch' }); }
       }
       // The pika: each calls and bolts for its gap as he comes up, and looks out once he has gone by.
       for (const p of P) {
         if (p.x < camX - 60 || p.x > camX + VW + 60) continue;
         const a = p.shy.step(t, Math.abs(mx - p.x));
-        if (p.shy.called) env.sfx('eep');
+        if (p.shy.called) { env.sfx('eep'); p.callAt = t; }
         if (a && p.x - camX > 8 && p.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (p.x - camX) : p.x - camX, base + p.y)) saw('pika');
-        if (a) { list.push({ bm: a.bm, x: Math.round(lerp(p.x, p.hx, a.go)), y: Math.round(lerp(p.y - p.top + 2, p.y, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: p.y + (a.peek ? 1.5 : 0.6), flip: !!a.back }); zoo.note('pika', lerp(p.x, p.hx, a.go), lerp(p.y - p.top + 2, p.y, a.go), a.bm, { col: 'perch' }); }
+        if (a) { list.push({ bm: a.bm, x: Math.round(lerp(p.x, p.hx, a.go)), y: Math.round(lerp(p.y - p.top + 2, p.y, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: p.y + (a.peek ? 1.5 : 0.6), flip: !!a.back, call: [t - p.callAt, CALL.eep] }); zoo.note('pika', lerp(p.x, p.hx, a.go), lerp(p.y - p.top + 2, p.y, a.go), a.bm, { col: 'perch' }); }
       }
       // Camp comes into view on its island ahead in the last seconds: the tent just behind the trail, smoke
       // from the stove beside it, and Kayti beyond them painting the towers.
@@ -581,7 +582,7 @@ function buildApproach() {
         else if (th.gear) gear(scr, axe, rope, Math.round(sx), Math.round(sy + 0.5));
         else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
-        } else scr.put(th.bm, sx, sy, !!th.flip);
+        } else { scr.put(th.bm, sx, sy, !!th.flip); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
       }
       if (TENT - camX < VW + 30) { const cx = STOVE - camX, cy = base + g(STOVE) - 7; for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + age * 9 + Math.sin(age * 6 + k)), Math.round(cy - age * 24), age < 0.5 ? R.granite[4] : R.granite[3]); } }
       // Spindrift off the glacier where it is in view, the cloud's shadow over the valley and the ice, the snow.

@@ -630,6 +630,12 @@ export const W = {
    "title": "Keys",
    "note": "Everything also works by touch."
   },
+  "photo": {
+   "open": "Photo mode",
+   "save": "Save the picture",
+   "done": "Show the panels",
+   "file": "trailhead.png"
+  },
   "debug": {
    "ground": [
     "Ground: read from the bake",
@@ -658,7 +664,8 @@ export const W = {
     "eagle": "Bald eagle",
     "osprey": "Osprey",
     "gulls": "Gulls",
-    "birds": "Crows"
+    "birds": "Crows",
+    "shore": "Shorebirds"
    },
    "spawn": "Spawn",
    "spawnAll": "everywhere it lives",
@@ -782,7 +789,7 @@ export const W = {
     "squall": "Summit squall",
     "lens": "Lenticular cloud",
     "tumble": "Tumbleweed",
-    "devil": "Dust devil",
+    "devil": "Dust devil (Midday)",
     "star": "Shooting star (Dusk)",
     "sasquatch": "Sasquatch",
     "eyeshine": "Deer eyeshine (Dusk)",
@@ -856,8 +863,11 @@ export const W = {
    "up": {
     "second": "{n} second",
     "seconds": "{n} seconds",
-    "minutes": "{n} minutes"
+    "minutes": "{n} minutes",
+    "hours": "{n} hours",
+    "days": "{n} days"
    },
+   "release": "{version}, commit {commit}",
    "status": [
     "Status",
     "All trails open"
@@ -1116,6 +1126,10 @@ export const W = {
   [
    "K",
    "these keys"
+  ],
+  [
+   "F",
+   "photo mode, to hide the panels and save the view"
   ],
   [
    "`",

@@ -1,0 +1,206 @@
+// The page round the canvas (round 8, L23 to L27): the card's button, the stop labels on a phone, the clock's
+// button, photo mode and the release on the conditions board.
+import { type Page, expect, test } from '@playwright/test'
+import { info, open, origin } from './support.ts'
+
+type Clock = { mode: string; t: number; speed: number }
+// Firefox notes when the two faces a card and a sheet are set in were preloaded and then not used for a few seconds,
+// which is so on a view with no card up (the route bar alone, the register's box) when the machine is slow. They are
+// preloaded for the first view, the junction sign. Everything else the page says counts.
+const ours = (problems: string[]) => problems.filter((p) => !/preloaded with link preload was not used/.test(p))
+const setClock = (page: Page, c: Partial<Clock>) => page.evaluate((c) => (window as unknown as { __api: { setClock: (c: Partial<Clock>) => void } }).__api.setClock(c), c)
+// The clock's picture as the button shows it: sun or moon, how many pixels it has sunk, and the horizon.
+const sky = (page: Page) => page.locator('#b-dusk .sky').evaluate((e) => ({ moon: e.classList.contains('moon'), sink: +(e as HTMLElement).style.getPropertyValue('--sink'), low: e.classList.contains('low') }))
+
+// Round 8, L25: through the sunset the sun sinks under a horizon and the moon rises after it, the other way at
+// sunrise. Held at Day or Dusk the button shows the whole picture, and under reduced motion it only ever jumps.
+test('the clock button\'s sun sets and its moon rises with the world\'s clock, and is whole when held', async ({ page }) => {
+  const problems = await open(page, '/?time=100')
+  await expect.poll(() => sky(page)).toEqual({ moon: false, sink: 0, low: false })
+  // A fifth of the way into the 20 second sunset, then four fifths: half sunk, then the moon half up. The clock
+  // all but stands still meanwhile, so a slow engine reads the same picture.
+  await setClock(page, { t: 289, speed: 0.001 })
+  await expect.poll(() => sky(page)).toEqual({ moon: false, sink: 3, low: true })
+  await setClock(page, { t: 301 })
+  await expect.poll(() => sky(page)).toEqual({ moon: true, sink: 3, low: true })
+  await setClock(page, { t: 330 })
+  await expect.poll(() => sky(page)).toEqual({ moon: true, sink: 0, low: false })
+  // Day held in the middle of the sunset: the whole sun. Dusk held: the whole moon.
+  await setClock(page, { t: 293, mode: 'day' })
+  await expect.poll(() => sky(page)).toEqual({ moon: false, sink: 0, low: false })
+  await setClock(page, { mode: 'dusk' })
+  await expect.poll(() => sky(page)).toEqual({ moon: true, sink: 0, low: false })
+  expect(ours(problems)).toEqual([])
+})
+
+test('under reduced motion the clock button jumps between the whole sun and the whole moon', async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  const problems = await open(page, '/?time=293')
+  await page.waitForTimeout(500)
+  expect(await sky(page)).toEqual({ moon: false, sink: 0, low: false })
+  await setClock(page, { mode: 'dusk' })
+  await expect.poll(() => sky(page)).toEqual({ moon: true, sink: 0, low: false })
+  expect(ours(problems)).toEqual([])
+  await page.close()
+})
+
+// Round 8, L23: on a small phone a tall card scrolls and its button stays at its foot, on a strip of the card's own
+// paper, wood or watch face. One card of every kind that has a button, at the top of its scroll and at the end.
+for (const [width, height] of [[320, 568], [375, 667]] as [number, number][]) {
+  test(`on a phone ${width} by ${height} every kind of card keeps its button in view`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/')
+    const kinds = await page.evaluate(async () => {
+      const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { slug: string; title: string; kind: string; go?: string | null }>; PROJECTS: Record<string, { name: string }> } }
+      const one: Record<string, [string, string]> = {}
+      for (const c of Object.values(W.CARDS)) if (c.slug && c.go && !one[c.kind]) one[c.kind] = [c.slug, c.title]
+      for (const [id, p] of Object.entries(W.PROJECTS).slice(0, 1)) one.project = ['sideproject-spires/' + id, p.name]
+      return one
+    })
+    expect(Object.keys(kinds).sort()).toEqual(['guide', 'journal', 'map', 'project', 'rack', 'sign', 'summit', 'watch'])
+    const misses: string[] = []
+    for (const [kind, [slug, title]] of Object.entries(kinds)) {
+      await page.goto(`${origin}/#${slug}`)
+      await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 })
+      await page.waitForTimeout(300)
+      for (const end of [false, true]) {
+        // In view: inside the window and the card's own box, and nothing else on top of its middle.
+        const miss = await page.evaluate((end) => {
+          const card = document.getElementById('card') as HTMLElement, go = document.getElementById('card-go') as HTMLElement
+          card.scrollTop = end ? card.scrollHeight : 0
+          const c = card.getBoundingClientRect(), b = go.getBoundingClientRect()
+          if (b.top < Math.max(0, c.top) || b.bottom > Math.min(innerHeight, c.bottom) || b.left < c.left || b.right > c.right) return `out of view (${Math.round(b.top)} to ${Math.round(b.bottom)} in a card from ${Math.round(c.top)} to ${Math.round(c.bottom)})`
+          const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
+          return top && go.contains(top) ? '' : `covered by ${top ? top.tagName : 'nothing'}`
+        }, end)
+        if (miss) misses.push(`${kind} ${end ? 'scrolled to the end' : 'at the top'}: ${miss}`)
+      }
+    }
+    expect(misses).toEqual([])
+    expect(ours(problems)).toEqual([])
+  })
+}
+
+// Round 8, L24: on a phone each stop of the route bar is a small post, and the next stop he has not passed shows
+// its name in full, between the Start and Trailhead buttons even near either end. While a card is up, none does.
+const stops = (page: Page) => page.evaluate(() => {
+  const line = (document.getElementById('line') as HTMLElement).getBoundingClientRect()
+  return [...document.querySelectorAll<HTMLElement>('#marks .mark')].map((m) => { const r = m.getBoundingClientRect(); return { at: +(m.dataset.at ?? 0), next: m.classList.contains('next'), text: m.textContent, size: getComputedStyle(m).fontSize, w: r.width, inside: r.left >= line.left - 0.5 && r.right <= line.right + 0.5 } })
+})
+for (const [width, height] of [[320, 568], [390, 844]] as [number, number][]) {
+  test(`on a phone ${width} by ${height} the route bar has a post at each stop and names the next one`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/?route=stack&p=0.3&arrive=0')
+    for (const [route, p] of [['stack', 0.3], ['lake', 0.97], ['spires', 0.02]] as [string, number][]) {
+      if (route !== 'stack') { await page.goto(`${origin}/?route=${route}&p=${p}&arrive=0`); await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 }) }
+      await expect.poll(async () => (await stops(page)).filter((s) => s.next).length, { message: `${route}: one stop named` }).toBe(1)
+      const all = await stops(page), next = all.find((s) => s.next)!, at = (await info(page))!.p
+      expect(next.at, `${route}: the first stop ahead of him`).toBe(Math.min(...all.filter((s) => s.at > at + 0.001).map((s) => s.at)))
+      expect(next, `${route}: named in full, between the buttons`).toMatchObject({ size: '15px', inside: true })
+      for (const s of all.filter((s) => !s.next)) expect(s, `${route}: a post`).toMatchObject({ size: '0px', inside: true })
+      expect(Math.max(...all.filter((s) => !s.next).map((s) => s.w))).toBeLessThanOrEqual(8)
+    }
+    // At a stop the card stands just above the bar, and no name shows over it.
+    await page.goto(`${origin}/#proficiency-peak/summit`)
+    await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
+    await expect.poll(async () => (await stops(page)).filter((s) => s.next).length, { timeout: 15_000 }).toBe(0)
+    expect(ours(problems)).toEqual([])
+  })
+}
+
+// Round 8, L26: F hides the panels and offers the view as a picture; F again or Escape brings them back. A key held
+// with Command, Control or Alt stays the browser's. The canvas keeps its words for a screen reader.
+const photoOn = (page: Page) => page.evaluate(() => document.documentElement.classList.contains('photo'))
+test('F hides the panels and saves the view as a picture, and F or Escape brings them back', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?arrive=0')
+  await expect(page.locator('#fork')).toBeVisible()
+  await page.keyboard.press('Control+KeyF')
+  await page.keyboard.press('Alt+KeyF')
+  expect(await photoOn(page)).toBe(false)
+  await page.keyboard.press('KeyF')
+  expect(await photoOn(page)).toBe(true)
+  for (const panel of ['#top', '#bar', '#fork']) await expect(page.locator(panel), `${panel} is hidden`).toBeHidden()
+  await expect(page.locator('#c')).toBeVisible()
+  await expect(page.locator('#c')).toHaveAttribute('aria-label', /mountain world/)
+  // The picture: the canvas, each of its pixels a square of the size the window shows it at. The page keeps the
+  // blob it makes, so its size can be read where it was made.
+  type Kept = { kept?: Blob }
+  await page.evaluate(() => { const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b: Blob) => { (window as unknown as Kept).kept = b; return make(b) } })
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#snap .plank').first().click()])
+  expect(download.suggestedFilename()).toBe('trailhead.png')
+  const [w, h, type] = await page.evaluate(async () => { const b = (window as unknown as Kept).kept as Blob, i = await createImageBitmap(b); return [i.width, i.height, b.type] })
+  expect(type).toBe('image/png')
+  const want = await page.evaluate(() => { const c = document.getElementById('c') as HTMLCanvasElement, k = Math.max(1, Math.round(c.getBoundingClientRect().width * devicePixelRatio / c.width)); return [c.width * k, c.height * k] })
+  expect([w, h]).toEqual(want)
+  expect(w).toBeGreaterThanOrEqual(1440)
+  await page.keyboard.press('KeyF')
+  expect(await photoOn(page)).toBe(false)
+  await expect(page.locator('#top')).toBeVisible()
+  await expect(page.locator('#snap')).toBeHidden()
+  // In a side scene too, and Escape brings the panels back rather than opening the trail map.
+  await page.goto(`${origin}/?route=lake&p=0.5&arrive=0`)
+  // The keys are the page's once the scene it opens in has come in and the route is set, after the first frame.
+  await page.waitForFunction(() => window.__ready === true && window.__info?.scene !== 'world', null, { timeout: 60_000 })
+  await page.waitForTimeout(1500)
+  await page.keyboard.press('KeyF')
+  expect(await photoOn(page)).toBe(true)
+  await page.keyboard.press('Escape')
+  expect(await photoOn(page)).toBe(false)
+  await page.waitForTimeout(300)
+  await expect(page.locator('#sheet')).toBeHidden()
+  expect(ours(problems)).toEqual([])
+})
+
+// On a phone there are no keys: the trail map leads to the Keys sheet, whose button starts photo mode, and the two
+// planks it shows are in view and big enough to tap.
+test('on a phone photo mode starts from the Keys sheet and its planks fit', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 320, height: 568 })
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#b-map').click()
+  await page.locator('#sheet .side .plank', { hasText: 'Keys' }).click()
+  await expect(page.locator('#sheet h2')).toHaveText('Keys')
+  await page.locator('#sheet .plank', { hasText: 'Photo mode' }).click()
+  await expect(page.locator('#sheet')).toBeHidden()
+  expect(await photoOn(page)).toBe(true)
+  for (const b of await page.locator('#snap .plank').all()) {
+    const r = (await b.boundingBox())!
+    expect(r.x >= 0 && r.x + r.width <= 320 && r.y >= 0 && r.y + r.height <= 568, 'in view').toBe(true)
+    expect(r.height).toBeGreaterThanOrEqual(24)
+  }
+  await page.locator('#snap .plank').last().click()
+  expect(await photoOn(page)).toBe(false)
+  await expect(page.locator('#top')).toBeVisible()
+  expect(ours(problems)).toEqual([])
+})
+
+// Round 8, L27: the conditions board shows the release that is really running, from the web image's version.json:
+// the version and its commit, when it was built, and how long since. It reads the file each time it opens.
+const board = (page: Page) => page.locator('#sheet .board > div').evaluateAll((cells) => cells.slice(0, 3).map((c) => [c.querySelector('dt')?.textContent, c.querySelector('dd')?.textContent]))
+test('the conditions board shows the release the image serves', async ({ page }) => {
+  const problems = await open(page, '/#kiosk')
+  await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 })
+  const v = await page.evaluate(() => fetch('/version.json').then((r) => r.json() as Promise<{ version: string; commit: string; builtAt: string }>))
+  // The suite's image is built as make image builds it: version 0.0.0-ci, the commit, and a build time of 1970.
+  expect(v.builtAt).toBe('1970-01-01T00:00:00Z')
+  await expect.poll(() => board(page)).toEqual([['Running version', `${v.version}, commit ${v.commit.slice(0, 7)}`], ['Deployed', expect.stringContaining('1970')], ['Uptime', expect.stringMatching(/^\d+ days$/)]])
+  expect(ours(problems)).toEqual([])
+})
+
+test('the conditions board reads version.json each time it opens, and shows a local build as dev', async ({ page }) => {
+  let answer = { version: 'v9.9.9', commit: '0123456789abcdef', builtAt: new Date(Date.now() - (2 * 24 + 1) * 3600_000).toISOString() }
+  await page.route(`${origin}/version.json`, (route) => route.fulfill({ json: answer }))
+  const problems = await open(page, '/#kiosk')
+  await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => board(page)).toEqual([['Running version', 'v9.9.9, commit 0123456'], ['Deployed', expect.stringMatching(/\d{4}/)], ['Uptime', '2 days']])
+  answer = { version: 'dev', commit: 'dev', builtAt: 'dev' }
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeHidden()
+  await page.keyboard.press('KeyC')
+  await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => board(page)).toEqual([['Running version', 'dev'], ['Deployed', 'dev'], ['Uptime', 'dev']])
+  expect(ours(problems)).toEqual([])
+})
