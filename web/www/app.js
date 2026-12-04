@@ -561,7 +561,7 @@ try {
   // ?start=avalanche,osprey starts those timed events (the debug menu's names) once the opening is done,
   // for screenshots; the clocks' own switches (sea=, tide=, serac=, lens=, rain=, bear=) still set where a clock begins.
   if (q.get('start')) setTimeout(() => { for (const id of q.get('start').split(',')) api.trigger(id.trim()); }, 900);
-  // Every visit starts on AUTO at the beginning of day (T76); dusk=1 holds Dusk, for screenshots.
+  // Every visit starts on AUTO, in the afternoon (T76, round 8 L1); dusk=1 holds Dusk, for screenshots.
   if (q.get('dusk')) api.setTheme('dark');
   syncTop();
   if (q.get('sheet')) openSheet(q.get('sheet'));

@@ -1300,6 +1300,17 @@ export function makeCritters(W, opts = {}) {
   const FLANE = [ferryLane(0), ferryLane(EBB)];
   const shipPt = (s, t) => { const p = coursePt(s), k = clamp(s, 0, 1) * NF, k0 = Math.min(NF - 1, Math.floor(k)), f = k - k0, e = ebbAt(t) / EBB;
     const d = lerp(lerp(FLANE[0][k0], FLANE[0][k0 + 1], f), lerp(FLANE[1][k0], FLANE[1][k0 + 1], f), e); return [p[0] + OUT[0] * d, p[1] + OUT[1] * d]; };
+  // Plankton sparkle (round 8, L4): at Dusk the sea gives off its own light where it is stirred, as it does on
+  // summer nights. Now and then a pixel of the wash on the beach or of the ferry's wake lights blue-green in the
+  // foxfire's colours and goes out a fifth of a second later, the wake's churn more often than the wash. By Day,
+  // and until the light has turned, it is null and nothing changes. The jellies stay as they are.
+  // SEAFX counts what each drew in the last frame, for the browser suite.
+  const SEAFX = { sparks: 0, chan: 0 }; if (typeof window !== 'undefined') window.__sea = SEAFX;
+  const sparkle = rate => part === 'dusk' ? (wx, wy, t) => { const h = hash(wx, wy, Math.floor(t * 5 + 7 * hash(wx, wy, 6301))); if (h >= rate) return 0; SEAFX.sparks++; return R.foxfire[h < rate * 0.25 ? 1 : 0]; } : null;
+  // The rivers run on across the bared sand (round 8, L6): flecks go down the channel toward the sea, along the
+  // tide's own measure of how far out a spot lies (k), each band of it lit at a few spots that change from band
+  // to band, so they never line up across the channel.
+  const chanFleck = (k, wx, wy, flow) => { const q = (k - flow) / 3, b = Math.floor(q); if (q - b >= 0.34 || hash(b, (wx * 3 + wy) >> 1, 6601) >= 0.22) return false; SEAFX.chan++; return true; };
   function drawWake(scr, ox, oy, t) {
     const at = ferryAt(t + ferryAhead); if (!at) return;
     const [s, dir] = at, [fx, fy] = shipPt(s, t), { VW, VH } = scr;
@@ -1308,14 +1319,14 @@ export function makeCritters(W, opts = {}) {
     const dot = (wx, wy, c) => { if (wx >= 0 && wy < NH) scr.set(wx - ox, wy - oy, c); };
     // The wake. Each bit of foam stays where the boat left it and only fades: two lines open out from
     // the bow and break into dashes, and the water churned up astern trails off between them.
-    const here = s * FLEN, white = R.white[1];
+    const here = s * FLEN, white = R.white[1], sp = sparkle(0.08);
     for (let n = 0; n < 240; n++) {
       const k = n / 2, c = here + dir * (19 - k), [qx, qy] = shipPt(c / FLEN, t);   // k: how far astern of the bow's tip
       if (k >= 5) {
         const age = (k - 5) / 115, wide = 5.6 + (k - 5) * 0.24, cell = Math.floor(c / 5);
         if (frac(c / 5) < 1 - age * 0.75) for (const side of [-1, 1]) {
           if (hash(cell, side, 71) < age * 1.15 - 0.2) continue;
-          dot(Math.round(qx + side * 0.56 * wide), Math.round(qy - side * 0.83 * wide), age < 0.3 ? white : age < 0.65 ? R.sea[5] : R.sea[4]);
+          { const x = Math.round(qx + side * 0.56 * wide), y = Math.round(qy - side * 0.83 * wide); dot(x, y, (sp && sp(x, y, t)) || (age < 0.3 ? white : age < 0.65 ? R.sea[5] : R.sea[4])); }
         }
       }
       if (k > 36 && k < 104) {
@@ -1323,7 +1334,7 @@ export function makeCritters(W, opts = {}) {
         for (let off = -half; off <= half; off += 0.5) {
           if (age > 0.18 && hash(Math.floor(c / 3), Math.round(off), 72) < age * 1.2 - 0.1) continue;
           const x = Math.round(qx + 0.56 * off), y = Math.round(qy - 0.83 * off);
-          dot(x, y, age < 0.3 ? ((x + y) & 1 ? white : R.sea[5]) : age < 0.62 ? R.sea[5] : R.sea[4]);
+          dot(x, y, (sp && sp(x, y, t)) || (age < 0.3 ? ((x + y) & 1 ? white : R.sea[5]) : age < 0.62 ? R.sea[5] : R.sea[4]));
         }
       }
     }
@@ -1646,6 +1657,8 @@ export function makeCritters(W, opts = {}) {
       if (xa >= xb || ya >= yb) return;
       const shift = Math.floor(t * 46) % 240, far = R.sea[4], nearC = R.sea[5], white = R.white[1], tw = t * 4.6, ebb = ebbAt(t), CS = SEA.cs, sea4 = R.sea[4], sand0 = R.sand[0], sand1 = R.sand[1], wat3 = R.water[3], wat4 = R.water[4];
       const PH = SEA.ph, GATE = SEA.gate;
+      const sp = sparkle(0.03);
+      const flow = t * 6, wat5 = R.water[5]; SEAFX.sparks = SEAFX.chan = 0;
       for (let wy = ya; wy < yb; wy++) {
         const r = wy - SEA.y0, row = r * SEA.w, irow = (wy - oy) * VW - ox, { runs, glints } = seaRow(r);
         // Out in the open water only the glints change.
@@ -1656,14 +1669,14 @@ export function makeCritters(W, opts = {}) {
         for (let wx = x0; wx < x1; wx++, j++, i++) {
           const k = CS[j], cs = k ? k - 4 - ebb : 99;
           // Bared by the tide: wet sand, shining just above the water, ripple-marked higher up.
-          if (k >= 4 && cs < 0) { const f = FILM[j], c = CHAN[j]; fb[i] = c === 2 ? ((wx + 2 * wy) % 5 < 2 ? wat4 : wat3) : c === 1 || cs > -3 || (f & 15) > ((wx * 3 + wy * 5) & 7) ? ((wx + wy) & 1 ? sea4 : sand0) : f & 16 ? sand1 : sand0; if (cs > -4) { const w = up0(wx, wy, tw); if (cs > -w && (cs < -w + 1.3 || ((wx + wy) & 1))) fb[i] = white; } continue; }
+          if (k >= 4 && cs < 0) { const f = FILM[j], c = CHAN[j]; fb[i] = c === 2 ? (chanFleck(k, wx, wy, flow) ? wat5 : (wx + 2 * wy) % 5 < 2 ? wat4 : wat3) : c === 1 || cs > -3 || (f & 15) > ((wx * 3 + wy * 5) & 7) ? ((wx + wy) & 1 ? sea4 : sand0) : f & 16 ? sand1 : sand0; if (cs > -4) { const w = up0(wx, wy, tw); if (cs > -w && (cs < -w + 1.3 || ((wx + wy) & 1))) fb[i] = (sp && sp(wx, wy, t)) || white; } continue; }
           const gt = SEA.gate[j];
           if (gt && cs >= 8) { let p = SEA.ph[j] + shift; if (p >= 240) p -= 240; if (p < 22) fb[i] = gt === 2 ? nearC : far; continue; }
           if (!k || cs >= 8) continue;
           // A swell that reaches the beach runs up it and drains back, so the wash keeps time with the waves.
           const u = frac((7 * Math.sin(wx / 37 + wy / 61) + tw) / 24), surge = u < 0.2 ? u / 0.2 : 1 - (u - 0.2) / 0.8;
           const lace = 1.4 * Math.sin(wx / 7 + wy / 9), up = 0.4 + 3.2 * surge + lace * 0.5, out = 1.6 + 2.4 * surge + lace;
-          if (cs > -up && cs < out && (cs < -up + 1.3 || cs > out - 1.2 || ((wx + wy) & 1))) fb[i] = white;
+          if (cs > -up && cs < out && (cs < -up + 1.3 || cs > out - 1.2 || ((wx + wy) & 1))) fb[i] = (sp && sp(wx, wy, t)) || white;
         }
         }
       }

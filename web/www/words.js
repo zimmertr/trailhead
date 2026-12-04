@@ -782,7 +782,7 @@ export const W = {
     "squall": "Summit squall",
     "lens": "Lenticular cloud",
     "tumble": "Tumbleweed",
-    "devil": "Dust devil",
+    "devil": "Dust devil (Midday)",
     "star": "Shooting star (Dusk)",
     "sasquatch": "Sasquatch",
     "eyeshine": "Deer eyeshine (Dusk)",
