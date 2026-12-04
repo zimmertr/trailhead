@@ -122,3 +122,33 @@ test('a far bull answers the bugle and the orca behind follows a spyhop', async 
   await expect.poll(() => page.evaluate(() => (window as unknown as Sea).__crit.podDoes()[1]), { timeout: 4_000, intervals: [100] }).toBe('spyhop')
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: the rest of HOURS (ENGINE.md, Animals: an entry can make some acts come up more often, more, and all
+// of them, often, and widen or narrow an animal's range, roam). __crit.weights(i) says what the animal's next choice
+// would be by the hour it is now: its chance of each act, and its range. A bull elk beds more at midday and bugles
+// more in the evening; a sow bear keeps closer at midday and roams wider in the evening.
+test('the hour leans on what an animal does and how far it strays', async ({ page }) => {
+  type Weights = { hour: string; acts: Record<string, number>; range: number }
+  type Lean = { __crit: { items: { critter: string; sow?: boolean; does?: string[] }[]; weights: (i: number) => Weights | null }; __api: { setClock: (c: { t: number }) => void } }
+  const problems = await open(page, '/?homes=0&time=2')
+  const [elk, bear] = await page.evaluate(() => { const c = (window as unknown as Lean).__crit; return [c.items.findIndex((a) => a.critter === 'elk' && (a.does ?? []).includes('bugle')), c.items.findIndex((a) => a.sow)] })
+  expect(elk, 'a bull elk').toBeGreaterThanOrEqual(0)
+  expect(bear, 'a sow bear').toBeGreaterThanOrEqual(0)
+  const at = async (t: number, hour: string) => {
+    await page.evaluate((s) => (window as unknown as Lean).__api.setClock({ t: s }), t)
+    await expect.poll(() => page.evaluate((i) => (window as unknown as Lean).__crit.weights(i)?.hour, elk), { timeout: 10_000 }).toBe(hour)
+    return page.evaluate(([e, b]) => { const c = (window as unknown as Lean).__crit; return { elk: c.weights(e as number) as Weights, bear: c.weights(b as number) as Weights } }, [elk, bear])
+  }
+  const sum = (w: Weights) => Object.values(w.acts).reduce((s, v) => s + v, 0)
+  const morning = await at(2, 'morning'), midday = await at(120, 'midday'), evening = await at(230, 'evening')
+  // more: the bull beds more at midday, and bugles more in the evening, than in the morning.
+  expect(midday.elk.acts.bed).toBeGreaterThan((morning.elk.acts.bed ?? 0) * 2)
+  expect(evening.elk.acts.bugle).toBeGreaterThan((morning.elk.acts.bugle ?? 0) * 2)
+  // often: at midday and in the evening he takes up an act more often at all.
+  expect(sum(midday.elk)).toBeGreaterThan(sum(morning.elk) * 1.3)
+  expect(sum(evening.elk)).toBeGreaterThan(sum(morning.elk) * 1.3)
+  // roam: the sow's range is narrower at midday and wider in the evening.
+  expect(midday.bear.range).toBeLessThan(morning.bear.range * 0.8)
+  expect(evening.bear.range).toBeGreaterThan(morning.bear.range * 1.3)
+  expect(problems).toEqual([])
+})
