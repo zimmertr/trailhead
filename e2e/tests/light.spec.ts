@@ -132,3 +132,19 @@ test('flecks run down the rivers and down the beach channel at low tide', async 
   await expect.poll(async () => (await light(page)).chan, { timeout: 60_000 }).toBeGreaterThan(3)
   expect(problems).toEqual([])
 })
+
+// L7: the dust devil spins up only at midday, and its start button is greyed at any other hour, as the
+// debug panel greys every button whose event cannot happen now. At midday it starts and is seen.
+test('the dust devil comes only at midday, and is seen when started then', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0&time=250')
+  const can = () => page.evaluate(() => (window as unknown as { __api: { can: (n: string) => boolean } }).__api.can('devil'))
+  expect(await can()).toBe(false)
+  expect(await page.evaluate(() => window.__api.trigger('devil'))).toBe(false)
+  await page.goto('/?arrive=0&time=110')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await expect.poll(can, { timeout: 5_000 }).toBe(true)
+  expect(await page.evaluate(() => window.__api.trigger('devil'))).toBe(true)
+  await page.evaluate(() => window.__api.showEvent('devil'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __api: { saw: () => Set<string> } }).__api.saw().has('devil')), { timeout: 15_000 }).toBe(true)
+  expect(problems).toEqual([])
+})

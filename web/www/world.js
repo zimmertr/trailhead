@@ -1050,7 +1050,7 @@ export function makeWorld() {
       PAIR.lit += ((PAIR.on && env.ptr && !env.fixed ? 1 : 0) - PAIR.lit) * Math.min(1, dt * 9);
       if (PAIR.lit > 0.25) pairOutline(scr, ox, oy, R.white[PAIR.lit > 0.6 ? 1 : 0]);
       if (crit.sounds.length) { for (const name of crit.sounds) env.sfx(name); crit.sounds.length = 0; }
-      ev.draw(scr, ox, oy, t, env.mix || 0); life.draw(scr, ox, oy, t, env, DEBUG.clouds ? sky : null);
+      ev.draw(scr, ox, oy, t, env.mix || 0, env.hour); life.draw(scr, ox, oy, t, env, DEBUG.clouds ? sky : null);
       if (env.mix > 0.02) duskHills(fb, VW, VH, ox, oy, HLIT, gNow, env.mix, WARM);
       // Cloud shadows cross the meadow: everything under one goes a step darker, with a soft edge. Each is
       // cast by a small fair-weather cloud drifting above it (E5a), drawn after the mist.
