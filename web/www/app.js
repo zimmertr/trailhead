@@ -68,7 +68,7 @@ function showCard(id) {
   }
   $('card-egg').hidden = !pr; if (pr) $('card-egg').textContent = pr.clue;
   $('card-draft').hidden = !((c && c.draft) || (pr && false));
-  const go = $('card-go'); go.hidden = id === 'base-camp'; go.querySelector('span').textContent = pr ? UI.card.glissade : c.go || '';
+  const go = $('card-go'); go.hidden = go.parentElement.hidden = id === 'base-camp'; go.querySelector('span').textContent = pr ? UI.card.glissade : c.go || '';
   card.hidden = false; card.scrollTop = 0; audio.focus(1);
   setAddress(slugOf(id));
   audio.sfx(id === 'summit' ? 'summit' : pr ? 'flag' : 'stop');
