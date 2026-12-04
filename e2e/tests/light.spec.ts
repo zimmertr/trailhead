@@ -77,3 +77,16 @@ test('at Dusk his headlamp lights the ground ahead of him, standing, walking in 
   expect(await light(page)).toMatchObject({ pool: 0, cap: 0 })
   expect(problems).toEqual([])
 })
+
+// L3: the ferry's windows are glass in the lamp colours, which light at Dusk, and none are left in the old navy.
+test('the ferry\'s windows are in the lamp colours', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const counts = await page.evaluate(async () => {
+    const { ferry } = await import('/mapfauna.js'), { R } = await import('/core.js'), b = ferry()
+    let lamp = 0, navy = 0; for (const c of b.d) { if (R.lamp.includes(c)) lamp++; if (c === R.navy[1]) navy++ }
+    return { lamp, navy }
+  })
+  expect(counts.lamp).toBeGreaterThan(40)
+  expect(counts.navy).toBe(0)
+  expect(problems).toEqual([])
+})
