@@ -24,10 +24,18 @@ const tables = () => T || (T = {
 // frame 20 to 28 ms on a phone four times slower than this machine, and it was dropped).
 (typeof requestIdleCallback === 'function' ? requestIdleCallback : f => setTimeout(f, 300))(() => tables());
 
+// How much of each weather the helpers drew in the last frame, for the browser suite (round 8, K5), as window.__light
+// counts the headlamp's pixels: rain, the streaks; fog, the rows veiled or misted and the cloud sea's columns; snow,
+// the flakes and the rows of a snowy veil; banner, the spindrift's streaks; shade, the rows a cloud's shadow crossed.
+// Numbers only: pixel.js sets them back to 0 as each frame starts, and the forest adds its own rain and fog.
+export const DREW = { rain: 0, fog: 0, snow: 0, banner: 0, shade: 0 };
+if (typeof window !== 'undefined') window.__weather = DREW;
+
 // Rain: steep streaks leaning a little east, as the forest's.
 export function rain(scr, t, k) {
   if (k <= 0.02) return;
   const { VW, VH, fb } = scr, S = tables().rain, n = Math.round(VW * VH / 520 * k), H = VH + 30, W = VW + 30;
+  DREW.rain += n;
   for (let i = 0; i < n; i++) {
     const sp = 300 + 120 * hash(i, 1, 4070), len = 4 + (hash(i, 2, 4070) * 5 | 0), fall = t * sp / H + hash(i, 3, 4070), y0 = frac(fall) * H - 15;
     const x0 = hash(i, Math.floor(fall), 4074) * W - 15 + y0 * 0.16;
@@ -52,6 +60,7 @@ export function rings(scr, t, k, y0, y1, wet) {
 export function veil(scr, k, y0 = 0, y1 = scr.VH, snowy = false) {
   if (k <= 0.01) return;
   const { VW, VH, fb } = scr, V = tables()[snowy ? 'grey' : 'veil'], L = Math.min(1, k) * V.length;
+  DREW[snowy ? 'snow' : 'fog'] += Math.max(0, Math.min(VH, y1) - Math.max(0, y0));
   for (let y = Math.max(0, y0); y < Math.min(VH, y1); y++) { const row = y * VW; for (let x = 0; x < VW; x++) { const l = Math.min(V.length, Math.floor(L + bayer(x, y))); if (l > 0) fb[row + x] = V[l - 1][fb[row + x]]; } }
 }
 
@@ -60,6 +69,7 @@ export function veil(scr, k, y0 = 0, y1 = scr.VH, snowy = false) {
 export function mist(scr, t, k, y, h) {
   if (k <= 0.02) return;
   const { VW, VH, fb } = scr, V = tables().veil;
+  DREW.fog += 2 * h;
   for (let r = Math.max(0, y - h); r < Math.min(VH, y + h); r++) {
     const row = r * VW, lie = 1 - Math.abs(r - y) / h, ph = r * 0.9 + t * 0.6;
     for (let x = 0; x < VW; x++) {
@@ -74,6 +84,7 @@ export function mist(scr, t, k, y, h) {
 export function cloudSea(scr, t, k, top, bot) {
   if (k <= 0.03) return;
   const { VW, VH, fb } = scr, W = tables().white, lvl = lerp(bot, top, clamp(k * 1.3, 0, 1));
+  DREW.fog += VW;
   for (let x = 0; x < VW; x++) {
     const h = Math.round(lvl + 4 * Math.sin((x + t * 1.7) / 29) + 2.5 * Math.sin((x - t * 1.1) / 11 + 2) + 1.5 * Math.sin(x / 5 + t * 0.4));
     for (let y = Math.max(0, h); y < Math.min(VH, bot); y++) {
@@ -88,6 +99,7 @@ export function cloudSea(scr, t, k, top, bot) {
 export function flurry(scr, t, k, lean = 1) {
   if (k <= 0.02) return;
   const { VW, VH, fb } = scr, F = tables().flake, n = Math.round(VW * VH / 380 * k), W = VW + 20, H = VH + 20;
+  DREW.snow += n;
   for (let i = 0; i < n; i++) {
     const x = Math.round(((hash(i, 1, 4078) * W + lean * t * (45 + 60 * hash(i, 2, 4078)) + 5 * Math.sin(t * 2.1 + i)) % W + W) % W) - 10;
     const y = Math.round((hash(i, 3, 4078) * H + t * (20 + 30 * hash(i, 4, 4078)) + 3 * Math.sin(t * 1.3 + i * 2)) % H) - 10;
@@ -103,6 +115,7 @@ export function flurry(scr, t, k, lean = 1) {
 export function spindrift(scr, t, k, src, len, dir = 1) {
   if (k <= 0.03 || !src.length) return;
   const { VW, VH, fb } = scr, F = tables().flake, n = Math.round(44 * src.length * Math.min(1, k));
+  DREW.banner += n;
   for (let i = 0; i < n; i++) {
     const [sx, sy] = src[i % src.length], a = frac(t * (0.5 + 0.4 * hash(i, 1, 4079)) + hash(i, 2, 4079)), far = a * len * (0.55 + 0.45 * hash(i, 3, 4079));
     const x = Math.round(sx + dir * far), y = Math.round(sy - 1 - far * (0.34 * hash(i, 4, 4079) - 0.08) + 2 * a * Math.sin(t * 5 + i));
@@ -115,6 +128,7 @@ export function spindrift(scr, t, k, src, len, dir = 1) {
 // leaning as the ground comes nearer. u runs from 1 (coming in at the left) to -1 (gone off the right).
 export function shadow(scr, u, y0, y1) {
   const { VW, VH, fb } = scr, half = VW * 0.3, cx = VW * (0.5 - u * 0.95);
+  DREW.shade += Math.max(0, Math.min(VH, y1) - Math.max(0, y0));
   for (let y = Math.max(0, y0); y < Math.min(VH, y1); y++) {
     const mid = cx + (y - y0) * 0.7, w = half * (0.8 + 0.2 * Math.sin(y / 17 + 1)), row = y * VW;
     for (let x = Math.max(0, Math.round(mid - w)); x < Math.min(VW, Math.round(mid + w)); x++) { const d = Math.abs(x - mid) / w; if (d < 0.86 || ((x + y) & 1)) fb[row + x] = SHADE[fb[row + x]]; }

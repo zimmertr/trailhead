@@ -9,6 +9,7 @@ import { elk, sasquatch, jay, slug, owl } from './fauna.js';
 import { makeRunner, sideFig } from './tj.js';
 import { NAMES } from './content.js';
 import { BOW } from './life.js';
+import { DREW } from './weather.js';
 import { paintMonolith, faceSnow, MW as PMW, MH as PMH, TOPY as PTOPY } from './monolith.js';
 
 // DOWN: how far below the trail the floor is painted. A tall, narrow window sees further down it than a
@@ -420,12 +421,14 @@ function farLayer(S, seed, o) {
 function fogVeil(scr, k, V) {
   if (k <= 0.01) return;
   const { VW, VH, fb } = scr, L = k * V.length;
+  DREW.fog += VH;
   for (let y = 0; y < VH; y++) { const row = y * VW; for (let x = 0; x < VW; x++) { const l = Math.min(V.length, Math.floor(L + bayer(x, y))); if (l > 0) fb[row + x] = V[l - 1][fb[row + x]]; } }
 }
 // The rain under the canopy: streaks falling steep and fast, leaning a little east, each one a colour of its
 // own over what it crosses (pale over dark, grey over pale: S), and rings opening where drops hit the stream.
 function rainfall(scr, camX, base, t, k, S) {
   const { VW, VH, fb } = scr, n = Math.round(VW * VH / 520 * k), H = VH + 30, W = VW + 30;
+  DREW.rain += n;
   for (let i = 0; i < n; i++) {
     const sp = 300 + 120 * hash(i, 1, 4070), len = 4 + (hash(i, 2, 4070) * 5 | 0), y0 = frac(t * sp / H + hash(i, 3, 4070)) * H - 15;
     const x0 = ((hash(i, 4, 4070) * W - camX * 1.25 + y0 * 0.16) % W + W) % W - 15;
