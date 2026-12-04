@@ -208,11 +208,16 @@ const shows = async (page: Page, words: Said) => (await page.evaluate(() => (win
 const doneKept = async (page: Page) => Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('trailhead.done') ?? '{}')) as object).sort()
 // The board's cell for a place: what it says beside the place's name.
 const boardSays = (page: Page, name: string) => page.locator('#sheet .board div').filter({ has: page.getByText(name, { exact: true }) }).locator('dd')
+// The flag sound (window.__sfx keeps the last 50 effects asked for, with the sound on or off): played is how many
+// times it has been asked for since unheard() last emptied the list.
+type Heard = { __sfx: string[] }
+const unheard = (page: Page) => page.evaluate(() => { (window as unknown as Heard).__sfx.length = 0 })
+const flags = (page: Page) => page.evaluate(() => (window as unknown as Heard).__sfx.filter((n) => n === 'flag').length)
 
 // Every route walked end to end at eight times the pace (PRD, the routes): each stop's card comes up as he reaches
 // it and its button sends him on, the West Ridge holds him at the belay until Space, and the route finishes: he is
 // home at the junction, the route is kept as done, its tag on the map is marked and the board says the flag is
-// flying. The clock is held at Day first, so the find that comes with the Dusk sky cannot take the toast that says
+// flying, and the flag sound plays once. The clock is held at Day first, so the find that comes with the Dusk sky cannot take the toast that says
 // to press Space. Nothing else in the suite finishes a route. Round 8, K5.
 for (const route of ['lake', 'stack'] as const) {
   test(`the ${route} route walked end to end: each stop's card as he reaches it, and home with the flag up`, async ({ page }) => {
@@ -221,6 +226,7 @@ for (const route of ['lake', 'stack'] as const) {
     const words = await said(page)
     await page.locator('#b-dusk').click()
     await expect.poll(() => page.evaluate(() => (window.__api as unknown as { clock: () => { mode: string } }).clock().mode)).toBe('day')
+    await unheard(page)
     await page.locator(`#signs [data-route="${route}"]`).click()
     await expect.poll(async () => (await info(page))?.running, { timeout: 10_000 }).toBe(true)
     expect((await info(page))?.route).toBe(route)
@@ -230,6 +236,7 @@ for (const route of ['lake', 'stack'] as const) {
     const met = await walkOn(page, words, async () => (await doneKept(page)).includes(route) && JSON.stringify(await where(page)) === JSON.stringify({ route: 'lake', p: 0, scene: 'world' }))
     expect(met).toEqual(stops)
     expect(await doneKept(page)).toEqual([route])
+    expect(await flags(page), 'the flag sound').toBe(1)
     await expect(page.locator('#names .name.done')).toHaveText([words.dest[route]!])
     await page.keyboard.press('KeyC')
     await expect(boardSays(page, words.board[`${route}Name`]!)).toHaveText(words.board[route]!)
@@ -239,7 +246,8 @@ for (const route of ['lake', 'stack'] as const) {
 
 // The Spires walked end to end: up the trail to base camp, whose card is the end of the walk, then the last of
 // the summits on its menu climbed and the glissade back down, which finishes it: he is at camp, the summit and the
-// Spires are kept as done, the summit's tag at camp is marked and the board counts one summit. Round 8, K5.
+// Spires are kept as done, the flag sound plays once (the summit's card has its own before it), the summit's
+// tag at camp is marked and the board counts one summit. Round 8, K5.
 test('the Spires walked end to end: to base camp, a summit climbed, and back at camp with the flag up', async ({ page }) => {
   test.setTimeout(120_000)
   const problems = await open(page, '/?speed=8&arrive=0')
@@ -252,10 +260,13 @@ test('the Spires walked end to end: to base camp, a summit climbed, and back at 
   expect(await walkOn(page, words, camp)).toEqual([])
   await page.locator('#card-menu .plank', { hasText: words.projects[last]! }).click()
   await expect.poll(async () => (await where(page)).route, { timeout: 10_000 }).toBe(`spire:${last}`)
-  const stops = await shows(page, words)
-  expect(await walkOn(page, words, async () => (await camp()) && (await doneKept(page)).length > 0)).toEqual(stops)
-  expect(stops).toEqual([words.projects[last]])
+  expect(await shows(page, words)).toEqual([words.projects[last]])
+  await expect(page.locator('#card-title')).toHaveText(words.projects[last]!, { timeout: 60_000 })
+  await expect(page.locator('#card-go')).toBeVisible()
+  await unheard(page)
+  expect(await walkOn(page, words, async () => (await camp()) && (await doneKept(page)).length > 0)).toEqual([words.projects[last]])
   expect(await doneKept(page)).toEqual([`spire:${last}`, 'spires'])
+  expect(await flags(page), 'the flag sound').toBe(1)
   await expect.poll(async () => (await where(page)).scene, { timeout: 10_000 }).toBe('camp')
   await expect(page.locator('#names .name.done')).toHaveText([words.projects[last]!])
   await page.keyboard.press('KeyC')
