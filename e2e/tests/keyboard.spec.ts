@@ -165,3 +165,81 @@ test('under reduced motion the view does not tour the map, and a scene changes w
   expect(problems).toEqual([])
   await page.close()
 })
+
+// How fast he goes along the route, in the share of it a second, read by the page over most of a second.
+const pace = (page: Page) => page.evaluate(() => new Promise<number>((done) => {
+  const a = window.__api as unknown as { progress: () => number }, p0 = a.progress(), t0 = performance.now()
+  setTimeout(() => done((a.progress() - p0) / ((performance.now() - t0) / 1000)), 800)
+}))
+
+// Round 8, K5: every key the Keys sheet lists does what the sheet says. Space does nothing until a destination is
+// picked, then starts and stops him, and held it doubles his pace; the arrows and A and D jump between milestones,
+// Up and Down and W and S start and stop him; M or Escape is the trail map; T steps the clock through Auto, Day and
+// Dusk; N opens the music; + and - zoom the map; Escape also closes the debug panel. Each button in the top bar names
+// its key in its title. The whole visit by keyboard used only some of these.
+test('each key on the Keys sheet does what it says', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?arrive=0')
+  type Api = { __api: { stops: () => { id: string; at: number }[] } }
+  const now = async () => (await info(page)) as unknown as { p: number; running: boolean; S: number }
+  const theme = await page.evaluate(async () => ((await import(new URL('./content.js', location.href).href)) as { UI: { theme: Record<string, string> } }).UI.theme)
+  // Nothing picked yet: Space does not set him off.
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(400)
+  expect((await now()).running, 'Space before a destination is picked').toBe(false)
+  for (const [id, key] of [['b-map', 'M'], ['b-track', 'N'], ['b-dusk', 'T'], ['b-help', 'K'], ['b-debug', '`'], ['b-page', 'P']]) expect(await page.locator(`#${id}`).getAttribute('title'), id).toContain(`(${key})`)
+  const clock = page.locator('#b-dusk span')
+  await expect(clock).toHaveText(theme.auto ?? '')
+  for (const mode of ['day', 'dusk', 'auto']) { await page.keyboard.press('KeyT'); await expect(clock).toHaveText(theme[mode] ?? '') }
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeHidden()
+  await page.keyboard.press('Backquote')
+  await expect(page.locator('#debug')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#debug')).toBeHidden()
+  await expect(page.locator('#sheet'), 'Escape that closed the debug panel opens nothing').toBeHidden()
+  const S = (await now()).S
+  await page.keyboard.press('Equal')
+  await expect.poll(async () => (await now()).S, { timeout: 10_000 }).toBeGreaterThan(S)
+  const bigger = (await now()).S
+  await page.keyboard.press('Minus')
+  await expect.poll(async () => (await now()).S, { timeout: 10_000 }).toBeLessThan(bigger)
+  // The first key asks for the sound; where the browser has not started it yet, N's first press is that ask.
+  await page.keyboard.press('KeyN')
+  if (await page.locator('#music').isHidden()) await page.keyboard.press('KeyN')
+  await expect(page.locator('#music')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#music')).toBeHidden()
+  // On a route.
+  await page.goto(`${origin}/?route=lake&arrive=0`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  for (const [go, halt] of [['KeyW', 'KeyS'], ['ArrowUp', 'ArrowDown']] as [string, string][]) {
+    await page.keyboard.press(go)
+    await expect.poll(async () => (await now()).running, { message: go }).toBe(true)
+    await page.keyboard.press(halt)
+    await expect.poll(async () => (await now()).running, { message: halt }).toBe(false)
+  }
+  await page.keyboard.press('Space')
+  await expect.poll(async () => (await now()).running).toBe(true)
+  const tapped = await pace(page)
+  await page.keyboard.press('Space')
+  await expect.poll(async () => (await now()).running).toBe(false)
+  await page.keyboard.down('Space')
+  await page.waitForTimeout(500)
+  const held = await pace(page)
+  await page.keyboard.up('Space')
+  expect(held / tapped, `his pace with Space held (${held.toFixed(4)}) against tapped (${tapped.toFixed(4)})`).toBeGreaterThan(1.5)
+  expect((await now()).running, 'let go, he carries on').toBe(true)
+  await page.keyboard.press('KeyS')
+  await expect.poll(async () => (await now()).running).toBe(false)
+  // The milestones, forward and back.
+  const at = (await page.evaluate(() => (window as unknown as Api).__api.stops())).map((s) => s.at)
+  expect(at.length).toBeGreaterThanOrEqual(3)
+  for (const [key, want] of [['KeyD', at[0]], ['ArrowRight', at[1]], ['KeyA', at[0]], ['ArrowRight', at[1]], ['ArrowLeft', at[0]]] as [string, number][]) {
+    await page.keyboard.press(key)
+    await expect.poll(async () => (await now()).p, { timeout: 20_000, message: key }).toBeCloseTo(want, 6)
+  }
+  expect(problems).toEqual([])
+})
