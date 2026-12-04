@@ -268,6 +268,21 @@ function breeze(x, y, t, amt) {
 // ---------------------------------------------------------------------------------------------
 // The screen: a frame of palette indices at whole-pixel scale, and the table that colours it.
 
+// The window in device pixels, and the pixel size that suits it (S0), which every scene but the zoomed map is drawn
+// at. A scene can make what it needs for that size before it is first drawn (round 8, K2).
+export function windowPx() {
+  const dpr = window.devicePixelRatio || 1, Wd = Math.round(innerWidth * dpr), Hd = Math.round(innerHeight * dpr);
+  return { Wd, Hd, S0: Math.max(1, Math.min(Math.floor(Hd / 290), Math.floor(Wd / 280))) };
+}
+// Runs f when the browser is idle, with how many milliseconds are left (dl.timeRemaining()), for work that is made
+// ahead a little at a time (round 8, K2). A page that is never idle (a slow phone drawing the map) runs it within half
+// a second all the same, with nothing left, so f does at least one piece each time. WebKit has no
+// requestIdleCallback, so there it is a short timer that leaves 8 ms.
+export function whenIdle(f) {
+  if (typeof requestIdleCallback === 'function') return requestIdleCallback(f, { timeout: 500 });
+  setTimeout(() => { const t0 = performance.now(); f({ timeRemaining: () => Math.max(0, 8 - (performance.now() - t0)) }); }, 50);
+}
+
 class Screen {
   // With a size given it is a still picture of that many pixels, not the window.
   constructor(canvas, fixed = null) {
@@ -275,9 +290,9 @@ class Screen {
     this.lut = new Uint32Array(256); this.lastLut = -1; this.resize();
   }
   resize() {
-    const dpr = window.devicePixelRatio || 1, Wd = Math.round(innerWidth * dpr), Hd = Math.round(innerHeight * dpr);
+    const dpr = window.devicePixelRatio || 1, { Wd, Hd, S0: s0 } = windowPx();
     // S0 is the pixel size that suits the window. A scene may ask for bigger or smaller pixels (`want`): the map does, to zoom.
-    const S0 = this.S0 = this.fixed ? 1 : Math.max(1, Math.min(Math.floor(Hd / 290), Math.floor(Wd / 280)));
+    const S0 = this.S0 = this.fixed ? 1 : s0;
     const S = this.S = this.fixed ? 1 : this.want || S0;
     const VW = this.VW = this.fixed ? this.fixed[0] : Math.ceil(Wd / S), VH = this.VH = this.fixed ? this.fixed[1] : Math.ceil(Hd / S);
     // The frame and the canvas are kept at the largest size asked for so far (capW by capH) and only their

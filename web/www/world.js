@@ -54,6 +54,13 @@ function openFrame(T, boxes, names, VW, VH, WW, WH, bar, sign) {
 // Proficiency Peak in the middle, Sideproject Spires on the right. The ground itself, every biome and
 // everything rooted in it, comes from land.js; this file adds what moves and what is clicked.
 
+// Low tide is observed when a spot of the flat it bares by the big pool is in the clear view, with no margin
+// (round 8, K2: the pool's middle with a margin of -60 counted it from 60 pixels off screen). The spots are the
+// pool's middle and the ground round it that the pool's own rule found bared at low water (BIG in critters.js).
+function tideSeen(scr, p, ox, oy) {
+  for (const [dx, dy] of [[0, 0], [-p.rx - 3, 0], [p.rx + 3, 0], [0, -p.ry - 3], [0, p.ry + 5]]) if (inClear(scr, p.x + dx - ox, p.y + dy - oy, 0)) return true;
+  return false;
+}
 const KM = 0.008; // kilometres per pixel along a trail, for the sign's distances
 const RUN = 78; // pixels a second
 
@@ -545,6 +552,11 @@ export function makeWorld() {
   // fairOff: how far the debug panel has moved the first of them on, to bring its shadow over a spot (E1).
   let fairOff = 0;
   const fairX = (k, t) => ((k * 310 + t * (5 + k * 1.3) + (k ? 0 : fairOff)) % (WW + 300)) - 150;
+  // On the map the Shade button also brings the first cloud to the row he stands on (round 8, K2: its shadow kept to the
+  // cloud's own row, so it seldom reached him). It keeps that row until it next goes off the east edge of the map.
+  let fairRow = null;
+  const fairLap = t => Math.floor((t * 5 + fairOff) / (WW + 300)), fairY = (k, t) => (k === 0 && fairRow && fairLap(t) === fairRow.lap ? fairRow.y : FAIR[k].y);
+  const shadeOn = (spot, t) => { fairRow = { y: Math.round(spot[1]), lap: fairLap(t) }; };
   let lastHere = { x: T.x, y: T.y };
   // Where each side scene's country is on the map, for the weather over it (sky): the lake's west shore, and
   // the ends of the peak's trail and of the Spires'.
@@ -889,7 +901,7 @@ export function makeWorld() {
       // A gust that reaches the spot now; the first fair-weather cloud, moved to just west of it so that its
       // shadow comes over; and a clear sky: the marine layer gone and the squall over.
       if (name === 'gustnow') { askGust(spot[0], spot[1], t); return true; }
-      if (name === 'shade') { const span = WW + 300, want = spot[0] - 8 - FAIR[0].cw * 1.4 + 150; fairOff = ((want - t * 5) % span + span) % span; return true; }
+      if (name === 'shade') { const span = WW + 300, want = spot[0] - 8 - FAIR[0].cw * 1.4 + 150; fairOff = ((want - t * 5) % span + span) % span; if (!PLACE[place]) shadeOn(spot, t); return true; }
       if (name === 'clear') { const s = weather(t).s; if (s < RAIN.gone) rainAhead += RAIN.gone + 1 - s; if (AVA.squall >= 0) AVA.squall = t - SQ.end; return true; }
       if (name === 'shower') { const n = Math.floor((t + rainAhead + RAIN.cycle - 10) / RAIN.cycle) + 1; rainAhead = n * RAIN.cycle - t - RAIN.cycle + 10; return true; }
       // An avalanche now: on a face still under snow, picked at random (any face, covered again first, if none
@@ -1034,9 +1046,9 @@ export function makeWorld() {
       // Cloud shadows cross the meadow: everything under one goes a step darker, with a soft edge. Each is
       // cast by a small fair-weather cloud drifting above it (E5a), drawn after the mist.
       for (let k = 0; DEBUG.clouds && k < 4; k++) {
-        const { cw, chh } = FAIR[k], cxw = fairX(k, t) + 8, cyw = FAIR[k].y;
+        const { cw, chh } = FAIR[k], cxw = fairX(k, t) + 8, cyw = fairY(k, t);
         const y0 = Math.max(0, Math.round(cyw - chh - oy)), y1 = Math.min(VH - 1, Math.round(cyw + chh - oy)), x0 = Math.max(0, Math.round(cxw - cw - ox)), x1 = Math.min(VW - 1, Math.round(cxw + cw - ox));
-        for (let y = y0; y <= y1; y++) { const wy = y + oy; if (wy < 560) continue; for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) { const wy = y + oy; for (let x = x0; x <= x1; x++) {
           const nx = (x + ox - cxw) / cw, ny = (wy - cyw) / chh, d = nx * nx + ny * ny + 0.22 * Math.sin(nx * 7 + k) * Math.sin(ny * 5 + k * 2);
           if (d < 0.82 || (d < 1 && ((x + ox + wy) & 1))) { const i = y * VW + x; fb[i] = SHADE[fb[i]]; }
         } }
@@ -1049,10 +1061,10 @@ export function makeWorld() {
       if (DEBUG.clouds && sky.rain > 0.02) drizzle(scr, ox, oy, t, sky, W.fog, W.deck, frontAt, STREAK);
       // The conditions board's weather, the tide and the cats, when they are in the view (round 8, F2).
       if (DEBUG.clouds && frontAt(oy + VH / 2, sky) > ox + 40) { if (sky.deck > 0.5) saw('marine'); if (sky.rain > 0.5) saw('rain'); }
-      { const p = crit.findPool(t); if (p && inClear(scr, p.x - ox, p.y - oy, -60)) saw('tide'); }
+      { const p = crit.findPool(t); if (p && tideSeen(scr, p, ox, oy)) saw('tide'); }
       if (kit.items().some(c => inClear(scr, c.x - ox, c.y - oy))) saw('cats');
       if (DEBUG.clouds && sky.drip > 0.02) drip(scr, ox, oy, t, sky, DRIPS, frontAt);
-      if (DEBUG.clouds) { for (let k = 0; k < 4; k++) scr.blit(FAIR[k].bm, Math.round(fairX(k, t)) - FAIR[k].bm.ox - ox, FAIR[k].y - FAIR_ALT - FAIR[k].bm.oy - oy); }
+      if (DEBUG.clouds) { for (let k = 0; k < 4; k++) scr.blit(FAIR[k].bm, Math.round(fairX(k, t)) - FAIR[k].bm.ox - ox, fairY(k, t) - FAIR_ALT - FAIR[k].bm.oy - oy); }
       kit.drawOver(scr, ox, oy, t);
       if (env.mix > 0.5) for (const g of tentGlow) { scr.put(g.b, g.x - ox, g.y - oy, false); for (let dx = -7; dx <= 7; dx++) for (let dy = 1; dy <= 2; dy++) if (bayer(g.x + dx, g.y + dy) < 0.4 * (1 - Math.abs(dx) / 8) * smooth(0.5, 0.8, env.mix)) scr.set(g.x + dx - ox, g.y + dy - oy, R.lamp[0]); }
       headlamps(scr, ox, oy, t, env.mix);
