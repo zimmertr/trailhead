@@ -145,6 +145,34 @@ test('every map animal has five things to do and keeps the engine rules through 
   }
 })
 
+// Round 8, K5: web/ENGINE.md's order: a click steps a walker to the next of its five things, and after the last
+// comes the first again. An elk cow, whose five can be done anywhere in her meadow, is clicked six times with the
+// game's clock stopped (speed=0), so nothing she takes up by herself comes between, and what she is doing after
+// each click is read off her: grazing, looking up (as she does to bark), lying down, or walking off at a trot.
+test('a click steps a walker through its five things in order, and round to the first again', async ({ page }) => {
+  type Animal = { critter: string; walker?: boolean; does?: string[]; mum?: unknown; turn?: number; st: string; act?: string; x: number; y: number }
+  type Crit = { __crit: { items: Animal[]; click: (id: string, x: number, y: number, t: number) => unknown }; __api: { now: () => number } }
+  const problems = await open(page, '/?homes=0&speed=0&arrive=0')
+  const i = await page.evaluate(() => (window as unknown as Crit).__crit.items.findIndex((a) => a.critter === 'elk' && !!a.does?.includes('bark')))
+  expect(i, 'an elk cow on the map').toBeGreaterThanOrEqual(0)
+  const does = await page.evaluate((n) => (window as unknown as Crit).__crit.items[n]?.does ?? [], i)
+  expect(does).toEqual(['graze', 'look', 'bed', 'bark', 'trot'])
+  const shows: Record<string, string> = { graze: 'graze', look: 'look', bark: 'look', bed: 'act:bed', trot: 'walk' }
+  const seen: [string, string][] = []
+  for (let k = 0; k < 6; k++) {
+    seen.push(await page.evaluate((n) => {
+      const w = window as unknown as Crit, a = w.__crit.items[n] as Animal
+      w.__crit.click(`animal:${n}`, a.x, a.y - 4, w.__api.now())
+      return [a.does?.[a.turn ?? -1] ?? '', a.st === 'act' ? `act:${a.act}` : a.st]
+    }, i))
+    await page.waitForTimeout(200)
+  }
+  const first = does.indexOf(seen[0]?.[0] ?? '')
+  expect(first).toBeGreaterThanOrEqual(0)
+  expect(seen).toEqual(Array.from({ length: 6 }, (_, k) => { const name = does[(first + k) % 5] as string; return [name, shows[name]] }))
+  expect(problems).toEqual([])
+})
+
 test('the homes the dice draw keep the engine rules and leave an animal to click', async ({ page }) => {
   for (const seed of [1, 2, 3, 4]) {
     const problems = await open(page, `/?homes=${seed}`)
