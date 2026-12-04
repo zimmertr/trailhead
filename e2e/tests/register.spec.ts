@@ -307,3 +307,40 @@ test('the register is signed once all three are done, and the entry stays', asyn
   await expect(right.locator('.hand').filter({ has: page.locator('.who', { hasText: /^Mel$/ }) }).locator('.pending')).toHaveCount(1)
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: finishing the last of the three tells the visitor once that the register is theirs to sign, and keeps
+// that it has told them (trailhead.told), so finishing again on another visit says nothing; after Clear my flags it
+// is told again. A Spires summit is finished by stepping past it with the arrow key, as the keyboard does.
+test('finishing all three says so once, and again after Clear my flags', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => { if (localStorage.getItem('trailhead.done') === null) localStorage.setItem('trailhead.done', JSON.stringify({ lake: true, stack: true })) })
+  const problems = await open(page, '/#sideproject-spires/bluebird')
+  const w = await said(page)
+  const finish = async () => {
+    await expect(page.locator('#card-title')).toHaveText(w.bluebird, { timeout: 20_000 })
+    await page.keyboard.press('ArrowRight')
+    await expect(page.locator('#card-title')).toHaveText(w.camp, { timeout: 20_000 })
+    expect(JSON.parse((await stored(page, 'trailhead.done')) ?? '{}')).toMatchObject({ 'spire:bluebird': true, spires: true })
+  }
+  await finish()
+  await expect(page.locator('#toast')).toHaveText(w.allDone)
+  expect(await stored(page, 'trailhead.told')).toBe('1')
+  // Another visit, finished again: nothing is said.
+  await page.reload()
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.evaluate(() => { location.hash = 'sideproject-spires/bluebird' })
+  await finish()
+  await page.waitForTimeout(500)
+  await expect(page.locator('#toast')).not.toHaveText(w.allDone)
+  // Cleared, and all three finished again: it is said again.
+  await page.locator('#b-map').click()
+  await page.locator('#sheet .side .plank', { hasText: w.clear }).click()
+  await expect(page.locator('#toast')).toHaveText(w.cleared)
+  expect(await stored(page, 'trailhead.told')).toBeNull()
+  await page.evaluate(() => (window.__api as unknown as { mark: (l: string[]) => void }).mark(['lake', 'stack']))
+  await page.evaluate(() => { location.hash = 'sideproject-spires/bluebird' })
+  await finish()
+  await expect(page.locator('#toast')).toHaveText(w.allDone)
+  expect(await stored(page, 'trailhead.told')).toBe('1')
+  expect(problems).toEqual([])
+})
