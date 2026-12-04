@@ -1,7 +1,7 @@
 // The opening and the routes (round 8, K1): he runs in as the page opens, every route draws,
 // the lake's scenes load as he needs them, he carries on up the Spires' trail when sent on, and the off-route page.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, scrub, watch } from './support.ts'
+import { open, info, scrub, watch, spotOf } from './support.ts'
 
 // The words the tests compare against, read from the game's own tables in the page (round 8, K5): each card's
 // title by its id, each summit's name, the route bar's home button on the map and on a climb, the lines a scene
@@ -137,6 +137,46 @@ test('the Trailhead button takes him home from part way up a route, and to camp 
   await expect(page.locator('#card-menu .plank')).toHaveCount(words.order.length + 1)
   await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).toBe('camp')
   await expect(page.locator('#home')).toHaveText(words.home[0]!)
+  expect(problems).toEqual([])
+})
+
+// Base camp is the Spires' one choice: its card is a menu of the six summits and the way out. A summit's plank sets
+// off up it, and the glissade from the top lands him back at camp, where the plank says climbed, the summit's tag
+// is marked done and the climb is kept in the browser. A summit's name tag and the summit drawn at camp start a
+// climb too, and Walk out takes him down the trail to the Trailhead. Round 8, K5.
+test('base camp: its menu climbs a summit, the glissade lands back at camp marked climbed, and Walk out goes home', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?speed=8&arrive=0#sideproject-spires')
+  const words = await said(page), [first, second] = words.order as [string, string]
+  const name = (id: string) => words.projects[id]!
+  const title = page.locator('#card-title'), menu = page.locator('#card-menu .plank'), route = async () => (await where(page)).route
+  const atCamp = async () => { await expect(page.locator('#card')).toBeVisible({ timeout: 30_000 }); await expect(title).toHaveText(words.cards['base-camp']!, { timeout: 30_000 }); await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).toBe('camp') }
+  await atCamp()
+  await expect(menu).toHaveText([...words.order.map(name), words.walkOut])
+  await menu.filter({ hasText: name(first) }).click()
+  await expect.poll(route, { timeout: 5_000 }).toBe(`spire:${first}`)
+  await expect(title).toHaveText(name(first), { timeout: 60_000 })
+  await page.locator('#card-go').click()
+  await atCamp()
+  await expect(menu.filter({ hasText: name(first) }).locator('small')).toHaveText(words.climbed)
+  await expect(menu.filter({ hasText: name(second) }).locator('small')).toHaveText('')
+  expect(Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('trailhead.done') ?? '{}')) as object).sort()).toEqual([`spire:${first}`, 'spires'])
+  await expect(page.locator('#names .name.done')).toHaveText([name(first)])
+  // The next summit's name tag sets off up it; the route bar's Camp button brings him back.
+  await page.locator('#names .name', { hasText: name(second) }).click()
+  await expect.poll(route, { timeout: 5_000 }).toBe(`spire:${second}`)
+  await page.locator('#home').click()
+  await atCamp()
+  // A summit drawn at camp answers a click by setting off up it.
+  let spot: [number, number] | null = null
+  await expect.poll(async () => (spot = await spotOf(page, 'spire:')), { timeout: 10_000 }).not.toBeNull()
+  await page.mouse.click(spot![0], spot![1])
+  await expect.poll(route, { timeout: 5_000 }).toMatch(/^spire:/)
+  await page.locator('#home').click()
+  await atCamp()
+  await menu.filter({ hasText: words.walkOut }).click()
+  await expect.poll(route, { timeout: 5_000 }).toBe('spires-home')
+  await expect.poll(() => where(page), { timeout: 30_000 }).toEqual({ route: 'lake', p: 0, scene: 'world' })
   expect(problems).toEqual([])
 })
 
