@@ -66,15 +66,21 @@ export function drawLens(scr, sx, sy, t, k = 1, ox = 0, oy = 0) {
 // point of it the dice pick. start(k, t) is a start button: a start time of its own, which runs once and
 // then gives way to the clock again. now(k, t) says which one of event k is on at t and how far into it:
 // [number, seconds in], or null.
+// Whether one may happen (its ok, which can read the hour or the light) is asked once, the first time it is
+// met, and the answer holds to its end (round 8, K6): the hour and the light run on the world's clock, not on
+// this one, and a dust devil asked on every frame popped in at full height as midday began and vanished
+// whole as it ended. So each plays out whole or not at all. A start from a button was asked at the press.
 export function makeClock(EV) {
-  const manual = {};
+  const manual = {}, metN = {}, metOk = {};
   return {
     start(k, t) { manual[k] = t; },
     now(k, t) {
       const e = EV[k];
       if (manual[k] !== undefined) { const s = t - manual[k]; if (s >= 0 && s < e.dur) return [manual[k] * 7 | 0, s, true]; if (s >= e.dur) delete manual[k]; }
       const T = t - e.first + e.slot, n = Math.floor(T / e.slot), s = T - n * e.slot - (e.slot - e.dur) * 0.6 * hash(n, 1, 7110);
-      return n > 0 && s >= 0 && s < e.dur ? [n, s] : null;
+      if (!(n > 0 && s >= 0 && s < e.dur)) return null;
+      if (metN[k] !== n) { metN[k] = n; metOk[k] = e.ok(); }
+      return metOk[k] ? [n, s] : null;
     }
   };
 }
@@ -92,6 +98,8 @@ export function makeEvents(W, col) {
   };
   const { now, start } = makeClock(EV);
   let lastMix = 0, hour = null;
+  // For the checks (round 8, K6): how many seconds into each the frame last drawn was, or -1 when none was on.
+  const shown = { tumble: -1, devil: -1, star: -1 };
 
   // A tumbleweed rolls east about 170 pixels on a gust, bouncing, turning as it goes, and fades out.
   // How far each tumbleweed may roll before ground a land thing may not cross (collide.js) stops it.
@@ -148,9 +156,9 @@ export function makeEvents(W, col) {
     draw(scr, ox, oy, t, mix, part) {
       lastMix = mix; hour = part;
       let e;
-      if ((e = now('tumble', t)) && EV.tumble.ok()) tumble(scr, ox, oy, e[0], e[1]);
-      if ((e = now('devil', t)) && EV.devil.ok()) devil(scr, ox, oy, e[0], e[1], t);
-      if ((e = now('star', t)) && EV.star.ok()) star(scr, ox, oy, e[0], e[1]);
+      if ((e = now('tumble', t))) tumble(scr, ox, oy, e[0], e[1]); shown.tumble = e ? e[1] : -1;
+      if ((e = now('devil', t))) devil(scr, ox, oy, e[0], e[1], t); shown.devil = e ? e[1] : -1;
+      if ((e = now('star', t))) star(scr, ox, oy, e[0], e[1]); shown.star = e ? e[1] : -1;
     },
     // Where a tumbleweed or a dust devil starts, for the debug panel to look there first. A shooting star
     // crosses whatever sky is in view, so it has no place.
@@ -161,6 +169,7 @@ export function makeEvents(W, col) {
       if (!EV[name] || !EV[name].ok()) return false;
       start(name, t); return true;
     },
-    can: name => !EV[name] || EV[name].ok()
+    can: name => !EV[name] || EV[name].ok(),
+    shown
   };
 }

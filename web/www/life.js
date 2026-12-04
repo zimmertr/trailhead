@@ -101,7 +101,7 @@ export function makeLife(W, STILL) {
   const { now, start } = makeClock(EV), heard = {};
   // One started by its button happens where the debug panel looks (where() below): its count is below 0 then,
   // a different one for each press, so a second press makes its sound again (round 8 review).
-  const on = (k, t) => { const e = EV[k].ok() ? now(k, t) : null; if (e && e[2]) e[0] = -1 - e[0]; return e; }, nth = (n, len) => n < 0 ? 0 : n % len;
+  const on = (k, t) => { const e = now(k, t); if (e && e[2]) e[0] = -1 - e[0]; return e; }, nth = (n, len) => n < 0 ? 0 : n % len;
   // A sound once for each happening of an event, and only when it is in the view.
   const sound = (env, key, n, name, inSight) => { if (inSight && heard[key] !== n) { heard[key] = n; env.sfx(name); } };
   const RAVEN = [raven(0), raven(1)], G = R.granite, ROCKDUST = [R.white[0], R.sand[2], R.sand[1]];
@@ -402,8 +402,9 @@ export function makeLife(W, STILL) {
       if (MAL.length && DEBUG.animals) mallards(scr, ox, oy, t, on('ducks', t), env);
       if ((e = on('treefall', t))) treefall(scr, ox, oy, e[0], e[1], env);
       if ((e = on('hoot', t))) hoot(scr, ox, oy, e[0], e[1], env);
-      // The rainbow: by its button, or as the shower clears off (the rain stops at 74 on the weather's clock).
-      if (ARC && mix < 0.5) { e = on('rainbow', t); const bow = Math.max(e ? smooth(0, 4, e[1]) * smooth(EV.rainbow.dur, EV.rainbow.dur - 6, e[1]) : 0, sky ? smooth(66, 75, sky.s) * smooth(99, 88, sky.s) : 0); if (bow > 0.02) rainbow(scr, ox, oy, bow); }
+      // The rainbow: by its button, or as the shower clears off (the rain stops at 74 on the weather's clock). It
+      // fades as the light turns to Dusk rather than going out whole at the middle of the sunset (round 8, K6).
+      if (ARC && mix < 0.5) { e = on('rainbow', t); const bow = Math.max(e ? smooth(0, 4, e[1]) * smooth(EV.rainbow.dur, EV.rainbow.dur - 6, e[1]) : 0, sky ? smooth(66, 75, sky.s) * smooth(99, 88, sky.s) : 0) * smooth(0.5, 0.3, mix); if (bow > 0.02) rainbow(scr, ox, oy, bow); }
     },
     // How strong the alpenglow is now, 0 to 1. In the evening it comes up over a few seconds as the light turns,
     // holds and fades. dawn: seconds since the clock's sunrise began, or null when no sunrise is coming (Dusk held
