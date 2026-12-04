@@ -658,7 +658,8 @@ export const W = {
     "eagle": "Bald eagle",
     "osprey": "Osprey",
     "gulls": "Gulls",
-    "birds": "Crows"
+    "birds": "Crows",
+    "shore": "Shorebirds"
    },
    "spawn": "Spawn",
    "spawnAll": "everywhere it lives",

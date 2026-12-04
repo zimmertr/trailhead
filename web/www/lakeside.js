@@ -6,6 +6,7 @@ import { Strip, drawStrip, blitTall, baseline, shell } from './side.js';
 import { makeTrunk, makeLimb, swordFern } from './forest.js';
 import { makeConifer, makeFir, makeSpruce, makeBoulder, makeCloud, makeSmallSign, makeBush, makeMaple } from './sprites.js';
 import { marmot, speck } from './fauna.js';
+import { callMarks, CALL } from './calls.js';
 import { makeRunner, sideFig, cheerFig, swimFig } from './tj.js';
 import { NAMES } from './content.js';
 import { drawLens, startLens } from './events.js';
@@ -551,7 +552,7 @@ function buildLakeside() {
       const alert = Math.abs(d - D_MARMOT) < 46 || t - whistled < 1.6;
       if (Math.abs(d - D_MARMOT) < 46 && !whistled && env.running) { whistled = t; env.sfx('whistle'); }
       if (Math.abs(d - D_MARMOT) > 120 && t - whistled > 2) whistled = false;
-      if (!(t - dived > 1.2 && t - dived < 4.6)) list.push({ bm: alert ? marm.up : marm.sun, x: xMarmot + 1, y: shore(xMarmot) + 5 - rockTop + 3, z: shore(xMarmot) + 5.5, flip: d > D_MARMOT });
+      if (!(t - dived > 1.2 && t - dived < 4.6)) list.push({ bm: alert ? marm.up : marm.sun, x: xMarmot + 1, y: shore(xMarmot) + 5 - rockTop + 3, z: shore(xMarmot) + 5.5, flip: d > D_MARMOT, call: [whistled === false ? -1 : t - whistled, CALL.whistle] });
       list.push({ me: true, x: mx, y: (at ? at.y : my) + 0.5 });
       list.sort((a, b) => (a.z || a.y) - (b.z || b.y));
       const snack = !env.running && env.still > 60 && swim === 0;
@@ -606,6 +607,7 @@ function buildLakeside() {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
         } else if (th.tall) blitTall(scr, th.bm, sx - th.bm.ox, sy - th.bm.oy);
         else { scr.put(th.bm, sx, sy, th.flip);
+          if (th.call) callMarks(scr, th.bm, sx, sy, th.flip, th.call[0], th.call[1]);
           // A boulder in the rain (round 8, H6): drops speckle it darker as the drizzle sets in, it stays dark
           // while the ground is wet, and then it dries from the top down, its crown first.
           if (wetK > 0.02 && th.bm.rock) { const b = th.bm, D = wetRock(b), x0 = th.flip ? sx - (b.w - 1 - b.ox) : sx - b.ox, y0 = sy - b.oy, line = b.rock - 1 + (1 - wetK) * (b.h - b.rock);

@@ -105,6 +105,8 @@ UI:
       osprey: Osprey
       gulls: Gulls
       birds: Crows
+      # Round 8, L16: the shorebirds of the low-tide flats, in the spawn menu only. A draft for TJ.
+      shore: Shorebirds
     spawn: Spawn
     spawnAll: everywhere it lives
     near: near
