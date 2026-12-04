@@ -601,8 +601,8 @@ export function makeWorld() {
   // Where the beach's driftwood gathers and where its logs lie (H7), for the checks.
   window.__pair = () => ANS.key === 'register' ? ANS.lit : 0;
   // For the checks (L18): what is lit and how far, whether its drawing was marked, and where on the screen (in the
-  // map's own pixels) the signs and the lookout stand, which answer no act that hitAt could find.
-  window.__lit = () => ({ key: ANS.key, lit: ANS.lit, drawn: ANS.any, signs: spots.signs.map(s => [s[0] - last.ox, s[1] - 9 - last.oy]), lookout: spots.lookout ? [spots.lookout[0] - last.ox, spots.lookout[1] - 14 - last.oy] : null });
+  // map's own pixels) the signs, the lookout and the tide pool are, which hitAt cannot find by an act.
+  window.__lit = () => ({ key: ANS.key, lit: ANS.lit, drawn: ANS.any, signs: spots.signs.map(s => [s[0] - last.ox, s[1] - 9 - last.oy]), lookout: spots.lookout ? [spots.lookout[0] - last.ox, spots.lookout[1] - 14 - last.oy] : null, pool: (p => p ? [p.x - last.ox, p.y - last.oy] : null)(crit.findPool(nowT)) });
   window.__jams = { spots: W.jams, logs: W.things.filter(th => th.bm && th.bm.what === 'drift').map(th => [th.x, th.y]) };
   for (const it of crit.items) things.push(it);
   const birds = [speck(0), speck(1)];
