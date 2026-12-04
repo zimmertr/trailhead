@@ -26,6 +26,12 @@ The art pass merged as https://github.com/zimmertr/trailhead/pull/62 (squash com
 5. `tools/pixel/bake.sh` after any change to `land.js`, `core.js` or what `land.js` imports, and commit `ground.png` whenever the bake rewrites it. Then `tools/pixel/check.sh <item> <previous item>`: every browser test, frame time under 16.7 ms, nothing moved that should not have. Walk the routes (`walk.sh`) when the land or a trail changed. Lint in Docker. `make lighthouse` when a file the start page loads grew.
 6. Tick the item, log every call in section 7 in one line, add ideas to `docs/IDEAS.md`, commit, push, read CI, republish the game artifact with a short label.
 
+**The week of 2026-12-04** (TJ is away: no cluster, no Argo CD, no R9700)
+
+- Step 2 is set aside for parts K and L: "For all art styles, just draw them as you would without access to local image models to provide inspiration. We can always remake them later using local image models." Every drawing made that way is listed in a comment on https://github.com/zimmertr/trailhead/issues/37.
+- An idea that is built is deleted from `docs/IDEAS.md` and moved to the Built list of https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw in the same sitting.
+- The stylesheet's budget may go from 12,500 to at most 13,000 B if freeing bytes is not enough for L23 to L25 (TJ, 2026-12-04), logged in `docs/LIMITS.md`. No other budget moves.
+
 **Rules that must not be broken**
 
 - Everything builds, runs and tests in Docker. Nothing is attributed to an AI. No em dash or en dash in anything committed or published.
@@ -36,7 +42,7 @@ The art pass merged as https://github.com/zimmertr/trailhead/pull/62 (squash com
 - Never switch off or remove a feature unless a note below asks for it. This round TJ asked to remove: the Postmortem Burn sign, the separate click targets for the register and the conditions board, some beach driftwood, the old trail to Proficiency Peak.
 - Every new timed event gets a start button in the debug panel, and every placed animal appears in the spawn menu.
 - Every animal lives in `critters.js`, moves and asks `collide.js`; every plant sways; every solid thing is known to `collide.js`.
-- One stream of work, in order, by one agent. No forks, no parallel subagents.
+- One stream of work, in order, by one agent. No forks, no parallel subagents. For parts K and L, TJ lifted this on 2026-12-04 ("As many as fit"): agents work in clones and on branches of their own, and nothing reaches `round8` until it has been reviewed.
 - Never name a mechanism or a bug with a coined name. Use the world's names, never real place names.
 - When TJ is away and a question cannot wait, make the call, log it and carry on, except where an item says it waits for TJ. When he gives feedback, report findings and ask before changing anything.
 
@@ -51,6 +57,9 @@ The art pass merged as https://github.com/zimmertr/trailhead/pull/62 (squash com
 - **Note 12.** Each new set of instruments plays every tune the existing sets play.
 - **The night of 2026-11-24.** TJ asked for the loop to work all night. He added seven passes (section I) and signed off fifteen ideas from `docs/IDEAS.md` (section H); he did not pick the sound check in CI. Ideas are built only after he signs off a proposal ("I want to sign off on the ones you will implement").
 - **Scenes load when he sets off.** The forest and the lakeside stop loading with the page too.
+- **2026-12-04, more work for the round.** TJ is away for the week with usage to spare. He picked the hardening (part K), 27 of the 33 proposals on https://claude.ai/artifact/FCpHo5dbS7BF44BTCecsoB (part L), and the site's speed as a PR of its own (a link preview picture of the opening view by Day, the page of text written out at build time, the fonts cut down to the letters used). He did not pick the trail register service (https://github.com/zimmertr/trailhead/issues/56).
+- **2026-12-04, not built.** Watermelon snow, the Brocken spectre, cottonwoods on the dry side's rivers, a keeper for the lookout, the names of the gear and holds on the West Ridge, a cat that follows him. Seasons are put off, with an issue filed that holds the proposal's pictures.
+- **2026-12-04, how each is built.** The answers are written into the items of part L.
 
 ## 4. The Checklist
 
@@ -167,7 +176,65 @@ Thirteen notes TJ sent on 2026-11-25 while section I was under way, built before
 - [x] **J15 Greyed Start Buttons.** A start button in the debug panel whose event cannot happen now (the alpenglow by Day, the rainbow at Dusk) is greyed out, and comes back as the light turns.
 - [x] **J16 Alpenglow on Mount Monolith.** It ended on a straight line and covered only the top of so tall a mountain. It now fades out through a dither, follows the dome, and reaches a quarter of each mountain's height.
 
+### K. Hardening (TJ, 2026-12-04)
+
+- [ ] **K1 The Suite in Files.** The browser tests leave their one file for a file for each part of the game, with what they share in one module, so each engine's run uses every worker CI has.
+- [ ] **K2 The Review's Open Findings.** The five logged under I7: the off-route page's snow carved in its first frame, the Shade button on the map, the herd's way to water worked out in the frame the hour turns, the tide seen from 60 pixels off screen, a young animal left behind by a place for the hour.
+- [ ] **K3 The Side Scenes in the Soak.** Each scene says where its animals are, as `window.__animals` does for the map, and the soak checks them.
+- [ ] **K4 The Soak and the Sound in CI.** A game hour of the map and the crowded map, and the sound lab, run against the built image in CI.
+- [ ] **K5 Tests for What Has None.** The behaviours no browser test covers are listed and given tests.
+- [ ] **K6 A Second Review.** Everything added since the first review is read again by agents that did not write it, and what holds is fixed.
+
+### L. Ideas TJ Signed Off on 4 December
+
+From https://claude.ai/artifact/FCpHo5dbS7BF44BTCecsoB. Drawn without pictures this week (section 2).
+
+Light on the map:
+
+- [ ] **L1 The First Sunset Comes Sooner.** A visit's clock starts in the afternoon, about 200 seconds into the 285-second day, so Dusk comes about a minute and a half in. Every later day is whole. Reduced motion still holds Day.
+- [ ] **L2 In by Headlamp.** A pool of warm light on the ground ahead of him at Dusk, always: walking in, running and standing at the Trailhead.
+- [ ] **L3 Ferry Lights at Dusk.** The ferry's windows take the lamp colours, so they light at Dusk.
+- [ ] **L4 Plankton Sparkle.** Not glowing jellies (TJ: the true version): a faint sparkle in the wash and in the ferry's wake at Dusk. The jellies still go at Dusk.
+- [ ] **L5 Mist Over the Bog.** At Dusk, mist over the rainforest's bog, reaching past the clearing so it reads.
+- [ ] **L6 Rivers That Run.** Flecks move down every river on the map, and down the beach channel at low tide.
+- [ ] **L7 A Dust Devil You Can See.** A denser column that reads at the opening zoom, at midday only, with no ground shadow.
+
+The scenes:
+
+- [ ] **L8 Alpenglow in the Side Scenes.** Base camp, the walk to camp and the larch basin light their summits with the map's glow, at the map's time and in its colours.
+- [ ] **L9 Monolith Rises Over the Rim.** On the forest's last steps the mountain's top comes up over the rim, the same mountain in the same place as the lakeshore's.
+- [ ] **L10 A Rainbow in the Spray.** A faint bow at the foot of the forest's waterfall, by Day whenever the sun is out (no rain, no marine layer), gone at sunset.
+- [ ] **L11 Glacier Lilies.** A ring of yellow lilies round each snow patch on the walk to camp, each a nodding flower that does not read as the flowers already there. No watermelon snow.
+- [ ] **L12 Ice Axes by the Tent.** Two ice axes and a coiled rope at base camp, the axes in metal: silver heads and shafts, not brown, orange or green.
+- [ ] **L13 Climbers on the Wall.** A roped pair on a tower seen from base camp, on some visits by the dice, on any tower.
+
+Animals:
+
+- [ ] **L14 Ducklings Behind the Hen.** Four on every visit, in a line in her wake. When the pair flies up they bunch on the water and wait.
+- [ ] **L15 A Calf in the Pod.** A small fifth orca with peach patches beside one cow. It does not breach or slap its tail, and never strays into the shallows.
+- [ ] **L16 Shorebirds on the Low-Tide Flats.** Scenery: they feed on the bared flat at low water, answer no click, count on no board and have no name.
+- [ ] **L17 Whistle Marks.** Small curved lines by a whistling marmot's mouth and a calling pika's, with the sound on or off, for as long as the call lasts, on the map and in the scenes.
+
+What answers on the map:
+
+- [ ] **L18 An Outline for Everything That Answers.** The white outline of the register and the board goes round everything on the map that answers a click, under the pointer; a ring for the tide pool, which is ground.
+- [ ] **L19 A Ring Where the View Lands.** After a tap on a line of the conditions board, a white ring closes on the animal and follows it for a second. Only then, never on a first sighting.
+- [ ] **L20 The Register's Map Shows Where You Have Been.** The map on the register's back wall fills in each trail walked this visit in the legend's colours, with a dot where he last was. Nothing is kept in the browser.
+- [ ] **L21 Name the Towers From Afar.** On the walk to camp a tap on a tower shows its name, with the tag camp already uses.
+- [ ] **L22 The Junction Sign Lights Up During the Look Round.** The plank of the place the look round rests on takes the hover look. The keyboard's focus does not move.
+
+The page:
+
+- [ ] **L23 A Card's Button Stays in View.** On a small phone the card's button sticks to the card's foot.
+- [ ] **L24 Stop Labels That Read at a Glance.** On a phone, a post at each stop of the route bar and the next stop's name in full.
+- [ ] **L25 The Sun Sets on the Button.** The clock button's sun sinks and its moon rises with the world's clock. Whole when Day or Dusk is held; a jump with reduced motion.
+- [ ] **L26 Photo Mode.** F hides the panels and can save the view as a picture; on a phone, a button on the Keys sheet. Its words are drafts for TJ.
+- [ ] **L27 The Board Shows the Real Release.** The conditions board reads the version, the commit and the build time from `/version.json`. Nothing is asked of the cluster.
+
 ### G. Closing
+
+Part G comes last, after K and L.
+
 
 - [ ] **G1 The Numbers.** Frame time for every view, load time and the start page's bytes, `v0.5.0` then round 8, side by side.
 - [ ] **G2 The Docs.** The round's lasting rules into `docs/DEVELOPMENT.md` and `web/ENGINE.md`; `docs/ART-PASS.md` folded down to what is still worth keeping; `docs/IDEAS.md` tidied; this file deleted; the PR marked ready and TJ notified.
