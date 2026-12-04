@@ -126,7 +126,7 @@ test('a timed event that could not happen when it started stays away, and one th
   expect(got.lengths[0]).toBeGreaterThan(30)
   expect(got.lengths[1]).toBeGreaterThan(30)
   expect(got.a.every((n) => n === 0)).toBe(true)
-  expect(got.b.every((n) => n > 0)).toBe(true)
+  expect(got.b.every((n) => (n ?? 0) > 0)).toBe(true)
   expect(problems).toEqual([])
 })
 
