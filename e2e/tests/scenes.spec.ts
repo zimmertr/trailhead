@@ -2,7 +2,7 @@
 // basin, Mount Monolith over the forest's rim, the rainbow in the fall's spray, the glacier lilies, the ice
 // axes and rope at camp, and the climbers on the wall.
 import { type Page, expect, test } from '@playwright/test'
-import { open } from './support.ts'
+import { open, info } from './support.ts'
 
 type Scenes = { __api: { scene: () => string; jumpTo: (n: string) => Promise<boolean>; saw: () => Set<string>; setTheme: (t: string) => void } }
 const goTo = async (page: Page, scene: string) => {
@@ -193,3 +193,70 @@ test('a party at camp keeps its tower and climbs on while he is away', async ({ 
   expect(again.y, `further up (${first.y.toFixed(1)}, then ${again.y.toFixed(1)})`).toBeLessThan(first.y - 2)
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: every animal answers a click (ENGINE.md, Animals), in the side scenes as on the map, where only the
+// forest's elk, owl and slug were clicked before. He is put near the start of each scene and moved along it a step at
+// a time; each animal is clicked as a visitor clicks it once it is in view, and its sound is asked for
+// (window.__sfx keeps the effects asked for, with the sound on or off). Kayti waves and makes no sound, and the
+// pika on the walk to camp calls only when it is not too shy to. In the forest the jay comes down only to share
+// his snack, after a minute standing still (at eight times speed here), and the deer's eyes shine only at Dusk.
+type Walk = { __sfx: string[]; __api: { scrub: (p: number) => Promise<void>; jumpTo: (n: string) => Promise<boolean>; scene: () => string; hitAt: (a: string) => [number, number] | null; trigger: (n: string) => boolean; can: (n: string) => boolean; setTheme: (t: string) => void } }
+const hit = (page: Page, act: string) => page.evaluate((a) => (window as unknown as Walk).__api.hitAt(a), act)
+// Clicks the animal until it has asked for its sound (one that springs about may be somewhere else by the click).
+const answer = async (page: Page, act: string, sound: string | null) => {
+  await page.evaluate(() => { (window as unknown as Walk).__sfx.length = 0 })
+  if (!sound) {
+    const at = await hit(page, act)
+    if (at) await page.mouse.click(at[0], at[1])
+    return
+  }
+  await expect.poll(async () => { const at = await hit(page, act); if (at) await page.mouse.click(at[0], at[1]); return page.evaluate(() => (window as unknown as Walk).__sfx) }, { timeout: 10_000, intervals: [800], message: `${act}'s sound` }).toContain(sound)
+}
+const ANSWERS: [string, [string, string | null][]][] = [
+  ['lakeside', [['chick', 'eep'], ['loon', 'plop']]],
+  ['larches', [['kid', 'bleat'], ['nanny', 'snort'], ['billy', 'snort']]],
+  ['wall', [['goat', 'snort'], ['raven', 'croak']]],
+  ['approach', [['kayti', null], ['marmot', 'whistle'], ['pika', null]]],
+  ['camp', [['goats', 'bleat'], ['kayti', null]]],
+]
+for (const [scene, animals] of ANSWERS) {
+  test(`the animals in ${scene} answer a click`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const problems = await open(page, '/?arrive=0')
+    await clear(page)
+    await goTo(page, scene)
+    let p = (await info(page))?.p ?? 0
+    const left = new Map(animals)
+    while (left.size) {
+      for (const [act, sound] of [...left]) if (await hit(page, act)) { await answer(page, act, sound); left.delete(act) }
+      if (!left.size) break
+      p += 0.004
+      expect(p, `${[...left.keys()].join(', ')} in ${scene}`).toBeLessThan(1)
+      await page.evaluate((q) => (window as unknown as Walk).__api.scrub(q), p)
+      expect(await page.evaluate(() => (window as unknown as Walk).__api.scene()), `${[...left.keys()].join(', ')} before ${scene} ends`).toBe(scene)
+    }
+    await page.waitForTimeout(500)
+    expect(problems).toEqual([])
+  })
+}
+test('the jay and the deer in the forest answer a click', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?arrive=0&speed=8')
+  await clear(page)
+  await goTo(page, 'forest')
+  await expect.poll(() => hit(page, 'jay'), { timeout: 30_000, message: 'the jay comes down' }).not.toBeNull()
+  await answer(page, 'jay', 'chirp')
+  await page.evaluate(() => (window as unknown as Walk).__api.setTheme('dark'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Walk).__api.can('eyeshine')), { timeout: 15_000 }).toBe(true)
+  let p = (await info(page))?.p ?? 0
+  const eyes = async () => { await page.evaluate(() => (window as unknown as Walk).__api.trigger('eyeshine')); await page.waitForTimeout(200); return hit(page, 'deer') }
+  while (!(await eyes())) {
+    p += 0.004
+    expect(p, 'the deer in the forest').toBeLessThan(1)
+    await page.evaluate((q) => (window as unknown as Walk).__api.scrub(q), p)
+    expect(await page.evaluate(() => (window as unknown as Walk).__api.scene()), 'the deer before the forest ends').toBe('forest')
+  }
+  await answer(page, 'deer', 'snort')
+  expect(problems).toEqual([])
+})
+
