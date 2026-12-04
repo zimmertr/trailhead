@@ -311,3 +311,40 @@ test('the conditions board shows the version alone when version.json has no comm
   await expect.poll(() => board(page)).toEqual([['Running version', 'v9.9.9'], ['Deployed', ''], ['Uptime', '']])
   expect(ours(problems)).toEqual([])
 })
+
+// Round 8, K5: the junction sign and a card each close with the square in their corner, and leave a small tab
+// above the route bar to bring them back; without it a closed card was lost until the next stop. The tab names
+// what it brings back, and keeps out of the way while a sheet is open.
+test('the tab brings back a closed junction sign or card, and hides while a sheet is open', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const w = await page.evaluate(async () => {
+    const { DEST_NAMES, LABELS, CARDS } = (await import(new URL('./content.js', location.href).href)) as { DEST_NAMES: Record<string, string>; LABELS: Record<string, string>; CARDS: Record<string, { title: string }> }
+    return { home: DEST_NAMES.trailhead ?? '', who: LABELS.who ?? CARDS.who?.title ?? '' }
+  })
+  const tab = page.locator('#tab')
+  await expect(page.locator('#fork')).toBeVisible()
+  await expect(tab).toBeHidden()
+  await page.locator('#fork-x').click()
+  await expect(page.locator('#fork')).toBeHidden()
+  await expect(tab).toHaveText(w.home)
+  await tab.click()
+  await expect(page.locator('#fork')).toBeVisible()
+  await expect(tab).toBeHidden()
+  // A card: closed, its stop's name on the tab; the tab goes under the trail map and comes back after it.
+  await page.goto(`${origin}/#reflection-lake/who`)
+  await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
+  await page.locator('#card-x').click()
+  await expect(page.locator('#card')).toBeHidden()
+  await expect(tab).toHaveText(w.who)
+  await page.keyboard.press('KeyM')
+  await expect(page.locator('#sheet')).toBeVisible()
+  await expect(tab).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeHidden()
+  await expect(tab).toBeVisible()
+  await tab.click()
+  await expect(page.locator('#card')).toBeVisible()
+  await expect(page.locator('#card-title')).toHaveText(w.who)
+  await expect(tab).toBeHidden()
+  expect(ours(problems)).toEqual([])
+})
