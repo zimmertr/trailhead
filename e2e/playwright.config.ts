@@ -8,6 +8,11 @@ export default defineConfig({
   testDir: 'tests',
   forbidOnly: true,
   retries: 0,
+  // Two workers (round 8, K1). Left to itself Playwright runs half as many as the machine has CPUs, which is two on
+  // CI's runner (GitHub's ubuntu-latest has four for a public repo) and more on a bigger machine. The game draws
+  // every frame, so each page keeps about a CPU busy, and a page more than the CPUs can carry makes tests miss
+  // their time limits rather than finish sooner. So the number is written down, and a run here is a run on CI.
+  workers: 2,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.BASE_URL ?? 'http://localhost:8080',
@@ -18,10 +23,13 @@ export default defineConfig({
   // (WebKit, the engine of every browser on an iPhone). PROJECT picks one, as CI's matrix does.
   // The lab (round 8, K4) is the soak and the sound lab of tools/pixel/, which take minutes each: Chromium only,
   // in a project and a CI job of their own, at the soak's own window size. make browser PROJECT=lab runs it.
+  // Every test in the engines' files opens its own page and leans on no other, so the two workers share them out
+  // one test at a time (fullyParallel) and a long file does not hold one worker to the end. The lab keeps a file to
+  // a worker, so its soaks run one after the other.
   projects: [
-    { name: 'chromium', testIgnore: LAB, use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } } },
-    { name: 'firefox', testIgnore: LAB, use: { browserName: 'firefox', viewport: { width: 1440, height: 900 } } },
-    { name: 'webkit', testIgnore: LAB, use: { browserName: 'webkit', viewport: { width: 1440, height: 900 } } },
+    { name: 'chromium', testIgnore: LAB, fullyParallel: true, use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } } },
+    { name: 'firefox', testIgnore: LAB, fullyParallel: true, use: { browserName: 'firefox', viewport: { width: 1440, height: 900 } } },
+    { name: 'webkit', testIgnore: LAB, fullyParallel: true, use: { browserName: 'webkit', viewport: { width: 1440, height: 900 } } },
     { name: 'lab', testMatch: LAB, timeout: 18 * 60_000, use: { browserName: 'chromium', viewport: { width: 960, height: 600 }, trace: 'off' } },
   ],
 })
