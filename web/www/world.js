@@ -768,15 +768,18 @@ export function makeWorld() {
   // goes to each destination in the order of the junction sign, rests there, and comes home, over and over.
   // A destination's rest puts its name a little above the middle, right of the sign, so its peaks and its country show.
   // On an upright phone the sign spans the bottom, so the name sits 40% of the way down what shows above it, centred across the narrow view (F8). Skipped when everything is in frame.
+  // restOn: the destination it rests on now, for the junction sign to light that plank (round 8, L22), or null.
   // It starts after 2 minutes with no input at all (T2, round 5): an idle animation, never part of the opening.
   // Any key, click, tap, wheel or drag stops it, and the camera eases back to him. tour=<seconds> in the
   // address starts it sooner, for screenshots.
   const ROUND = { hold: 5, go: 3.5 }, TOUR = (typeof location !== 'undefined' && +(/[?&]tour=([\d.]+)/.exec(location.search) || [])[1]) || 120;
+  let restOn = null;
   const lookRound = (scr, t, hx, hy) => {
     const { VW, VH } = scr, stops = [[hx, hy]];
-    for (let k = 1; k <= 3; k++) { const b = W.destBox[k], p = PLACES[k], cx = scr.narrow ? p.x : (b.x0 + b.x1) / 2 - VW * 0.1, cy = scr.narrow ? p.y + VH / 2 - 0.4 * (VH - openCover) : p.y + VH * 0.06; if (p.x - hx < -VW / 2 + 40 || p.x - hx > VW / 2 - 40 || p.y - hy < -VH / 2 + 20 || p.y - hy > VH / 2 - 60) stops.push([cx, cy]); }
+    for (let k = 1; k <= 3; k++) { const b = W.destBox[k], p = PLACES[k], cx = scr.narrow ? p.x : (b.x0 + b.x1) / 2 - VW * 0.1, cy = scr.narrow ? p.y + VH / 2 - 0.4 * (VH - openCover) : p.y + VH * 0.06; if (p.x - hx < -VW / 2 + 40 || p.x - hx > VW / 2 - 40 || p.y - hy < -VH / 2 + 20 || p.y - hy > VH / 2 - 60) stops.push([cx, cy, W.DEST[k]]); }
     if (stops.length < 2) return [hx, hy];
     const leg = ROUND.hold + ROUND.go, n = stops.length, i = Math.floor(t / leg) % n, u = smooth(ROUND.hold, leg, t % leg), a = stops[i], b = stops[(i + 1) % n];
+    restOn = u === 0 ? a[2] || null : null;
     return [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
   };
   // The page never opens on a pan (T1). A new view size (the first frame, the canvas growing once the fonts
@@ -869,6 +872,7 @@ export function makeWorld() {
     // Back from the register's close-up (L6) the view opens on the Trailhead's own frame, not one leaning toward him.
     enter(scr, leg, q) { regTrip = leg.path === 'register'; const [tx, ty] = target(scr, where(leg, q), regTrip ? { lead: 0 } : undefined); cam.x = tx; cam.y = ty; },
     focus: () => focus,
+    resting: () => restOn,
     // The spot of the map under a point of the screen.
     at: (sx, sy) => ({ x: sx + last.ox, y: sy + last.oy }),
     // Which way he faces, for the test scripts (B8): 'side-l', 'side-r', 'up' or 'down'.
@@ -977,7 +981,7 @@ export function makeWorld() {
       // Camera: the whole view from the Trailhead, then follow him.
       let [tx, ty] = target(scr, here, env);
       env.touring = env.home && env.idle > TOUR && !env.calm && Math.abs(env.look.x) + Math.abs(env.look.y) < 1;
-      if (env.touring) [tx, ty] = lookRound(scr, env.idle - TOUR, tx, ty);
+      restOn = null; if (env.touring) [tx, ty] = lookRound(scr, env.idle - TOUR, tx, ty);
       if (born === null) born = t;
       const size = VW + 'x' + VH + (scr.narrow ? 'n' : ''), jump = env.home && (size !== sized || ((t - born < 3 || (document.fonts && document.fonts.status === 'loading')) && openKey !== seenKey)); sized = size; seenKey = openKey;
       const damp = env.calm || jump ? 1 : 1 - Math.exp(-dt * 3.2);

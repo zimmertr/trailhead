@@ -169,3 +169,25 @@ test.describe('on a phone', () => {
     expect(unfonted(problems)).toEqual([])
   })
 })
+
+// Round 8, L22: left alone at the Trailhead the view looks round at each destination in turn, and while it rests
+// on one that plank of the junction sign takes the hover look. The keyboard's focus stays where it was, and
+// with the sign closed there is nothing to light.
+test('the look round lights the plank of the place it rests on, and moves no focus', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?arrive=0&tour=1')
+  await page.evaluate(() => (document.querySelector('#top .plank') as HTMLElement).focus())
+  const focused = await page.evaluate(() => document.activeElement?.outerHTML)
+  const resting = () => page.evaluate(() => (window.__api as unknown as { resting: () => string | null }).resting())
+  await expect.poll(resting, { timeout: 30_000 }).not.toBeNull()
+  const lit = page.locator('#signs .plank.on')
+  await expect(lit).toHaveCount(1)
+  expect(await lit.getAttribute('data-route')).toBe(await resting())
+  expect(await page.evaluate(() => document.activeElement?.outerHTML)).toBe(focused)
+  // The sign closed: the click stops the look round, which comes round again with nothing to light.
+  await page.locator('#fork-x').click()
+  await expect(page.locator('#signs .plank.on')).toHaveCount(0)
+  await expect.poll(resting, { timeout: 30_000 }).not.toBeNull()
+  await expect(page.locator('#signs .plank.on')).toHaveCount(0)
+  expect(problems).toEqual([])
+})

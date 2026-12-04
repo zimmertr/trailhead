@@ -595,6 +595,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     running: () => running,
     // The idle tour is running (for test scripts).
     touring: () => drawn.s === 'world' && !!env.touring,
+    // The destination the look round rests on now (round 8, L22), for the junction sign, or null.
+    resting: () => drawn.s === 'world' && env.touring ? world.resting() : null,
     // Where he stands on the page, in CSS pixels (for test scripts).
     me: () => { const f = drawn.scene.focus(), k = scr.S / (window.devicePixelRatio || 1); return [f.x * k, f.y * k]; },
     // For test scripts (K1): where a point of a trail on the map is on the page, in CSS pixels, and the

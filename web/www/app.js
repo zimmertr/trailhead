@@ -663,6 +663,10 @@ line.addEventListener('pointerup', () => { dragging = false; });
 line.addEventListener('pointercancel', () => { dragging = false; });
 $('thumb').addEventListener('keydown', e => { if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { api.scrub(api.progress() + (e.code === 'ArrowRight' ? 0.02 : -0.02)); e.preventDefault(); e.stopPropagation(); } });
 
+// The look round rests on a destination (round 8, L22): its plank on the junction sign takes the hover look
+// for as long as it does. Only the look changes; the keyboard's focus stays where it is.
+let litPlank = null;
+function lightPlank(route) { if (route === litPlank) return; litPlank = route; for (const b of $('signs').querySelectorAll('[data-route]')) b.classList.toggle('on', b.dataset.route === route); }
 const names = $('names'); let nameKey = '', nameBox = null;
 addEventListener('resize', () => { nameBox = null; });
 (function tick() {
@@ -681,6 +685,7 @@ addEventListener('resize', () => { nameBox = null; });
   if (skyLine && !debug.hidden) { const s = UI.debug.skyLine(api.skyNow()); if (skyLine.textContent !== s) skyLine.textContent = s; }
   if (!debug.hidden) syncEvents();
   fork.hidden = !atFork || forkShut;
+  lightPlank(fork.hidden ? null : api.resting());
   { const text = shown && cardShut ? LABELS[shown] || (PROJECTS[shown] ? PROJECTS[shown].name : CARDS[shown].title) : atFork && forkShut ? DEST_NAMES.trailhead : '';
     tab.hidden = !text || !sheet.hidden || !plain.hidden; if (text && text !== tabText) { tabText = text; tab.querySelector('span').textContent = text; } }
   // The six summits carry their names at base camp, and the four places carry theirs on the map. The tags
