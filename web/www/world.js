@@ -525,8 +525,10 @@ export function makeWorld() {
   const [FX0, FX1] = span(W.fog, 72), [DX0, DX1] = span(W.deck, 14);
   // The veils as one flat table, seven of 256: entry (l - 1) * 256 + c is colour c through veil l.
   const VEIL = new Uint8Array(7 * 256); FOGV.forEach((t, k) => VEIL.set(t, k * 256));
-  // The mist over the bog at Dusk (round 8, L5): the four faintest of the fog's veils, and its shape, made once the page is idle.
-  const BOGV = FOGV.slice(0, 4); let bogT = null; (window.requestIdleCallback || setTimeout)(() => { bogT = bogTex(); });
+  // The mist over the bog at Dusk (round 8, L5): the four faintest of the fog's veils, and its shape, made once the page is idle,
+  // or after two seconds at most, since a busy page may never be idle.
+  const BOGV = FOGV.slice(0, 4); let bogT = null; const makeBog = () => { bogT = bogTex(); };
+  if (window.requestIdleCallback) requestIdleCallback(makeBog, { timeout: 2000 }); else setTimeout(makeBog, 300);
   // The rivers' lines a pixel apart, for the flecks that run down them (round 8, L6).
   const RIVP = riverPaths(LAND.rivers);
   // How many pixels the headlamp, the mist over the bog and the rivers' flecks drew in the last frame, for the browser suite.
