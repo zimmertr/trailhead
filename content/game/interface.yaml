@@ -246,6 +246,8 @@ UI:
       treefall: Tree falls
       rainbow: Rainbow (Day)
       hoot: Owl calls (Dusk)
+      # Round 8, L13. A draft for TJ.
+      climbers: Climbers on a tower
     # Related start buttons become one each (round 6, note 27): its name starts one of them at random, and the
     # arrow beside it, named by pick, lists them.
     families:

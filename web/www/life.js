@@ -17,6 +17,9 @@ function raven(f) {
   return b;
 }
 
+// The rainbow's six bands, outside in (the forest's bow in the spray takes them too, round 8, L10).
+export const BOW = [R.red[1], R.blaze[2], R.yellow[1], R.kit[2], R.jay[3], R.lupine[1]];
+
 export function makeLife(W, STILL) {
   const { spots } = W, L = spots.life;
   const SILT = STILL.find(l => l.kind === 'silt'), wetAt = (l, x, y) => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1 && l.m[(y - l.y0) * l.w + x - l.x0] === 1;
@@ -46,7 +49,7 @@ export function makeLife(W, STILL) {
   const ARC = LAKE ? [Math.round((LAKE.x0 + LAKE.x1) / 2), LAKE.y0 - 4, 170] : null;
   // A fir that stands out of the canopy, as [across, up, colour]: a trunk's foot, then tiers that narrow to the tip, lit from the west.
   const FIR = (() => { const out = [], C = R.conifer; for (let j = 0; j < 38; j++) { const hw = j < 3 ? 0 : Math.max(0, Math.round(6.4 * (1 - (j - 3) / 35) + (j % 5 === 3 ? 1 : j % 5 === 2 ? -0.6 : 0))); for (let i = -hw; i <= hw; i++) out.push([i, j, j < 3 ? R.bark[1] : j % 5 === 2 ? C[i < 0 ? 1 : 0] : i === -hw && hw ? C[4] : i < 0 ? C[3] : i === hw && hw ? C[0] : i > 0 ? C[1] : C[2]]); } return out; })();
-  const BOW = [R.red[1], R.blaze[2], R.yellow[1], R.kit[2], R.jay[3], R.lupine[1]], MOTE = [R.mist[5], R.mist[4], R.mist[3]];
+  const MOTE = [R.mist[5], R.mist[4], R.mist[3]];
   // ---- ice that moves (round 8, H5) ----------------------------------------------------------
   // The bergs in the glacier's lake, as land.js painted them until now: each a white top over a blue side
   // with its shadow on the water, three to seven wide, thick against the ice at the lake's far side and few
@@ -321,12 +324,15 @@ export function makeLife(W, STILL) {
     scr.set(sx, sy + 1, P[1]); scr.set(sx - 1, sy + 1, P[2]); scr.set(sx + 1, sy + 1, P[2]);
   }
 
+  // The light at t: as it crosses to Dusk with the map (or a scene that shows the glow, round 8, L8) on screen,
+  // the alpenglow starts. A map that comes back on screen at Dusk, or a page that opens at Dusk (dusk=1 turns the
+  // light in its first frames), has not seen the light turn.
+  function turn(t, m) { const was = mix; mix = m || 0; if (born == null) born = t; if (was <= 0.5 && mix > 0.5 && t - drawnAt < 1 && t - born > 2) start('alpenglow', t); drawnAt = t; }
+
   return {
+    turn,
     draw(scr, ox, oy, t, env, sky) {
-      // The light has just turned to Dusk with the map on screen: the alpenglow. A map that comes back on
-      // screen at Dusk, or a page that opens at Dusk (dusk=1 turns the light in its first frames), has not
-      // seen the light turn.
-      { const was = mix; mix = env.mix || 0; if (born == null) born = t; if (was <= 0.5 && mix > 0.5 && t - drawnAt < 1 && t - born > 2) start('alpenglow', t); drawnAt = t; }
+      turn(t, env.mix);
       let e;
       if ((e = on('rockfall', t))) rockfall(scr, ox, oy, e[0], e[1], env);
       if ((e = on('calve', t))) calve(scr, ox, oy, e[0], e[1], env);

@@ -8,6 +8,8 @@ import { makeMaple, makeSpruce, makeFir, makeConifer, makeBoulder } from './spri
 import { elk, sasquatch, jay, slug, owl } from './fauna.js';
 import { makeRunner, sideFig } from './tj.js';
 import { NAMES } from './content.js';
+import { BOW } from './life.js';
+import { paintMonolith, faceSnow, MW as PMW, MH as PMH, TOPY as PTOPY } from './monolith.js';
 
 // DOWN: how far below the trail the floor is painted. A tall, narrow window sees further down it than a
 // wide one (round 8, I1: on a phone the painting stopped at 240, above a band of one flat green).
@@ -151,6 +153,16 @@ function fallWater(scr, camX, base, t, F) {
   const beat = Math.floor(t * 8);
   for (const [x, y, r] of F.foam) for (let n = 0; n < r * 5; n++) { const a = hash(n, beat, 4031) * Math.PI, d = Math.sqrt(hash(n, beat, 4032)) * r, px = Math.round(x + Math.cos(a) * d * 1.3) - camX, py = Math.round(y - Math.sin(a) * d * 0.8) + base;
     if (px >= 0 && px < VW && py >= 0 && py < VH) fb[py * VW + px] = hash(n, 3, 4033) < 0.6 ? W1 : R.pool[6]; }
+}
+// A faint bow in the spray where the fall lands (round 8, L10): the map's rainbow's six bands round the pool, two
+// pixels each, strongest at its top and thinning to nothing before its feet reach the water, as the map's does.
+// a: how much of it shows.
+function sprayBow(scr, camX, base, a) {
+  const { VW, VH } = scr, cx = FALL + 5, cy = -6, r = 22, W = BOW.length * 2;
+  for (let y = Math.max(0, base + cy - r - W); y <= Math.min(VH - 1, base + cy); y++) for (let x = Math.max(0, cx - r - W - camX); x <= Math.min(VW - 1, cx + r + W - camX); x++) {
+    const wx = x + camX, wy = y - base, d = Math.hypot(wx - cx, (wy - cy) * 1.15) - r; if (d < 0 || d >= W) continue;
+    if (bayer(wx, wy) < a * 0.42 * smooth(0.1, 0.55, (cy - wy) / r)) scr.set(x, y, BOW[BOW.length - 1 - (d >> 1)]);
+  }
 }
 // The outflow's last few yards: how far (x, r rows below the trail's line) lies outside the channel that runs
 // from the pool at the fall's foot across to the creek. Negative inside it.
@@ -503,15 +515,20 @@ function slime(scr, sx, base, camX, t) {
     fb[q] = SHADE[fb[q]];
     fb[q + VW] = glint ? R.white[1] : (wx % 3 ? LIGHT[LIGHT[fb[q + VW]]] : R.white[0]); }
 }
-function lakeLight(scr, camX, base, t) {
+// Where the open light shows between the far trees: at x, y of the view it does where this is under k * 0.9 (k: how
+// far they have thinned there).
+const gapAt = (camX, x, y) => 0.3 * bayer(x, y) + 0.7 * vnoise((camX * 0.6 + x) / 12, y / 90, 320);
+// M: Mount Monolith over the far shore in the same gaps (monolith() below), or null.
+function lakeLight(scr, camX, base, t, M) {
   const { VW, VH, fb } = scr, T = R.tarn;
   for (let x = 0; x < VW; x++) {
     const wx = camX + x, k = farThin(wx); if (k <= 0) continue;
-    const lake = wx < 580, top = base - 131 - Math.round(4 * k), bot = base - 110;
+    const lake = wx < 580, top = base - 131 - Math.round(4 * k), bot = base - 110, mx = M ? x - M.x0 : -1, mono = mx >= 0 && mx < MPW, fir = top - shoreFir(wx);
     for (let y = 0, y1 = Math.min(VH, base + 14); y < y1; y++) {
-      const b = 0.3 * bayer(x, y) + 0.7 * vnoise((camX * 0.6 + x) / 12, y / 90, 320);
+      const b = gapAt(camX, x, y);
       if (b >= k * 0.9) continue;
       let c = b < (k - 0.45) * 1.2 ? R.sky[4] : R.mist[5];
+      if (mono && y >= M.top && y < top) { const j = y - M.top; c = y >= fir ? (y < fir + 2 && frac(wx / 4) < 0.5 ? R.mist[2] : R.mist[1]) : (j < MPH && M.d[j * MPW + mx]) || c; }
       if (lake && y >= top && y < bot) {
         const r = y - top;
         // The far shore: a line of trees, ragged on top (T40: the lake lies up on its bench, over the rock band's rim).
@@ -526,6 +543,31 @@ function lakeLight(scr, camX, base, t) {
     }
   }
 }
+// Mount Monolith over the far shore (round 8, L9): the lakeshore's own picture of it (lakeside.js, paintPeak), at
+// the same size (MS) and made once, standing in the gaps where the lake shows through the trees. On the rim it
+// stands where the lakeshore first shows it, as high over the far shore as there, its crater VW / 2 + MD of the view
+// across (the lakeshore's map stop is MD / 0.2 further on) and drifting a fifth as fast as he goes; on the way up
+// the steps less of it clears the far shore, so it comes up over the rim a little more with each leg. A line of
+// small firs stands along the shore in front of its foot.
+const MS = 0.75, MPH = Math.round((PMH - PTOPY) * MS), MPW = Math.round(PMW * MS), MD = 25, CLIMB0 = ZIG[0][1], CLIMB1 = ZIG[3][1];
+let MONO = null;
+function monoPic() {
+  if (MONO && MONO.rev === faceSnow.rev) return MONO;
+  const P = paintMonolith(), plain = new Uint8Array(PMW * PMH), face = new Uint8Array(PMW * PMH), d = new Uint8Array(MPW * MPH);
+  for (let j = 0; j < P.cover.length; j += 3) { plain[P.cover[j]] = P.cover[j + 1]; face[P.cover[j]] = (P.cover[j + 2] >> 6) + 1; }
+  for (let x = 0; x < MPW; x++) { const u = Math.min(PMW - 1, Math.floor((x + 0.5) / MS)); let first = -1;
+    for (let y = 0; y < MPH; y++) { const v = PTOPY + Math.floor((y + 0.5) / MS), i = v * PMW + u, c = v < PMH ? (face[i] && faceSnow.on[face[i] - 1] ? plain[i] : P.d[i]) : 0; if (!c) continue; if (first < 0) first = y; d[y * MPW + x] = c; }
+    if (first > 0) d[(first - 1) * MPW + x] = INK; }
+  return (MONO = { rev: faceSnow.rev, d });
+}
+// The shore's firs in front of the mountain: how far above the shore line each column's crown reaches.
+const shoreFir = wx => { const c = Math.floor(wx / 4), f = frac(wx / 4), h = 3 + Math.round(5 * hash(c, 1, 4110)); return hash(c, 2, 4110) < 0.25 ? 1 : Math.round(h * (1 - Math.abs(f - 0.5) * 1.6)); };
+// Where it stands this frame (worked out once a frame; lakeLight draws it): its picture, its left column and its top row.
+function monolith(scr, camX, base, my) {
+  const shore = base - 135, climb = clamp((CLIMB0 - my) / (CLIMB0 - CLIMB1), 0, 1);
+  const show = (MPH - clamp(MPH + 26 - shore, 0, 140)) * lerp(0.15, 1, climb), cx = Math.round(scr.VW / 2 + MD - 0.2 * (camX - Math.max(0, TOP_X - scr.VW * (scr.narrow ? 0.5 : 0.6))));
+  return { d: monoPic().d, x0: cx - Math.round(330 * MS), top: Math.round(shore - show) };
+}
 // What the timeline needs to know of the forest, which takes no pictures to answer.
 const META = {
   name: 'forest',
@@ -537,6 +579,7 @@ const META = {
 export const makeForest = () => shell(META, buildForest, ['enter', 'focus', 'pick', 'act', 'draw', 'trigger']);
 function buildForest() {
   const rand = rng(31);
+  monoPic();
 
   // Behind the giants the forest goes back in three layers, each paler, plainer and slower across
   // the view than the one in front of it, with the light of the open sky behind them all.
@@ -812,12 +855,15 @@ function buildForest() {
       drawStrip(scr, farB, camX * 0.34 + 300, base - 2, true, R.mist[3]);
       drawStrip(scr, mid, camX * 0.6 + 200, base - 1, true, R.mist[1]);
       // Near the lake the far trees give way to open light, in clumps, and the lake shows low down.
-      lakeLight(scr, camX, base, t);
+      // With Mount Monolith over the far shore in its gaps (round 8, L9), under the marine layer's fog.
+      lakeLight(scr, camX, base, t, farThin(camX) > 0 ? monolith(scr, camX, base, my) : null);
       const sky = env.sky, fogK = sky ? Math.max(sky.deck, sky.fog * 0.8) : 0, rainK = sky ? sky.rain : 0;
       if (sky && sky.deck > 0.5) saw('marine'); if (sky && sky.rain > 0.5) saw('rain');
       fogVeil(scr, fogK, FOGV);
       drawCrag(scr, crag.S, camX, base);
       fallWater(scr, camX, base, t, crag.F);
+      // The bow in the spray (round 8, L10): by Day whenever the sun is out over the forest, going at sunset.
+      { const bow = (1 - smooth(0.1, 0.5, env.mix)) * (1 - smooth(0.02, 0.15, Math.max(fogK, rainK))); if (bow > 0.02 && Math.abs(FALL - camX - VW / 2) < VW) sprayBow(scr, camX, base, bow); }
       // What stands on the bench is drawn with it, before the bank, so the fog veils them alike.
       for (const th of bench) { const w = th.tree ? 30 : th.bm.w; if (th.x + w > camX && th.x - w < camX + VW) drawThing(scr, th, camX, base, tq); }
       fogVeil(scr, fogK * 0.5, FOGV);

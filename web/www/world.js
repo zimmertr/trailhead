@@ -925,6 +925,10 @@ export function makeWorld() {
     // squall comes round as they do on the map, unseen and unheard, so the sky a high scene reads is the
     // one the map would show. The view given is nowhere, so nothing is sounded or counted as observed.
     tick(t) { avalancheStep(t, null, 1e9, 1e9, 0, 0); },
+    // The map's alpenglow for a side scene that looks up at summits (round 8, L8): how strong it is now, and its
+    // colours. Asking is what lets the light turning with that scene on screen start it, as the map would.
+    glow(env) { life.turn(env.t, env.mix); return life.alpenglow(env.t, env.dawn); },
+    alpen: ALPEN,
     // What the sky is doing, for the debug panel's one line (round 8, H13): the marine layer's part of its
     // round (rolling in, drizzling, breaking up, fog left in the trees, the ground drying, or clear), and the
     // summit's squall or the spindrift after it. The names are the keys of `debug.sky` in the words.
