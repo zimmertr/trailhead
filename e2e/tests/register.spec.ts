@@ -1,6 +1,6 @@
 // The Trailhead's register and conditions board (round 8, K1): the box and its book, the one
 // click target, the board's Observed and Reported lists, its notice and what counts as observed.
-import { expect, test } from '@playwright/test'
+import { type Page, expect, test } from '@playwright/test'
 import { open, info, axe, found, watch } from './support.ts'
 
 test('the trail register opens from its address', async ({ page }) => {
@@ -214,5 +214,48 @@ test('the pointer on the register or the board lights one outline round both', a
     await page.mouse.move(x - 30 * scale, y - 30 * scale)
     await expect.poll(lit, { timeout: 5_000 }).toBeLessThan(0.1)
   }
+  expect(problems).toEqual([])
+})
+
+// The words the register and the trail map show, read from the page's own tables (content.js shapes words.js).
+type Said = { cleared: string; clear: string; open: string; lake: string; signed: string; thanks: string; allDone: string; camp: string; bluebird: string }
+const said = (page: Page) => page.evaluate(async () => {
+  type UI = { UI: { map: { cleared: string; clear: string; lake: [string] }; kiosk: { open: string }; register: { signed: string; thanks: string }; allDone: string }; CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }> }
+  const { UI, CARDS, PROJECTS } = (await import(new URL('./content.js', location.href).href)) as UI
+  return { cleared: UI.map.cleared, clear: UI.map.clear, open: UI.kiosk.open, lake: UI.map.lake[0], signed: UI.register.signed, thanks: UI.register.thanks, allDone: UI.allDone, camp: CARDS['base-camp'].title, bluebird: PROJECTS.bluebird?.name ?? '' } satisfies Said
+})
+const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key)
+
+// Round 8, K5: Clear my flags on the trail map clears the finished routes, the finds, the cairn and the note that the
+// register is open, so a visitor can start over; the entry they signed in the register is their own words and stays.
+test('Clear my flags clears the routes, the finds, the cairn and the all-done note, and keeps a signed entry', async ({ page }) => {
+  const entry = JSON.stringify([{ name: 'Mel', note: 'Fine trail', date: '2026-12-01' }])
+  await page.addInitScript((mine) => {
+    if (localStorage.getItem('trailhead.done') !== null) return
+    localStorage.setItem('trailhead.done', JSON.stringify({ lake: true, stack: true, spires: true, 'spire:bluebird': true }))
+    localStorage.setItem('trailhead.found', JSON.stringify({ kiosk: 1, offroute: 1 }))
+    localStorage.setItem('trailhead.cairn', '3')
+    localStorage.setItem('trailhead.told', '1')
+    localStorage.setItem('trailhead.register', mine)
+  }, entry)
+  const problems = await open(page, '/?arrive=0')
+  const w = await said(page)
+  // The places he has finished carry a flag on their name tags on the map.
+  await expect.poll(() => page.locator('#names .name.done').count(), { timeout: 15_000 }).toBeGreaterThan(0)
+  await page.locator('#b-map').click()
+  await page.locator('#sheet .side .plank', { hasText: w.clear }).click()
+  await expect(page.locator('#sheet')).toBeHidden()
+  await expect(page.locator('#toast')).toHaveText(w.cleared)
+  expect(JSON.parse((await stored(page, 'trailhead.done')) ?? '{}')).toEqual({})
+  for (const key of ['trailhead.found', 'trailhead.cairn', 'trailhead.told']) expect(await stored(page, key), key).toBeNull()
+  expect(await stored(page, 'trailhead.register')).toBe(entry)
+  await expect(page.locator('#names .name.done')).toHaveCount(0)
+  // The board says the lake is open again, and nothing on its checklist is found.
+  await page.keyboard.press('KeyC')
+  await expect(page.locator('#sheet .board')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('#sheet .board > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${w.lake}$`) }) }).locator('dd')).toHaveText(w.open)
+  // Opening the board is itself a find, the only one now.
+  await expect(page.locator('#sheet .checks li.got')).toHaveCount(1)
+  expect(Object.keys(JSON.parse((await stored(page, 'trailhead.found')) ?? '{}'))).toEqual(['kiosk'])
   expect(problems).toEqual([])
 })
