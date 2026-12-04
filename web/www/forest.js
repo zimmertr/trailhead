@@ -518,15 +518,17 @@ function slime(scr, sx, base, camX, t) {
 // Where the open light shows between the far trees: at x, y of the view it does where this is under k * 0.9 (k: how
 // far they have thinned there).
 const gapAt = (camX, x, y) => 0.3 * bayer(x, y) + 0.7 * vnoise((camX * 0.6 + x) / 12, y / 90, 320);
-function lakeLight(scr, camX, base, t) {
+// M: Mount Monolith over the far shore in the same gaps (monolith() below), or null.
+function lakeLight(scr, camX, base, t, M) {
   const { VW, VH, fb } = scr, T = R.tarn;
   for (let x = 0; x < VW; x++) {
     const wx = camX + x, k = farThin(wx); if (k <= 0) continue;
-    const lake = wx < 580, top = base - 131 - Math.round(4 * k), bot = base - 110;
+    const lake = wx < 580, top = base - 131 - Math.round(4 * k), bot = base - 110, mx = M ? x - M.x0 : -1, mono = mx >= 0 && mx < MPW, fir = top - shoreFir(wx);
     for (let y = 0, y1 = Math.min(VH, base + 14); y < y1; y++) {
       const b = gapAt(camX, x, y);
       if (b >= k * 0.9) continue;
       let c = b < (k - 0.45) * 1.2 ? R.sky[4] : R.mist[5];
+      if (mono && y >= M.top && y < top) { const j = y - M.top; c = y >= fir ? (y < fir + 2 && frac(wx / 4) < 0.5 ? R.mist[2] : R.mist[1]) : (j < MPH && M.d[j * MPW + mx]) || c; }
       if (lake && y >= top && y < bot) {
         const r = y - top;
         // The far shore: a line of trees, ragged on top (T40: the lake lies up on its bench, over the rock band's rim).
@@ -560,19 +562,11 @@ function monoPic() {
 }
 // The shore's firs in front of the mountain: how far above the shore line each column's crown reaches.
 const shoreFir = wx => { const c = Math.floor(wx / 4), f = frac(wx / 4), h = 3 + Math.round(5 * hash(c, 1, 4110)); return hash(c, 2, 4110) < 0.25 ? 1 : Math.round(h * (1 - Math.abs(f - 0.5) * 1.6)); };
+// Where it stands this frame (worked out once a frame; lakeLight draws it): its picture, its left column and its top row.
 function monolith(scr, camX, base, my) {
-  const { VW, fb } = scr, { d } = monoPic(), shore = base - 135, climb = clamp((CLIMB0 - my) / (CLIMB0 - CLIMB1), 0, 1);
-  const show = (MPH - clamp(MPH + 26 - shore, 0, 140)) * lerp(0.15, 1, climb), top = Math.round(shore - show);
-  const cx = Math.round(VW / 2 + MD - 0.2 * (camX - Math.max(0, TOP_X - VW * (scr.narrow ? 0.5 : 0.6)))), x0 = cx - Math.round(330 * MS);
-  for (let x = Math.max(0, x0); x < Math.min(VW, x0 + MPW); x++) {
-    const wx = camX + x, k = farThin(wx); if (k <= 0) continue;
-    const foot = base - 131 - Math.round(4 * k), fir = foot - shoreFir(wx);
-    for (let y = Math.max(0, top), j = y - top; y < foot; y++, j++) {
-      if (gapAt(camX, x, y) >= k * 0.9) continue;
-      if (y >= fir) { fb[y * VW + x] = y < fir + 2 && frac(wx / 4) < 0.5 ? R.mist[2] : R.mist[1]; continue; }
-      const c = j < MPH ? d[j * MPW + x - x0] : 0; if (c) fb[y * VW + x] = c;
-    }
-  }
+  const shore = base - 135, climb = clamp((CLIMB0 - my) / (CLIMB0 - CLIMB1), 0, 1);
+  const show = (MPH - clamp(MPH + 26 - shore, 0, 140)) * lerp(0.15, 1, climb), cx = Math.round(scr.VW / 2 + MD - 0.2 * (camX - Math.max(0, TOP_X - scr.VW * (scr.narrow ? 0.5 : 0.6))));
+  return { d: monoPic().d, x0: cx - Math.round(330 * MS), top: Math.round(shore - show) };
 }
 // What the timeline needs to know of the forest, which takes no pictures to answer.
 const META = {
@@ -861,9 +855,8 @@ function buildForest() {
       drawStrip(scr, farB, camX * 0.34 + 300, base - 2, true, R.mist[3]);
       drawStrip(scr, mid, camX * 0.6 + 200, base - 1, true, R.mist[1]);
       // Near the lake the far trees give way to open light, in clumps, and the lake shows low down.
-      lakeLight(scr, camX, base, t);
-      // Mount Monolith over the far shore (round 8, L9), under the marine layer's fog.
-      if (farThin(camX) > 0) monolith(scr, camX, base, my);
+      // With Mount Monolith over the far shore in its gaps (round 8, L9), under the marine layer's fog.
+      lakeLight(scr, camX, base, t, farThin(camX) > 0 ? monolith(scr, camX, base, my) : null);
       const sky = env.sky, fogK = sky ? Math.max(sky.deck, sky.fog * 0.8) : 0, rainK = sky ? sky.rain : 0;
       if (sky && sky.deck > 0.5) saw('marine'); if (sky && sky.rain > 0.5) saw('rain');
       fogVeil(scr, fogK, FOGV);
