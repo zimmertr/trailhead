@@ -127,3 +127,37 @@ test('a roped pair climbs a tower when the start button sends one', async ({ pag
   expect(await count(page, [[222, 78, 44]], [0, 0, 1, 0.6])).toBeGreaterThan(2)
   expect(problems).toEqual([])
 })
+
+// Round 8, K6: the dice are thrown once a visit, as camp's scene is made, and a party keeps its tower and its time on
+// the wall: it climbs on while he is away, so on his next arrival it is on the same tower and further up, never back
+// at the foot. Where the leader is: the middle of the red jacket's pixels in the top three fifths of the view.
+type Spot = { n: number; x: number; y: number }
+const leader = (page: Page) => page.evaluate((): Spot => {
+  const c = document.querySelector('#c') as HTMLCanvasElement, i = window.__info as unknown as { VW: number; VH: number }, h = Math.floor(i.VH * 0.6)
+  const copy = document.createElement('canvas'); copy.width = i.VW; copy.height = h
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(c, 0, 0, i.VW, h, 0, 0, i.VW, h)
+  const d = g.getImageData(0, 0, i.VW, h).data
+  let n = 0, x = 0, y = 0
+  for (let o = 0; o < d.length; o += 4) if (d[o] === 222 && d[o + 1] === 78 && d[o + 2] === 44) { n++; x += (o / 4) % i.VW; y += Math.floor(o / 4 / i.VW) }
+  return { n, x: n ? x / n : -1, y: n ? y / n : -1 }
+})
+test('a party at camp keeps its tower and climbs on while he is away', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Start = { __api: { trigger: (n: string) => boolean } }
+  const problems = await openAt(page, 'spires', 0.99, 'camp')
+  expect(await page.evaluate(() => (window as unknown as Start).__api.trigger('climbers'))).toBe(true)
+  await page.waitForTimeout(1000)
+  const first = await leader(page)
+  expect(first.n, 'the leader is on the wall').toBeGreaterThan(2)
+  // Away on the walk in for some seconds, and back.
+  await goTo(page, 'approach')
+  await page.waitForTimeout(6000)
+  await goTo(page, 'camp')
+  await page.waitForTimeout(1000)
+  const again = await leader(page)
+  expect(again.n, 'the leader is still on the wall').toBeGreaterThan(2)
+  expect(Math.abs(again.x - first.x), `the same tower (${first.x.toFixed(1)}, then ${again.x.toFixed(1)})`).toBeLessThan(6)
+  expect(again.y, `further up (${first.y.toFixed(1)}, then ${again.y.toFixed(1)})`).toBeLessThan(first.y - 2)
+  expect(problems).toEqual([])
+})
