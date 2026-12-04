@@ -68,3 +68,22 @@ test('Mount Monolith does not show in the thick of the forest', async ({ page })
   expect(await count(page, SNOW, [0, 0, 1, 0.45])).toBe(0)
   expect(problems).toEqual([])
 })
+
+// Round 8, L10: a bow in the fall's spray by Day while the sun is out over the forest, in the map's rainbow's
+// colours, and none under the marine layer or at Dusk.
+const BOW = [[255, 138, 72], [92, 188, 104], [92, 156, 232], [133, 102, 224]]
+test('a rainbow stands in the spray while the sun is out', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await openAt(page, '/?arrive=0&route=lake&p=0.5', 'forest')
+  const bow = () => count(page, BOW, [0, 0.3, 1, 1])
+  const sun = await bow()
+  await page.evaluate(() => { (window as unknown as Sky).__sky = { rain: 0, deck: 1, fog: 1 } })
+  await page.waitForTimeout(500)
+  const fog = await bow()
+  expect(sun).toBeGreaterThan(fog + 40)
+  await clear(page)
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
+  await page.waitForTimeout(6000)
+  expect(await bow()).toBeLessThan(sun / 4)
+  expect(problems).toEqual([])
+})
