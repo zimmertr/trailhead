@@ -506,9 +506,26 @@ function syncTop() {
   $('b-track').querySelector('span').textContent = said; $('b-track').setAttribute('aria-label', trackLabel + ': ' + said);
   $('b-track').dataset.state = audio.muted() ? 'off' : audio.live() || soundAsked ? 'playing' : 'waits';
   // The sun or the moon before the clock's word: what the sky is now, so AUTO says what it is for (note 30).
-  const mode = api.clock().mode, dark = mode === 'dusk' || (mode === 'auto' && api.theme() === 'dark'); audio.dusk(dark);
+  const mode = api.clock().mode; audio.dusk(mode === 'dusk' || (mode === 'auto' && api.theme() === 'dark'));
   topHeight();
-  $('b-dusk').querySelector('.sky').className = 'sky ' + (dark ? 'moon' : 'sun'); $('b-dusk').querySelector('span').textContent = UI.theme[mode]; $('b-dusk').setAttribute('aria-label', UI.map.dusk + ': ' + UI.theme[mode]);
+  skyIcon(); $('b-dusk').querySelector('span').textContent = UI.theme[mode]; $('b-dusk').setAttribute('aria-label', UI.map.dusk + ': ' + UI.theme[mode]);
+}
+// The sun on the clock's button keeps time with the sky (round 8, L25): through the 20 seconds of sunset it sinks
+// under a line of horizon a pixel at a time, and the moon rises after it; at sunrise the moon sets and the sun
+// comes up. Day or Dusk held on the button shows the whole sun or moon, and so does AUTO under reduced motion,
+// where the light does not change. Asked every frame; the button is touched only when its picture changes.
+const stillSky = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+let skyWas = '';
+function skyIcon() {
+  const k = api.clock(), fade = k.cycle - k.sunrise;
+  // How far the sky is from day to dusk, 0 to 1, straight through each fade.
+  const f = Math.min(1, Math.max(0, k.t < k.sunrise ? (k.t - k.sunset) / fade : 1 - (k.t - k.sunrise) / fade));
+  const free = k.mode === 'auto' && !stillSky.matches, moon = free ? f > 0.5 : k.mode === 'dusk' || (k.mode === 'auto' && api.theme() === 'dark');
+  // Six steps down, from the whole picture to the last row behind the horizon.
+  const sink = free ? Math.ceil(Math.min(f, 1 - f) * 12) : 0, now = (moon ? 'moon' : 'sun') + (sink ? ' low' : '');
+  if (now + sink === skyWas) return;
+  skyWas = now + sink;
+  const i = $('b-dusk').querySelector('.sky'); i.className = 'sky ' + now; i.style.setProperty('--sink', sink);
 }
 
 
@@ -673,6 +690,7 @@ addEventListener('resize', () => { nameBox = null; });
   $('thumb').setAttribute('aria-valuenow', Math.round(p * 100));
   document.querySelectorAll('.mark').forEach(d => d.classList.toggle('passed', +d.dataset.at <= p + 0.001));
   $('run').textContent = UI.run[running ? 1 : 0];
+  skyIcon();
   const atFork = !(running || p > 0.002 || shown != null || api.route() !== 'lake');
   if (!atFork) chosen = true;
   if (timeSlider && !debug.hidden && document.activeElement !== timeSlider) timeSlider.value = Math.round(api.clock().t);
