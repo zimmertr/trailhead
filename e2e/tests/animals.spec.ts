@@ -98,3 +98,30 @@ test('the spawn menu puts shorebirds on every home and brings the low water', as
   await expect.poll(async () => page.evaluate(() => { const w = window as unknown as Flats; return w.__crit.shore(w.__api.now()).filter((b) => b.down).length }), { timeout: 20_000 }).toBeGreaterThan(4)
   expect(problems).toEqual([])
 })
+
+// L17: the marks of a call, by the mouth of a whistling marmot or a calling pika, for as long as the call lasts:
+// the one drawing every scene uses (calls.js), drawn the way the animal faces, and gone when the call is over.
+test('a whistle and a call show their marks by the mouth only while they last', async ({ page }) => {
+  const problems = await open(page, '/')
+  const drawn = await page.evaluate(async () => {
+    type Mod = { callMarks: (scr: unknown, bm: unknown, x: number, y: number, flip: boolean, age: number, len: number) => void; CALL: Record<string, number> }
+    const { callMarks, CALL } = (await import(`${location.origin}/calls.js`)) as Mod
+    const { marmot, pika } = (await import(`${location.origin}/fauna.js`)) as { marmot: (pose: string) => { w: number }; pika: (f: number, pose: string) => { w: number } }
+    // A screen of its own, 60 by 40, that counts what is drawn east and west of x = 30.
+    const count = (bm: unknown, flip: boolean, age: number, len: number) => {
+      const VW = 60, VH = 40, fb = new Uint8Array(VW * VH), scr = { VW, VH, fb, set(x: number, y: number, c: number) { if (x >= 0 && y >= 0 && x < VW && y < VH) fb[y * VW + x] = c } }
+      callMarks(scr, bm, 30, 30, flip, age, len)
+      let east = 0, west = 0; fb.forEach((c, i) => { if (c) { if (i % VW > 30) east++; else west++ } }); return [east, west]
+    }
+    const up = marmot('up'), call = pika(0, 'up')
+    return { len: CALL, start: count(up, false, 0.05, CALL.whistle!), late: count(up, false, 0.3, CALL.whistle!), flipped: count(up, true, 0.3, CALL.whistle!), over: count(up, false, CALL.whistle! + 0.01, CALL.whistle!), before: count(up, false, -0.1, CALL.whistle!), pika: count(call, false, 0.05, CALL.eep!) }
+  })
+  expect(drawn.len.whistle).toBeLessThanOrEqual(0.5)
+  expect(drawn.start[0]).toBeGreaterThan(0)
+  expect(drawn.late[0]).toBeGreaterThan(drawn.start[0] ?? 0)
+  expect(drawn.flipped[1]).toBe(drawn.late[0])
+  expect(drawn.over).toEqual([0, 0])
+  expect(drawn.before).toEqual([0, 0])
+  expect(drawn.pika[0]).toBeGreaterThan(0)
+  expect(problems).toEqual([])
+})

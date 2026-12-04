@@ -8,6 +8,7 @@ import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks } from './sid
 import { makeConifer, makeBoulder, makeCloud, makeHuckleberry, huckClumps, swaying } from './sprites.js';
 import { makeRunner, sideFig } from './tj.js';
 import { goat, pika, shyPika } from './fauna.js';
+import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
 import { PROFICIENCY } from './land.js';
 import { shadow } from './weather.js';
@@ -388,6 +389,8 @@ function buildLarches() {
   // and bolts for the gap between its two rocks, and it looks out once he has gone by. `hx` is the gap, `sat`
   // where it last was while at ease, and `t0` when it last settled, so its trips for flowers start from rest.
   const shy = shyPika(), hx = px + rockA.w - rockA.ox + 1, home = { x: px, y: py - rockA.h + 4 }, pk0 = { sat: { ...home }, t0: 0, easy: true };
+  // When the pika last called (round 8, L17), for the marks of the call.
+  let pkCall = -9;
   for (const [dx, dy] of [[0, -1], [0, -2], [1, -1]]) main.set(hx + dx, py + dy, INK);
   // A gust now and then (G6), lasting 2.6 s. Needles stream off the larches across the whole view and the trees
   // bend harder; down in the burn it lifts a trail of ash and dust along the ground instead. The gusts are the
@@ -413,7 +416,7 @@ function buildLarches() {
       // The goats answer a click (round 6, note 10): the nanny looks up and snorts, the kid springs about and
       // bleats, and the billy on call bounds off along the verge and comes back.
       if (id === 'nanny' || id === 'kid' || id === 'billy') { if (env.t - poked[id] > 1.5) { poked[id] = env.t; env.sfx(id === 'kid' ? 'bleat' : 'snort'); } return true; }
-      if (id === 'pika') { if (shy.startle(env.t)) env.sfx('eep'); env.found('pika'); return true; } return false; },
+      if (id === 'pika') { if (shy.startle(env.t)) { env.sfx('eep'); pkCall = env.t; } env.found('pika'); return true; } return false; },
     trigger(name, t) { if (name === 'gust') { gustGo = t; return true; } return false; },
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
@@ -469,7 +472,7 @@ function buildLarches() {
       // The pika. At ease it goes about its haystack: a hop over, a pause with a mouthful of flowers, a hop back.
       // As he comes up it calls and bolts, from wherever it is, and comes back to its rock when he is well away.
       { const a = shy.step(t, Math.abs(mx - px - 11)); if (a && px - camX > 8 && px - camX < VW - 8 && !covered(onScr(px), base + py)) saw('pika');
-        if (shy.called) env.sfx('eep');
+        if (shy.called) { env.sfx('eep'); pkCall = t; }
         if (a && a.sit) {
           if (!pk0.easy) pk0.t0 = t;
           const u = frac((t - pk0.t0) / 6 + 0.6), h = u < 0.1 ? u / 0.1 : u < 0.5 ? 1 : u < 0.6 ? 1 - (u - 0.5) / 0.1 : 0;
@@ -477,7 +480,7 @@ function buildLarches() {
           list.push({ bm: pk[u >= 0.5 ? 1 : 0], x: pk0.sat.x, y: pk0.sat.y, z: py + 0.5, flip: u > 0.5 && u < 0.62 });
         } else if (a) {
           if (a.back || a.peek) { pk0.sat.x = home.x; pk0.sat.y = home.y; }
-          list.push({ bm: a.bm, x: Math.round(lerp(pk0.sat.x, hx, a.go)), y: Math.round(lerp(pk0.sat.y, py, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: py + (a.peek ? 1.5 : 0.6), flip: !!a.back });
+          list.push({ bm: a.bm, x: Math.round(lerp(pk0.sat.x, hx, a.go)), y: Math.round(lerp(pk0.sat.y, py, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: py + (a.peek ? 1.5 : 0.6), flip: !!a.back, call: [t - pkCall, CALL.eep] });
         }
         pk0.easy = !!(a && a.sit); }
       list.push({ me: true, x: mx, y: my + 0.5 });
@@ -493,7 +496,7 @@ function buildLarches() {
           else scr.put(env.moving ? run.side[Math.floor(d / 4.2) % 6] : run.sideIdle[0], sx, base + my, false);
         } else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway * (1 + 2.5 * ge)); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
-        } else scr.put(th.bm, sx, sy, !!th.flip);
+        } else { scr.put(th.bm, sx, sy, !!th.flip); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
       }
       // The shadow of one of the map's fair-weather clouds, when it crosses the peak there, crosses the benches
       // and the ground here; the peak and the far range stay in the sun.

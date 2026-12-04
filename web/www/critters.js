@@ -6,6 +6,7 @@ import { makeElk, makeMoose } from './sprites.js';
 import { ell, goat, marmot, speck } from './fauna.js';
 import { NW, NH } from './land.js';
 import { makeCollide } from './collide.js';
+import { callMarks, CALL as CALL_LEN } from './calls.js';
 import { inClear } from './events.js';
 import { NAMES } from './content.js';
 
@@ -1645,6 +1646,8 @@ export function makeCritters(W, opts = {}) {
       // A marmot that has just sat up whistles, if it is being drawn (so only when it is on screen).
       if (a.critter === 'marmot' && a.st !== 'act' && a.rose != null && a.sung !== a.rose && t - a.rose < 0.5) { a.sung = a.rose; sounds.push('whistle'); }
       scr.put(a.bm, a.x - ox + (a.push ? dirOf(a) * a.push : 0) + (a.ofx || 0), a.y - oy - (a.hop || 0) - (a.perch || 0) + (a.drop || 0), a.flip);
+      // The marks of its whistle (round 8, L17), for as long as the whistle lasts.
+      if (a.critter === 'marmot' && a.st !== 'act' && a.rose != null) callMarks(scr, a.bm, a.x - ox + (a.ofx || 0), a.y - oy - (a.hop || 0) - (a.perch || 0) + (a.drop || 0), a.flip, t - a.rose, CALL_LEN.whistle);
       // What an act throws up (grass as a bull rakes it, earth as a sow digs): flecks before its head, low.
       if (a.walker && a.st === 'act' && ACTS[a.act].bits) { const C = ACTS[a.act].bits, dir = dirOf(a), beat = Math.floor(t * 9);
         for (let k = 0; k < 6; k++) if (hash(k, beat + a.hx, 6401) > 0.45) scr.set(a.x - ox + dir * (Math.round(a.bm.w * 0.36) + Math.floor(hash(k, beat, 6402) * 7) - 2), a.y - oy - Math.floor(hash(k, beat, 6403) * 7), C[k % C.length]); }
