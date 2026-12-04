@@ -408,6 +408,12 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
         scr.setScale(zC); if (!tr && zSet && zUser) env.anchor = { wx: w.x, wy: w.y, sx: at[0] * dpr / zC, sy: at[1] * dpr / zC };
       }
     } else if (scr.S !== scr.S0) scr.setScale(scr.S0);
+    // Where the mouse rests, in the view's pixels at the size this frame is drawn at: a zoom or the hand-off
+    // changes that size under a mouse that has not moved, and the outline and the destination's lift ask
+    // every frame what is under it.
+    if (ptrCss) { const k = (window.devicePixelRatio || 1) / scr.S; ptrV[0] = ptrCss[0] * k; ptrV[1] = ptrCss[1] * k; env.ptr = ptrV; } else env.ptr = null;
+    // The panels, likewise, as soon as the size changes, not at the page's next report of them.
+    if (coverS && (coverS !== scr.S || coverW !== scr.VW || coverH !== scr.VH)) coverView();
     const q = drawn === legAt(p) ? local(drawn, p) : (p > drawn.t1 ? 1 : 0);
     env.t = t; env.tq = Math.floor(t * 10) / 10; env.dt = sdt; env.mix = mix; env.hour = hourNow(); if (drawn.s !== 'world') world.tick(t); env.sky = DEBUG.clouds ? world.sky(t) : null; if (env.sky && window.__sky) Object.assign(env.sky, window.__sky);
     env.walkMark = route === 'walk' && p < 1 ? walkMark : null;
@@ -453,6 +459,15 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // Drag to look around. The view pushes back as it nears a scene's limit. A press that does not move is a click on
   // whatever is under it.
   let lastPt = null, moved = 0, hover = null;
+  // The mouse's spot in CSS pixels, which a zoom does not change (null when it is off the world or not a mouse);
+  // each frame turns it into env.ptr.
+  let ptrCss = null; const ptrV = [0, 0];
+  // The page's panels in CSS pixels from the canvas's corner (cover() below), and the view they were last turned
+  // into COVER for. A view pixel is S / dpr CSS pixels; the canvas is kept as large as the widest view so far, so
+  // its own size does not say how large one is.
+  let coverCss = [], coverAll = false, coverS = 0, coverW = 0, coverH = 0;
+  const coverView = () => { const k = (window.devicePixelRatio || 1) / scr.S; coverS = scr.S; coverW = scr.VW; coverH = scr.VH; COVER.length = 0;
+    if (coverAll) COVER.push([0, 0, scr.VW, scr.VH]); else for (const r of coverCss) COVER.push([Math.floor(r[0] * k), Math.floor(r[1] * k), Math.ceil(r[2] * k), Math.ceil(r[3] * k)]); };
   const toView = e => { const k = (window.devicePixelRatio || 1) / scr.S; return [e.clientX * k, e.clientY * k]; };
   // What is under a point. A fingertip is blunt, so a touch that misses also tries the ground close around it.
   const probe = (x, y, blunt) => { if (!drawn.scene.pick) return null; let h = drawn.scene.pick(x, y); if (!h && blunt) for (const r of [5, 9]) for (let a = 0; a < 8 && !h; a++) h = drawn.scene.pick(x + r * Math.cos(a * Math.PI / 4), y + r * Math.sin(a * Math.PI / 4)); return h; };
@@ -462,8 +477,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   canvas.addEventListener('wheel', e => { if (drawn.s !== 'world') return; e.preventDefault(); acted(); const dy = clamp(e.deltaY * (e.deltaMode === 1 ? 30 : 1), -240, 240); zoomTo((zT || scr.S) * Math.exp(-dy * 0.0016), [e.clientX, e.clientY]); }, { passive: false });
   canvas.addEventListener('pointerdown', e => { touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size > 1) { if (touches.size === 2) { dragging = 'pinch'; pinch0 = spread()[0]; pinchZ = zT || scr.S; lastPt = null; } try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } return; } dragging = 'look'; recentre = false; moved = 0; lastPt = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } });
   canvas.addEventListener('pointermove', e => {
-    // Where a mouse rests, in pixels of the picture, for things that notice being looked at (critters.js).
-    if (e.pointerType === 'mouse') env.ptr = toView(e);
+    // Where a mouse rests, for things that notice being looked at; the frame turns it into the picture's pixels.
+    if (e.pointerType === 'mouse') ptrCss = [e.clientX, e.clientY];
     if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
     if (dragging === 'pinch' || dragging === 'held') { if (dragging === 'pinch' && touches.size === 2) { const [d, mid] = spread(); if (pinch0 > 0) zoomTo(pinchZ * d / pinch0, mid); } return; }
     if (dragging === 'look' && lastPt) {
@@ -490,7 +505,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   };
   canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
   // The pointer has left the world (onto a sign or a name tag, or off the page): drop the hover label.
-  canvas.addEventListener('pointerleave', () => { env.ptr = null; if (hover) { hover = null; canvas.style.cursor = ''; emit({ type: 'hover', label: null, x: 0, y: 0 }); } });
+  canvas.addEventListener('pointerleave', () => { ptrCss = env.ptr = null; if (hover) { hover = null; canvas.style.cursor = ''; emit({ type: 'hover', label: null, x: 0, y: 0 }); } });
 
   const stopNear = q => stops.find(s => Math.abs(s.at - q) < 0.006);
   const api = {
@@ -529,11 +544,11 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     },
     hasPlace: keys => keys.some(k => world.whereIs(k)),
     // The page says which parts of the window its panels cover (round 8, H10), as rectangles in the window's
-    // own pixels; they are kept in view pixels, where the game asks whether a thing is clear of them. all:
-    // a sheet or the plain page is up, and nothing behind it counts. coveredAt answers for a spot of the window.
-    cover(rects, all) { const b = canvas.getBoundingClientRect(), kx = scr.VW / (b.width || 1), ky = scr.VH / (b.height || 1); COVER.length = 0;
-      if (all) COVER.push([0, 0, scr.VW, scr.VH]); else for (const r of rects) COVER.push([Math.floor((r.left - b.left) * kx), Math.floor((r.top - b.top) * ky), Math.ceil((r.right - b.left) * kx), Math.ceil((r.bottom - b.top) * ky)]); },
-    coveredAt(x, y) { const b = canvas.getBoundingClientRect(); return covered((x - b.left) * scr.VW / (b.width || 1), (y - b.top) * scr.VH / (b.height || 1)); },
+    // own pixels. They are kept in CSS pixels and turned into the view's (coverView), where the game asks whether
+    // a thing is clear of them, again whenever the pixel size changes (K6). all: a sheet or the plain page is up,
+    // and nothing behind it counts. coveredAt answers for a spot of the window.
+    cover(rects, all) { const b = canvas.getBoundingClientRect(); coverAll = !!all; coverCss = rects.map(r => [r.left - b.left, r.top - b.top, r.right - b.left, r.bottom - b.top]); coverView(); },
+    coveredAt(x, y) { const b = canvas.getBoundingClientRect(), k = (window.devicePixelRatio || 1) / scr.S; return covered((x - b.left) * k, (y - b.top) * k); },
     // For the debug menu (C4): the scene on screen, the map animals and their homes, placing one, and a jump to
     // the start of any scene (the first route that has it, a little way in).
     scene: () => drawn ? drawn.s : null,
@@ -653,6 +668,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       for (let y = 0; y < scr.VH; y += 2) for (let x = 0; x < scr.VW; x += 2) { const h = drawn.scene.pick(x, y); if (h && h.act && h.act.startsWith(act)) return [Math.round(x * k), Math.round(y * k)]; }
       return null;
     },
+    // For test scripts (round 8, K6): what answers a click at a point of the view in CSS pixels (its act, or what
+    // it is), at the size the map is drawn at now, or null.
+    pickAt(x, y) { if (!drawn.scene.pick) return null; const k = (window.devicePixelRatio || 1) / scr.S, h = drawn.scene.pick(x * k, y * k); return h ? h.act || h.what || h.label : null; },
     // Marks routes as finished without walking them (the screenshots use it).
     mark(list) { for (const k of list) { done[k] = true; if (k.startsWith('spire:')) done.spires = true; } },
     // How many CSS pixels one pixel of the page's own size takes: the panels are drawn at this size whatever the map's zoom.

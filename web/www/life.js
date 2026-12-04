@@ -101,7 +101,7 @@ export function makeLife(W, STILL) {
   const { now, start } = makeClock(EV), heard = {};
   // One started by its button happens where the debug panel looks (where() below): its count is below 0 then,
   // a different one for each press, so a second press makes its sound again (round 8 review).
-  const on = (k, t) => { const e = EV[k].ok() ? now(k, t) : null; if (e && e[2]) e[0] = -1 - e[0]; return e; }, nth = (n, len) => n < 0 ? 0 : n % len;
+  const on = (k, t) => { const e = now(k, t); if (e && e[2]) e[0] = -1 - e[0]; return e; }, nth = (n, len) => n < 0 ? 0 : n % len;
   // A sound once for each happening of an event, and only when it is in the view.
   const sound = (env, key, n, name, inSight) => { if (inSight && heard[key] !== n) { heard[key] = n; env.sfx(name); } };
   const RAVEN = [raven(0), raven(1)], G = R.granite, ROCKDUST = [R.white[0], R.sand[2], R.sand[1]];
@@ -305,37 +305,66 @@ export function makeLife(W, STILL) {
   const BEHIND = [12, 20, 27, 36], NUDGE = [0, 1, 0, -1], BEND = [[1, 0], [0.8, 4], [0.8, -4], [0.55, 5], [0.55, -5], [0.3, 6], [0.3, -6], [-0.1, 6], [-0.1, -6]];
   // Bunched while she is up, as [across, rows] from the middle of where they were, each facing its own way.
   const HUDDLE = [[-5, -2], [4, -2], [-1, 2], [8, 2]], HFACE = [1, -1, 1, -1];
-  const brood = (x, y) => [-3, 0, 3].every(i => wetAt(LAKE, Math.round(x) + i, Math.round(y))) && wetAt(LAKE, Math.round(x), Math.round(y) + 1);
-  // Clear of her and of the places already given out: a duckling is 8 across and 4 high, she is 17 by 7.
-  const roomy = (x, y, H, taken) => (Math.abs(x - H.x) >= 12 || Math.abs(y - H.y) >= 5) && taken.every(([a, b]) => Math.abs(x - a) >= 8 || Math.abs(y - b) >= 4);
-  // Each one's place now: behind her, or the first place of the coil that is open water and clear.
-  const places = H => { const taken = [], out = []; for (let k = 0; k < 4; k++) { const p = BEND.map(([f, j]) => [H.x - H.dir * BEHIND[k] * f, H.y + NUDGE[k] + j]).find(([x, y]) => brood(x, y) && roomy(x, y, H, taken)); out.push(p || null); if (p) taken.push(p); } return out; };
-  const BROOD = MAL.length ? places(MAL[1]).map((p, k) => ({ k, x: p ? p[0] : MAL[1].x, y: p ? p[1] : MAL[1].y, dir: -1, moving: false, bx: 0, by: 0 })) : [];
+  const brood = (x, y) => { const X = Math.round(x), Y = Math.round(y); return wetAt(LAKE, X - 3, Y) && wetAt(LAKE, X, Y) && wetAt(LAKE, X + 3, Y) && wetAt(LAKE, X, Y + 1); };
+  // Each one's place: behind her, or the first place of the coil (BEND) that is open water and clear of her and of
+  // the places already given out (a duckling is 8 across and 4 high, she is 17 by 7). PICK[k] is which place of the
+  // coil duckling k has (-1: none), and AT[k] where it was when chosen. The choice is made again only when she has
+  // moved a pixel since, turned, or come to rest (round 8, K6: made on every frame it cost some 36 small arrays and
+  // as many closures); in between, each place moves with her as she paddles (toX, toY), as it did when made every frame.
+  const AT = [[0, 0], [0, 0], [0, 0], [0, 0]], PICK = [-1, -1, -1, -1];
+  const roomy = (x, y, H, k) => { if (Math.abs(x - H.x) < 12 && Math.abs(y - H.y) < 5) return false; for (let i = 0; i < k; i++) if (PICK[i] >= 0 && Math.abs(x - AT[i][0]) < 8 && Math.abs(y - AT[i][1]) < 4) return false; return true; };
+  const toX = (H, k) => H.x - H.dir * BEHIND[k] * BEND[PICK[k]][0], toY = (H, k) => H.y + NUDGE[k] + BEND[PICK[k]][1];
+  let atX = NaN, atY = NaN, atDir = 0;
+  function places(H) {
+    atX = H.x; atY = H.y; atDir = H.dir;
+    for (let k = 0; k < 4; k++) { PICK[k] = -1;
+      for (let b = 0; b < BEND.length && PICK[k] < 0; b++) { const x = H.x - H.dir * BEHIND[k] * BEND[b][0], y = H.y + NUDGE[k] + BEND[b][1]; if (brood(x, y) && roomy(x, y, H, k)) { AT[k][0] = x; AT[k][1] = y; PICK[k] = b; } } }
+  }
+  if (MAL.length) places(MAL[1]);
+  const BROOD = MAL.length ? AT.map((p, k) => ({ k, x: PICK[k] >= 0 ? p[0] : MAL[1].x, y: PICK[k] >= 0 ? p[1] : MAL[1].y, dir: -1, moving: false, bx: 0, by: 0 })) : [];
   // A duckling under a point of the map: it is a mallard too, and a click on one alarms the hen, so the pair go up
   // and the brood bunches, as a click on her does.
   const pickBrood = (wx, wy) => { for (const c of BROOD) if (Math.abs(wx - c.x) <= 4 && wy >= c.y - 5 && wy <= c.y + 1) return { label: NAMES.map.mallard, wx: Math.round(c.x), wy: Math.round(c.y) - 6, act: 'duck:1' }; return null; };
-  let waiting = false;
+  // Whether a step of duckling c to x, y lands on one ahead of it in the line that it is not already beside.
+  const onto = (c, x, y) => { for (let i = 0; i < c.k; i++) { const o = BROOD[i]; if (Math.abs(o.x - x) < 8 && Math.abs(o.y - y) < 4 && !(Math.abs(o.x - c.x) < 8 && Math.abs(o.y - c.y) < 4)) return true; } return false; };
+  const stepOk = (c, x, y) => brood(x, y) && !onto(c, x, y);
+  const wetSet = (scr, ox, oy, X, Y, c) => { if (wetAt(LAKE, X, Y)) scr.set(X - ox, Y - oy, c); };
+  // Where the hen was last frame, to tell that she has come to rest; and whether the brood was let be while the
+  // lake was far out of the view.
+  let waiting = false, henX = NaN, henY = NaN, away = false;
+  // Where they would be by now had they been followed all along: in their places behind her, or bunched while she is up.
+  const settle = (H, up) => { if (!up) places(H); for (const c of BROOD) { if (up) { c.x = c.bx; c.y = c.by; c.dir = HFACE[c.k]; } else if (PICK[c.k] >= 0) { c.x = toX(H, c.k); c.y = toY(H, c.k); c.dir = H.dir; } c.moving = false; } };
   function ducklings(scr, ox, oy, t, dt) {
     const H = MAL[1], up = H.st === 'fly';
+    // With the lake well out of the view nobody sees them, so they are not stepped; they are put where they would
+    // be (settle) as she goes up and as the lake comes near the view again, while still out of sight.
+    const gone = LAKE.x1 < ox - 48 || LAKE.x0 > ox + scr.VW + 48 || LAKE.y1 < oy - 48 || LAKE.y0 > oy + scr.VH + 48;
+    if (gone && !away) away = true; else if (!gone && away) { away = false; settle(H, up); }
     // The moment she goes up: where they bunch, round the middle of the line.
-    if (up && !waiting) { const mx = BROOD.reduce((a, c) => a + c.x, 0) / BROOD.length, my = BROOD.reduce((a, c) => a + c.y, 0) / BROOD.length;
-      for (const c of BROOD) { const bx = mx + HUDDLE[c.k][0], by = my + HUDDLE[c.k][1]; [c.bx, c.by] = brood(bx, by) ? [bx, by] : [c.x, c.y]; } }
+    if (up && !waiting) { if (away) settle(H, false);
+      let mx = 0, my = 0; for (const c of BROOD) { mx += c.x; my += c.y; } mx /= BROOD.length; my /= BROOD.length;
+      for (const c of BROOD) { const bx = mx + HUDDLE[c.k][0], by = my + HUDDLE[c.k][1], ok = brood(bx, by); c.bx = ok ? bx : c.x; c.by = ok ? by : c.y; }
+      if (away) settle(H, true); }
     waiting = up;
-    const Wc = R.white[1], wet = (X, Y, c) => { if (wetAt(LAKE, X, Y)) scr.set(X - ox, Y - oy, c); }, at = up ? null : places(H);
+    if (away) return;
+    // Her places are worked out again when she has turned, moved a pixel since, or stopped short of a pixel.
+    if (!up && (H.dir !== atDir || Math.abs(H.x - atX) >= 1 || Math.abs(H.y - atY) >= 1 || (H.x === henX && H.y === henY && (H.x !== atX || H.y !== atY)))) places(H);
+    henX = H.x; henY = H.y;
+    const Wc = R.white[1];
     for (const c of BROOD) {
-      const [tx, ty] = up ? [c.bx, c.by] : at[c.k] || [c.x, c.y];
+      const has = !up && PICK[c.k] >= 0, tx = up ? c.bx : has ? toX(H, c.k) : c.x, ty = up ? c.by : has ? toY(H, c.k) : c.y;
       const dx = tx - c.x, dy = ty - c.y, far = Math.hypot(dx, dy); c.moving = false;
       // A little faster than she paddles, more when it has fallen behind; never off the open water.
       // It gives way to those ahead of it in the line: no step onto one of them, so it goes round or waits.
-      if (far > 0.6) { const v = Math.min(far, (far > 10 ? 5 : 3) * dt), nx = c.x + dx / far * v, ny = c.y + dy / far * v;
-        const onto = (x, y) => BROOD.some(o => o.k < c.k && Math.abs(o.x - x) < 8 && Math.abs(o.y - y) < 4 && !(Math.abs(o.x - c.x) < 8 && Math.abs(o.y - c.y) < 4));
-        const go = [[nx, ny], [nx, c.y + Math.sign(dy || 1) * v], [c.x, ny]].find(([x, y]) => brood(x, y) && !onto(x, y));
-        if (go) { [c.x, c.y] = go; c.moving = v > 0.01; if (Math.abs(dx) > 0.5) c.dir = dx < 0 ? -1 : 1; } }
+      if (far > 0.6) { const v = Math.min(far, (far > 10 ? 5 : 3) * dt), nx = c.x + dx / far * v, ny = c.y + dy / far * v, ys = c.y + Math.sign(dy || 1) * v;
+        let gx = nx, gy = ny, go = stepOk(c, nx, ny);
+        if (!go && stepOk(c, nx, ys)) { gy = ys; go = true; } else if (!go && stepOk(c, c.x, ny)) { gx = c.x; go = true; }
+        if (go) { c.x = gx; c.y = gy; c.moving = v > 0.01; if (Math.abs(dx) > 0.5) c.dir = dx < 0 ? -1 : 1; } }
       else c.dir = up ? HFACE[c.k] : H.dir;
       const X = Math.round(c.x), Y = Math.round(c.y), sx = X - ox, sy = Y - oy; if (sx < -8 || sy < -6 || sx > scr.VW + 8 || sy > scr.VH + 4) continue;
       // Its reflection, and a wake when it paddles: a short V behind it that flickers.
-      for (let i = -3; i <= 3; i++) wet(X + i, Y + 1, R.water[1]);
-      if (c.moving) { const b = -c.dir, f = (Math.floor(t * 4) + c.k) & 1; wet(X + b * (5 + f), Y + 1, f ? Wc : R.water[4]); wet(X + b * (6 - f), Y - 1, f ? R.water[4] : Wc); wet(X + b * 7, Y + 2, R.water[4]); }
+      for (let i = -3; i <= 3; i++) wetSet(scr, ox, oy, X + i, Y + 1, R.water[1]);
+      if (c.moving) { const b = -c.dir, f = (Math.floor(t * 4) + c.k) & 1; wetSet(scr, ox, oy, X + b * (5 + f), Y + 1, f ? Wc : R.water[4]); wetSet(scr, ox, oy, X + b * (6 - f), Y - 1, f ? R.water[4] : Wc); wetSet(scr, ox, oy, X + b * 7, Y + 2, R.water[4]); }
       // Stopped, it dabbles at the surface now and then, each in its own time.
       const dab = !c.moving && frac(t * 0.37 + c.k * 0.29) < 0.3, P = dab ? CHICK.dab : CHICK.swim;
       scr.put(P[c.dir < 0 ? 0 : 1], sx, sy, false);
@@ -402,8 +431,9 @@ export function makeLife(W, STILL) {
       if (MAL.length && DEBUG.animals) mallards(scr, ox, oy, t, on('ducks', t), env);
       if ((e = on('treefall', t))) treefall(scr, ox, oy, e[0], e[1], env);
       if ((e = on('hoot', t))) hoot(scr, ox, oy, e[0], e[1], env);
-      // The rainbow: by its button, or as the shower clears off (the rain stops at 74 on the weather's clock).
-      if (ARC && mix < 0.5) { e = on('rainbow', t); const bow = Math.max(e ? smooth(0, 4, e[1]) * smooth(EV.rainbow.dur, EV.rainbow.dur - 6, e[1]) : 0, sky ? smooth(66, 75, sky.s) * smooth(99, 88, sky.s) : 0); if (bow > 0.02) rainbow(scr, ox, oy, bow); }
+      // The rainbow: by its button, or as the shower clears off (the rain stops at 74 on the weather's clock). It
+      // fades as the light turns to Dusk rather than going out whole at the middle of the sunset (round 8, K6).
+      if (ARC && mix < 0.5) { e = on('rainbow', t); const bow = Math.max(e ? smooth(0, 4, e[1]) * smooth(EV.rainbow.dur, EV.rainbow.dur - 6, e[1]) : 0, sky ? smooth(66, 75, sky.s) * smooth(99, 88, sky.s) : 0) * smooth(0.5, 0.3, mix); if (bow > 0.02) rainbow(scr, ox, oy, bow); }
     },
     // How strong the alpenglow is now, 0 to 1. In the evening it comes up over a few seconds as the light turns,
     // holds and fades. dawn: seconds since the clock's sunrise began, or null when no sunrise is coming (Dusk held

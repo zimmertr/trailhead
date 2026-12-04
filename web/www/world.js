@@ -618,16 +618,17 @@ export function makeWorld() {
   // For the soak (tools/pixel/soak.sh): where every map animal is and what it is doing. pixel.js asks whatever scene
   // is drawn (round 8, K3: the side scenes say where theirs are, in this shape, with census() in side.js).
   const animals = () => crit.items.map(a => ({ k: a.critter, col: a.col, x: a.x, y: a.y, st: (a.st || '') + (a.act ? ':' + a.act : '') + (a.goal ? '>' + a.goal : '') + (a.homing ? ' homing' : ''), w: a.bm ? a.bm.w : 0, walker: !!a.walker, perch: !!a.perch, mum: a.mum ? crit.items.indexOf(a.mum) : -1, with: a.with ? crit.items.indexOf(a.with) : -1 }));
-  const ev = makeEvents(W, crit.collide), life = makeLife(W, STILL); window.__life = life; window.__wet = Object.assign(WET, window.__wet);
+  const ev = makeEvents(W, crit.collide), life = makeLife(W, STILL); window.__life = life; window.__events = ev.shown; window.__wet = Object.assign(WET, window.__wet);
   // The streamside plants by kind, each with its spot and how far it stands from the water (H8), for the checks.
   window.__plants = () => W.things.filter(th => th.tree && th.tree.what).map(th => [th.tree.what, th.x, th.y, th.near || 0]);
   // Where the beach's driftwood gathers and where its logs lie (H7), for the checks.
   window.__pair = () => ANS.key === 'register' ? ANS.lit : 0;
   // For the checks (L19): whether a ring is waiting for the view to arrive, closing on its animal, or not there.
   window.__sent = () => ({ state: SENT.who ? (SENT.t0 < 0 ? 'waiting' : 'ringing') : 'none', rung: SENT.n, widest: SENT.k });
-  // For the checks (L18): what is lit and how far, whether its drawing was marked, and where on the screen (in the
-  // map's own pixels) the signs, the lookout and the tide pool are, which hitAt cannot find by an act.
-  window.__lit = () => ({ key: ANS.key, lit: ANS.lit, drawn: ANS.any, signs: spots.signs.map(s => [s[0] - last.ox, s[1] - 9 - last.oy]), lookout: spots.lookout ? [spots.lookout[0] - last.ox, spots.lookout[1] - 14 - last.oy] : null, pool: (p => p ? [p.x - last.ox, p.y - last.oy] : null)(crit.findPool(nowT)) });
+  // For the checks (L18): what is lit and how far, whether its drawing was marked, how far each destination is
+  // lifted (K6), and where on the screen (in the map's own pixels) the signs, the lookout and the tide pool are,
+  // which hitAt cannot find by an act.
+  window.__lit = () => ({ key: ANS.key, lit: ANS.lit, drawn: ANS.any, lifted: lifted.slice(), signs: spots.signs.map(s => [s[0] - last.ox, s[1] - 9 - last.oy]), lookout: spots.lookout ? [spots.lookout[0] - last.ox, spots.lookout[1] - 14 - last.oy] : null, pool: (p => p ? [p.x - last.ox, p.y - last.oy] : null)(crit.findPool(nowT)) });
   window.__jams = { spots: W.jams, logs: W.things.filter(th => th.bm && th.bm.what === 'drift').map(th => [th.x, th.y]) };
   for (const it of crit.items) things.push(it);
   const birds = [speck(0), speck(1)];
