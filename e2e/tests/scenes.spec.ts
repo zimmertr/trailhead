@@ -1,0 +1,128 @@
+// The scenes' part of round 8 (L8 to L13): the map's alpenglow at camp, on the walk to camp and in the larch
+// basin, Mount Monolith over the forest's rim, the rainbow in the fall's spray, the glacier lilies, the ice
+// axes and rope at camp, and the climbers on the wall.
+import { type Page, expect, test } from '@playwright/test'
+import { open } from './support.ts'
+
+type Scenes = { __api: { scene: () => string; jumpTo: (n: string) => Promise<boolean>; saw: () => Set<string>; setTheme: (t: string) => void } }
+const goTo = async (page: Page, scene: string) => {
+  expect(await page.evaluate((n) => (window as unknown as Scenes).__api.jumpTo(n), scene)).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe(scene)
+}
+const sawGlow = (page: Page) => page.evaluate(() => (window as unknown as Scenes).__api.saw().has('alpenglow'))
+
+// Round 8, L8: the light turning to Dusk with one of these scenes on screen starts the map's alpenglow, and the
+// scene lights its summits with it, so the board has it as observed. By Day nothing glows.
+for (const scene of ['camp', 'approach', 'larches']) {
+  test(`the alpenglow lights the summits in ${scene} as the light turns`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const problems = await open(page, '/?arrive=0')
+    await goTo(page, scene)
+    await page.waitForTimeout(1500)
+    expect(await sawGlow(page)).toBe(false)
+    await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
+    await expect.poll(() => sawGlow(page), { timeout: 15_000 }).toBe(true)
+    expect(await page.evaluate(() => (window as unknown as Scenes).__api.scene())).toBe(scene)
+    expect(problems).toEqual([])
+  })
+}
+
+// How many pixels of the picture in a box (shares of the canvas) are one of these Day colours. The canvas is copied
+// first, so the game's own canvas is never read back more than once (Chromium warns when it is).
+const count = (page: Page, rgb: number[][], box: number[]) => page.evaluate(([cols, b]) => {
+  const c = document.querySelector('#c') as HTMLCanvasElement, w = c.width, h = c.height, copy = document.createElement('canvas')
+  copy.width = w; copy.height = h
+  const x2 = copy.getContext('2d') as CanvasRenderingContext2D
+  x2.drawImage(c, 0, 0)
+  const d = x2.getImageData(0, 0, w, h).data
+  let n = 0
+  for (let y = Math.floor(b[1] * h); y < b[3] * h; y++) for (let x = Math.floor(b[0] * w); x < b[2] * w; x++) {
+    const o = (y * w + x) * 4
+    if (cols.some((k) => d[o] === k[0] && d[o + 1] === k[1] && d[o + 2] === k[2])) n++
+  }
+  return n
+}, [rgb, box] as [number[][], number[]])
+// Opens a scene under a clear sky, so the weather's clock (the marine layer comes round on it) cannot hide what is looked for.
+type Sky = { __sky?: Record<string, number> }
+const clear = (page: Page) => page.evaluate(() => { (window as unknown as Sky).__sky = { rain: 0, deck: 0, fog: 0, wet: 0 } })
+// It opens on the map and goes to the point of the route from there, as the debug panel's jumps do: opened
+// straight into a scene, Firefox warns that the fonts the page preloads went unused for a few seconds.
+type Go = { __api: { setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> } }
+const openAt = async (page: Page, route: string, p: number, scene: string) => {
+  const problems = await open(page, '/?arrive=0')
+  await clear(page)
+  await page.evaluate(async ([r, q]) => { const a = (window as unknown as Go).__api; await a.setRoute(r as string); await a.scrub(q as number) }, [route, p])
+  await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe(scene)
+  await page.waitForTimeout(2500)
+  return problems
+}
+
+// Round 8, L9: on the forest's last steps Mount Monolith's snow stands over the far shore (its snow's shades, which
+// nothing else in the forest's sky has), and in the thick of the forest it does not.
+const SNOW = [[162, 180, 216], [202, 216, 238], [238, 244, 252]]
+test('Mount Monolith rises over the rim at the forest\'s end', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await openAt(page, 'lake', 0.585, 'forest')
+  expect(await count(page, SNOW, [0, 0, 1, 0.45])).toBeGreaterThan(300)
+  expect(problems).toEqual([])
+})
+test('Mount Monolith does not show in the thick of the forest', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await openAt(page, 'lake', 0.3, 'forest')
+  expect(await count(page, SNOW, [0, 0, 1, 0.45])).toBe(0)
+  expect(problems).toEqual([])
+})
+
+// Round 8, L10: a bow in the fall's spray by Day while the sun is out over the forest, in the map's rainbow's
+// colours, and none under the marine layer or at Dusk.
+const BOW = [[255, 138, 72], [92, 188, 104], [92, 156, 232], [133, 102, 224]]
+test('a rainbow stands in the spray while the sun is out', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await openAt(page, 'lake', 0.5, 'forest')
+  const bow = () => count(page, BOW, [0, 0.3, 1, 1])
+  const sun = await bow()
+  await page.evaluate(() => { (window as unknown as Sky).__sky = { rain: 0, deck: 1, fog: 1 } })
+  await page.waitForTimeout(500)
+  const fog = await bow()
+  expect(sun).toBeGreaterThan(fog + 40)
+  await clear(page)
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
+  await page.waitForTimeout(6000)
+  expect(await bow()).toBeLessThan(sun / 4)
+  expect(problems).toEqual([])
+})
+
+// Round 8, L11: glacier lilies round the snow patches on the walk to camp, their swept-back petals in the sun's
+// pale yellow, which no other flower there has.
+test('glacier lilies ring the snow on the walk to camp', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await openAt(page, 'spires', 0.44, 'approach')
+  expect(await count(page, [[251, 224, 112]], [0, 0.4, 1, 1])).toBeGreaterThan(40)
+  expect(problems).toEqual([])
+})
+
+// Round 8, L12: the ice axes and the coiled rope at camp's tent, and at the same tent seen on the walk in. The axes
+// are drawn in the rock's greys, which camp has everywhere, so the rope's blues stand for the gear (the axes are
+// checked by eye in the renders).
+const ROPE = [[44, 104, 204], [92, 156, 232], [28, 60, 140]]
+for (const [p, scene] of [[0.99, 'camp'], [0.945, 'approach']] as [number, string][]) {
+  test(`the ice axes and the rope lie by the tent in ${scene}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const problems = await openAt(page, 'spires', p, scene)
+    expect(await count(page, ROPE, [0, 0.4, 1, 1])).toBeGreaterThan(20)
+    expect(problems).toEqual([])
+  })
+}
+
+// Round 8, L13: a roped pair on a tower. They come on some visits by the dice, and the debug panel's start button
+// sends a party up a tower now; the leader's red jacket shows on the wall, high over camp.
+test('a roped pair climbs a tower when the start button sends one', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Start = { __api: { trigger: (n: string) => boolean; can: (n: string) => boolean } }
+  const problems = await openAt(page, 'spires', 0.99, 'camp')
+  expect(await page.evaluate(() => (window as unknown as Start).__api.can('climbers'))).toBe(true)
+  expect(await page.evaluate(() => (window as unknown as Start).__api.trigger('climbers'))).toBe(true)
+  await page.waitForTimeout(1000)
+  expect(await count(page, [[222, 78, 44]], [0, 0, 1, 0.6])).toBeGreaterThan(2)
+  expect(problems).toEqual([])
+})
