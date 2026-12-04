@@ -101,7 +101,8 @@ scan:
 # localhost, which browsers treat as a secure origin, as they will the HTTPS
 # site; a plain-HTTP hostname would make Chrome ignore and complain about the
 # Cross-Origin-Opener-Policy header. PROJECT=chromium, firefox or webkit runs
-# one engine; all three run without it.
+# one engine, and PROJECT=lab the soak and the sound lab in Chromium (about
+# five minutes); all four run without it.
 browser:
 	$(MAKE) image SERVICE=web
 	$(MAKE) browser-run

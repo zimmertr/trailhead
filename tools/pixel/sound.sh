@@ -6,4 +6,4 @@
 cd "$(dirname "$0")" || exit; W="$(cd "${WWW:-../../web/www}" && pwd)"
 docker image inspect trailhead-pixel-lab >/dev/null 2>&1 || docker build -q -t trailhead-pixel-lab . >/dev/null
 mkdir -p out
-docker run --rm --ipc=host -v "$W:/www:ro" -v "$PWD/out:/out" -v "$PWD/sound.mjs:/lab/sound.mjs:ro" --entrypoint node trailhead-pixel-lab /lab/sound.mjs "$@" 2>&1 | grep -v '^\s*at '
+docker run --rm --ipc=host -v "$W:/www:ro" -v "$PWD/out:/out" -v "$PWD/sound.mjs:/lab/sound.mjs:ro" -v "$PWD/lib:/lab/lib:ro" --entrypoint node trailhead-pixel-lab /lab/sound.mjs "$@" 2>&1 | grep -v '^\s*at '
