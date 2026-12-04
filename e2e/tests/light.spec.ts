@@ -90,3 +90,15 @@ test('the ferry\'s windows are in the lamp colours', async ({ page }) => {
   expect(counts.navy).toBe(0)
   expect(problems).toEqual([])
 })
+
+// L4: at Dusk the wash and the ferry's wake sparkle; by Day they do not.
+test('at Dusk the wash and the ferry\'s wake sparkle, and by Day they do not', async ({ page }) => {
+  const problems = await open(page, '/?dusk=1&arrive=0')
+  await page.evaluate(() => { window.__api.trigger('ferry'); window.__api.showEvent('ferry') })
+  await expect.poll(async () => (await light(page)).sparks, { timeout: 20_000 }).toBeGreaterThan(3)
+  await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ mode: 'day' }))
+  await expect.poll(async () => (await clockNow(page)).mix, { timeout: 10_000 }).toBe(0)
+  await watch(page)
+  expect((await light(page)).sparks).toBe(0)
+  expect(problems).toEqual([])
+})
