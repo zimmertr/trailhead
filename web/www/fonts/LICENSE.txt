@@ -1,4 +1,4 @@
-The fonts in this folder, each the Latin set of its family as published by Fontsource (version 5.3.0).
+The fonts in this folder, each the Latin set of its family as published by Fontsource (version 5.3.0). Jersey 10, Jersey 15, Tiny5 and Silkscreen are modified versions: cut down to the characters the site uses by tools/fonts/subset.sh in the site's repository, from the files in tools/fonts/full/, which this licence covers too. No glyph is changed.
 
 Jersey 10 (jersey-10.woff2): Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)
 Jersey 15 (jersey-15.woff2): Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)

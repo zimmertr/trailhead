@@ -61,7 +61,7 @@ const head = [
 // The artifact's title names the round; the site's names TJ.
 const top = page.slice(0, body).replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
 // The page of text, written out from the same words and the same code the browser fills it with. It stays
-// hidden while the game runs, which builds it afresh when it opens; style.css shows it when there is no script.
+// hidden while the game runs, which builds it afresh when it opens; noscript.css shows it when there is no script.
 const empty = '<main id="plain" tabindex="-1" hidden></main>'
 if (!page.includes(empty)) throw new Error(`www/index.html has no ${empty} to write the page of text into`)
 const text = plainPage(html, { draft: grab(/<p class="draft" id="card-draft">([^<]*)<\/p>/, 'draft mark on its card') }).join('')
