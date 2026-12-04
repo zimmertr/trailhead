@@ -36,7 +36,8 @@ const count = (page: Page, rgb: number[][], box: number[]) => page.evaluate(([co
   x2.drawImage(c, 0, 0)
   const d = x2.getImageData(0, 0, w, h).data
   let n = 0
-  for (let y = Math.floor(b[1] * h); y < b[3] * h; y++) for (let x = Math.floor(b[0] * w); x < b[2] * w; x++) {
+  const [bx0 = 0, by0 = 0, bx1 = 1, by1 = 1] = b
+  for (let y = Math.floor(by0 * h); y < by1 * h; y++) for (let x = Math.floor(bx0 * w); x < bx1 * w; x++) {
     const o = (y * w + x) * 4
     if (cols.some((k) => d[o] === k[0] && d[o + 1] === k[1] && d[o + 2] === k[2])) n++
   }
