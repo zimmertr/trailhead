@@ -1,6 +1,7 @@
 // Writes dist/, what the web image serves: the game in www/ as it is, with the page given the
 // document head a served page needs (the artifact and the tools add their own), the API named
-// for live stars, the link preview, and the fonts' licences as third-party-licenses.txt. The tools' own pages stay out.
+// for live stars, the link preview, the page of text written out, and the fonts' licences as
+// third-party-licenses.txt. The tools' own pages stay out.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -11,6 +12,7 @@ const dist = join(here, 'dist')
 const TOOLS_ONLY = new Set(['bake.html', 'relief.html', 'relief.js'])
 
 const { INTRO } = await import(join(www, 'content.js'))
+const { plainPage } = await import(join(www, 'page.js'))
 // The site's own address, for the link preview: a crawler wants its picture at an absolute address. The web
 // Dockerfile's SITE_URL build argument is the one place it is set.
 const site = (process.env.SITE_URL || '').replace(/\/+$/, '')
@@ -24,6 +26,12 @@ const page = readFileSync(join(www, 'index.html'), 'utf8')
 const body = page.indexOf('<canvas id="c"')
 if (body < 0) throw new Error('www/index.html has no <canvas id="c"> to start the body at')
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+// What page.js asks for to make one element, here as a string of HTML.
+const html = (tag, attrs = {}, ...kids) => {
+  let a = '', text = ''
+  for (const k in attrs) if (k === 'text') text = esc(attrs[k]); else a += ` ${k}="${esc(attrs[k])}"`
+  return `<${tag}${a}>${text}${kids.filter(k => k != null).join('')}</${tag}>`
+}
 const grab = (re, what) => { const m = re.exec(page); if (!m) throw new Error(`www/index.html has no ${what}`); return m[1] }
 // The link preview's words are the page's own: its title, its description, and the canvas's description of the
 // opening view, which is what the picture shows (tools/pixel/preview.sh makes it).
@@ -52,5 +60,10 @@ const head = [
 ].join('\n')
 // The artifact's title names the round; the site's names TJ.
 const top = page.slice(0, body).replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
-writeFileSync(join(dist, 'index.html'), `${head}\n${top}</head>\n<body>\n${page.slice(body)}</body>\n</html>\n`)
+// The page of text, written out from the same words and the same code the browser fills it with. It stays
+// hidden while the game runs, which builds it afresh when it opens; style.css shows it when there is no script.
+const empty = '<main id="plain" tabindex="-1" hidden></main>'
+if (!page.includes(empty)) throw new Error(`www/index.html has no ${empty} to write the page of text into`)
+const text = plainPage(html, { draft: grab(/<p class="draft" id="card-draft">([^<]*)<\/p>/, 'draft mark on its card') }).join('')
+writeFileSync(join(dist, 'index.html'), `${head}\n${top}</head>\n<body>\n${page.slice(body).replace(empty, () => empty.replace('></main>', `>${text}</main>`))}</body>\n</html>\n`)
 writeFileSync(join(dist, 'third-party-licenses.txt'), readFileSync(join(www, 'fonts', 'LICENSE.txt')))

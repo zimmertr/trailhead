@@ -326,6 +326,8 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
 #plain .aside { color: var(--dim); }
 #plain .draft { align-self: flex-start; }
 #plain h1:focus { outline: none; }
+/* Without script the world cannot be drawn: the page of text web's build wrote into index.html is the page. */
+@media (scripting: none) { #plain[hidden] { display: block !important; } canvas#c, #status { display: none; } }
 .wrap h2 { font-size: 30px; margin-top: 26px; padding-bottom: 4px; border-bottom: var(--px) solid var(--ink); }
 .wrap h3 { font-family: var(--read); font-size: 20px; color: var(--blaze-ink); margin: 12px 0 0; }
 #plain .links { margin-top: 4px; gap: 6px 18px; }

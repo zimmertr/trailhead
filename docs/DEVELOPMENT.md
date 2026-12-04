@@ -60,7 +60,7 @@ Plain ES modules with no dependencies:
 - `critters.js`: everything on the map that moves. `mapfauna.js` and `scenery.js` hold map drawings, `events.js` the timed map events, `collide.js` the ground each mover may cross ([`web/ENGINE.md`](../web/ENGINE.md)).
 - The side scenes: `forest.js` and `lakeside.js` (on `side.js`), `larches.js`, `ridge.js` (the West Ridge), `approach.js`, `camp.js`, `climb.js` (the six Spires climbs), `register.js` (with the box seen from a step back in `kiosk.js`) and `offroute.js`. The drawings of people and animals are in `tj.js`, `people.js`, `cats.js`, `fauna.js` and `sprites.js`.
 - `pixel.js`: the scene manager: `ROUTES` (lists of legs), stops, the cut between scenes, zoom, pace, input and the world clock.
-- `app.js`, `index.html` and `style.css`: the page round the canvas (signs, cards, timeline, trail map, debug panel). `content.js` fills the numbers into the words, and `audio.js` synthesises the music and the effects.
+- `app.js`, `index.html` and `style.css`: the page round the canvas (signs, cards, timeline, trail map, debug panel). `page.js` builds the page of text, which `web/build.mjs` also writes into `index.html`, so it is one function for both. `content.js` fills the numbers into the words, and `audio.js` synthesises the music and the effects.
 
 ### Looking at it
 
