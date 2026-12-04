@@ -27,7 +27,8 @@ const browser = await chromium.launch();
 const rows = [];
 for (const c of cases) { const t0 = Date.now(), page = await browser.newPage({ viewport: { width: 960, height: 600 } }), r = await soak(page, 'http://localhost:8080', c, +mins); await page.close();
   r.secs = Math.round((Date.now() - t0) / 1000); rows.push(r);
-  console.log(c.padEnd(10) + String(r.minutes).padStart(4) + ' min (' + r.sim + ' s of game time, ' + r.frames + ' frames)' + (r.heap ? '   heap ' + r.heap[0] + ' to ' + r.heap[1] + ' MB' : '') + '   (' + r.secs + ' s)' + (r.found.length || r.errors.length ? '' : '   clean'));
+  // How many animals and rule checks it was given, so a case that checked nothing says so.
+  console.log(c.padEnd(10) + String(r.minutes).padStart(4) + ' min (' + r.sim + ' s of game time, ' + r.frames + ' frames)' + (r.heap ? '   heap ' + r.heap[0] + ' to ' + r.heap[1] + ' MB' : '') + '   ' + (r.most ?? 0) + ' animals at most' + (r.before >= 0 ? ' (' + r.before + ' before the crowd)' : '') + ', rules asked ' + (r.rules ?? 0) + ' times   (' + r.secs + ' s)' + (r.found.length || r.errors.length ? '' : '   clean'));
   for (const f of r.found) console.log('    ' + f); for (const e of r.errors.slice(0, 10)) console.log('    ' + e); }
 await browser.close(); server.close();
 fs.mkdirSync('/out/soak', { recursive: true });

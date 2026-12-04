@@ -16,6 +16,9 @@
 //   memory   the page's heap after a forced collection, at the start and at the end; it fails when it grew by
 //            more than a fifth and by more than 8 MB
 // It also fails when the page drew under nine tenths of the frames an hour needs, or ran under nine tenths of its time.
+// The checks above pass over nothing when the page gives no animals or no rules (a renamed hook, a scene not wired
+// through shell()), so the answer says how many it was given (round 8, K6): the most animals at one check, how many
+// the map had before the crowd was put on it, and how many checks asked the rules. The caller decides what is enough.
 
 // Every case: the map, the map with every animal put on every home it has (as the debug panel's "everywhere it
 // lives" does), and each scene.
@@ -28,7 +31,9 @@ const FRAMES = 469;
 
 // page: a fresh Chromium page (the heap is read through its DevTools protocol), 960 by 600. origin: where the
 // game is served. ignore: messages an engine prints about itself, which are not the page's. Answers
-// { name, minutes, sim, frames, heap, found, errors }: found and errors are empty when the case ran clean.
+// { name, minutes, sim, frames, heap, most, before, rules, found, errors }: found and errors are empty when the case
+// ran clean; most is the most animals one check saw, before (crowd only, -1 otherwise) how many animals the map had
+// before the crowd was put on it, and rules how many checks asked the map's rules.
 export async function soak(page, origin, name, mins = 60, { ignore = [] } = {}) {
   const errors = [], found = [];
   page.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !ignore.some(r => r.test(m.text()))) errors.push(m.type() + ': ' + m.text()); });
@@ -41,10 +46,14 @@ export async function soak(page, origin, name, mins = 60, { ignore = [] } = {}) 
   for (let i = 0; i < 600 && !ready; i++) { await page.clock.runFor(50); ready = await page.evaluate(() => window.__ready === true); if (!ready) await new Promise(r => setTimeout(r, 30)); }
   if (!ready) return { name, minutes: 0, found: ['never became ready'], errors };
   const want = name === 'map' || name === 'crowd' ? 'world' : name === 'climb' ? 'climb' : name;
+  let had = -1;
   if (name === 'climb') await page.evaluate(() => { window.__api.setRoute('spire:' + window.__api.spires()[0]); });
-  else if (name === 'crowd') await page.evaluate(() => { for (const k of new Set(window.__api.spawnList().map(s => s.kind))) window.__api.spawn(k, 'all'); });
+  else if (name === 'crowd') had = await page.evaluate(() => { const n = window.__animals ? window.__animals().length : 0; for (const k of new Set(window.__api.spawnList().map(s => s.kind))) window.__api.spawn(k, 'all'); return n; });
   else if (name !== 'map' && name !== 'offroute') await page.evaluate(n => { window.__api.jumpTo(n); }, name);
   for (let i = 0; i < 200; i++) { await page.clock.runFor(100); if (await page.evaluate(() => window.__info && window.__info.scene) === want) break; await new Promise(r => setTimeout(r, 20)); }
+  // A side scene notes its animals only once it has been asked for them (side.js, census), so it is asked here, and
+  // the frames before the first check fill its list.
+  await page.evaluate(() => { if (window.__animals) window.__animals(); });
   await page.clock.runFor(2000);
   const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Runtime.getHeapUsage')).usedSize; };
   // Frames are counted, so a soak that skipped through its hour in a few long steps says so. The page's clock
@@ -52,15 +61,16 @@ export async function soak(page, origin, name, mins = 60, { ignore = [] } = {}) 
   await page.evaluate(() => { window.__frames = 0; const raf = window.requestAnimationFrame; window.requestAnimationFrame = cb => raf(t => { window.__frames++; cb(t); }); });
   await page.clock.runFor(500);
   const h0 = await heap(), sim0 = await page.evaluate(() => window.__api.now()), f0 = await page.evaluate(() => window.__frames);
-  let before = null, stuckOnce = new Set(), overOnce = new Set(), offOnce = new Set(), minutes = 0;
+  let before = null, stuckOnce = new Set(), overOnce = new Set(), offOnce = new Set(), minutes = 0, most = 0, rules = 0;
   const note = (m, what) => { if (found.length < 40) found.push('minute ' + m + ': ' + what); };
   for (let m = 1; m <= +mins; m++) {
     await page.clock.runFor(MINUTE); minutes = m;
-    const s = await page.evaluate(() => ({ scene: window.__info && window.__info.scene, rules: window.__rules && window.__info && window.__info.scene === 'world' ? window.__rules() : [], animals: window.__animals ? window.__animals() : [] }));
+    const s = await page.evaluate(() => ({ scene: window.__info && window.__info.scene, asked: !!(window.__rules && window.__info && window.__info.scene === 'world'), rules: window.__rules && window.__info && window.__info.scene === 'world' ? window.__rules() : [], animals: window.__animals ? window.__animals() : [] }));
     if (s.scene !== want) { note(m, 'the scene is ' + s.scene + ', not ' + want); break; }
     for (const r of s.rules) note(m, 'rule: ' + r);
+    if (s.asked) rules++;
     // A scene notes only the animals it draws, so its list can change length; the checks then start again.
-    const A = s.animals, stuck = new Set(), over = new Set(), off = new Set(), same = before && before.length === A.length;
+    const A = s.animals, stuck = new Set(), over = new Set(), off = new Set(), same = before && before.length === A.length; most = Math.max(most, A.length);
     if (!same) { stuckOnce.clear(); overOnce.clear(); offOnce.clear(); }
     if (same) A.forEach((a, i) => { const b = before[i]; if (a.walker && a.st === 'walk' && b.st === 'walk' && a.x === b.x && a.y === b.y) stuck.add(i); });
     for (const i of stuck) if (stuckOnce.has(i)) note(m, A[i].k + ' walking without moving at ' + Math.round(A[i].x) + ', ' + Math.round(A[i].y));
@@ -75,5 +85,5 @@ export async function soak(page, origin, name, mins = 60, { ignore = [] } = {}) 
   if (frames < minutes * FRAMES * 0.9) found.push('only ' + frames + ' frames were drawn where ' + minutes * FRAMES + ' were wanted');
   if (sim < minutes * 60 * 0.9) found.push('the game ran ' + sim + ' s of its own time where ' + minutes * 60 + ' were asked');
   if (h1 - h0 > 8e6 && h1 > h0 * 1.2) found.push('the heap grew from ' + (h0 / 1e6).toFixed(1) + ' MB to ' + (h1 / 1e6).toFixed(1) + ' MB');
-  return { name, minutes, sim, frames, heap: [Math.round(h0 / 1e5) / 10, Math.round(h1 / 1e5) / 10], found, errors: [...new Set(errors)] };
+  return { name, minutes, sim, frames, heap: [Math.round(h0 / 1e5) / 10, Math.round(h1 / 1e5) / 10], most, before: had, rules, found, errors: [...new Set(errors)] };
 }

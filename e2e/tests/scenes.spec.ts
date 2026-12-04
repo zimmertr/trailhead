@@ -10,9 +10,36 @@ const goTo = async (page: Page, scene: string) => {
   await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe(scene)
 }
 const sawGlow = (page: Page) => page.evaluate(() => (window as unknown as Scenes).__api.saw().has('alpenglow'))
+// How far the light has turned to Dusk, 0 to 1.
+const mixNow = (page: Page) => page.evaluate(() => (window as unknown as { __api: { clock: () => { mix: number } } }).__api.clock().mix)
+// The alpenglow's colours (ALPEN in world.js): the lit rock and snow go to the lamp's orange and the ochre, the rest
+// and the far ranges to the snow's rose steps (round 8, K6). Each scene is counted in the ones its summits take from
+// the glow alone, over the top of the view where they stand: the colours a scene has of its own there by Day or at
+// Dusk (camp's snow, the larch basin's ochre badlands, the Spires' snow on the walk in) are left out, so with the glow
+// painted nowhere each count is 0, and with it there are well over a thousand.
+const GLOW: Record<string, { cols: [string, number][]; rows: number }> = {
+  camp: { cols: [['lamp', 0], ['ochre', 3]], rows: 0.5 },
+  approach: { cols: [['snow', 1], ['snow', 2], ['snow', 3]], rows: 0.3 },
+  larches: { cols: [['lamp', 0], ['snow', 1], ['snow', 2], ['snow', 3]], rows: 0.2 },
+}
+// How many pixels of that part of the view are in those colours, as the light is now.
+const glowPixels = (page: Page, scene: string) => page.evaluate(async ({ cols: want, rows }) => {
+  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
+  const mix = (window as unknown as { __api: { clock: () => { mix: number } } }).__api.clock().mix
+  const cols = want.map(([ramp, step]) => core.R[ramp]?.[step] ?? 0).map((i) => [0, 1, 2].map((k) => { const a = core.DAY[i]?.[k] ?? 0; return Math.round(a + ((core.DUSK[i]?.[k] ?? 0) - a) * mix) }))
+  const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }, h = Math.floor(v.VH * rows)
+  const copy = document.createElement('canvas'); copy.width = v.VW; copy.height = h
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(c, 0, 0, v.VW, h, 0, 0, v.VW, h)
+  const d = g.getImageData(0, 0, v.VW, h).data
+  let n = 0
+  for (let o = 0; o < d.length; o += 4) if (cols.some((k) => d[o] === k[0] && d[o + 1] === k[1] && d[o + 2] === k[2])) n++
+  return n
+}, GLOW[scene] ?? { cols: [], rows: 0 })
 
 // Round 8, L8: the light turning to Dusk with one of these scenes on screen starts the map's alpenglow, and the
-// scene lights its summits with it, so the board has it as observed. By Day nothing glows.
+// scene lights its summits with it, so the board has it as observed. By Day nothing glows. The glow is counted in
+// its colours too, since the board's flag is set before the glow is painted (K6).
 for (const scene of ['camp', 'approach', 'larches']) {
   test(`the alpenglow lights the summits in ${scene} as the light turns`, async ({ page }) => {
     test.setTimeout(90_000)
@@ -20,8 +47,13 @@ for (const scene of ['camp', 'approach', 'larches']) {
     await goTo(page, scene)
     await page.waitForTimeout(1500)
     expect(await sawGlow(page)).toBe(false)
+    expect(await mixNow(page)).toBe(0)
+    expect(await glowPixels(page, scene), 'pixels in the glow\'s colours by Day').toBe(0)
     await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
     await expect.poll(() => sawGlow(page), { timeout: 15_000 }).toBe(true)
+    // Once the light is wholly Dusk's, so the colours are known to the last bit, the glow is on the summits.
+    await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
+    await expect.poll(() => glowPixels(page, scene), { timeout: 15_000, message: 'pixels in the glow\'s colours at Dusk' }).toBeGreaterThan(400)
     expect(await page.evaluate(() => (window as unknown as Scenes).__api.scene())).toBe(scene)
     expect(problems).toEqual([])
   })
@@ -125,5 +157,39 @@ test('a roped pair climbs a tower when the start button sends one', async ({ pag
   expect(await page.evaluate(() => (window as unknown as Start).__api.trigger('climbers'))).toBe(true)
   await page.waitForTimeout(1000)
   expect(await count(page, [[222, 78, 44]], [0, 0, 1, 0.6])).toBeGreaterThan(2)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K6: the dice are thrown once a visit, as camp's scene is made, and a party keeps its tower and its time on
+// the wall: it climbs on while he is away, so on his next arrival it is on the same tower and further up, never back
+// at the foot. Where the leader is: the middle of the red jacket's pixels in the top three fifths of the view.
+type Spot = { n: number; x: number; y: number }
+const leader = (page: Page) => page.evaluate((): Spot => {
+  const c = document.querySelector('#c') as HTMLCanvasElement, i = window.__info as unknown as { VW: number; VH: number }, h = Math.floor(i.VH * 0.6)
+  const copy = document.createElement('canvas'); copy.width = i.VW; copy.height = h
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(c, 0, 0, i.VW, h, 0, 0, i.VW, h)
+  const d = g.getImageData(0, 0, i.VW, h).data
+  let n = 0, x = 0, y = 0
+  for (let o = 0; o < d.length; o += 4) if (d[o] === 222 && d[o + 1] === 78 && d[o + 2] === 44) { n++; x += (o / 4) % i.VW; y += Math.floor(o / 4 / i.VW) }
+  return { n, x: n ? x / n : -1, y: n ? y / n : -1 }
+})
+test('a party at camp keeps its tower and climbs on while he is away', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Start = { __api: { trigger: (n: string) => boolean } }
+  const problems = await openAt(page, 'spires', 0.99, 'camp')
+  expect(await page.evaluate(() => (window as unknown as Start).__api.trigger('climbers'))).toBe(true)
+  await page.waitForTimeout(1000)
+  const first = await leader(page)
+  expect(first.n, 'the leader is on the wall').toBeGreaterThan(2)
+  // Away on the walk in for some seconds, and back.
+  await goTo(page, 'approach')
+  await page.waitForTimeout(6000)
+  await goTo(page, 'camp')
+  await page.waitForTimeout(1000)
+  const again = await leader(page)
+  expect(again.n, 'the leader is still on the wall').toBeGreaterThan(2)
+  expect(Math.abs(again.x - first.x), `the same tower (${first.x.toFixed(1)}, then ${again.x.toFixed(1)})`).toBeLessThan(6)
+  expect(again.y, `further up (${first.y.toFixed(1)}, then ${again.y.toFixed(1)})`).toBeLessThan(first.y - 2)
   expect(problems).toEqual([])
 })

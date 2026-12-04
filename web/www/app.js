@@ -276,7 +276,8 @@ function openSheet(name, from = null) {
   else if (name === 'kiosk') body.append(...kiosk());
   else body.append(el('div', { class: 'band' }, el('h2', { text: UI.keys.title }), el('p', { text: UI.keys.note })), el('dl', { class: 'keys' }, ...HELP.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])));
   // The dialog is named by its own heading.
-  if (name === 'keys') body.append(el('button', { class: 'plank', onclick: () => { closeSheet(); photo(true); } }, el('span', { text: UI.photo.open })));
+  // Pressed from the keyboard (a click with no detail), photo mode takes the focus as a dialog would (photo, below).
+  if (name === 'keys') body.append(el('button', { class: 'plank', onclick: e => { const back = sheetFrom; closeSheet(); photo(true, !e.detail, back); } }, el('span', { text: UI.photo.open })));
   const title = body.querySelector('h2'); if (title) { title.id = 'sheet-title'; sheet.setAttribute('aria-labelledby', 'sheet-title'); }
   sheet.hidden = false; for (const e of document.body.children) if (e !== sheet && e.tagName !== 'SCRIPT') e.inert = true;
   audio.sfx('open'); audio.focus(2); $('close').focus();
@@ -292,22 +293,32 @@ function closeSheet() {
 // ------------------------------------------------------------------ photo mode
 
 // Photo mode (round 8, L26): the panels go (the class on the page, style.css), so only the view is left, and two
-// planks in the corner save it or bring them back; F or Escape does too. The picture is the canvas itself, each of
-// its pixels a square as big as the window shows it, with no smoothing, and it is saved from a blob address, since
-// the site's policy allows no data: address. The canvas keeps its words for a screen reader all the while.
-let snap = null;
-function photo(on) {
+// planks in the corner save it or bring them back; F or Escape does too. The picture is the view, each of its pixels
+// a square as big as the window shows it, with no smoothing, and it is saved from a blob address, since the site's
+// policy allows no data: address. The canvas keeps its words for a screen reader all the while.
+// Started from the keyboard (keys: the Keys sheet's plank, pressed with Enter or Space), the focus goes to "Show the
+// panels", as it would in a dialog: it was left on a button the panels' going hid, and the next Space started him
+// walking (round 8, K6). When the panels come back it returns to where the keyboard was before the sheet (back), as
+// closeSheet() does, and it never stays on a plank that is hidden again.
+let snap = null, photoBack = null;
+function photo(on, keys = false, back = null) {
   const root = document.documentElement; if (on === root.classList.contains('photo')) return;
   if (!snap) {
     snap = el('div', { id: 'snap', hidden: '' }, el('button', { class: 'plank', onclick: savePhoto }, el('span', { text: UI.photo.save })), el('button', { class: 'plank', onclick: e => { e.currentTarget.blur(); photo(false); } }, el('span', { text: UI.photo.done })));
     document.body.append(snap);
   }
   root.classList.toggle('photo', on); snap.hidden = !on; audio.sfx(on ? 'open' : 'close');
+  if (on) { photoBack = keys ? back : null; if (keys) snap.lastChild.focus({ preventScroll: true }); return; }
+  if (snap.contains(document.activeElement)) document.activeElement.blur();
+  const to = photoBack; photoBack = null;
+  if (to && to.isConnected && to !== document.body && (!to.checkVisibility || to.checkVisibility())) to.focus({ preventScroll: true });
 }
 function savePhoto() {
-  const c = $('c'), k = Math.max(1, Math.round(c.getBoundingClientRect().width * (window.devicePixelRatio || 1) / c.width));
-  const big = document.createElement('canvas'); big.width = c.width * k; big.height = c.height * k;
-  const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, big.width, big.height);
+  // Only the view: the canvas stays at the largest size any frame has asked for (core.js), and a frame draws its
+  // top-left corner, so after a zoom in, or in a scene with bigger pixels than the map's, the rest is black.
+  const c = $('c'), [w, h] = api.view(), k = Math.max(1, Math.round(c.getBoundingClientRect().width * (window.devicePixelRatio || 1) / c.width));
+  const big = document.createElement('canvas'); big.width = w * k; big.height = h * k;
+  const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, w, h, 0, 0, big.width, big.height);
   big.toBlob(b => {
     if (!b) return;
     const url = URL.createObjectURL(b), a = el('a', { href: url, download: UI.photo.file }); snap.append(a); a.click(); a.remove();
@@ -315,12 +326,16 @@ function savePhoto() {
   }, 'image/png');
 }
 // F, and Escape while the panels are away. A key held with Command, Control or Alt belongs to the browser, and
-// while a sheet or the page of text is open the keys are theirs.
+// while a sheet or the page of text is open the keys are theirs. A key held down repeats, and its repeats do
+// nothing: a held F turned the panels off and on with every repeat, and the repeats of an Escape that ended photo
+// mode went on to open the trail map. photoHeld is the key that last started or ended it, until it comes up.
+let photoHeld = '';
 function photoKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey || !sheet.hidden || !plain.hidden) return false;
   const on = document.documentElement.classList.contains('photo');
+  if (e.repeat && (e.code === 'KeyF' || e.code === photoHeld)) { e.preventDefault(); return true; }
   if (e.code !== 'KeyF' && !(on && e.code === 'Escape')) return false;
-  photo(!on); e.preventDefault(); return true;
+  photo(!on); photoHeld = e.code; e.preventDefault(); return true;
 }
 
 // ------------------------------------------------------------------ the debug panel
@@ -460,11 +475,14 @@ function release() {
   });
   return releaseLines();
 }
+// A commit that is missing or not a string shows the version alone (round 8, K6: it showed "commit undefine"), and a
+// build time that is not a string leaves its two cells empty.
 function releaseLines() {
   if (!rel) return ['', '', ''];
-  const at = Date.parse(rel.builtAt), known = !isNaN(at);
-  return [UI.kiosk.release(String(rel.version), String(rel.commit)), known ? new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : String(rel.builtAt),
-    known ? UI.kiosk.up(Math.max(0, Math.round((Date.now() - at) / 1000))) : String(rel.builtAt)];
+  const version = rel.version, commit = typeof rel.commit === 'string' && rel.commit ? rel.commit : version, built = typeof rel.builtAt === 'string' ? rel.builtAt : '';
+  const at = Date.parse(built), known = !isNaN(at);
+  return [UI.kiosk.release(version, commit), known ? new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : built,
+    known ? UI.kiosk.up(Math.max(0, Math.round((Date.now() - at) / 1000))) : built];
 }
 function kiosk() {
   api.find('kiosk');
@@ -745,7 +763,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && chosen) pressDown(); return; }
   if (api.key(e.code)) e.preventDefault();
 });
-addEventListener('keyup', e => { if (api) api.grab(e.code, false); if (e.code === 'Space') pressUp(); });
+addEventListener('keyup', e => { if (e.code === photoHeld) photoHeld = ''; if (api) api.grab(e.code, false); if (e.code === 'Space') pressUp(); });
 
 let dragging = false;
 const scrubTo = e => { const r = line.getBoundingClientRect(); api.scrub((e.clientX - r.left) / r.width); };

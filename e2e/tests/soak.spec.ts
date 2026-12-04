@@ -12,5 +12,13 @@ for (const name of ['map', 'crowd']) {
     expect(r.minutes).toBe(60)
     expect(r.found).toEqual([])
     expect(r.errors).toEqual([])
+    // The checks passed over something (round 8, K6): animals at every check, the rules asked at every one, and on
+    // the crowded map more animals than the map had before the crowd was put on it.
+    expect(r.most, 'the most animals one check saw').toBeGreaterThan(0)
+    expect(r.rules, 'the checks that asked the map\'s rules').toBe(60)
+    if (name === 'crowd') {
+      expect(r.before, 'the animals on the map before the crowd').toBeGreaterThan(0)
+      expect(r.most, 'the animals on the crowded map').toBeGreaterThan(r.before ?? Infinity)
+    }
   })
 }
