@@ -143,3 +143,48 @@ test('the squall comes round off the map, and the lakeside sounds of rain when i
   await page.evaluate(() => { (window as unknown as High).__sky = undefined })
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: each side scene draws the weather it is given (ENGINE.md, Weather: every side scene reads the sky
+// from env.sky and shows it, the forest its own rain and fog). window.__weather counts what the helpers in
+// weather.js (and the forest's own) drew in the last frame. Each scene is given a clear sky and then one kind of
+// weather at full strength: that kind is drawn, and with it gone nothing of it is. Which kinds each scene shows is
+// in its own code: the walk to camp and camp have the Spires' snow banner and cloud shadows, the wall the squall's
+// snow, the lakes the marine layer.
+type Drawn = { rain: number; fog: number; snow: number; banner: number; shade: number }
+type Given = { __weather: Drawn; __sky?: Record<string, unknown> | undefined; __api: { jumpTo: (n: string) => Promise<boolean>; scene: () => string; setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> } }
+const SHOWS: [string, (keyof Drawn)[]][] = [
+  ['forest', ['rain', 'fog']],
+  ['lakeside', ['rain', 'fog', 'shade']],
+  ['larches', ['shade']],
+  ['wall', ['snow']],
+  ['approach', ['fog', 'snow', 'banner', 'shade']],
+  ['camp', ['snow', 'banner', 'shade']],
+  ['climb', ['snow', 'banner']],
+]
+// The climb is spire:tks, low down: Bluebird's starts in a storm of its own, and a climb's own weather keeps the
+// world's away while it lasts.
+test('each side scene draws the weather it is given, and none when the sky is clear', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?arrive=0')
+  const give = (kind: string) => page.evaluate((k) => {
+    // A clear sky with no gust and no cloud's shadow, and the one kind asked for at full strength.
+    const sky: Record<string, unknown> = { rain: 0, deck: 0, fog: 0, wet: 0, snow: 0, banner: 0, gust: () => null, shade: () => null }
+    if (k === 'fog') { sky.deck = 1; sky.fog = 1 } else if (k === 'shade') sky.shade = () => 0; else if (k !== 'none') sky[k] = 1
+    ;(window as unknown as Given).__sky = sky
+  }, kind)
+  const drawn = (kind: keyof Drawn) => page.evaluate((k) => (window as unknown as Given).__weather[k], kind)
+  for (const [scene, kinds] of SHOWS) {
+    if (scene === 'climb') await page.evaluate(async () => { const a = (window as unknown as Given).__api; await a.setRoute('spire:tks'); await a.scrub(0.1) })
+    else expect(await page.evaluate((n) => (window as unknown as Given).__api.jumpTo(n), scene), scene).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Given).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    for (const kind of kinds) {
+      await give(kind)
+      await expect.poll(() => drawn(kind), { timeout: 5_000, message: `${kind} in ${scene}` }).toBeGreaterThan(0)
+      await give('none')
+      await expect.poll(() => drawn(kind), { timeout: 5_000, message: `no ${kind} in ${scene} under a clear sky` }).toBe(0)
+    }
+  }
+  await page.evaluate(() => { (window as unknown as Given).__sky = undefined })
+  expect(problems).toEqual([])
+})
+
