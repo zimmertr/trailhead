@@ -14,6 +14,9 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - An animal in a side scene (the forest, the lake loop, the larches, the ridge, the approach, camp) is drawn by its scene. It still has at least two drawings, and it changes between them.
 - Every animal answers a click with a reaction true to how it lives, and a click on one is never a find (the finds that already were, the lake's marmot and the pika, stay finds). On the map, `pick()` and `click()` in `critters.js` find the animal and start its reaction; in a side scene, its own `pick()` and `act()` do. A map animal has at least five things to do after its real behaviour (its `does` list and `ACTS` in `critters.js`, or its own list for the marmots, squirrels, cubs, birds and whales): it starts on one at random, takes up the others by itself, and a click steps to the next in order. Each new animal gets a name in `content/game/names.yaml` and a reaction.
 - The debug panel lists every walker's five things (`actors()` in `critters.js`) and starts any of them. A new walker is in the list by having a `does`; a new act needs its name in `debug.act` in `content/game/interface.yaml`. A new kind with homes is ringed by the Animal homes switch on its own, in its colour from `ROAM_C` in `world.js`.
+- The shorebirds of the low-tide flats are drawn with the sea in `critters.js` and are not map items, so they take no click and have no line on the board. They are the kind `wader` in `collide.js`: only wet sand the tide has bared, off the stacks. They come while the water is out past four fifths of low water, and leave the pools as the water reaches the rims.
+- A call that is drawn, on the map or in a scene, is drawn by `callMarks()` with a length from `CALL` in `calls.js`, and shows only while the call lasts, with the sound on or off.
+- A young animal that keeps beside its mother and is not an item of its own (the orca's calf, the hen's ducklings) answers a click as its mother does.
 
 ## Weather
 
@@ -34,11 +37,13 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - An event that changes how the ground is drawn (the alpenglow, the dead calm) gives `world.js` an amount from 0 to 1, and `world.js` draws it in the pass that owns those pixels.
 - A sound plays once per happening and only when the event is in the view (`sound()` in `life.js`).
 - Light that falls on a mountain is measured by that mountain: the skyline's alpenglow reaches a share of each column's mountain (`tall` in `world.js`, from the sky to where its snow and rock give way to trees), so a tall mountain and a small peak are lit alike. An edge of light fades through a dither and never ends on a straight line.
-- An event that belongs to the light follows the light, never a clock of its own. The alpenglow starts when the light crosses to Dusk with the map on screen and comes again before the clock's sunrise (`env.dawn`); a page that opens at Dusk has not seen the light turn. Such an event has no slots in `EV` (`slot: 1e9`), as the rainbow has none.
+- An event that belongs to the light follows the light, never a clock of its own. The alpenglow starts when the light crosses to Dusk with the map, or a scene that shows it, on screen (`life.turn()`), and comes again before the clock's sunrise (`env.dawn`); a page that opens at Dusk has not seen the light turn. Such an event has no slots in `EV` (`slot: 1e9`), as the rainbow has none.
 - A scene says whether an event could start now with `can(name)`, from the same `ok` its start uses. The debug panel greys out a button that cannot (`syncEvents()` in `app.js`); the button stays in the Tab order with `aria-disabled`. An event that waits for Day or Dusk says so in its words, "(Dusk)".
 - An event may belong to animals that live at its place between happenings. The mallards of Reflection Lake are kept in `life.js` (`MAL`): they paddle and feed by their own state, the event's clock only starts a flight, and a click starts the same one (`life.pick()`, `life.click()`).
 - The debug panel's spawn makes animals as well as moving them: each kind is made by a function in `critters.js` (`elkHerd`, `goatPair`, `sheepBand`, `moosePair`, `bearAt`, `marmotAt`, `squirrelAt`), and a group remembers which of its kind's homes it is on (`home`), so "everywhere it lives" fills only the homes that are empty.
 - Every event calls `saw()` and has its words on the conditions board.
+- A visit's clock starts in the afternoon (`FIRST` in `pixel.js`), so what a visitor sees first is the afternoon and the sunset. A test or a picture that needs the morning asks for it with `time=` in the address.
+- The scenes that look up at summits (base camp, the walk to camp, the larch basin) light them with the map's own alpenglow, at its strength and in its colours (`env.glow()` and `env.alpen`, through `alpenglow()` in `weather.js`), and never keep a glow of their own. A far range in a side scene takes only the rose, in a shallower, thinner band: its pale steps would otherwise all turn orange and draw a stripe along the skyline.
 
 ## The Conditions Board
 
@@ -62,7 +67,8 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - Ice that floats is a thing, not paint: the bergs and floes are placed and drawn by `life.js` (`BERGS`), drift with the shared gust (`gustOver()` in `core.js`) and keep to their own water.
 - A streamside plant is planted by one rule (`waterNear` and `bankOk` in `land.js`): on the bank, two to seven from running water and never in it, off the sand, on nearly level ground, clear of the trail. Skunk cabbage, monkeyflower, marsh marigold and devil's club all use it, and a new streamside plant is a drawing and a line in that rule.
 - Driftwood gathers. `JAMS` in `land.js` finds the creek mouths and the headlands from the land, and every log and bleached branch on the beach is laid by it: logs in heaps at those spots, beside a creek and never on it, each showing whole, and clean sand between. More driftwood goes onto a heap.
-- Two drawings that answer a click as one thing light as one: `pairOutline()` in `world.js` goes round the register's box and the board, row by row from the leftmost solid pixel of either to the rightmost. It lights only when `pick()` says the pair is what a click would get (`PAIR.on`).
+- Everything on the map that answers a click lights with one white outline while the pointer is on it. In `world.js`, `via(what, scr)` hands the draw call of the thing `pick()` names a `recorder()`: a screen made with `Object.create(scr)` whose `set`, `blit` and `blitFlip` also mark each pixel in a 96 by 96 window round the thing, and `outlineMarks()` goes round the marks, a pixel out. The register and the board light as one (each row from the leftmost mark to the rightmost). Anything else lights alone, by the marks touching the one nearest the pointer. Anything under 6 rows tall keeps a pixel of ground inside its outline. The tide pool is ground, so it takes `ring()`. A new thing that answers a click needs its draw call wrapped in `via()` and its key in `aim()`.
+- A ring closes on an animal the conditions board sent the view to: `ringOn(key)` from `showPlace`, drawn by `sentRing()` once the view holds still, and never on a first sighting. Its centre is the drawing's solid box (`solidBox()`) moved as `crit.draw` moves it (push, ofx, hop, perch, drop).
 
 ## Solid Things
 
@@ -77,6 +83,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - A trail leaves the junction level on the screen. `level()` in `land.js` finds, for a step east or west, the depth whose picture row matches the junction's. `join()` drops the last point of each part it is given, so each part starts on the point the one before ended on.
 - Every trail in `C.trails` is trodden, bridged and kept clear by the same code. A trail he walks also needs a path in `world.js` (`paths`) and its points in `W.trails`.
 - He comes in up the south trail (`arrive` in `pixel.js`): at a run as the page opens at the Trailhead, at a walk on leaving the off-route page. The view, the sign and the page are the opening's all the while. A route asked for meanwhile waits at the junction (the map's `hold`), anything that does not set out from the junction drops the arrival, and reduced motion never plays it. `arrive=0` in the address has him stood there from the first frame, for screenshots.
+- The rivers' lines are kept by the bake, in the `rivers` text chunk of `ground.png`: `land.js` reads it, and `bake.html` and `tools/pixel/bake.mjs` write it. With a bake `routes` is empty, so code that needs a river's line reads `LAND.rivers`.
 
 ## Side Scenes
 
@@ -90,6 +97,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - When a sheet closes, the focus goes back to what opened it if the keyboard opened it. After a click it goes nowhere, so Space still starts and stops him.
 - Whatever moves him to a milestone (`goto()`, `scrub()`, `key()` in `pixel.js`) first checks that the milestone's scene has arrived (`leg.scene.later`), fetches it if not (`wake()`), and lands when it has.
 - Two browser tests hold this: the checker and the Tab key over every card, sheet and menu by Day and at Dusk, and a whole visit by keyboard with reduced motion on. A new card, sheet or menu is added to the first.
+- F is photo mode (`photoKey()` in `app.js`) in every scene, so a scene's `key()` never takes F. Photo mode hides every panel through `.photo body > :not(...)` in `style.css`; anything new that must stay in view in photo mode is named there.
 
 ## Phones
 
@@ -97,6 +105,8 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - What sits under the top bar is placed with `--under`, never with a count of pixels: the page measures the bar (`topHeight()` in `app.js` sets `--top`), which can be two lines tall on a phone.
 - A card, a placard or a page that is too tall scrolls. Nothing in it shrinks to make room (`flex-shrink: 0` on what it holds).
 - A new card, sheet or menu is added to the browser test "on a phone ... every card, sheet and menu fits", which opens each at five phone sizes.
+- A card's button sits in `.foot`. On a phone the foot sticks to the card's foot and takes the card's own background and frame. A new kind of card sets its padding through `--cl`, `--cr` and `--cb`, never `padding`, so the strip reaches its edges.
+- On a phone each stop of the route bar is a post, and only the next one he has not passed is named (`nextMark()` in `app.js`). The name stays between the bar's buttons and never shows while a card, the sign or a tab stands above the bar.
 
 ## Music
 
@@ -118,6 +128,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - Every per-pixel loop goes in its own small function, outside the map's `draw()`.
 - The zoomed-out map at Dusk stays under 16.7 ms a frame. `tools/pixel/check.sh` measures it.
 - Every scene keeps up on a phone four times slower than this machine: 95 frames in 100 under 16.7 ms. `tools/pixel/slow.sh` measures it; run it after a change to how a scene draws.
-- Nothing that can be made ahead is made by a frame. A table or a picture that a scene will need is made when the browser is idle (`requestIdleCallback`) or by `warm()`, never by the first frame that wants it.
+- Nothing that can be made ahead is made by a frame. A table or a picture that a scene will need is made when the browser is idle (`requestIdleCallback`) or by `warm()`, never by the first frame that wants it. Work put off with `requestIdleCallback` is given a `timeout`, since a page that draws every frame on a busy machine may never be idle.
 - What does not change over time is worked out once for a size of window, and smooth noise that does change is worked out on a coarse grid and read between its points, never asked for afresh at every pixel.
 - What a rule finds over the whole map goes into the bake. The page's first paint waits for `land.js`, so a rule that throws dice over the map (the animals' homes, the streamside plants) writes what it found into `ground.png` as a text chunk and reads it back when the page opens. Time a new rule in the page before it ships: Lighthouse fails the build past 3,000 ms to the largest paint, with the processor slowed four times.
+- A local is never given the name of a `core.js` export. A local `const LIGHT` once hid the imported table and drew black bands where light shafts and the still water's glints belong.

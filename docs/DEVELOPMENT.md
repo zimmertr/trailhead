@@ -64,7 +64,7 @@ Plain ES modules with no dependencies:
 ### Looking at it
 
 - Queries: `route=lake|stack|spires|spire:<id>`, `p=0..1`, `dusk=1`, `time=<s>`, `debug=roam,-trees,-mist`, `done=lake,stack,spires`, `speed=0|0.5|1|2|4|8`, `start=<event,...>` and `break=<scene>|load:<scene>|renderer|mount`.
-- `window.__api` drives the page from a test or a tool (`trigger`, `hitAt`, `trailAt`, `walkTo`, `scrub`, `jumpTo`, `running`, `clock` and more), and `window.__info` says where it is (`{p, route, running, scene, VW, VH, S, o}`).
+- `window.__api` drives the page from a test or a tool (`trigger`, `hitAt`, `trailAt`, `walkTo`, `scrub`, `jumpTo`, `running`, `clock` and more), and `window.__info` says where it is (`{p, route, running, scene, VW, VH, S, o}`). For round 8's part L: `__lit()` (what is outlined and how far, and where the signs, the lookout and the tide pool are on screen), `__sent()` (the board's ring), `__towers()` (the tower names on the walk to camp), `__api.walked()` (the trails walked this visit), `__api.resting()` (the place the look round rests on), `__light` and `__sea` (how many pixels the headlamp, the bog's mist, the rivers' flecks and the sea's sparkle drew in the last frame).
 - Steps for `shot.sh` and `frames.sh` are separated by semicolons (`wait=600;key=Space;wheel=x,y,dy;click=<css>;eval=<js>`), so an `eval` step can't contain one.
 - `WWW=<folder>` points any tool at another build. To compare with what is merged, export it into its own folder (`git archive origin/main web/www | tar -x -C <folder>`) and render the same views from both.
 
@@ -74,6 +74,10 @@ Plain ES modules with no dependencies:
 - Every view draws in under 16.7 ms a frame. A new loop over pixels goes in its own small function outside the map's `draw()`, which is too big for the browser to optimise.
 - The palette holds 254 colours at most. New art reuses the existing ramps; a new ramp needs its Dusk colours.
 - After a change to `land.js`, `core.js` or anything `land.js` imports, run `bake.sh` and commit `ground.png`. On localhost the page warns when the bake is stale, and the browser suite fails on that warning.
+- Every module `land.js` imports, directly or through another, counts toward the bake's signature. A drawing that scenes share and `land.js` does not need lives outside those imports (`calls.js`), or a change to it makes `ground.png` stale.
+- A browser test that imports one of the page's own modules inside `page.evaluate` passes the path in as an argument: the type check cannot resolve a literal `/land.js`.
+- `make typecheck` and the browser suite both run `npm ci` in the clone, so they are run one after the other, never at once.
+- Lighthouse measures the stylesheet as nginx serves it: gzipped at level 1, plus about 744 B of headers. Comments count.
 - New things are placed by rule (forest, height, water, trails), never at written positions, so they move with the land.
 - Every new timed event gets a start button in the debug menu, and every placed animal appears in its spawn menu.
 - Finds are TJ's to choose, and an existing feature stays unless TJ asks for it to go.
