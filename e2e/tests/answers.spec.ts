@@ -95,3 +95,38 @@ for (const calm of [false, true]) {
     expect(problems).toEqual([])
   })
 }
+
+// Round 8, L20: the map on the register's back wall fills in each trail walked this visit, with a dot where the
+// last one took him. It is kept in memory only, so a second visit in the same browser starts with none.
+type Pages = { pages: () => { kiosk?: boolean; map?: { x: number; y: number; w: number; h: number } } | null; walked: () => string[]; setRoute: (r: string) => Promise<void>; scrub: (f: number) => void; start: () => void }
+const wallMap = async (page: Page) => {
+  await page.evaluate(() => { location.hash = '#register' })
+  await expect.poll(() => page.evaluate(() => !!(window.__api as unknown as Pages).pages()?.kiosk), { timeout: 20_000 }).toBe(true)
+  await page.waitForTimeout(500)
+  // A fingerprint of the map's pixels on the canvas.
+  return page.evaluate(() => {
+    const m = (window.__api as unknown as Pages).pages()?.map as { x: number; y: number; w: number; h: number }, c = document.querySelector('canvas') as HTMLCanvasElement
+    // The canvas holds the scene a pixel to a pixel at its top left (it may be kept bigger than the view).
+    const d = (c.getContext('2d') as CanvasRenderingContext2D).getImageData(m.x, m.y, m.w, m.h).data
+    let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0
+    return h
+  })
+}
+const storage = (page: Page) => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))
+test('the register\'s map shows the trail walked this visit, and a new visit starts with none', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?arrive=0')
+  const kept = await storage(page)
+  // To base camp, from the last few steps of the walk in.
+  await page.evaluate(() => { const a = window.__api as unknown as Pages; return a.setRoute('spires').then(() => { a.scrub(0.995); a.start() }) })
+  await expect.poll(() => page.evaluate(() => (window.__api as unknown as Pages).walked()), { timeout: 30_000 }).toEqual(['spires'])
+  expect(await storage(page), 'nothing of the walk in the browser\'s storage').toBe(kept)
+  const walked = await wallMap(page)
+  // The same browser, a new visit: the map is as it was before any walk.
+  const again = await page.context().newPage()
+  const more = await open(again, '/?arrive=0')
+  expect(await again.evaluate(() => (window.__api as unknown as Pages).walked())).toEqual([])
+  const fresh = await wallMap(again)
+  expect(walked, 'the walked trail is on the map').not.toBe(fresh)
+  expect([...problems, ...more]).toEqual([])
+})
