@@ -44,6 +44,41 @@ test('the map keeps the engine rules', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
+// Round 8, K5: the checker above trips on each of its rules. It is handed a clean map in miniature, then that map
+// with one thing that breaks one rule, and names that rule once each time. Only the young rule had been seen to
+// trip, so every rules test would have passed whatever the map did had a rule stopped checking.
+test('the engine-rules checker names each rule a thing breaks, and nothing on a clean map', async ({ page }) => {
+  type Thing = Record<string, unknown>
+  type Rules = { checkRules: (things: Thing[], items: Thing[], col: { solid: (x: number, y: number) => boolean; canBe: (kind: string, x: number, y: number, r: number) => boolean }) => string[] }
+  const problems = await open(page, '/')
+  const got = await page.evaluate(async (path) => {
+    const { checkRules } = (await import(path)) as Rules
+    // The ground west of x = 100 is open and known to collide.js; east of it is water, and nothing solid is known there.
+    const col = { solid: (x: number) => x < 100, canBe: (_: string, x: number) => x < 100 }
+    const two = () => ({ walk: [{ d: [1], w: 1 }, { d: [2], w: 1 }] })
+    const mum = { critter: 'goat', col: 'land', f: two(), x: 50, y: 50, away: true }
+    const things: Thing[] = [{ x: 10, y: 10, tree: { parts: [{ sway: 0 }, { sway: 1 }] } }, { x: 20, y: 10, bm: { what: 'rock', solid: true } }, { x: 30, y: 10, bm: { what: 'fern' }, fern: true }]
+    const items: Thing[] = [mum, { critter: 'goat', col: 'land', f: two(), x: 60, y: 50, mum }, { critter: 'whale', col: 'whale', f: two(), x: 500, y: 50 }]
+    const broken: [string, Thing[], Thing[]][] = [
+      ['a plant that does not sway', [{ x: 10, y: 20, tree: { parts: [{ sway: 0 }] } }], []],
+      ['a still drawing that is not', [{ x: 10, y: 20, bm: { what: 'bush' } }], []],
+      ['a fern that does not sway', [{ x: 10, y: 20, bm: { what: 'fern' } }], []],
+      ['a solid thing that collide.js does not know', [{ x: 300, y: 20, bm: { what: 'log', solid: true } }], []],
+      ['a elk that does not say which mover it is', [], [{ critter: 'elk', col: 'walker', f: two(), x: 40, y: 40 }]],
+      ['a elk with fewer than two drawings', [], [{ critter: 'elk', col: 'land', f: { walk: [{ d: [1], w: 1 }] }, x: 40, y: 40 }]],
+      ['a elk standing where no land animal may', [], [{ critter: 'elk', col: 'land', f: two(), x: 300, y: 40 }]],
+      ['a young goat left far from its mother', [], [{ critter: 'goat', col: 'land', f: two(), x: 50, y: 50 + 80, mum }]],
+    ]
+    return { clean: checkRules(things, items, col), each: broken.map(([rule, t, i]) => [rule, checkRules([...things, ...t], [...items, ...i], col)] as [string, string[]]) }
+  }, `${new URL('/rules.js', page.url()).href}`)
+  expect(got.clean).toEqual([])
+  for (const [rule, said] of got.each) {
+    expect(said, rule).toHaveLength(1)
+    expect(said[0], rule).toMatch(new RegExp(`^1 x ${rule.replace(/[.]/g, '\\.')}`))
+  }
+  expect(problems).toEqual([])
+})
+
 test('every home a map animal can take keeps the engine rules', async ({ page }) => {
   // homes=0 puts every animal on its first home; the debug panel's spawn list then names every home there is.
   type Homes = { __api: { spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number) => boolean } }
