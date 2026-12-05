@@ -201,7 +201,8 @@ test('a party at camp keeps its tower and climbs on while he is away', async ({ 
 // pika on the walk to camp calls only when it is not too shy to. In the forest the jay comes down only to share
 // his snack, after a minute standing still (at eight times speed here), and the deer's eyes shine only at Dusk.
 type Walk = { __sfx: string[]; __api: { scrub: (p: number) => Promise<void>; jumpTo: (n: string) => Promise<boolean>; scene: () => string; hitAt: (a: string) => [number, number] | null; trigger: (n: string) => boolean; can: (n: string) => boolean; setTheme: (t: string) => void } }
-const hit = (page: Page, act: string) => page.evaluate((a) => (window as unknown as Walk).__api.hitAt(a), act)
+// Where the animal answers on the screen, unless a card or a sign stands over that spot and would take the click.
+const hit = (page: Page, act: string) => page.evaluate((a) => { const at = (window as unknown as Walk).__api.hitAt(a); return at && document.elementFromPoint(at[0], at[1])?.id === 'c' ? at : null }, act)
 // Clicks the animal until it has asked for its sound (one that springs about may be somewhere else by the click).
 const answer = async (page: Page, act: string, sound: string | null) => {
   await page.evaluate(() => { (window as unknown as Walk).__sfx.length = 0 })
@@ -227,7 +228,11 @@ for (const [scene, animals] of ANSWERS) {
     await goTo(page, scene)
     let p = (await info(page))?.p ?? 0
     const left = new Map(animals)
+    // The wall's raven rides the updraft only now and then (one in each 36 seconds, for ten), over the crest ahead of
+    // the camera: at each step its start button sends one, which is in view there if the crest is.
+    const sendRaven = async () => { if (scene === 'wall' && left.has('raven')) { await page.evaluate(() => (window as unknown as Walk).__api.trigger('raven')); await page.waitForTimeout(400) } }
     while (left.size) {
+      await sendRaven()
       for (const [act, sound] of [...left]) if (await hit(page, act)) { await answer(page, act, sound); left.delete(act) }
       if (!left.size) break
       p += 0.004
