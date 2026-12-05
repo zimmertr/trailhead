@@ -28,7 +28,7 @@
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
-    "knip": "6.48.0",
+    "knip": "6.49.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }
