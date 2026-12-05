@@ -1,13 +1,9 @@
 // The page round the canvas (round 8, L23 to L27): the card's button, the stop labels on a phone, the clock's
 // button, photo mode and the release on the conditions board.
 import { type Page, expect, test } from '@playwright/test'
-import { info, open, origin } from './support.ts'
+import { info, open, origin, unfonted } from './support.ts'
 
 type Clock = { mode: string; t: number; speed: number }
-// Firefox notes when the two faces a card and a sheet are set in were preloaded and then not used for a few seconds,
-// which is so on a view with no card up (the route bar alone, the register's box) when the machine is slow. They are
-// preloaded for the first view, the junction sign. Everything else the page says counts.
-const ours = (problems: string[]) => problems.filter((p) => !/preloaded with link preload was not used/.test(p))
 const setClock = (page: Page, c: Partial<Clock>) => page.evaluate((c) => (window as unknown as { __api: { setClock: (c: Partial<Clock>) => void } }).__api.setClock(c), c)
 // The clock's picture as the button shows it: sun or moon, how many pixels it has sunk, and the horizon.
 const sky = (page: Page) => page.locator('#b-dusk .sky').evaluate((e) => ({ moon: e.classList.contains('moon'), sink: +(e as HTMLElement).style.getPropertyValue('--sink'), low: e.classList.contains('low') }))
@@ -30,7 +26,7 @@ test('the clock button\'s sun sets and its moon rises with the world\'s clock, a
   await expect.poll(() => sky(page)).toEqual({ moon: false, sink: 0, low: false })
   await setClock(page, { mode: 'dusk' })
   await expect.poll(() => sky(page)).toEqual({ moon: true, sink: 0, low: false })
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 test('under reduced motion the clock button jumps between the whole sun and the whole moon', async ({ browser }) => {
@@ -40,7 +36,7 @@ test('under reduced motion the clock button jumps between the whole sun and the 
   expect(await sky(page)).toEqual({ moon: false, sink: 0, low: false })
   await setClock(page, { mode: 'dusk' })
   await expect.poll(() => sky(page)).toEqual({ moon: true, sink: 0, low: false })
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
   await page.close()
 })
 
@@ -78,7 +74,7 @@ for (const [width, height] of [[320, 568], [375, 667]] as [number, number][]) {
       }
     }
     expect(misses).toEqual([])
-    expect(ours(problems)).toEqual([])
+    expect(unfonted(problems)).toEqual([])
   })
 }
 
@@ -106,7 +102,7 @@ for (const [width, height] of [[320, 568], [390, 844]] as [number, number][]) {
     await page.goto(`${origin}/#proficiency-peak/summit`)
     await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
     await expect.poll(async () => (await stops(page)).filter((s) => s.next).length, { timeout: 15_000 }).toBe(0)
-    expect(ours(problems)).toEqual([])
+    expect(unfonted(problems)).toEqual([])
   })
 }
 
@@ -192,7 +188,7 @@ test('F hides the panels and saves the view as a picture, and F or Escape brings
   expect(await photoOn(page)).toBe(false)
   await page.waitForTimeout(300)
   await expect(page.locator('#sheet')).toBeHidden()
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // Round 8, K6: a key held down repeats. The repeats of F, and of the Escape that ends photo mode, do nothing and go
@@ -218,7 +214,7 @@ test('holding F or Escape does not flicker photo mode or open the trail map', as
   // A new press of Escape is the page's again: it opens the trail map.
   await page.keyboard.press('Escape')
   await expect(page.locator('#sheet')).toBeVisible()
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // On a phone there are no keys: the trail map leads to the Keys sheet, whose button starts photo mode, and the two
@@ -241,7 +237,7 @@ test('on a phone photo mode starts from the Keys sheet and its planks fit', asyn
   await page.locator('#snap .plank').last().click()
   expect(await photoOn(page)).toBe(false)
   await expect(page.locator('#top')).toBeVisible()
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // Round 8, K6: started from the Keys sheet with the keyboard, photo mode puts the focus on "Show the panels", as a
@@ -264,7 +260,7 @@ test('photo mode started from the Keys sheet by keyboard takes the focus and giv
     await expect(page.locator('#b-help')).toBeFocused()
     expect(await page.evaluate(() => (window as unknown as Run).__api.running()), `${end} does not start him walking`).toBe(false)
   }
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // Round 8, L27: the conditions board shows the release that is really running, from the web image's version.json:
@@ -277,7 +273,7 @@ test('the conditions board shows the release the image serves', async ({ page })
   // The suite's image is built as make image builds it: version 0.0.0-ci, the commit, and a build time of 1970.
   expect(v.builtAt).toBe('1970-01-01T00:00:00Z')
   await expect.poll(() => board(page)).toEqual([['Running version', `${v.version}, commit ${v.commit.slice(0, 7)}`], ['Deployed', expect.stringContaining('1970')], ['Uptime', expect.stringMatching(/^\d+ days$/)]])
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 test('the conditions board reads version.json each time it opens, and shows a local build as dev', async ({ page }) => {
@@ -292,7 +288,7 @@ test('the conditions board reads version.json each time it opens, and shows a lo
   await page.keyboard.press('KeyC')
   await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 })
   await expect.poll(() => board(page)).toEqual([['Running version', 'dev'], ['Deployed', 'dev'], ['Uptime', 'dev']])
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // Round 8, K6: a version.json whose commit is missing or not a string shows the version alone, and a build time that
@@ -309,7 +305,7 @@ test('the conditions board shows the version alone when version.json has no comm
   await page.keyboard.press('KeyC')
   await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 })
   await expect.poll(() => board(page)).toEqual([['Running version', 'v9.9.9'], ['Deployed', ''], ['Uptime', '']])
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // Round 8, K5: the junction sign and a card each close with the square in their corner, and leave a small tab
@@ -346,7 +342,7 @@ test('the tab brings back a closed junction sign or card, and hides while a shee
   await expect(page.locator('#card')).toBeVisible()
   await expect(page.locator('#card-title')).toHaveText(w.who)
   await expect(tab).toBeHidden()
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })
 
 // How fast he goes along the route, in the share of it a second, read by the page over most of a second.
@@ -401,5 +397,5 @@ test('a held Start goes faster, the timeline drags both ways, and its thumb take
   await page.keyboard.press('ArrowLeft')
   await expect.poll(p).toBeCloseTo(p0 - 0.02, 5)
   await expect(thumb).toHaveAttribute('aria-valuenow', String(Math.round((p0 - 0.02) * 100)))
-  expect(ours(problems)).toEqual([])
+  expect(unfonted(problems)).toEqual([])
 })

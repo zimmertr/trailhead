@@ -2,7 +2,7 @@
 // line of the board sends the view, the walk on the register's map, the towers named from afar, and the
 // junction's plank lit by the look round.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info } from './support.ts'
+import { open, info, unfonted } from './support.ts'
 
 type Lit = { __lit: () => { key: string; lit: number; drawn: boolean; lifted: number[]; signs: [number, number][]; lookout: [number, number] | null; pool: [number, number] | null } }
 type Herd = { __crit: { items: { x: number; y: number; walker?: boolean; gone?: boolean }[] } }
@@ -235,9 +235,6 @@ test('the register\'s map shows the trail walked this visit, and a new visit sta
 // summits, and the tag follows the tower as he walks on and it grows.
 type Towers = { __towers: () => { at: { id: string; name: string; x: number; y: number }[]; named: string | null } }
 const tower = (page: Page, id: string) => page.evaluate((t) => (window as unknown as Towers).__towers().at.find((a) => a.id === t), id)
-// Firefox warns that the preloaded fonts went unused when the page opens straight onto the walk to camp, where
-// nothing uses them for the first few seconds. That comes from the deep link, not from the towers.
-const unfonted = (problems: string[]) => problems.filter((p) => !/preloaded with link preload was not used/.test(p))
 test('on the walk to camp a tap on a tower names it, and the name follows the tower', async ({ page }) => {
   const problems = await open(page, '/?route=spires&p=0.4')
   await expect.poll(async () => (await info(page))?.scene, { timeout: 20_000 }).toBe('approach')

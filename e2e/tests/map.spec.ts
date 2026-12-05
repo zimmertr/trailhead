@@ -100,6 +100,32 @@ test('the animals on the map and in the forest answer a click without counting a
 // apart zoom in. The wheel zooms in steps the picture glides through, and comes to rest on whole pixels, never past
 // the sizes the map allows. A destination clicked once rises; clicked again, he sets off for it. Each finger of the
 // pinch is a pointer event sent by hand, since Firefox and WebKit make no second finger for a test.
+// Round 8, K5: the view may go past the map's foot by what the route bar covers, so the foot can come up above it
+// (web/ENGINE.md, the land and its trails). The bar is measured in CSS pixels and the view is in its own, which are
+// as many CSS pixels as the map's pixel size over the screen's pixel ratio; at a ratio of 2 the allowance was half
+// the bar, and the map's foot stayed under it. Sent as far down as it goes, the view stops past the foot by the bar's
+// height in view pixels, the most it may (half of it before).
+test('at a pixel ratio of 2 the view goes past the map\'s foot by the whole route bar', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+  const page = await context.newPage()
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  type View = { o: { x: number; y: number }; VH: number; S: number }
+  const WH = await page.evaluate(async (path) => ((await import(path)) as { NH: number }).NH, `${new URL('/land.js', page.url()).href}`)
+  expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2)
+  await page.evaluate(() => (window.__api as unknown as { look: (x: number, y: number) => void }).look(0, 1e5))
+  // Past the foot, once the view has come to rest.
+  const past = async () => { const v = (await page.evaluate(() => window.__info)) as unknown as View; return v.o.y + v.VH - WH }
+  await expect.poll(async () => { const a = await past(); await page.waitForTimeout(300); return a === (await past()) }, { timeout: 10_000 }).toBe(true)
+  const bar = await page.evaluate(() => (innerHeight - (document.getElementById('bar') as HTMLElement).offsetTop) * window.devicePixelRatio / (window.__info as unknown as View).S)
+  expect(bar, 'the bar in view pixels').toBeGreaterThan(30)
+  const went = await past()
+  expect(went, `past the foot by ${went} with a bar of ${bar.toFixed(1)}`).toBeGreaterThanOrEqual(bar - 1.5)
+  expect(went).toBeLessThanOrEqual(bar + 1)
+  expect(problems).toEqual([])
+  await context.close()
+})
+
 test('the map by pointer: a drag stays on the map, a pinch and the wheel zoom, a destination clicked twice sets off', async ({ page }) => {
   test.setTimeout(90_000)
   type View = { o: { x: number; y: number }; VW: number; VH: number; S: number; route: string; running: boolean; scene: string }
