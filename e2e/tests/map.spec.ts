@@ -277,7 +277,7 @@ test('the engine-rules checker names each rule a thing breaks, and nothing on a 
   expect(got.clean).toEqual([])
   for (const [rule, said] of got.each) {
     expect(said, rule).toHaveLength(1)
-    expect(said[0], rule).toMatch(new RegExp(`^1 x ${rule.replace(/[.]/g, '\\.')}`))
+    expect((said[0] ?? '').slice(0, rule.length + 4), rule).toBe(`1 x ${rule}`)
   }
   expect(problems).toEqual([])
 })

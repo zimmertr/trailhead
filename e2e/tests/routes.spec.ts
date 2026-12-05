@@ -378,7 +378,8 @@ test('addresses that name a place, old addresses, and Back from the page of text
   await go('sideproject-spires')
   await expect(title).toHaveText(words.cards['base-camp']!, { timeout: 15_000 })
   await expect(card).toBeVisible()
-  expect((await where(page)).route).toBe('spires')
+  // The card comes up a frame or two before the page says which route it is on.
+  await expect.poll(async () => (await where(page)).route, { timeout: 10_000 }).toBe('spires')
   for (const [old, now, id] of [['about-lake/who', 'reflection-lake/who', 'who'], ['the-stack/summit', 'proficiency-peak/summit', 'summit']] as const) {
     await go(old)
     await expect(title).toHaveText(words.cards[id]!, { timeout: 15_000 })
