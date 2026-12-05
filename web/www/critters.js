@@ -412,6 +412,9 @@ export function makeCritters(W, opts = {}) {
   };
   let part = null; const NO_HOUR = {};
   const hourOf = a => { const H = HOURS[a.critter]; return (part && H && H[part]) || NO_HOUR; };
+  // How the hour leans on an animal's next choice: the chance it takes up one of its acts at all (often), and its
+  // acts with how many times as likely each is (more). The choice and the browser suite's weights() both use these.
+  const leanP = hr => 0.3 * (hr.often || 1), leanActs = (a, hr) => { const own = a.does.filter(n => ACTS[n]); return { own, wt: own.map(n => (hr.more && hr.more[n]) || 1) }; };
   const wetG = (x, y) => x > 1 && y > 1 && x < NW - 2 && y < NH - 2 && WET.includes(RAMP_OF[g[Math.round(y) * NW + Math.round(x)]]);
   // A way on foot from a spot to the nearest place that will do (goal), round whatever stands between: over
   // the animals' own grid of 8-pixel cells, from the middle of one to the middle of the next where a straight
@@ -582,7 +585,7 @@ export function makeCritters(W, opts = {}) {
     // Now and then one of its acts, in place of grazing on or wandering off.
     // Which one leans on the hour (H1): an act its row names for this part of the day comes up that many times as often.
     const hr = hourOf(a);
-    if (!lag && a.does && rand() < 0.3 * (hr.often || 1)) { const own = a.does.filter(n => ACTS[n]), wt = own.map(n => (hr.more && hr.more[n]) || 1); let pick = rand() * wt.reduce((s, v) => s + v, 0), k = 0; while (k < own.length - 1 && pick >= wt[k]) pick -= wt[k++]; if (own.length && begin(a, own[k], t)) return; }
+    if (!lag && a.does && rand() < leanP(hr)) { const { own, wt } = leanActs(a, hr); let pick = rand() * wt.reduce((s, v) => s + v, 0), k = 0; while (k < own.length - 1 && pick >= wt[k]) pick -= wt[k++]; if (own.length && begin(a, own[k], t)) return; }
     const roll = lag ? 0 : rand();
     if (roll < (a.roam || 0.25)) {
       // A kid keeps near its mother, or near where she is walking to; everyone else keeps near home.
@@ -1650,6 +1653,11 @@ export function makeCritters(W, opts = {}) {
   if (draw) for (const a of items) if (a.does) { begin(a, a.does[Math.floor(draw() * a.does.length)], 0); a.say = null; a.answerAt = null; }
   return {
     items,
+    // For the browser suite (round 8, K5): the chance that item i takes up each of its acts the next time it
+    // chooses, by the hour it is now (HOURS: more and often), and how far it strays (its range, which roam
+    // widens or narrows). Worked out only when asked; null for an animal with no acts of its own.
+    weights(i) { const a = items[i]; if (!a || !a.does) return null; const h = hourOf(a), { own, wt } = leanActs(a, h), sum = wt.reduce((s, v) => s + v, 0), p = Math.min(1, leanP(h)), acts = {};
+      own.forEach((n, k) => { acts[n] = p * wt[k] / sum; }); return { hour: part, acts, range: a.r }; },
     // Sounds the animals made while they were drawn this frame; the map plays them and empties the list.
     sounds,
     // hour: the part of the day (morning, midday, evening or dusk), for what each kind does by the hour (HOURS).

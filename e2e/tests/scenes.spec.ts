@@ -2,7 +2,7 @@
 // basin, Mount Monolith over the forest's rim, the rainbow in the fall's spray, the glacier lilies, the ice
 // axes and rope at camp, and the climbers on the wall.
 import { type Page, expect, test } from '@playwright/test'
-import { open } from './support.ts'
+import { open, info } from './support.ts'
 
 type Scenes = { __api: { scene: () => string; jumpTo: (n: string) => Promise<boolean>; saw: () => Set<string>; setTheme: (t: string) => void } }
 const goTo = async (page: Page, scene: string) => {
@@ -193,3 +193,126 @@ test('a party at camp keeps its tower and climbs on while he is away', async ({ 
   expect(again.y, `further up (${first.y.toFixed(1)}, then ${again.y.toFixed(1)})`).toBeLessThan(first.y - 2)
   expect(problems).toEqual([])
 })
+
+// Round 8, K5: every animal answers a click (ENGINE.md, Animals), in the side scenes as on the map, where only the
+// forest's elk, owl and slug were clicked before. He is put near the start of each scene and moved along it a step at
+// a time; each animal is clicked as a visitor clicks it once it is in view, and its sound is asked for
+// (window.__sfx keeps the effects asked for, with the sound on or off). Kayti waves and makes no sound, and the
+// pika on the walk to camp calls only when it is not too shy to. In the forest the jay comes down only to share
+// his snack, after a minute standing still (at eight times speed here), and the deer's eyes shine only at Dusk.
+type Walk = { __sfx: string[]; __api: { scrub: (p: number) => Promise<void>; jumpTo: (n: string) => Promise<boolean>; scene: () => string; hitAt: (a: string) => [number, number] | null; trigger: (n: string) => boolean; can: (n: string) => boolean; setTheme: (t: string) => void } }
+// Where the animal answers on the screen, unless a card or a sign stands over that spot and would take the click.
+const hit = (page: Page, act: string) => page.evaluate((a) => { const at = (window as unknown as Walk).__api.hitAt(a); return at && document.elementFromPoint(at[0], at[1])?.id === 'c' ? at : null }, act)
+// Clicks the animal until it has asked for its sound (one that springs about may be somewhere else by the click).
+const answer = async (page: Page, act: string, sound: string | null) => {
+  await page.evaluate(() => { (window as unknown as Walk).__sfx.length = 0 })
+  if (!sound) {
+    const at = await hit(page, act)
+    if (at) await page.mouse.click(at[0], at[1])
+    return
+  }
+  await expect.poll(async () => { const at = await hit(page, act); if (at) await page.mouse.click(at[0], at[1]); return page.evaluate(() => (window as unknown as Walk).__sfx) }, { timeout: 10_000, intervals: [800], message: `${act}'s sound` }).toContain(sound)
+}
+const ANSWERS: [string, [string, string | null][]][] = [
+  ['lakeside', [['chick', 'eep'], ['loon', 'plop']]],
+  ['larches', [['kid', 'bleat'], ['nanny', 'snort'], ['billy', 'snort']]],
+  ['wall', [['goat', 'snort'], ['raven', 'croak']]],
+  ['approach', [['kayti', null], ['marmot', 'whistle'], ['pika', null]]],
+  ['camp', [['goats', 'bleat'], ['kayti', null]]],
+]
+for (const [scene, animals] of ANSWERS) {
+  test(`the animals in ${scene} answer a click`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const problems = await open(page, '/?arrive=0')
+    await clear(page)
+    await goTo(page, scene)
+    let p = (await info(page))?.p ?? 0
+    const left = new Map(animals)
+    // The wall's raven rides the updraft only now and then (one in each 36 seconds, for ten), over the crest ahead of
+    // the camera: at each step its start button sends one, which is in view there if the crest is.
+    const sendRaven = async () => { if (scene === 'wall' && left.has('raven')) { await page.evaluate(() => (window as unknown as Walk).__api.trigger('raven')); await page.waitForTimeout(400) } }
+    while (left.size) {
+      await sendRaven()
+      for (const [act, sound] of [...left]) if (await hit(page, act)) { await answer(page, act, sound); left.delete(act) }
+      if (!left.size) break
+      p += 0.004
+      expect(p, `${[...left.keys()].join(', ')} in ${scene}`).toBeLessThan(1)
+      await page.evaluate((q) => (window as unknown as Walk).__api.scrub(q), p)
+      expect(await page.evaluate(() => (window as unknown as Walk).__api.scene()), `${[...left.keys()].join(', ')} before ${scene} ends`).toBe(scene)
+    }
+    await page.waitForTimeout(500)
+    expect(problems).toEqual([])
+  })
+}
+test('the jay and the deer in the forest answer a click', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?arrive=0&speed=8')
+  await clear(page)
+  await goTo(page, 'forest')
+  await expect.poll(() => hit(page, 'jay'), { timeout: 30_000, message: 'the jay comes down' }).not.toBeNull()
+  await answer(page, 'jay', 'chirp')
+  await page.evaluate(() => (window as unknown as Walk).__api.setTheme('dark'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Walk).__api.can('eyeshine')), { timeout: 15_000 }).toBe(true)
+  let p = (await info(page))?.p ?? 0
+  const eyes = async () => { await page.evaluate(() => (window as unknown as Walk).__api.trigger('eyeshine')); await page.waitForTimeout(200); return hit(page, 'deer') }
+  while (!(await eyes())) {
+    p += 0.004
+    expect(p, 'the deer in the forest').toBeLessThan(1)
+    await page.evaluate((q) => (window as unknown as Walk).__api.scrub(q), p)
+    expect(await page.evaluate(() => (window as unknown as Walk).__api.scene()), 'the deer before the forest ends').toBe('forest')
+  }
+  await answer(page, 'deer', 'snort')
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the view stays on the painted strip (ENGINE.md, Side scenes: a scene whose strip does not wrap clamps
+// its camera between 0 and the strip's width less the window's). At both ends of the West Ridge and of two climbs, the
+// first and the last 12 columns of the picture are each read from a copy of the frame, and neither may be a band of one
+// colour from top to bottom. This sees a picture that stops short of the window's edge; it cannot see a camera past
+// the strip's end, which shows the strip's other end (the strips are drawn round and round), and only the wall's
+// start brings the camera to its clamp at 1440 by 900.
+const flatEdges = (page: Page) => page.evaluate(() => {
+  const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }
+  const copy = document.createElement('canvas'); copy.width = v.VW; copy.height = v.VH
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(c, 0, 0, v.VW, v.VH, 0, 0, v.VW, v.VH)
+  const d = g.getImageData(0, 0, v.VW, v.VH).data
+  const flat = (x0: number) => { const o0 = x0 * 4; for (let y = 0; y < v.VH; y++) for (let x = x0; x < x0 + 12; x++) { const o = (y * v.VW + x) * 4; if (d[o] !== d[o0] || d[o + 1] !== d[o0 + 1] || d[o + 2] !== d[o0 + 2]) return false } return true }
+  return { left: flat(0), right: flat(v.VW - 12) }
+})
+type Ends = { __api: { scrub: (p: number) => Promise<void>; scene: () => string } }
+const scrubTo = async (page: Page, p: number, scene: string) => {
+  await page.evaluate((q) => (window as unknown as Ends).__api.scrub(q), p)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Ends).__api.scene()), { timeout: 15_000 }).toBe(scene)
+  await page.waitForTimeout(800)
+}
+test('the view stays on the painted strip at both ends of the West Ridge', async ({ page }) => {
+  test.setTimeout(90_000)
+  // Where the wall's stretch of the route starts and ends: jumpTo puts him 3% into it, and the end is found by halving.
+  const problems = await open(page, '/?arrive=0')
+  await clear(page)
+  await goTo(page, 'wall')
+  const a = (await info(page))?.p ?? 0
+  const end = await page.evaluate(async (from) => {
+    const api = (window as unknown as Ends).__api
+    let lo = from, hi = 1
+    for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; await api.scrub(mid); if (api.scene() === 'wall') lo = mid; else hi = mid }
+    return lo
+  }, a)
+  const start = (a - 0.03 * end) / 0.97, span = end - start
+  for (const p of [start + 0.01 * span, end - 0.01 * span]) {
+    await scrubTo(page, p, 'wall')
+    expect(await flatEdges(page), `the wall at ${p.toFixed(3)}`).toEqual({ left: false, right: false })
+  }
+  expect(problems).toEqual([])
+})
+for (const id of ['bluebird', 'kubernetes-manifests']) {
+  test(`the view stays on the painted strip at both ends of the climb of ${id}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const problems = await openAt(page, `spire:${id}`, 0.01, 'climb')
+    expect(await flatEdges(page), 'its foot').toEqual({ left: false, right: false })
+    await scrubTo(page, 0.99, 'climb')
+    expect(await flatEdges(page), 'its top').toEqual({ left: false, right: false })
+    expect(problems).toEqual([])
+  })
+}
