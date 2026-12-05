@@ -1,7 +1,7 @@
 // The Trailhead's register and conditions board (round 8, K1): the box and its book, the one
 // click target, the board's Observed and Reported lists, its notice and what counts as observed.
-import { expect, test } from '@playwright/test'
-import { open, info, axe, found, watch } from './support.ts'
+import { type Page, expect, test } from '@playwright/test'
+import { origin, open, info, axe, found, watch } from './support.ts'
 
 test('the trail register opens from its address', async ({ page }) => {
   const problems = await open(page, '/#register')
@@ -214,5 +214,196 @@ test('the pointer on the register or the board lights one outline round both', a
     await page.mouse.move(x - 30 * scale, y - 30 * scale)
     await expect.poll(lit, { timeout: 5_000 }).toBeLessThan(0.1)
   }
+  expect(problems).toEqual([])
+})
+
+// The words the register and the trail map show, read from the page's own tables (content.js shapes words.js).
+type Said = { cleared: string; clear: string; open: string; lake: string; signed: string; thanks: string; allDone: string; camp: string; bluebird: string }
+const said = (page: Page) => page.evaluate(async () => {
+  type UI = { UI: { map: { cleared: string; clear: string; lake: [string] }; kiosk: { open: string }; register: { signed: string; thanks: string }; allDone: string }; CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }> }
+  const { UI, CARDS, PROJECTS } = (await import(new URL('./content.js', location.href).href)) as UI
+  return { cleared: UI.map.cleared, clear: UI.map.clear, open: UI.kiosk.open, lake: UI.map.lake[0], signed: UI.register.signed, thanks: UI.register.thanks, allDone: UI.allDone, camp: CARDS['base-camp']?.title ?? '', bluebird: PROJECTS.bluebird?.name ?? '' } satisfies Said
+})
+const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key)
+
+// Round 8, K5: Clear my flags on the trail map clears the finished routes, the finds, the cairn and the note that the
+// register is open, so a visitor can start over; the entry they signed in the register is their own words and stays.
+test('Clear my flags clears the routes, the finds, the cairn and the all-done note, and keeps a signed entry', async ({ page }) => {
+  const entry = JSON.stringify([{ name: 'Mel', note: 'Fine trail', date: '2026-12-01' }])
+  await page.addInitScript((mine) => {
+    if (localStorage.getItem('trailhead.done') !== null) return
+    localStorage.setItem('trailhead.done', JSON.stringify({ lake: true, stack: true, spires: true, 'spire:bluebird': true }))
+    localStorage.setItem('trailhead.found', JSON.stringify({ kiosk: 1, offroute: 1 }))
+    localStorage.setItem('trailhead.cairn', '3')
+    localStorage.setItem('trailhead.told', '1')
+    localStorage.setItem('trailhead.register', mine)
+  }, entry)
+  const problems = await open(page, '/?arrive=0')
+  const w = await said(page)
+  // The places he has finished carry a flag on their name tags on the map.
+  await expect.poll(() => page.locator('#names .name.done').count(), { timeout: 15_000 }).toBeGreaterThan(0)
+  await page.locator('#b-map').click()
+  await page.locator('#sheet .side .plank', { hasText: w.clear }).click()
+  await expect(page.locator('#sheet')).toBeHidden()
+  await expect(page.locator('#toast')).toHaveText(w.cleared)
+  expect(JSON.parse((await stored(page, 'trailhead.done')) ?? '{}')).toEqual({})
+  for (const key of ['trailhead.found', 'trailhead.cairn', 'trailhead.told']) expect(await stored(page, key), key).toBeNull()
+  expect(await stored(page, 'trailhead.register')).toBe(entry)
+  await expect(page.locator('#names .name.done')).toHaveCount(0)
+  // The board says the lake is open again, and nothing on its checklist is found.
+  await page.keyboard.press('KeyC')
+  await expect(page.locator('#sheet .board')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('#sheet .board > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${w.lake}$`) }) }).locator('dd')).toHaveText(w.open)
+  // Opening the board is itself a find, the only one now.
+  await expect(page.locator('#sheet .checks li.got')).toHaveCount(1)
+  expect(Object.keys(JSON.parse((await stored(page, 'trailhead.found')) ?? '{}'))).toEqual(['kiosk'])
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the register is the reward for finishing all three. Until then its left-hand page is TJ's list of what
+// is still to do; after, it is a form, typing in it is not taken for the game's keys (an M would open the trail map,
+// an F photo mode), an empty field does not sign, and the entry is kept in the browser and waits on the right-hand
+// page for TJ. Opened again, the page thanks the visitor instead of asking again.
+test('the register is signed once all three are done, and the entry stays', async ({ page }) => {
+  const problems = await open(page, '/#register')
+  const w = await said(page)
+  const left = page.locator('#book .page.left'), right = page.locator('#book .page.right')
+  const book = async () => { await page.locator('#book .spot.open').click({ timeout: 15_000 }); await expect(right).toBeVisible() }
+  await book()
+  await expect(left.locator('.todo')).toHaveCount(3)
+  await expect(left.locator('.todo .box')).toHaveCount(3)
+  await expect(left.locator('.field')).toHaveCount(0)
+  await page.goto(`${origin}/?done=lake,stack,spires#register`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await book()
+  const name = left.locator('input.field'), note = left.locator('textarea.field'), sign = left.locator('button[type="submit"]')
+  await expect(name).toBeVisible()
+  await expect(note).toBeVisible()
+  // Empty, it does not sign.
+  await sign.click()
+  await name.pressSequentially('Mel')
+  await expect(page.locator('#sheet')).toBeHidden()
+  await sign.click()
+  expect(await stored(page, 'trailhead.register')).toBeNull()
+  await note.pressSequentially('Fine trail')
+  await expect(page.locator('#sheet')).toBeHidden()
+  expect(await page.evaluate(() => document.documentElement.classList.contains('photo'))).toBe(false)
+  await expect(name).toHaveValue('Mel')
+  await expect(note).toHaveValue('Fine trail')
+  await sign.click()
+  await expect(page.locator('#toast')).toHaveText(w.signed)
+  expect(JSON.parse((await stored(page, 'trailhead.register')) ?? '[]')).toEqual([expect.objectContaining({ name: 'Mel', note: 'Fine trail' })])
+  const mine = right.locator('.hand').filter({ has: page.locator('.who', { hasText: /^Mel$/ }) })
+  await expect(mine).toHaveCount(1)
+  await expect(mine.locator('.pending')).toHaveCount(1)
+  await expect(left).toContainText(w.thanks)
+  await expect(left.locator('.field')).toHaveCount(0)
+  // Another visit: the page thanks them, and the entry is still waiting on the right.
+  await page.reload()
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await book()
+  await expect(left).toContainText(w.thanks)
+  await expect(left.locator('.field')).toHaveCount(0)
+  await expect(right.locator('.hand').filter({ has: page.locator('.who', { hasText: /^Mel$/ }) }).locator('.pending')).toHaveCount(1)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: finishing the last of the three tells the visitor once that the register is theirs to sign, and keeps
+// that it has told them (trailhead.told), so finishing again on another visit says nothing; after Clear my flags it
+// is told again. A Spires summit is finished by stepping past it with the arrow key, as the keyboard does. Each telling
+// comes with the unlock sound, asked for once (window.__sfx, the effects asked for, with the sound on or off).
+test('finishing all three says so once, and again after Clear my flags', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => { if (localStorage.getItem('trailhead.done') === null) localStorage.setItem('trailhead.done', JSON.stringify({ lake: true, stack: true })) })
+  const problems = await open(page, '/#sideproject-spires/bluebird')
+  const unlocks = () => page.evaluate(() => ((window as unknown as { __sfx: string[] }).__sfx).filter((n) => n === 'unlock').length)
+  const w = await said(page)
+  const finish = async () => {
+    await expect(page.locator('#card-title')).toHaveText(w.bluebird, { timeout: 20_000 })
+    await page.keyboard.press('ArrowRight')
+    await expect(page.locator('#card-title')).toHaveText(w.camp, { timeout: 20_000 })
+    expect(JSON.parse((await stored(page, 'trailhead.done')) ?? '{}')).toMatchObject({ 'spire:bluebird': true, spires: true })
+  }
+  await finish()
+  await expect(page.locator('#toast')).toHaveText(w.allDone)
+  expect(await stored(page, 'trailhead.told')).toBe('1')
+  expect(await unlocks(), 'the unlock sound').toBe(1)
+  // Another visit, finished again: nothing is said.
+  await page.reload()
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.evaluate(() => { location.hash = 'sideproject-spires/bluebird' })
+  await finish()
+  await page.waitForTimeout(500)
+  await expect(page.locator('#toast')).not.toHaveText(w.allDone)
+  expect(await unlocks(), 'the unlock sound on the next visit').toBe(0)
+  // Cleared, and all three finished again: it is said again.
+  await page.locator('#b-map').click()
+  await page.locator('#sheet .side .plank', { hasText: w.clear }).click()
+  await expect(page.locator('#toast')).toHaveText(w.cleared)
+  expect(await stored(page, 'trailhead.told')).toBeNull()
+  await page.evaluate(() => (window.__api as unknown as { mark: (l: string[]) => void }).mark(['lake', 'stack']))
+  await page.evaluate(() => { location.hash = 'sideproject-spires/bluebird' })
+  await finish()
+  await expect(page.locator('#toast')).toHaveText(w.allDone)
+  expect(await stored(page, 'trailhead.told')).toBe('1')
+  expect(await unlocks(), 'the unlock sound').toBe(1)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: every line of the conditions board can move from Reported to Observed (web/ENGINE.md: a thing that is
+// never reported stays under Reported for good). Each name under kiosk.sightings is shown as a visitor would come to
+// see it: a timed event is started where its button sends the view, anything else is looked at where the board's own
+// line sends the view, the owl, the pika and the foxfire in their scenes, and the Dusk names after the light has
+// turned. Chromium only: it is the one engine whose board this proves, and it takes a couple of minutes.
+test('every line of the board can become Observed', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one engine is enough to show every name can be reported; the others run the board\'s own tests')
+  test.setTimeout(300_000)
+  type Board = { __api: { saw: () => Set<string>; showPlace: (k: string[]) => boolean; showEvent: (n: string) => number; trigger: (n: string) => boolean; spawn: (k: string, i: number | 'all') => boolean; setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> | void; jumpTo: (n: string) => Promise<boolean>; zoom: (d: number) => boolean; setTheme: (t: string) => void; setClock: (c: { t?: number }) => void; scene: () => string; can: (n: string) => boolean; progress: () => number; setSpeed: (k: number) => void } }
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  const lines = await page.evaluate(async () => {
+    const { W } = (await import(new URL('./words.js', location.href).href)) as { W: { UI: { kiosk: { sightings: { lead?: string; who: Record<string, string> }[] } } } }
+    return W.UI.kiosk.sightings.flatMap((s) => Object.keys(s.who).map((k): [string, boolean] => [k, !!s.lead]))
+  })
+  expect(lines.length).toBeGreaterThan(40)
+  const seen = (n: string) => page.evaluate((k) => (window as unknown as Board).__api.saw().has(k), n)
+  // Back on the map, once the round window has opened on it (a start asked for during the cut does nothing).
+  const map = async () => { await page.evaluate(() => (window as unknown as Board).__api.setRoute('lake')); await expect.poll(() => page.evaluate(() => { const a = (window as unknown as Board).__api; return a.scene() === 'world' && a.can('tumble') }), { timeout: 15_000 }).toBe(true) }
+  // The ways a name is shown that are not the board's own line or its event's button.
+  const ways: Record<string, () => Promise<unknown>> = {
+    // The orca pod's button is its event's, and the pod swims for 40 seconds before it passes the view: at eight times the
+    // game's speed until it is seen.
+    orca: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; a.setSpeed(8); await new Promise((r) => setTimeout(r, a.showEvent('orcas'))); a.trigger('orcas') }),
+    // The second bear family lives only on some draws of the homes: the debug panel's spawn puts it on the map.
+    bear2: () => page.evaluate(() => { const a = (window as unknown as Board).__api; a.spawn('bear', 'all'); a.showPlace(['bear2']) }),
+    // Dust devils turn only at midday.
+    devil: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; a.setClock({ t: 120 }); await new Promise((r) => setTimeout(r, 300 + a.showEvent('devil'))); a.trigger('devil') }),
+    owl: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; await a.setRoute('lake'); await a.scrub(0.31) }),
+    foxfire: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; await a.setRoute('lake'); await a.scrub(0.31) }),
+    // The pika bolts as he comes up and comes back when he is well away: he is moved along the larch basin until it shows.
+    pika: async () => {
+      await page.evaluate(() => (window as unknown as Board).__api.jumpTo('larches'))
+      const p0 = await page.evaluate(() => (window as unknown as Board).__api.progress())
+      for (let k = 0; k < 12 && !(await seen('pika')); k++) { await page.evaluate((p) => (window as unknown as Board).__api.scrub(p), p0 + k * 0.01); await page.waitForTimeout(1500) }
+    },
+    // The alpenglow comes as the light turns, on peaks a wide view shows.
+    alpenglow: () => page.evaluate(() => { const a = (window as unknown as Board).__api; for (let i = 0; i < 6; i++) a.zoom(-1); a.setTheme('dark') }),
+  }
+  const missed: string[] = []
+  // By Day first, the devil last as it moves the clock to midday; then the light turns, the alpenglow first.
+  const day = lines.filter(([, dusk]) => !dusk).map(([k]) => k).sort((a, b) => +(a === 'devil') - +(b === 'devil'))
+  const dusk = lines.filter(([, d]) => d).map(([k]) => k).sort((a, b) => +(b === 'alpenglow') - +(a === 'alpenglow'))
+  for (const name of [...day, ...dusk]) {
+    if (!(await seen(name))) {
+      const way = ways[name]
+      if (way) await way()
+      else await page.evaluate(async (n) => { const a = (window as unknown as Board).__api, ms = a.showEvent(n); await new Promise((r) => setTimeout(r, ms)); if (!a.trigger(n)) a.showPlace([n]) }, name)
+      // A name not seen in time is noted and the rest are tried, so one run names every line that never moves.
+      try { await expect.poll(() => seen(name), { timeout: 20_000 }).toBe(true) } catch (e) { missed.push(e instanceof Error ? name : String(e)) }
+      if (name === 'orca') await page.evaluate(() => (window as unknown as Board).__api.setSpeed(1))
+    }
+    if (['owl', 'foxfire', 'pika'].includes(name)) await map()
+  }
+  expect(missed, 'names never Observed').toEqual([])
   expect(problems).toEqual([])
 })
