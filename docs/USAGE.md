@@ -5,7 +5,8 @@ What a visitor and TJ see, and what to do when it breaks.
 ## What a visitor sees
 
 - **The world**, `/`: the pixel-art map at the Trailhead, the intro and three planks, one per destination. Everything a visitor can do there is in [`PRD.md`](PRD.md).
-- **The page of text**, `/#page` or the Page button: every card's words and links on one page.
+- **The page of text**, `/#page` or the Page button: every card's words and links on one page. It is written into the HTML too, so a browser without script shows it in the world's place, and a search engine reads it.
+- **A shared link** to `/` shows the page's title and description and `preview.png`, the opening view by Day.
 - **The API**, `/api/v1/projects`: the six projects with their GitHub numbers ([API.md](API.md)).
 
 ## What TJ sees

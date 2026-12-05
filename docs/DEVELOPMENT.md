@@ -25,7 +25,7 @@ Each target is what one CI job runs ([CICD.md](CICD.md)).
 | `make smoke SERVICE=api` | `scripts/smoke/<service>.sh` against the built image |
 | `make scan SERVICE=api` | Trivy over the built image, failing on a fixable Critical or High |
 | `make hadolint` | hadolint over the four Dockerfiles |
-| `make browser` | Builds the web image, then the Playwright suite and axe against it |
+| `make browser` | Builds the web image, then the Playwright suite and axe against it in Chromium, Firefox and WebKit. `PROJECT=firefox` (or `chromium`, `webkit`) runs one. A message an engine prints about itself goes in `ENGINE_NOTES` in `game.spec.ts`, with a comment saying how it was shown not to be the page's |
 | `make lighthouse` | Builds the web image, then Lighthouse's budgets against it |
 | `make compose-smoke` | `docker-compose.yml` up, checked from outside, then down |
 | `make check-unused` | Knip over the workspaces. Not in CI: run it before a refactor lands |
@@ -41,9 +41,14 @@ The game is in `web/www/` and runs in the browser as it is ([`web/CLAUDE.md`](..
 | `frames.sh` | Films anything that moves, frame by frame, on a fixed page clock |
 | `sheet.sh` | Lays pictures side by side |
 | `walk.sh` | Walks routes through every stop at 8x and reports what went wrong |
+| `sweep.sh` | A still at every step along each route, on a fixed page clock, for comparing two builds; notes a side scene that ends in a band of one flat colour |
 | `refs.sh` | The standard set of views, for comparing two builds |
 | `bake.sh` | Writes `web/www/ground.png`, the baked map. Run it after any change to `land.js` or the palette |
-| `check.sh` | One item's check: every module parses, `make browser`, frame time, and what moved on the map |
+| `preview.sh` | Writes `web/www/preview.png`, the picture a shared link shows: the opening view by Day, zoomed out with the panels hidden, cut round the Trailhead, the lake, the Spires and Mount Monolith. Run it after the land changes |
+| `slow.sh` | How long a frame takes on a slow phone: every scene, by Day and at Dusk, in a phone's window with the processor slowed four times, and where any slow frame fell. `PROFILE=1` names the functions the time went to |
+| `soak.sh` | Leaves the map and every scene running at eight times speed for an hour of game time each, and fails on animals stuck, on top of each other or where they may not stand, console errors, a scene that broke, or a growing heap. `crowd` puts every animal on every home first |
+| `sound.sh` | The audio lab: how loud every tune through every set, every effect and every bed is, and whether anything clips. It runs `audio.js` itself into a buffer, about a minute for all of it |
+| `check.sh` | One item's check: every module parses, `make browser` in Chromium (CI runs all three), frame time, what moved on the map, and the sound's balance |
 
 ### How the code is laid out
 
@@ -55,7 +60,7 @@ Plain ES modules with no dependencies:
 - `critters.js`: everything on the map that moves. `mapfauna.js` and `scenery.js` hold map drawings, `events.js` the timed map events, `collide.js` the ground each mover may cross ([`web/ENGINE.md`](../web/ENGINE.md)).
 - The side scenes: `forest.js` and `lakeside.js` (on `side.js`), `larches.js`, `ridge.js` (the West Ridge), `approach.js`, `camp.js`, `climb.js` (the six Spires climbs), `register.js` (with the box seen from a step back in `kiosk.js`) and `offroute.js`. The drawings of people and animals are in `tj.js`, `people.js`, `cats.js`, `fauna.js` and `sprites.js`.
 - `pixel.js`: the scene manager: `ROUTES` (lists of legs), stops, the cut between scenes, zoom, pace, input and the world clock.
-- `app.js`, `index.html` and `style.css`: the page round the canvas (signs, cards, timeline, trail map, debug panel). `content.js` fills the numbers into the words, and `audio.js` synthesises the music and the effects.
+- `app.js`, `index.html` and `style.css`: the page round the canvas (signs, cards, timeline, trail map, debug panel). `page.js` builds the page of text, which `web/build.mjs` also writes into `index.html`, so it is one function for both. `content.js` fills the numbers into the words, and `audio.js` synthesises the music and the effects.
 
 ### Looking at it
 
@@ -88,6 +93,10 @@ TypeScript runs as written: Node strips the types of `.ts` files, so scripts run
 - No test touches the network. GitHub is always the fake fetch from the fixtures; the database suite gets a fresh database per file from `common/test/database.ts`.
 - Time is fixed: every suite runs in UTC, and dates come from `START` and `daysAfterStart` in `common/test/fixtures.ts`.
 - Coverage has no floor. A file left out of it carries its reason beside the exclusion in `vitest.config.ts`.
+
+## Fonts
+
+The four pixel fonts in `web/www/fonts/` (Jersey 10, Jersey 15, Tiny5 and Silkscreen) are cut down to the letters the site can show by `tools/fonts/subset.sh`, which runs fontTools in Docker on the whole Latin sets kept in `tools/fonts/full/`. Each keeps all of basic Latin, since three of them draw text the site does not write (release tags, star counts, the date it was deployed), and every letter of the words; Jersey 15 also keeps the rest of Latin-1, for the date on the trail conditions board in the visitor's language. `tools/fonts/subset.py` says which, and `tests/fonts.test.ts` fails when a word uses a letter a font has lost: run the script again. The register's handwriting fonts stay whole, since they draw what visitors write.
 
 ## Content
 
