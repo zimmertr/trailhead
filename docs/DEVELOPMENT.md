@@ -53,7 +53,7 @@ The game is in `web/www/` and runs in the browser as it is ([`web/CLAUDE.md`](..
 
 Plain ES modules with no dependencies:
 
-- `core.js`: the indexed-colour renderer. `ramp(name, [day...], [dusk...])` adds palette entries (`R.<name>[i]`), beside `BM` bitmaps, `pick()` with dither, `Screen` (`put`, `blit`, `iris`, `night`, `present`), the `DEBUG` flags, `breeze()`, `windAt()` and `veilTable`. New ramps go just before `const INK`.
+- `core.js`: the indexed-colour renderer. `ramp(name, [day...], [dusk...])` adds palette entries (`R.<name>[i]`), beside `BM` bitmaps, `pick()` with dither, `Screen` (`put`, `blit`, `iris`, `night`, `present`), the `DEBUG` flags, `breeze()`, `windAt()`, `litBack(b)`, and `mixTable(to, amount, only)` with `veilTable`, which is `mixTable` toward the fog's colour. New ramps go just before `const INK`.
 - `land.js`: the map. Heights and materials, rivers and lakes, the trails (routed by least cost from the Trailhead), footbridges, the coast, the dry edge, the glacier, every planted thing, the fire lookout, the flower drifts, the animals' homes (`habitat()`) and `buildTerrain()`. `bake.sh` keeps its slow work in `ground.png`.
 - `world.js`: the map scene: drawing order, taps (`pick`), name tags, the camera and the opening, the night sky and Dusk. `monolith.js` paints Mount Monolith.
 - `critters.js`: everything on the map that moves. `mapfauna.js` and `scenery.js` hold map drawings, `events.js` the timed map events, `collide.js` the ground each mover may cross ([`web/ENGINE.md`](../web/ENGINE.md)).
@@ -65,6 +65,7 @@ Plain ES modules with no dependencies:
 
 - Queries: `route=lake|stack|spires|spire:<id>`, `p=0..1`, `dusk=1`, `time=<s>`, `debug=roam,-trees,-mist`, `done=lake,stack,spires`, `speed=0|0.5|1|2|4|8`, `start=<event,...>` and `break=<scene>|load:<scene>|renderer|mount`.
 - `window.__api` drives the page from a test or a tool (`trigger`, `hitAt`, `trailAt`, `walkTo`, `scrub`, `jumpTo`, `running`, `clock` and more), and `window.__info` says where it is (`{p, route, running, scene, VW, VH, S, o}`). For round 8's part L: `__lit()` (what is outlined and how far, and where the signs, the lookout and the tide pool are on screen), `__sent()` (the board's ring), `__towers()` (the tower names on the walk to camp), `__api.walked()` (the trails walked this visit), `__api.resting()` (the place the look round rests on), `__light` and `__sea` (how many pixels the headlamp, the bog's mist, the rivers' flecks and the sea's sparkle drew in the last frame). `__api.pickAt(x, y)` says what answers a click at a point of the window in CSS pixels, `__api.view()` gives the view's size in the canvas's pixels, `__lit().lifted` how far each destination is raised, and `__events` how far into the tumbleweed, the dust devil and the shooting star the last frame was (-1 when none). `window.__sfx` holds the last 50 effects asked for, with the sound on or off, and `audio.sfx()` warns of a name `FX` does not have, so every browser test fails on an effect gone silent. `window.__weather` counts what the weather helpers drew in the last frame (rain, fog, snow, banner, shade), `__crit.weights(i)` gives an animal's chance of each act and its range by the hour, and `__set().lowAt` is the music's gain when the tune last changed.
+- `debug=-mist,-clouds` hides the weather, for a render that must not change with the sky.
 - Steps for `shot.sh` and `frames.sh` are separated by semicolons (`wait=600;key=Space;wheel=x,y,dy;click=<css>;eval=<js>`), so an `eval` step can't contain one.
 - `WWW=<folder>` points any tool at another build. To compare with what is merged, export it into its own folder (`git archive origin/main web/www | tar -x -C <folder>`) and render the same views from both.
 
@@ -72,6 +73,7 @@ Plain ES modules with no dependencies:
 
 - Every change is compared with the last merged build, side by side (`sheet.sh`), by Day and at Dusk, at 1440 wide and on a phone (390). Anything that moves is filmed (`frames.sh`). Nothing ships worse than what it replaces.
 - Every view draws in under 16.7 ms a frame. A new loop over pixels goes in its own small function outside the map's `draw()`, which is too big for the browser to optimise.
+- Frame times drift by up to a millisecond between sittings, so a before and an after are measured back to back in one sitting, twice over, and a difference smaller than the gap between the two rounds is not one.
 - The palette holds 254 colours at most. New art reuses the existing ramps; a new ramp needs its Dusk colours.
 - After a change to `land.js`, `core.js` or anything `land.js` imports, run `bake.sh` and commit `ground.png`. On localhost the page warns when the bake is stale, and the browser suite fails on that warning.
 - Every module `land.js` imports, directly or through another, counts toward the bake's signature. A drawing that scenes share and `land.js` does not need lives outside those imports (`calls.js`), or a change to it makes `ground.png` stale.
