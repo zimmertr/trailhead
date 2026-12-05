@@ -3,11 +3,13 @@
 // far ranges behind. Click a summit and he sets off. The picture is painted to fit the screen it is on, at the same pixel size
 // as everything else, and keeps the towers and the camp clear of the card.
 import { clamp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, BM, outline, thick } from './core.js';
+import { census } from './side.js';
 import { makeCloud, makeFlag, makeBoulder } from './sprites.js';
 import { ell, speck } from './fauna.js';
 import { makeRunner, sideFig } from './tj.js';
 import { makeKayti } from './people.js';
 import { NAMES } from './content.js';
+import { veil, flurry, spindrift, shadow, alpenglow } from './weather.js';
 
 // The six projects, west to east along the wall (where each summit stands is in paintSpires).
 export const SPIRES = [
@@ -42,6 +44,51 @@ export function stove() {
   b.set(1, 6, R.rock[1]); b.set(3, 6, R.rock[0]); b.set(5, 6, R.rock[1]);
   outline(b, INK);
   return b;
+}
+
+// An ice axe stood on its spike in the snow (round 8, L12), in metal: a steel head across the top, the adze's flat
+// blade to one side and the long pick curving down to its point on the other, over a steel shaft. Lit from the
+// upper left, and outlined as the tent and the stove are, so it stands clear of the snow and the rock alike.
+const AXE = ['..llm.....', 'lllmmmmm..', 'dd.m...mm.', '...m....md', '...m.....d', '...l......', '...m......', '...m......', '...m......', '...m......', '...m......', '...d......'];
+export function iceAxe() {
+  const b = new BM(12, 14), C = { l: R.rock[4], m: R.rock[3], d: R.rock[2] }; b.ox = 4; b.oy = 12;
+  AXE.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') b.set(x + 1, y + 1, C[ch]); }));
+  outline(b, INK);
+  return b;
+}
+// A climbing rope, coiled and dropped by the stove (round 8, L12): two loops seen a little from above, lit on their
+// upper left, with the free end trailing off to the east.
+export function ropeCoil() {
+  const b = new BM(14, 8), J = R.jay; b.ox = 7; b.oy = 7;
+  for (const [cy, top] of [[3.4, false], [2.6, true]]) for (let y = 0; y < 7; y++) for (let x = 0; x < 12; x++) {
+    const nx = (x - 5.5) / 5.4, ny = (y - cy) / 2.5, d = nx * nx + ny * ny;
+    if (d > 0.42 && d < 1.12) b.set(x + 1, y, ny < -0.2 && nx < 0.3 ? J[3] : ny > 0.35 ? (top ? J[2] : J[1]) : J[2]);
+  }
+  b.set(12, 5, J[2]); b.set(13, 6, J[1]);
+  outline(b, INK);
+  return b;
+}
+
+// A climber on a far wall (round 8, L13), seen from behind at a few pixels tall: a helmet, a jacket with a pack, arms
+// and legs spread on the rock in the two holds a climber moves between, the hand that goes up next changing
+// sides. Its foot is the harness, where the rope ties in.
+const CLIMBER = [['h...h', '.hH..', '..JJ.', '..JJ.', '.l.l.', 'l...l'], ['....h', 'h.Hh.', '.hJJ.', '..JJ.', '.l.l.', '.l..l']];
+function climber(helmet, jacket) {
+  const C = { H: helmet, J: jacket, h: jacket, l: R.navy[1] };
+  return CLIMBER.map(rows => { const b = new BM(5, 6); b.ox = 2; b.oy = 3; rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') b.set(x, y, C[ch]); })); return b; });
+}
+// The roped pair (round 8, L13): on some visits a party is on one of the towers, any of the six. They climb it in
+// pitches, slowly: the leader goes up a pitch while the second holds the rope, then the second follows to just
+// below the leader, and once at the top they stay there. The rope hangs between them in a slack curve. u: seconds
+// since they were first seen.
+const PITCH = 22, LEAD = 13;
+function party(scr, g, u, who) {
+  const foot = g.by - g.h * 0.3, end = g.top + g.h * 0.2, len = (foot - end) / 4, n = Math.floor(u / PITCH), f = u / PITCH - n;
+  const lead = Math.min(foot - end, len * (n + smooth(0, LEAD / PITCH, f))), second = Math.min(foot - end - 8, Math.max(0, len * (n - 1 + smooth(LEAD / PITCH, 1, f)) + len - 8));
+  const at = d => [Math.round(g.x - g.w * 0.13 + 3 * Math.sin((foot - d) / 17)), Math.round(foot - d)];
+  const [lx, ly] = at(lead), [sx, sy] = at(Math.min(second, lead - 8)), moving = f < LEAD / PITCH ? 0 : 1, beat = Math.floor(u * 1.6) & 1;
+  for (let k = 1; k < 12; k++) { const q = k / 12, x = Math.round(lx + (sx - lx) * q + 2 * Math.sin(Math.PI * q)), y = Math.round(ly + (sy - ly) * q); scr.set(x, y, R.blaze[2]); }
+  scr.put(who[0][lead < foot - end && !moving ? beat : 0], lx, ly, false); scr.put(who[1][lead < foot - end && moving ? beat : 1], sx, sy, false);
 }
 
 // A goat out in the middle distance: the same cream animal as the big one in fauna.js, drawn to a few
@@ -264,7 +311,18 @@ function build(VW, VH, narrow) {
     for (let y = top; y <= foot; y++) front.set(x, y, y === top ? (vnoise(x / 5, 5, 292) > 0.45 ? R.snow[4] : R.granite[5]) : y - top < 2 && vnoise(x / 5, 5, 292) > 0.45 ? R.snow[3] : pick('granite', 0.62 - (y - top) * 0.045 - u * 0.16 + 0.2 * (hash(x >> 1, y >> 1, 293) - 0.5), x, y, 0.7));
     front.set(x, foot + 1, R.glac[1]); if (u > -0.6) front.set(x + 3, foot + 2, R.glac[2]);
   }
-  return { back, front, geo, camp, rx, yh, knoll };
+  // Where the alpenglow may reach down to in each column (round 8, L8): a tower's foot, or the far ranges' own;
+  // none on the walls at the sides, which stand in the shade of the Spires.
+  const glowFoot = new Int16Array(VW).fill(yh + 3);
+  for (const [x, foot] of feet) if (x >= 0 && x < VW) glowFoot[x] = Math.max(glowFoot[x], foot);
+  for (let x = 0; x < VW; x++) if (side.d[yh * VW + x]) glowFoot[x] = 0;
+  return { back, front, geo, camp, rx, yh, knoll, glowFoot };
+}
+
+// Two ice axes stood in the snow off the tent's west end, picks toward it, one pushed in deeper than the other,
+// and the rope coiled beside the stove (round 8, L12). The walk to camp shows the same at its tent.
+export function gear(scr, axe, rope, cx, cy) {
+  scr.put(axe, cx - 43, cy, false); scr.put(axe, cx - 33, cy + 2, false); scr.put(rope, cx + 19, cy + 5, false);
 }
 
 export function makeCamp() {
@@ -275,7 +333,17 @@ export function makeCamp() {
   const heart = new BM(9, 8);
   ['.XX.XX.', 'XoXXXXX', 'XXXXXXx', '.XXXXx.', '..XXx..', '...x...'].forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') heart.set(x + 1, y + 1, ch === 'o' ? R.red[2] : ch === 'x' ? R.red[0] : R.red[1]); }));
   outline(heart, INK);
-  const tent = dome('tent'), pot = stove(), flags = [makeFlag(0), makeFlag(1)];
+  const tent = dome('tent'), pot = stove(), flags = [makeFlag(0), makeFlag(1)], axe = iceAxe(), rope = ropeCoil();
+  // The roped pair on a tower (round 8, L13): on about two visits in five, by the dice once a visit, as the scene is
+  // made (TJ's call, K6: they were rolled again on every arrival, so a party could vanish, change tower or start
+  // again from the foot). They keep their tower and climb on by the scene's clock while he is away. climbers.k:
+  // which tower; at: when they were first drawn. sendClimbers: a party sets out now.
+  const pair = [climber(R.white[1], R.red[1]), climber(R.yellow[1], R.jay[2])];
+  const sendClimbers = () => ({ k: Math.floor(Math.random() * SPIRES.length), at: null });
+  let climbers = Math.random() < 0.4 ? sendClimbers() : null;
+  // At Dusk the tent glows from inside, as the map's does (round 8, E1): the fabric warm, brightest low down
+  // and at the door.
+  const tentLit = dome('tent'); for (let j = 0; j < tentLit.h; j++) for (let i = 0; i < tentLit.w; i++) { const k = j * tentLit.w + i, v = tentLit.d[k]; if (v && v !== INK) tentLit.d[k] = v === R.navy[0] || (j > tentLit.h * 0.55 && bayer(i, j) < (j / tentLit.h - 0.4) * 1.6) ? R.lamp[1] : R.lamp[0]; }
   const goats = { stand: farGoat('stand'), look: farGoat('look'), graze: farGoat('graze'), kid: farGoat('stand', true) }, bird = [speck(0), speck(1)];
   const clouds = [0, 1, 2, 3].map(i => ({ bm: makeCloud(630 + i), x: i * 170, y: 0.1 + (i % 3) * 0.22 + i * 0.04, v: 3 + i * 1.6 }));
   const focus = { x: 0, y: 0 };
@@ -286,13 +354,17 @@ export function makeCamp() {
 
   function fit(scr) { const k = scr.VW + 'x' + scr.VH; if (k !== key) { key = k; pic = build(scr.VW, scr.VH, scr.narrow); } }
 
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     name: 'camp',
     dur: () => 1.4,
     stops: () => [{ id: 'base-camp', at: 1 }],
     elev: () => 0,
     enter(scr) { fit(scr); sat = null; },
+    // The debug panel's start button: a party sets out up a tower now.
+    trigger(name) { if (name !== 'climbers') return false; climbers = sendClimbers(); return true; },
     focus: () => focus,
+    animals: zoo.animals,
     // Where each tower's name goes, for the page to label them.
     // A tower he has climbed carries a flag, and its name sits above the flag.
     labels() { return pic ? pic.geo.map(g => ({ id: g.id, name: g.name, x: g.x, y: Math.max(13, g.top - (flown['spire:' + g.id] ? 16 : 4)) })) : []; },
@@ -309,6 +381,7 @@ export function makeCamp() {
     // two grown ones turn to look.
     act(id, env) { if (id === 'goats') { if (now - goatsGo > 1.6) { goatsGo = now; if (env) env.sfx('bleat'); } return true; } if (id !== 'kayti') return false; waved = now; return true; },
     draw(scr, env, arg, q) {
+      zoo.start();
       fit(scr); now = env.t; flown = env.done;
       const { VW, fb } = scr, { t } = env, { geo, camp, rx, yh } = pic;
       fb.set(pic.back.d);
@@ -316,21 +389,33 @@ export function makeCamp() {
       for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (VW + 140)) - 70, c.y * yh * 0.8);
       for (let k = 0; k < 3; k++) { const bx = ((t * 14 + k * 17) % (VW + 120)) - 60; scr.put(bird[(Math.floor(t * 4) + k) & 1], bx + [0, 9, -7][k], yh * 0.3 + [0, 5, 9][k], false); }
       scr.blit(pic.front, 0, 0);
+      // The map's alpenglow on the towers and the far ranges (round 8, L8).
+      alpenglow(scr, env, pic.glowFoot, 0.38, 6);
+      // The world's weather over the Spires (round 8, E1): the volcano's squall greys the towers and the ice
+      // and sends its snow across camp, the shadow of one of the map's clouds crosses the ice, and each of
+      // the map's gusts takes more snow off the tops, bends the stove's smoke and snaps the flags.
+      const sky = env.sky, gu = sky ? sky.gust('spires') : null, ge = gu ? Math.sin(Math.PI * gu[0] / 3) * gu[2] : 0, snowK = sky ? sky.snow : 0, blow = Math.max(0.8 * ge, sky ? sky.banner : 0);
+      veil(scr, 0.5 * snowK, 0, scr.VH, true);
+      { const cs = sky ? sky.shade('spires') : null; if (cs !== null) shadow(scr, cs, yh + 6, scr.VH); }
       // The wind takes snow off the three highest tops.
       const hi = Math.max(...geo.map(g => g.h));
+      spindrift(scr, t, blow, geo.filter(g => g.h > hi * 0.78).map(g => [g.x + 2, g.top + 1]), 46, 1);
       for (const g of geo) if (g.h > hi * 0.78) for (let k = 0; k < 14; k++) {
         const age = frac(t * 0.42 + k / 14 + g.x * 0.01), x = Math.round(g.x + 2 + age * (20 + (k % 4) * 5)), y = Math.round(g.top + 1 - Math.sin(age * 2.6) * 3 + (k % 3) - age * 2);
         if (age < 0.55 || bayer(x, y) > (age - 0.55) / 0.45) scr.set(x, y, age < 0.3 ? R.snow[4] : R.snow[3]);
       }
+      if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; party(scr, g, t - climbers.at, pair); }
       // The tent, the stove and its smoke, flags on the tops he has stood on.
       const [cx, cy] = camp;
-      scr.put(tent, cx - 12, cy, false); scr.put(pot, cx + 9, cy + 3, false);
-      for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + 9 + age * 9 + Math.sin(age * 6 + k)), Math.round(cy - 4 - age * 24), age < 0.5 ? R.white[1] : R.white[0]); }
-      for (const g of geo) if (env.done['spire:' + g.id]) scr.blit(flags[Math.floor(t * 5) & 1], g.x - 2, g.top - 14);
+      scr.put(env.mix > 0.5 ? tentLit : tent, cx - 12, cy, false); scr.put(pot, cx + 9, cy + 3, false);
+      gear(scr, axe, rope, cx, cy);
+      for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + 9 + age * (9 + 16 * ge) + Math.sin(age * 6 + k)), Math.round(cy - 4 - age * (24 - 8 * ge)), age < 0.5 ? R.white[1] : R.white[0]); }
+      for (const g of geo) if (env.done['spire:' + g.id]) scr.blit(flags[Math.floor(t * (5 + 7 * ge)) & 1], g.x - 2, g.top - 14);
       // The goats on their knoll out on the ice: the nanny looks about, the billy grazes at the lichen, and
       // every few seconds the kid bounces twice on the spot.
       { const [gx, gy] = pic.knoll, g = t - goatsGo, up = g < 1.6 ? Math.round(4 * Math.abs(Math.sin(g * Math.PI / 0.8))) : 0;
-        scr.put(g < 1.6 || frac(t / 5) >= 0.6 ? goats.look : goats.stand, gx - 9, gy - 7 - up, g < 1.6 ? false : true); scr.put(g < 1.6 ? goats.look : frac(t / 7.3) < 0.7 ? goats.graze : goats.stand, gx + 9, gy - 5 - up, g < 1.6); const u = frac(t / 5.9) / 0.14, hop = g < 1.6 ? up + 1 : u < 1 ? Math.round(2 * Math.abs(Math.sin(u * 2 * Math.PI))) : 0; scr.put(goats.kid, gx, gy - 2 - hop, frac(t / 3.3) < 0.5); }
+        scr.put(g < 1.6 || frac(t / 5) >= 0.6 ? goats.look : goats.stand, gx - 9, gy - 7 - up, g < 1.6 ? false : true); scr.put(g < 1.6 ? goats.look : frac(t / 7.3) < 0.7 ? goats.graze : goats.stand, gx + 9, gy - 5 - up, g < 1.6); const u = frac(t / 5.9) / 0.14, hop = g < 1.6 ? up + 1 : u < 1 ? Math.round(2 * Math.abs(Math.sin(u * 2 * Math.PI))) : 0; scr.put(goats.kid, gx, gy - 2 - hop, frac(t / 3.3) < 0.5);
+        const n = zoo.note('goat', gx - 9, gy - 7, goats.stand); zoo.note('goat', gx + 9, gy - 5, goats.stand, { st: 'graze' }); zoo.note('goat', gx, gy - 2, goats.kid, { mum: n }); }
 
       { const [kx, ky] = seat(); kayti.draw(scr, kx, ky, t, t - waved < 1.6); }
 
@@ -348,6 +433,7 @@ export function makeCamp() {
         const k = (u - 0.5) / 2.7, hx = Math.round((kx + sx) / 2 + Math.sin(k * 7) * 1.6) - 4, hy = ky - 26 - Math.round(k * 22);
         for (let j = 0; j < heart.h; j++) for (let i = 0; i < heart.w; i++) { const c = heart.d[j * heart.w + i]; if (c && (k < 0.7 || bayer(hx + i, hy + j) > (k - 0.7) / 0.3)) scr.set(hx + i, hy + j, c); }
       }
+      flurry(scr, t, snowK, 1);
       focus.x = mx; focus.y = my - 14;
     }
   };

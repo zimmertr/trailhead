@@ -60,6 +60,8 @@ function shell(meta, make, what) {
   let full = null;
   const art = () => { if (!full) { try { full = make(); } catch (err) { full = { enter() {}, focus: () => ({ x: 0, y: 0 }), draw() { throw err; } }; } } return full; };
   const s = { ...meta, warm: art };
+  // Where its animals are, for the soak (census, below), once the scene has been made; nothing before.
+  s.animals = () => (full && full.animals ? full.animals() : []);
   for (const k of what) s[k] = (...a) => { const f = art()[k]; return f ? f(...a) : undefined; };
   return s;
 }
@@ -99,4 +101,24 @@ function puffs(scr, x, y, dir, age, big = 1) {
     for (let dy = -r; dy <= 0; dy++) for (let dx = -r; dx <= r; dx++) if (Math.abs(dx) + Math.abs(dy) <= r && bayer(px + dx, py + dy) < 1.1 - s / 1.6) scr.set(px + dx, py + dy, s < 0.4 ? R.white[1] : R.white[0]); }
 }
 
-export { Strip, drawStrip, blitTall, baseline, shell, blitScaled, paintPeaks, puffs };
+// Where a side scene's animals are (round 8, K3), for the soak (tools/pixel/lib/soak.mjs), in the shape window.__animals
+// gives for the map's, which pixel.js asks of whatever scene is drawn. A scene notes each animal as it draws it, and its
+// animals() answers those of the last frame: its kind, its feet (x along the strip, y from the line he runs along), how
+// wide it is drawn, and in more: st ('walk' while it travels), col ('land' unless it swims, flies or sits up on a rock
+// or a branch: 'swimmer', 'flyer', 'perch'), mum (the number note() answered for its mother), and ground, where the
+// scene knows the ground it may stand on: whether it stands on it.
+// Nothing is noted until a scene has been asked for its animals once (round 8, K6): the list is for the soak alone, and
+// noting made two small objects an animal every frame for every visitor. So the first answer may be empty, and the
+// soak asks, lets a frame pass, and asks again. note() then answers -1, which a young one's mum takes as no mother.
+let asked = false;
+const NONE = {};
+function census() {
+  const list = [];
+  return {
+    start() { list.length = 0; },
+    note(k, x, y, bm, more = NONE) { if (!asked) return -1; const st = more.st || ''; list.push({ k, col: 'land', x: Math.round(x), y: Math.round(y), w: bm ? bm.w : 0, walker: st === 'walk', mum: -1, with: -1, ...more, st }); return list.length - 1; },
+    animals: () => { asked = true; return list.slice(); }
+  };
+}
+
+export { Strip, drawStrip, blitTall, baseline, shell, blitScaled, paintPeaks, puffs, census };

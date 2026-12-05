@@ -33,7 +33,7 @@ Read in [`fetcher/src/config.ts`](../fetcher/src/config.ts).
 
 ## web
 
-Nothing at run time: nginx serves files built into the image, configured by [`web/nginx.conf`](../web/nginx.conf) and [`web/security-headers.conf`](../web/security-headers.conf). `/version.json` is written from the `APP_VERSION` and `APP_COMMIT` build arguments.
+Nothing at run time: nginx serves files built into the image, configured by [`web/nginx.conf`](../web/nginx.conf) and [`web/security-headers.conf`](../web/security-headers.conf). `/version.json` is written from the `APP_VERSION`, `APP_COMMIT` and `APP_BUILT_AT` build arguments, and the trail conditions board reads it.
 
 ## Build arguments
 

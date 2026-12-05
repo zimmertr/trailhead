@@ -2,14 +2,17 @@
 // with its own crux on the way up and its own thing on the summit to click. All six end the same
 // way: he sits down and glissades back to camp.
 import { clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, BM, outline, disc, thick } from './core.js';
-import { Strip, drawStrip, baseline } from './side.js';
+import { Strip, drawStrip, baseline, census } from './side.js';
 import { makeTent, makeFlag, clump, makeCloud } from './sprites.js';
 import { bluebird, speck } from './fauna.js';
 import { sideFig, frontFig, backFig } from './tj.js';
 import { T as JUNCTION } from './land.js';
 import { NAMES, FINDS, UI } from './content.js';
+import { flurry, spindrift } from './weather.js';
 
 const W = 1000, OFF = 320, UP = 340, DOWN = 240, SX = 262;
+// What the wind can lift: snow and ice (round 8, E1).
+const SNOWY = new Set([...R.snow, ...R.white, ...R.ice]);
 // A longer route says where its summit flat starts (sx) and how wide its strip is (w).
 const sxOf = cfg => cfg.sx || SX, wOf = cfg => cfg.w || W;
 // Every climb shares the walk in from camp, the pause on top, the glissade and the walk out. What lies
@@ -515,14 +518,17 @@ function makeSerac(seed, w, h, tip) {
 // Two fields of drifting noise for the storms, worked out once a frame and only at every second column
 // (the shapes are long and low, so the missing columns cannot be seen): `n` says where cloud or blown snow
 // is, `m` how bright it is there. Streaks are the blown snow of the wanded route; banks are the cloud on the ridge.
+// The noise is worked out on every second row and the rows between are the mean of the two either side (round 8,
+// I5: the finest shapes are four rows tall, and asked for at every row the storm missed frames on a slow phone).
 const drift = { n: new Uint8Array(0), m: new Uint8Array(0), w: 0 };
 function blow(scr, t, banks) {
-  const w = (scr.VW >> 1) + 1, h = scr.VH; if (drift.n.length !== w * h) { drift.n = new Uint8Array(w * h); drift.m = new Uint8Array(w * h); } drift.w = w;
-  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) {
+  const w = (scr.VW >> 1) + 1, h = scr.VH, N = drift.n, M = drift.m; if (N.length !== w * h) { drift.n = new Uint8Array(w * h); drift.m = new Uint8Array(w * h); return blow(scr, t, banks); } drift.w = w;
+  for (let y = 0; y < h; y += 2) for (let i = 0; i < w; i++) {
     const x = i * 2;
-    drift.n[y * w + i] = 255 * (banks ? 0.6 * vnoise((x + t * 25) / 46, y / 13, 256) + 0.4 * vnoise((x + t * 40) / 23, y / 7, 253) : 0.62 * vnoise((x + t * 96) / 64, y / 7, 257) + 0.38 * vnoise((x + t * 170) / 30, y / 4, 258));
-    drift.m[y * w + i] = 255 * vnoise((x + t * 60) / (banks ? 110 : 120), y / (banks ? 17 : 13), 259);
+    N[y * w + i] = 255 * (banks ? 0.6 * vnoise((x + t * 25) / 46, y / 13, 256) + 0.4 * vnoise((x + t * 40) / 23, y / 7, 253) : 0.62 * vnoise((x + t * 96) / 64, y / 7, 257) + 0.38 * vnoise((x + t * 170) / 30, y / 4, 258));
+    M[y * w + i] = 255 * vnoise((x + t * 60) / (banks ? 110 : 120), y / (banks ? 17 : 13), 259);
   }
+  for (let y = 1; y < h; y += 2) { const a = (y - 1) * w, b = y + 1 < h ? a + 2 * w : a, r = y * w; for (let i = 0; i < w; i++) { N[r + i] = (N[a + i] + N[b + i]) >> 1; M[r + i] = (M[a + i] + M[b + i]) >> 1; } }
 }
 // The storm's cloud and blown snow, laid over what has been drawn so far as long streaks that travel with
 // the wind. k is how much of the frame it hides; around (cx, cy) it thins so he can see his own feet. `keep` marks colours it leaves alone.
@@ -533,7 +539,7 @@ function veil(scr, k, tones, cx, cy, keep) {
     const row = y * VW, at = y * w;
     for (let x = 0; x < VW; x++) {
       let th = k * 1.2 - 0.12;
-      if (near) { const d = Math.hypot((x - cx) / 84, (y - cy) / 46); if (d < 1) th -= (1 - d) * 0.8; }
+      if (near) { const dx = (x - cx) / 84, dy = (y - cy) / 46, d2 = dx * dx + dy * dy; if (d2 < 1) th -= (1 - Math.sqrt(d2)) * 0.8; }
       if (th * 255 > drift.n[at + (x >> 1)] && !(keep && keep[fb[row + x]])) fb[row + x] = tones[drift.m[at + (x >> 1)] > 127 ? 1 : 0];
     }
   }
@@ -938,6 +944,7 @@ export function makeClimb() {
   const busyFor = kind => kind === 'wands' ? CAIRN[st.did] || 0 : BUSY[kind] || 0;
   const busy = t => last.ph === 'up' && ROUTES[last.id] && ((!!bino && !bino.going) || t - egg < busyFor(ROUTES[last.id].kind));
 
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     name: 'climb',
     dur: arg => plan(arg.id).dur,
@@ -964,6 +971,7 @@ export function makeClimb() {
     },
     enter(scr, arg, q) { const w = where(arg.id, q * plan(arg.id).dur); cam.x = w.x; cam.y = w.y; st.y = null; st.lift = null; egg = -99; bino = null; st.fixed = false; st.banged = -99; st.cairn = cairnGet(); st.did = null; st.left = false; st.clack = -99; st.synced = -99; },
     focus: () => focus,
+    animals: zoo.animals,
     hold: env => busy(env.t),
     // Glissade to camp with the binoculars up (note 18): they start closing now and no longer hold him, and
     // the burst of snow as he pushes off covers the rest of the closing.
@@ -999,13 +1007,17 @@ export function makeClimb() {
       }
       if (id === 'egg' && env.shown && env.t - egg > (ROUTES[last.id].kind === 'ridge' ? BIRD.gone : 6)) { egg = env.t; env.sfx('egg'); env.found('egg:' + last.id); return true; } return false; },
     draw(scr, env, arg, q) {
+      zoo.start();
       const { VW, VH, fb } = scr, { t } = env, id = arg.id, cfg = ROUTES[id], kind = cfg.kind, pl = plan(id), SXr = sxOf(cfg);
       const tau = q * pl.dur, me = where(id, tau), S = me.ph === 'up' ? get(id) : slope.S, pts = me.ph === 'up' ? cfg.pts : slope.cfg.pts;
       cam.x += (me.x - cam.x) * (env.calm || me.cut != null ? 1 : Math.min(1, env.dt * 8)); cam.y += (me.y - cam.y) * (env.calm ? 1 : Math.min(1, env.dt * 6));
       const anchor = scr.narrow ? 0.5 : me.ph === 'up' ? 0.52 : 0.6, u = t - egg;
       // The rack is hit hard enough to shake the picture for a moment.
       const jolt = kind === 'icefall' && me.ph === 'up' && u > 0.36 && u < 0.86 ? 1 - (u - 0.36) / 0.5 : 0;
-      const camX = Math.round(cam.x + OFF - VW * anchor + env.look.x * 0.4 + 3 * jolt * Math.sin(u * 95)), base0 = baseline(scr, env.shown, st) - Math.round(cam.y) - (scr.narrow ? 0 : 20) + Math.round(2 * jolt * Math.cos(u * 70));
+      // The view stays on the painted rock (round 8, I1): on a wide window it ran past the picture's left edge at
+      // the foot of a climb, where the strip wraps, so the ground stopped short of the window's edge at the
+      // start and a column of the slope's far end stood there at the end.
+      const camX = clamp(Math.round(cam.x + OFF - VW * anchor + env.look.x * 0.4 + 3 * jolt * Math.sin(u * 95)), 0, Math.max(0, S.w - VW)), base0 = baseline(scr, env.shown, st) - Math.round(cam.y) - (scr.narrow ? 0 : 20) + Math.round(2 * jolt * Math.cos(u * 70));
       // A tall, narrow screen sees further down than the rock is painted, at the foot of the climb and
       // where the way down ends. The picture sits lower by what is missing, unless a card covers it.
       const short = scr.narrow && !env.shown ? Math.max(0, VH - DOWN - base0) : 0; st.lift = st.lift == null ? short : st.lift + (short - st.lift) * 0.12;
@@ -1127,7 +1139,7 @@ export function makeClimb() {
         else if (kind === 'couloir') { const racked = !(u > 0.4 && u < 4.2), key = racked ? 'bench' : 'bare'; scr.put((tops[key] = tops[key] || TOPS.bench(racked)), X(tx), Y(ty), false); }
         else if (kind !== 'wands') scr.put((tops[kind] = tops[kind] || TOPS[kind]()), X(tx), Y(ty), false);
         if (kind === 'wands') { tops.wands = tops.wands || TOPS.wands(); scr.put(tops.wands, X(tx), Y(ty), false); const n = st.cairn - (st.did === 'stone' && u < CAIRN.land ? 1 : 0); for (let k = 0; k <= n; k++) scr.put(STONES[STACK[k][0]], X(tx + 2 + STACK[k][1]), Y(ty - 14 - CAIRN.rise * k), false); }
-        if (kind === 'ladder') { scr.put(speck(u < 4.5 && u > 3 ? Math.floor(t * 8) & 1 : 0), X(tx), Y(ty - 64), false); if (u < 6) { const lit = Math.floor(clamp(u / 3, 0, 1) * 9), sq2 = clamp(u / 3, 0, 1); for (let k = 0; k < 9; k++) { const a = k / 9, lx = tx + Math.sin(k * 2.1) * (3 + a * 13), ly = ty - 6 - a * 52; if (k < lit && (u < 4.6 || (Math.floor(t * 6) & 1))) { scr.set(X(lx), Y(ly), R.white[1]); scr.set(X(lx) - 1, Y(ly), R.yellow[1]); scr.set(X(lx) + 1, Y(ly), R.yellow[1]); scr.set(X(lx), Y(ly) - 1, R.yellow[1]); scr.set(X(lx), Y(ly) + 1, R.yellow[1]); } } if (u < 3) scr.put(squirrel, X(tx + Math.sin(sq2 * 9 * 2.1 / 1) * (3 + sq2 * 10)), Y(ty - 4 - sq2 * 54), Math.cos(sq2 * 19) < 0); } }
+        if (kind === 'ladder') { scr.put(speck(u < 4.5 && u > 3 ? Math.floor(t * 8) & 1 : 0), X(tx), Y(ty - 64), false); if (u < 6) { const lit = Math.floor(clamp(u / 3, 0, 1) * 9), sq2 = clamp(u / 3, 0, 1); for (let k = 0; k < 9; k++) { const a = k / 9, lx = tx + Math.sin(k * 2.1) * (3 + a * 13), ly = ty - 6 - a * 52; if (k < lit && (u < 4.6 || (Math.floor(t * 6) & 1))) { scr.set(X(lx), Y(ly), R.white[1]); scr.set(X(lx) - 1, Y(ly), R.yellow[1]); scr.set(X(lx) + 1, Y(ly), R.yellow[1]); scr.set(X(lx), Y(ly) - 1, R.yellow[1]); scr.set(X(lx), Y(ly) + 1, R.yellow[1]); } } if (u < 3) { scr.put(squirrel, X(tx + Math.sin(sq2 * 9 * 2.1 / 1) * (3 + sq2 * 10)), Y(ty - 4 - sq2 * 54), Math.cos(sq2 * 19) < 0); zoo.note('squirrel', tx + Math.sin(sq2 * 9 * 2.1 / 1) * (3 + sq2 * 10), ty - 4 - sq2 * 54, squirrel, { col: 'perch' }); } } }
         // The bluebird is the weather station's find, and comes only when the station is clicked (round 5,
         // T51). It flies in from beyond the right edge, circles his head, lands on the station's white
         // box, sings three times, and leaves the way it came, climbing, until it is off the picture.
@@ -1141,6 +1153,7 @@ export function makeClimb() {
           else { const a = u - off; p = [perch[0] + 55 * a + 70 * a * a, perch[1] - 8 - 34 * a - 6 * Math.sin(a * 5)]; left = false; }
           if (u < BIRD.calls[0]) st.sang = 0;
           if (p[0] < VW + 20) bird = { bm, x: Math.round(p[0]), y: Math.round(p[1]), left };
+          if (bird) zoo.note('bluebird', bird.x, bird.y, bm, { col: 'flyer' });
         }
       } else {
         // Camp at the bottom of the glissade.
@@ -1259,6 +1272,14 @@ export function makeClimb() {
         const a = t - st.banged, grow = Math.min(1, a / 0.07) * (a > 0.68 ? 1 - (a - 0.68) / 0.12 : 1), bx = X(tx - 24) + Math.round(Math.sin(a * 60)), by = Y(ty - 70), rx = 25 * grow, ry = 14 * grow, word = UI.bang;
         for (let y = -18; y <= 18; y++) for (let x = -30; x <= 30; x++) { const ang = Math.atan2(y / 14, x / 25), spike = 0.74 + 0.26 * Math.abs(frac(ang * 11 / 6.2832 + 0.25) * 2 - 1), dd = Math.hypot(x / Math.max(1, rx), y / Math.max(1, ry)) / spike; if (dd < 1) scr.set(bx + x, by + y, dd > 0.86 ? INK : dd > 0.7 ? R.blaze[1] : dd > 0.5 ? R.yellow[1] : R.white[1]); }
         if (grow > 0.9) { const x0 = bx - Math.floor(word.length * 3) + 1; [...word].forEach((ch, i) => (GLYPH[ch] || []).forEach((bits, j) => { for (let b = 0; b < 5; b++) if (bits & (16 >> b)) scr.set(x0 + i * 6 + b, by - 3 + j, INK); })); }
+      }
+      // The world's weather (round 8, E1), wherever the climb's own sky is clear (each climb has a storm, a
+      // whiteout or a sea of cloud of its own, told by its route): the map's gusts take spindrift off the snow
+      // around him, a longer plume as the volcano's squall clears, and the squall's snow blows across.
+      if (env.sky && storm <= 0 && bank <= 0 && heavy <= 0 && white <= 0 && flakes <= 0) {
+        const gw = env.sky.gust('spires'), lift = Math.max(gw ? 0.8 * Math.sin(Math.PI * gw[0] / 3) * gw[2] : 0, env.sky.banner);
+        if (lift > 0.03) { const src = []; for (let i = 0; i < 6; i++) { const sx = Math.round(VW * (i + 0.5) / 6), sy = Y(hOf(pts, sx - OFF + camX)); if (sy > 2 && sy < VH - 2 && SNOWY.has(fb[(sy + 1) * VW + sx])) src.push([sx, sy]); } spindrift(scr, t, lift, src, 60, 1); }
+        flurry(scr, t, env.sky.snow, 1);
       }
       // He pushes off in a burst of snow, and the glissade is under way. Only while he runs: scrubbed to this
       // moment and held there, the burst would leave the screen half white (round 6, note 3).

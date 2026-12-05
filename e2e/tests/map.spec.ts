@@ -1,0 +1,430 @@
+// The map, its places and its rules (round 8, K1): the engine rules on every home an animal can
+// take, the names on the trail map, the driftwood and the streamside plants, and animals that answer a click.
+import { expect, test } from '@playwright/test'
+import { origin, open } from './support.ts'
+
+// Round 8, C10: the places TJ named stand on the map as signs, and the trail map's legend lists every sign's
+// name, so the five new names are there and the woods' old name is gone.
+test('the trail map lists the places named in round 8', async ({ page }) => {
+  const problems = await open(page, '/')
+  await page.locator('#b-map').click()
+  const sheet = page.locator('#sheet')
+  await expect(sheet).toBeVisible()
+  for (const name of ['Git Blame Grove', 'Rolling Release Hills', 'Wildcard Meadow', 'Old Growth Backlog', 'Feature Creep Lake']) await expect(sheet).toContainText(name)
+  await expect(sheet).not.toContainText('Monorepo Woods')
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the trail map sheet by pointer. Close and a click on the dark round it shut it; a dot on the map opens
+// its card; its planks open the page of text, the trail conditions, the register and the Keys sheet; its six links go
+// where the game's table says; and the faint debug sign at its foot opens the debug panel. The keyboard test reaches
+// most of these with Tab and Enter; nothing pressed them with a pointer, which is how most visitors come.
+test('the trail map sheet\'s Close, backdrop, dots, planks, links and debug sign each do what they say', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?arrive=0')
+  type Words = { LINKS: Record<string, [string, string]>; UI: { map: { plain: string }; kiosk: { title: string }; register: { link: string }; keys: { title: string } } }
+  const w = await page.evaluate(async () => {
+    const { LINKS, UI } = (await import(new URL('./content.js', location.href).href)) as Words
+    return { links: ['resume', 'linkedin', 'github', 'strava', 'peakbagger', 'mountainproject'].map((k) => LINKS[k]), page: UI.map.plain, board: UI.kiosk.title, register: UI.register.link, keys: UI.keys.title }
+  })
+  const sheet = page.locator('#sheet'), plank = (name: string) => page.locator('#sheet .side .plank', { hasText: name })
+  const openMap = async () => { await page.locator('#b-map').click(); await expect(sheet).toBeVisible(); await expect(page.locator('#sheet h2').first()).toBeVisible() }
+  await openMap()
+  expect(await page.locator('#sheet .side .links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual(w.links)
+  await page.locator('#close').click()
+  await expect(sheet).toBeHidden()
+  // The dark round the sheet: a corner of the window, where nothing but the sheet itself is.
+  await openMap()
+  expect(await page.evaluate(() => document.elementFromPoint(5, 5)?.id)).toBe('sheet')
+  await page.mouse.click(5, 5)
+  await expect(sheet).toBeHidden()
+  await openMap()
+  await plank(w.keys).click()
+  await expect(page.locator('#sheet h2')).toHaveText(w.keys)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await openMap()
+  await plank(w.page).click()
+  await expect(page.locator('#plain')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#plain')).toBeHidden()
+  await openMap()
+  await page.locator('#sheet .debug-sign').click()
+  await expect(sheet).toBeHidden()
+  await expect(page.locator('#debug')).toBeVisible()
+  await page.keyboard.press('Backquote')
+  await expect(page.locator('#debug')).toBeHidden()
+  // A dot on the map: the first one that names a milestone opens that milestone's card.
+  await openMap()
+  const dot = page.locator('.mapbox .dot:not(.big)').first()
+  await expect(dot).toBeVisible({ timeout: 15_000 })
+  const name = (await dot.getAttribute('aria-label')) ?? ''
+  await dot.click()
+  await expect(sheet).toBeHidden()
+  await expect(page.locator('#card-title')).toHaveText(name, { timeout: 20_000 })
+  await page.goto(`${origin}/?arrive=0&x=1`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await openMap()
+  await plank(w.register).click()
+  await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 15_000 })
+  await expect(sheet).toBeHidden()
+  await openMap()
+  await plank(w.board).click()
+  await expect(page.locator('#sheet .board')).toBeVisible({ timeout: 15_000 })
+  expect(problems).toEqual([])
+})
+
+test('the animals on the map and in the forest answer a click without counting as a find', async ({ page }) => {
+  const problems = await open(page, '/?route=lake&p=0.31')
+  const finds = () => page.evaluate(() => JSON.stringify(localStorage))
+  const before = await finds()
+  for (const act of ['elk', 'owl', 'slug']) {
+    await expect.poll(() => page.evaluate((a) => window.__api.hitAt(a), act), { timeout: 10_000 }).not.toBeNull()
+    const at = await page.evaluate((a) => window.__api.hitAt(a), act)
+    if (!at) throw new Error(`nothing in the forest answers to ${act}`)
+    await page.mouse.click(at[0], at[1])
+  }
+  await page.goto(new URL('/', page.url()).href)
+  await page.locator('#fork-x').click()
+  await expect.poll(() => page.evaluate(() => window.__api.hitAt('animal:')), { timeout: 15_000 }).not.toBeNull()
+  const at = await page.evaluate(() => window.__api.hitAt('animal:'))
+  if (!at) throw new Error('no animal on the map answers a click')
+  await page.mouse.click(at[0], at[1])
+  await page.waitForTimeout(500)
+  expect(await finds()).toBe(before)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the map by pointer. A drag far past any edge keeps the view on the map (it may go past the map's foot
+// only by the route bar's height) and, let go, has not set him walking as a click on open ground would. Two fingers
+// apart zoom in. The wheel zooms in steps the picture glides through, and comes to rest on whole pixels, never past
+// the sizes the map allows. A destination clicked once rises; clicked again, he sets off for it. Each finger of the
+// pinch is a pointer event sent by hand, since Firefox and WebKit make no second finger for a test.
+// Round 8, K5: the view may go past the map's foot by what the route bar covers, so the foot can come up above it
+// (web/ENGINE.md, the land and its trails). The bar is measured in CSS pixels and the view is in its own, which are
+// as many CSS pixels as the map's pixel size over the screen's pixel ratio; at a ratio of 2 the allowance was half
+// the bar, and the map's foot stayed under it. Sent as far down as it goes, the view stops past the foot by the bar's
+// height in view pixels, the most it may (half of it before).
+test('at a pixel ratio of 2 the view goes past the map\'s foot by the whole route bar', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+  const page = await context.newPage()
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  type View = { o: { x: number; y: number }; VH: number; S: number }
+  const WH = await page.evaluate(async (path) => ((await import(path)) as { NH: number }).NH, `${new URL('/land.js', page.url()).href}`)
+  expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2)
+  await page.evaluate(() => (window.__api as unknown as { look: (x: number, y: number) => void }).look(0, 1e5))
+  // Past the foot, once the view has come to rest.
+  const past = async () => { const v = (await page.evaluate(() => window.__info)) as unknown as View; return v.o.y + v.VH - WH }
+  await expect.poll(async () => { const a = await past(); await page.waitForTimeout(300); return a === (await past()) }, { timeout: 10_000 }).toBe(true)
+  const bar = await page.evaluate(() => (innerHeight - (document.getElementById('bar') as HTMLElement).offsetTop) * window.devicePixelRatio / (window.__info as unknown as View).S)
+  expect(bar, 'the bar in view pixels').toBeGreaterThan(30)
+  const went = await past()
+  expect(went, `past the foot by ${went} with a bar of ${bar.toFixed(1)}`).toBeGreaterThanOrEqual(bar - 1.5)
+  expect(went).toBeLessThanOrEqual(bar + 1)
+  expect(problems).toEqual([])
+  await context.close()
+})
+
+test('the map by pointer: a drag stays on the map, a pinch and the wheel zoom, a destination clicked twice sets off', async ({ page }) => {
+  test.setTimeout(90_000)
+  type View = { o: { x: number; y: number }; VW: number; VH: number; S: number; route: string; running: boolean; scene: string }
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  const view = () => page.evaluate(() => window.__info as unknown as View)
+  const [WW, WH] = await page.evaluate(async (path) => { const m = (await import(path)) as { NW: number; NH: number }; return [m.NW, m.NH] }, `${new URL('/land.js', page.url()).href}`)
+  // The route bar and the gap under it, in the view's pixels: the most the view may show past the map's foot.
+  const bar = async () => page.evaluate(() => (innerHeight - (document.getElementById('bar') as HTMLElement).offsetTop) * (window.devicePixelRatio || 1) / (window.__info as unknown as View).S)
+  const offMap = async (v: View) => { const b = await bar(); return v.o.x < -1 || v.o.y < -1 || v.o.x + v.VW > WW + 1 || v.o.y + v.VH > WH + b + 1 ? `the view at ${Math.round(v.o.x)}, ${Math.round(v.o.y)} (${v.VW} by ${v.VH}) leaves the map of ${WW} by ${WH}` : '' }
+  // A point near (x, y) where the map itself takes the press: not a panel, a name tag or anything that answers a click.
+  const ground = (x: number, y: number) => page.evaluate(([x, y]) => {
+    for (const [dx, dy] of [[0, 0], [-60, 0], [60, 0], [0, -60], [0, 60], [-120, -60], [120, 60], [-120, 60], [120, -60]]) {
+      const px = x + (dx ?? 0), py = y + (dy ?? 0)
+      if (document.elementFromPoint(px, py)?.id === 'c' && !(window.__api as unknown as { pickAt: (x: number, y: number) => unknown }).pickAt(px, py)) return [px, py] as [number, number]
+    }
+    return null
+  }, [x, y] as [number, number])
+  const misses: string[] = []
+  // Far past the map's right and foot, then past its left and top: eight strokes each way, each pressed and let go
+  // inside the window (Firefox sends nothing for a pointer outside it).
+  for (const s of [-1, 1]) {
+    const was = await view()
+    for (let n = 0; n < 8; n++) {
+      const g = await ground(720 - s * 175, 450 - s * 125)
+      expect(g, 'a point of open ground').not.toBeNull()
+      const [gx, gy] = g as [number, number]
+      await page.mouse.move(gx, gy)
+      await page.mouse.down()
+      for (let k = 1; k <= 10; k++) await page.mouse.move(gx + s * 35 * k, gy + s * 25 * k)
+      // Still held, where the view is pushed furthest past where it rests.
+      const m = await offMap(await view()); if (m) misses.push(`dragging: ${m}`)
+      await page.mouse.up()
+    }
+    await page.waitForTimeout(600)
+    const now = await view(), m = await offMap(now)
+    if (m) misses.push(`let go: ${m}`)
+    expect(Math.abs(now.o.x - was.o.x), 'how far the drag moved the view').toBeGreaterThan(50)
+    // It went as far as the map lets it.
+    expect(s < 0 ? WW - now.o.x - now.VW : now.o.x, 'the view against the side of the map').toBeLessThan(60)
+    if (s > 0) expect(now.o.y, 'the view against the top of the map').toBeLessThan(60)
+    expect(now.route, 'a drag sets him walking nowhere').toBe('lake')
+    expect(now.running).toBe(false)
+  }
+  expect(misses).toEqual([])
+  const [gx, gy] = (await ground(720, 450)) ?? [720, 450]
+  // Two fingers moving apart.
+  const S0 = (await view()).S
+  await page.evaluate(([x, y]) => {
+    const c = document.getElementById('c') as HTMLCanvasElement
+    const fire = (type: string, id: number, px: number) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 11, clientX: px, clientY: y, bubbles: true, cancelable: true }))
+    fire('pointerdown', 11, x - 60); fire('pointerdown', 12, x + 60)
+    for (let k = 1; k <= 8; k++) { fire('pointermove', 11, x - 60 - k * 20); fire('pointermove', 12, x + 60 + k * 20) }
+    fire('pointerup', 11, x - 220); fire('pointerup', 12, x + 220)
+  }, [gx, gy] as [number, number])
+  await expect.poll(async () => (await view()).S, { timeout: 10_000, message: 'the pinch zooms in' }).toBeGreaterThan(S0)
+  // The wheel, recorded every frame: three steps out, then many in.
+  const [lo, hi] = await page.evaluate(async (path) => {
+    const { NW, NH } = (await import(path)) as { NW: number; NH: number }, dpr = window.devicePixelRatio || 1, S0 = (window.__api as unknown as { scale: () => number }).scale() * dpr
+    return [Math.min(S0, Math.max(innerWidth * dpr / NW, innerHeight * dpr / NH)), S0 * 2]
+  }, `${new URL('/land.js', page.url()).href}`)
+  const record = () => page.evaluate(() => { const w = window as unknown as { sizes: number[] }; w.sizes = []; const f = () => { w.sizes.push((window.__info as unknown as View).S); if (w.sizes.length < 600) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+  const sizes = () => page.evaluate(() => (window as unknown as { sizes: number[] }).sizes)
+  const settled = async () => { await expect.poll(async () => { const a = (await view()).S; await page.waitForTimeout(400); return a === (await view()).S && Number.isInteger(a) }, { timeout: 10_000 }).toBe(true); return (await view()).S }
+  const pinched = await settled()
+  await page.mouse.move(gx, gy)
+  await record()
+  for (let k = 0; k < 3; k++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(60) }
+  const out = await settled(), went = await sizes()
+  expect(out, 'the wheel zooms out').toBeLessThan(pinched)
+  expect(went.some((s) => !Number.isInteger(s)), 'the picture glides between sizes').toBe(true)
+  expect(Math.min(...went)).toBeGreaterThanOrEqual(lo - 1e-6)
+  await record()
+  for (let k = 0; k < 15; k++) { await page.mouse.wheel(0, -240); await page.waitForTimeout(40) }
+  expect(await settled()).toBe(hi)
+  expect(Math.max(...(await sizes()))).toBeLessThanOrEqual(hi + 1e-6)
+  // A press on the trail itself, dragged and let go: the map under the pointer is still the trail when it is let go,
+  // so only the drag keeps it from being a click that sets him walking there. A click on the same spot does.
+  await page.goto(`${origin}/?arrive=0&x=1`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.locator('#fork-x').click()
+  const onTrail = await page.evaluate(() => {
+    const a = window.__api as unknown as { trailAt: (p: string, s: number) => [number, number]; pickAt: (x: number, y: number) => unknown }
+    for (const s of [0.04, 0.07, 0.1, 0.14, 0.18, 0.22]) { const [x, y] = a.trailAt('lake', s).map(Math.round) as [number, number]; if (x > 200 && x < innerWidth - 200 && y > 150 && y < innerHeight - 200 && document.elementFromPoint(x, y)?.id === 'c' && !a.pickAt(x, y)) return [x, y] }
+    return null
+  })
+  expect(onTrail, 'a point of the trail in the open').not.toBeNull()
+  const [tx, ty] = onTrail as [number, number]
+  await page.mouse.move(tx, ty)
+  await page.mouse.down()
+  for (let k = 1; k <= 10; k++) await page.mouse.move(tx + k * 12, ty + k * 6)
+  await page.mouse.up()
+  await page.waitForTimeout(500)
+  expect((await view()).route, 'a drag that starts on the trail sets him walking nowhere').toBe('lake')
+  await page.mouse.click(tx + 120, ty + 60)
+  await expect.poll(async () => (await view()).route, { timeout: 5_000, message: 'a click on the same spot of the trail sets him walking' }).toBe('walk')
+  // A destination on a page of its own, at the opening's size.
+  await page.goto(`${origin}/?arrive=0&x=2`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.locator('#fork-x').click()
+  await expect.poll(() => page.evaluate(() => window.__api.hitAt('dest:')), { timeout: 15_000 }).not.toBeNull()
+  const at = (await page.evaluate(() => window.__api.hitAt('dest:'))) as [number, number]
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, at), 'the destination is not under a panel').toBe('c')
+  const dest = (await page.evaluate(([x, y]) => (window.__api as unknown as { pickAt: (x: number, y: number) => string }).pickAt(x, y), at)).slice(5)
+  await page.mouse.click(at[0], at[1])
+  await page.waitForTimeout(300)
+  expect((await view()).route, 'one click only raises it').toBe('lake')
+  await expect.poll(() => page.evaluate(() => Math.max(...(window as unknown as { __lit: () => { lifted: number[] } }).__lit().lifted)), { timeout: 10_000 }).toBeGreaterThan(0.5)
+  await page.mouse.click(at[0], at[1])
+  await expect.poll(async () => { const v = await view(); return [v.route, v.running] }, { timeout: 10_000 }).toEqual([dest, true])
+  expect(problems).toEqual([])
+})
+
+// web/ENGINE.md: every plant sways, only rocks, snags, logs, driftwood, sea stacks and ferns stand still,
+// every solid thing is known to collide.js, and every animal has two drawings and asks collide.js.
+test('the map keeps the engine rules', async ({ page }) => {
+  const problems = await open(page, '/')
+  expect(await page.evaluate(() => window.__rules?.() ?? ['the map did not report its rules'])).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the checker above trips on each of its rules. It is handed a clean map in miniature, then that map
+// with one thing that breaks one rule, and names that rule once each time. Only the young rule had been seen to
+// trip, so every rules test would have passed whatever the map did had a rule stopped checking.
+test('the engine-rules checker names each rule a thing breaks, and nothing on a clean map', async ({ page }) => {
+  type Thing = Record<string, unknown>
+  type Rules = { checkRules: (things: Thing[], items: Thing[], col: { solid: (x: number, y: number) => boolean; canBe: (kind: string, x: number, y: number, r: number) => boolean }) => string[] }
+  const problems = await open(page, '/')
+  const got = await page.evaluate(async (path) => {
+    const { checkRules } = (await import(path)) as Rules
+    // The ground west of x = 100 is open and known to collide.js; east of it is water, and nothing solid is known there.
+    const col = { solid: (x: number) => x < 100, canBe: (_: string, x: number) => x < 100 }
+    const two = () => ({ walk: [{ d: [1], w: 1 }, { d: [2], w: 1 }] })
+    const mum = { critter: 'goat', col: 'land', f: two(), x: 50, y: 50, away: true }
+    const things: Thing[] = [{ x: 10, y: 10, tree: { parts: [{ sway: 0 }, { sway: 1 }] } }, { x: 20, y: 10, bm: { what: 'rock', solid: true } }, { x: 30, y: 10, bm: { what: 'fern' }, fern: true }]
+    const items: Thing[] = [mum, { critter: 'goat', col: 'land', f: two(), x: 60, y: 50, mum }, { critter: 'whale', col: 'whale', f: two(), x: 500, y: 50 }]
+    const broken: [string, Thing[], Thing[]][] = [
+      ['a plant that does not sway', [{ x: 10, y: 20, tree: { parts: [{ sway: 0 }] } }], []],
+      ['a still drawing that is not', [{ x: 10, y: 20, bm: { what: 'bush' } }], []],
+      ['a fern that does not sway', [{ x: 10, y: 20, bm: { what: 'fern' } }], []],
+      ['a solid thing that collide.js does not know', [{ x: 300, y: 20, bm: { what: 'log', solid: true } }], []],
+      ['a elk that does not say which mover it is', [], [{ critter: 'elk', col: 'walker', f: two(), x: 40, y: 40 }]],
+      ['a elk with fewer than two drawings', [], [{ critter: 'elk', col: 'land', f: { walk: [{ d: [1], w: 1 }] }, x: 40, y: 40 }]],
+      ['a elk standing where no land animal may', [], [{ critter: 'elk', col: 'land', f: two(), x: 300, y: 40 }]],
+      ['a young goat left far from its mother', [], [{ critter: 'goat', col: 'land', f: two(), x: 50, y: 50 + 80, mum }]],
+    ]
+    return { clean: checkRules(things, items, col), each: broken.map(([rule, t, i]) => [rule, checkRules([...things, ...t], [...items, ...i], col)] as [string, string[]]) }
+  }, `${new URL('/rules.js', page.url()).href}`)
+  expect(got.clean).toEqual([])
+  for (const [rule, said] of got.each) {
+    expect(said, rule).toHaveLength(1)
+    expect((said[0] ?? '').slice(0, rule.length + 4), rule).toBe(`1 x ${rule}`)
+  }
+  expect(problems).toEqual([])
+})
+
+test('every home a map animal can take keeps the engine rules', async ({ page }) => {
+  // homes=0 puts every animal on its first home; the debug panel's spawn list then names every home there is.
+  type Homes = { __api: { spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number) => boolean } }
+  const problems = await open(page, '/?homes=0')
+  const kinds = await page.evaluate(() => (window as unknown as Homes).__api.spawnList().map((k): [string, number] => [k.kind, k.homes.length]))
+  expect(kinds.length).toBeGreaterThanOrEqual(9)
+  for (const [kind, n] of kinds) {
+    expect(n, `the homes of ${kind}`).toBeGreaterThanOrEqual(3)
+    for (let i = 0; i < n; i++) {
+      expect(await page.evaluate(([k, j]) => (window as unknown as Homes).__api.spawn(k as string, j as number), [kind, i]), `${kind} to home ${i}`).toBe(true)
+      await page.waitForTimeout(100)
+      expect(await page.evaluate(() => window.__rules?.()), `${kind} at home ${i}`).toEqual([])
+    }
+  }
+  expect(problems).toEqual([])
+})
+
+// TJ's notes of 25 November: "everywhere it lives" makes a group on every home that has none.
+test('"everywhere it lives" puts a group of animals on every home, and a second press adds none', async ({ page }) => {
+  type Animal = { critter: string; home?: number }
+  type Homes = { __api: { spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number | 'all') => boolean }; __crit: { items: Animal[] } }
+  const problems = await open(page, '/?homes=0')
+  const kinds = await page.evaluate(() => (window as unknown as Homes).__api.spawnList().map((k): [string, number] => [k.kind, k.homes.length]))
+  const count = (kind: string) => page.evaluate((k): [number, number] => { const all = (window as unknown as Homes).__crit.items.filter((a) => a.critter === k); return [all.length, new Set(all.filter((a) => a.home != null).map((a) => a.home)).size] }, kind)
+  // The birds are not walkers with groups: the eagle and the osprey move to a home, and the shorebirds of the low-tide
+  // flats are drawn with the sea (animals.spec.ts checks their spawn).
+  for (const [kind, n] of kinds.filter(([k]) => !['eagle', 'osprey', 'shore'].includes(k))) {
+    const [before] = await count(kind)
+    expect(await page.evaluate((k) => (window as unknown as Homes).__api.spawn(k, 'all'), kind), `${kind} everywhere`).toBe(true)
+    const [after, homes] = await count(kind)
+    expect(homes, `the homes of ${kind} that have a group`).toBe(n)
+    expect(after, `more ${kind} than before`).toBeGreaterThan(before)
+    expect(await page.evaluate((k) => (window as unknown as Homes).__api.spawn(k, 'all'), kind), `${kind} everywhere, again`).toBe(true)
+    expect((await count(kind))[0], `${kind} after a second press`).toBe(after)
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => window.__rules?.()), `${kind} on every home`).toEqual([])
+  }
+  expect(problems).toEqual([])
+})
+
+// Round 8, D2: every animal of the map has five things to do, and a click steps through them in order.
+test('every map animal has five things to do and keeps the engine rules through them', async ({ page }) => {
+  type Animal = { critter: string; walker?: boolean; does?: string[]; x: number; y: number }
+  type Crit = { __crit: { items: Animal[]; click: (id: string, x: number, y: number, t: number) => unknown }; __api: { now: () => number } }
+  for (const homes of [0, 5]) {
+    const problems = await open(page, `/?homes=${homes}`)
+    const lists = await page.evaluate(() => (window as unknown as Crit).__crit.items.filter((a) => a.walker).map((a): [string, number] => [a.critter, (a.does ?? []).length]))
+    expect(lists.length, `walkers at homes=${homes}`).toBeGreaterThanOrEqual(10)
+    for (const [kind, n] of lists) expect(n, `the things a ${kind} does`).toBeGreaterThanOrEqual(5)
+    const broken = new Set<string>()
+    for (let round = 0; round < 8; round++) {
+      await page.evaluate(() => {
+        const w = window as unknown as Crit, t = w.__api.now()
+        w.__crit.items.forEach((a, i) => w.__crit.click(`animal:${i}`, a.x, a.y - 4, t))
+        for (const id of ['whale', 'orca:0', 'orca:1', 'air:osprey', 'air:eagle']) w.__crit.click(id, 0, 0, t)
+      })
+      for (let k = 0; k < 2; k++) {
+        await page.waitForTimeout(300)
+        for (const rule of await page.evaluate(() => window.__rules?.() ?? ['the map did not report its rules'])) broken.add(rule)
+      }
+    }
+    expect([...broken], `homes=${homes}`).toEqual([])
+    expect(problems).toEqual([])
+  }
+})
+
+// Round 8, K5: web/ENGINE.md's order: a click steps a walker to the next of its five things, and after the last
+// comes the first again. An elk cow, whose five can be done anywhere in her meadow, is clicked six times with the
+// game's clock stopped (speed=0), so nothing she takes up by herself comes between, and what she is doing after
+// each click is read off her: grazing, looking up (as she does to bark), lying down, or walking off at a trot.
+test('a click steps a walker through its five things in order, and round to the first again', async ({ page }) => {
+  type Animal = { critter: string; walker?: boolean; does?: string[]; mum?: unknown; turn?: number; st: string; act?: string; x: number; y: number }
+  type Crit = { __crit: { items: Animal[]; click: (id: string, x: number, y: number, t: number) => unknown }; __api: { now: () => number } }
+  const problems = await open(page, '/?homes=0&speed=0&arrive=0')
+  const i = await page.evaluate(() => (window as unknown as Crit).__crit.items.findIndex((a) => a.critter === 'elk' && !!a.does?.includes('bark')))
+  expect(i, 'an elk cow on the map').toBeGreaterThanOrEqual(0)
+  const does = await page.evaluate((n) => (window as unknown as Crit).__crit.items[n]?.does ?? [], i)
+  expect(does).toEqual(['graze', 'look', 'bed', 'bark', 'trot'])
+  const shows: Record<string, string> = { graze: 'graze', look: 'look', bark: 'look', bed: 'act:bed', trot: 'walk' }
+  const seen: [string, string][] = []
+  for (let k = 0; k < 6; k++) {
+    seen.push(await page.evaluate((n) => {
+      const w = window as unknown as Crit, a = w.__crit.items[n] as Animal
+      w.__crit.click(`animal:${n}`, a.x, a.y - 4, w.__api.now())
+      return [a.does?.[a.turn ?? -1] ?? '', a.st === 'act' ? `act:${a.act}` : a.st]
+    }, i))
+    await page.waitForTimeout(200)
+  }
+  const first = does.indexOf(seen[0]?.[0] ?? '')
+  expect(first).toBeGreaterThanOrEqual(0)
+  expect(seen).toEqual(Array.from({ length: 6 }, (_, k) => { const name = does[(first + k) % 5] as string; return [name, shows[name]] }))
+  expect(problems).toEqual([])
+})
+
+test('the homes the dice draw keep the engine rules and leave an animal to click', async ({ page }) => {
+  for (const seed of [1, 2, 3, 4]) {
+    const problems = await open(page, `/?homes=${seed}`)
+    expect(await page.evaluate(() => window.__rules?.() ?? ['the map did not report its rules']), `homes=${seed}`).toEqual([])
+    await page.locator('#fork-x').click()
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('animal:')), { timeout: 15_000 }).not.toBeNull()
+    expect(problems).toEqual([])
+  }
+})
+
+// Round 8, H7: the beach's driftwood lies in jams at the creek mouths and against the headlands, and the
+// sand between them is clean.
+test('the driftwood lies in heaps at the creek mouths and headlands, with clean sand between', async ({ page }) => {
+  type Jams = { __jams: { spots: [number, number, string, number][]; logs: [number, number][] } }
+  const problems = await open(page, '/')
+  const { spots, logs } = await page.evaluate(() => (window as unknown as Jams).__jams)
+  expect(spots.filter((s) => s[2] === 'mouth').length).toBeGreaterThanOrEqual(2)
+  expect(spots.filter((s) => s[2] === 'head').length).toBeGreaterThanOrEqual(1)
+  // Ten logs in all (B4), every one of them showing, and two or more in each jam.
+  expect(logs.length).toBe(10)
+  expect(spots.reduce((n, s) => n + s[3], 0)).toBe(10)
+  expect(spots.every((s) => s[3] >= 2)).toBe(true)
+  // Every log lies at a jam and beside another log; none lies alone on the open sand.
+  for (const [x, y] of logs) {
+    expect(Math.min(...spots.map(([a, b]) => Math.hypot(a - x, b - y))), `the log at ${x}, ${y} from its jam`).toBeLessThan(50)
+    expect(logs.filter(([a, b]) => Math.hypot(a - x, b - y) < 26).length, `logs round the one at ${x}, ${y}`).toBeGreaterThanOrEqual(2)
+  }
+  expect(problems).toEqual([])
+})
+
+// Round 8, H8: monkeyflower and marsh marigold along the meadow's streams and devil's club along the
+// forest's, planted by the rule that plants skunk cabbage: on the bank, two to seven from running water.
+test('monkeyflower, marsh marigold and devil\'s club stand on the stream banks', async ({ page }) => {
+  type Plants = { __plants: () => [string, number, number, number][] }
+  const problems = await open(page, '/')
+  const plants = await page.evaluate(() => (window as unknown as Plants).__plants())
+  const of = (kind: string) => plants.filter((p) => p[0] === kind)
+  expect(of('monkeyflower').length).toBeGreaterThanOrEqual(40)
+  expect(of('marigold').length).toBeGreaterThanOrEqual(40)
+  expect(of('club').length).toBeGreaterThanOrEqual(20)
+  // The skunk cabbage is where it was (C3 and C8).
+  expect(of('cabbage').length).toBe(56)
+  // Every new plant is on a bank, and no two stand on the same spot.
+  for (const [kind, x, y, near] of plants.filter((p) => p[0] !== 'cabbage')) {
+    expect(near, `${kind} at ${x}, ${y} from the water`).toBeGreaterThanOrEqual(2)
+    expect(near, `${kind} at ${x}, ${y} from the water`).toBeLessThanOrEqual(7)
+    expect(plants.filter(([, a, b]) => Math.abs(a - x) < 2 && Math.abs(b - y) < 2).length, `plants at ${x}, ${y}`).toBe(1)
+  }
+  // Devil's club keeps to the forest in the west, and the two meadow plants to the open ground east of it.
+  expect(Math.max(...of('club').map((p) => p[1]))).toBeLessThan(900)
+  expect(problems).toEqual([])
+})

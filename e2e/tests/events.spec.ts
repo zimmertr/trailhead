@@ -1,0 +1,258 @@
+// The events and the debug panel (round 8, K1): the start buttons, the alpenglow with the light,
+// the view sent to where an event happens, and the panel's rings, animal acts and line on the sky.
+import { type Page, expect, test } from '@playwright/test'
+import { open, info, axe, found } from './support.ts'
+
+// Round 8, E2: life at every place. Each of the eleven events TJ kept (the sunbreak went on 25 November) for the Spires, the Peak, Reflection
+// Lake and the rainforest has a start button in the debug panel, happens where the view is sent, and counts
+// as seen for the conditions board.
+test('the events at the Spires, the Peak, the lake and the rainforest start from the debug panel', async ({ page }) => {
+  const problems = await open(page, '/')
+  type Life = { __api: { saw: () => Set<string>, trigger: (id: string) => boolean, showEvent: (id: string) => number } }
+  const saw = (name: string) => page.evaluate((n) => (window as unknown as Life).__api.saw().has(n), name)
+  const start = (name: string) => page.evaluate((n) => { const a = (window as unknown as Life).__api; a.showEvent(n); return a.trigger(n) }, name)
+  await expect.poll(() => saw('cats'), { timeout: 15_000 }).toBe(true)
+  // By Day nine of them can happen. The alpenglow and the owl's call wait for Dusk, and their buttons say no.
+  for (const id of ['rockfall', 'calve', 'pair', 'talus', 'band', 'calm', 'ducks', 'treefall']) expect(await start(id), id).toBe(true)
+  for (const id of ['alpenglow', 'hoot']) expect(await start(id), id).toBe(false)
+  expect(await saw('rainbow')).toBe(false)
+  expect(await start('rainbow')).toBe(true)
+  await expect.poll(() => saw('rainbow'), { timeout: 20_000 }).toBe(true)
+  // One button for each place, its events in the list under it.
+  await page.locator('#b-debug').click()
+  for (const place of ['Sideproject Spires', 'Proficiency Peak', 'Reflection Lake', 'Rainforest']) await expect(page.locator('#debug .split-row .plank').filter({ hasText: place })).toHaveCount(1)
+  for (const name of ['Rockfall off a tower', 'Glacier calves', 'Ravens ride the updraft', 'Rocks down the talus', 'Goats cross the talus', 'Dead calm', 'Ducks land', 'Tree falls', 'Rainbow (Day)', 'Owl calls (Dusk)']) await expect(page.locator('#debug .split-list .plank').filter({ hasText: name })).toHaveCount(1)
+  await page.evaluate(() => { location.hash = 'kiosk' })
+  const seen = page.locator('#sheet .board .seen'), told = page.locator('#sheet .board .told')
+  await expect(seen.locator('li').filter({ hasText: /rainbow/i })).toHaveCount(1)
+  await expect(told.locator('li').filter({ hasText: /rainbow/i })).toHaveCount(0)
+  await expect(told.locator('li').filter({ hasText: /an owl calling in the rainforest/i })).toHaveCount(1)
+  expect(problems).toEqual([])
+})
+
+// TJ, 25 November: the alpenglow lights every mountain, so it is a button of its own and not one of the
+// Spires'; it comes with the light, not on a clock of its own; and a start button whose event cannot happen
+// at this time of day is greyed out, and comes back when the light turns.
+type Glow = { __api: { saw: () => Set<string>, zoom: (d: number) => boolean, setTheme: (t: string) => void } }
+const sawGlow = (page: Page) => page.evaluate(() => (window as unknown as Glow).__api.saw().has('alpenglow'))
+const zoomOut = (page: Page) => page.evaluate(() => { for (let i = 0; i < 6; i++) (window as unknown as Glow).__api.zoom(-1) })
+test('the alpenglow comes as the light turns to Dusk, and a start button that cannot happen now is greyed out', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  await zoomOut(page)
+  await page.locator('#b-debug').click()
+  const button = (name: string) => page.locator('#debug > .plank').filter({ hasText: name })
+  await expect(page.locator('#debug .split-list .plank').filter({ hasText: 'Alpenglow' })).toHaveCount(0)
+  for (const name of ['Alpenglow (Dusk)', 'Shooting star (Dusk)']) await expect(button(name)).toHaveAttribute('aria-disabled', 'true')
+  await expect(button('Tumbleweed')).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(page.locator('#debug .split-list .plank').filter({ hasText: 'Rainbow (Day)' })).not.toHaveAttribute('aria-disabled', 'true')
+  // Greyed out, it does nothing.
+  await button('Alpenglow (Dusk)').click({ force: true })
+  await page.waitForTimeout(1500)
+  expect(await sawGlow(page)).toBe(false)
+  // The light turns: the buttons change places and the peaks glow, with nothing pressed.
+  await page.evaluate(() => (window as unknown as Glow).__api.setTheme('dark'))
+  await expect(button('Alpenglow (Dusk)')).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(page.locator('#debug .split-list .plank').filter({ hasText: 'Rainbow (Day)' })).toHaveAttribute('aria-disabled', 'true')
+  await expect.poll(() => sawGlow(page), { timeout: 15_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
+// A page that opens at Dusk has not seen the light turn, so nothing glows; and on the clock the glow comes
+// back before sunrise (time=350 is 20 seconds before it).
+test('the alpenglow comes back before sunrise, and a page opened at Dusk does not start one', async ({ page, browser }) => {
+  const held = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const heldProblems = await open(held, '/?arrive=0&dusk=1')
+  await zoomOut(held)
+  await held.waitForTimeout(4000)
+  expect(await sawGlow(held)).toBe(false)
+  expect(heldProblems).toEqual([])
+  await held.close()
+
+  const problems = await open(page, '/?arrive=0&time=350')
+  await zoomOut(page)
+  await expect.poll(() => sawGlow(page), { timeout: 20_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
+test('every start button with a place on the map moves the view there and keeps it on the map', async ({ page }) => {
+  const problems = await open(page, '/')
+  for (const name of ['tumble', 'devil', 'avalanche', 'serac', 'lens']) {
+    await page.evaluate((n) => window.__api.showEvent(n), name)
+    await page.waitForTimeout(400)
+    const o = (await info(page))?.o
+    expect(Number.isFinite(o?.x) && Number.isFinite(o?.y), `the view after showing ${name}`).toBe(true)
+  }
+  expect(problems).toEqual([])
+})
+
+// A debug start button on the map first moves the view to where its event happens (round 6, note 26), and
+// related events share one split button whose arrow lists each (note 27).
+test('the debug panel shows a map event where it happens, from a split button', async ({ page }) => {
+  const problems = await open(page, '/')
+  await page.keyboard.press('Backquote')
+  const before = (await info(page))?.o
+  const avalanche = page.locator('#debug .split', { hasText: 'Avalanche' })
+  await avalanche.locator('.more').click()
+  await expect(avalanche.getByRole('menuitem')).toHaveCount(3)
+  await avalanche.getByRole('menuitem').first().click()
+  await expect.poll(async () => { const o = (await info(page))?.o; return o && before ? Math.hypot(o.x - before.x, o.y - before.y) : 0 }, { timeout: 5_000 }).toBeGreaterThan(100)
+  expect(problems).toEqual([])
+})
+
+// Round 8, H13: the debug panel rings every sign and every animal home, starts any one thing an animal does,
+// and says in one line what the sky is doing.
+test('the debug panel has the sign and home rings, a list of animal acts and a line on the sky', async ({ page }) => {
+  type Herd = { __crit: { items: { critter: string; does?: string[]; st: string; act?: string }[] } }
+  const problems = await open(page, '/?debug=signs,homes&rain=40')
+  const panel = page.locator('#debug')
+  await expect(panel).toBeVisible()
+  // Both switches came on from the address and are drawn without a complaint.
+  for (const name of ['Sign names', 'Animal homes']) await expect(panel.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true')
+  // Forty seconds into the marine layer's round it drizzles, and Clear sky ends it.
+  const sky = panel.locator('.skyline')
+  await expect(sky).toHaveText('Sky: drizzle under the marine layer')
+  await panel.getByRole('button', { name: 'Clear sky' }).click()
+  await expect(sky).toHaveText('Sky: clear', { timeout: 5_000 })
+  // The bull elk's own five things are in the list, and Start makes him bugle.
+  const [who, what] = [panel.locator('select[aria-label="Animal acts"]').first(), panel.locator('select[aria-label="Animal acts"]').nth(1)]
+  await who.selectOption({ label: 'Bull elk' })
+  expect(await what.locator('option').allInnerTexts()).toEqual(['Graze', 'Bugle', 'Bed down', 'Thrash the brush', 'Trot off'])
+  await what.selectOption({ label: 'Bugle' })
+  await panel.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as Herd).__crit.items.some((a) => a.critter === 'elk' && a.st === 'act' && a.act === 'bugle')), { timeout: 8_000 }).toBe(true)
+  await page.waitForTimeout(500)
+  expect(await axe(page).then(found)).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// Round 8, K6: a timed event asks whether it may happen (the hour, the light) once, when it is first met, and plays
+// out whole or not at all (L7). The shared clock of every event table, makeClock in events.js, keeps the answer.
+test('a timed event that could not happen when it started stays away, and one that could plays out whole', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  const got = await page.evaluate(async (path) => {
+    type Clock = { now: (k: string, t: number) => [number, number] | null }
+    const { makeClock } = (await import(path)) as { makeClock: (EV: Record<string, { slot: number; first: number; dur: number; ok: () => boolean }>) => Clock }
+    const run = (ok: (i: number) => boolean) => { let i = 0; const c = makeClock({ x: { slot: 10, first: 5, dur: 4, ok: () => ok(i) } }), out: number[] = []; for (; i < 400; i++) { const e = c.now('x', i / 10); out.push(e ? e[0] : 0) } return out }
+    // Where the first two happenings fall when nothing stands in their way.
+    const all = run(() => true), first = all.find((n) => n > 0) ?? 0, second = all.find((n) => n > first) ?? 0
+    const of = (n: number) => all.flatMap((m, i) => (m === n ? [i] : []))
+    const A = of(first), B = of(second), midA = A[A.length >> 1] ?? 0, midB = B[B.length >> 1] ?? 0
+    // The first may not happen as it starts, and may by its middle; the second may as it starts, and not after its middle.
+    const some = run((i) => (A.includes(i) ? i >= midA : B.includes(i) ? i < midB : true))
+    return { a: A.map((i) => some[i]), b: B.map((i) => some[i]), lengths: [A.length, B.length] }
+  }, `${new URL('/events.js', page.url()).href}`)
+  expect(got.lengths[0]).toBeGreaterThan(30)
+  expect(got.lengths[1]).toBeGreaterThan(30)
+  expect(got.a.every((n) => n === 0)).toBe(true)
+  expect(got.b.every((n) => (n ?? 0) > 0)).toBe(true)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the map's start buttons that no other test presses. Every event has a start button that starts it
+// where where() sends the view, and every event calls saw() (ENGINE.md, Events), so each is sent for and started as
+// its button does it and must reach the board within 15 seconds. What has been seen is cleared before each, so
+// one event is never counted for another: an animal's event is seen under its animal's name, and a bear family is
+// either of the board's two. The Trailhead's sign is closed first: the humpback's blow comes up anywhere in the view,
+// and under the sign it is not observed (only what is clear of the page's panels counts).
+type Board = { __api: { saw: () => Set<string>; showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+const openMap = async (page: Page, address: string) => {
+  const problems = await open(page, address)
+  await page.locator('#fork-x').click()
+  return problems
+}
+const startAndSee = async (page: Page, id: string, names: string[], wait = 15_000) => {
+  await page.evaluate(() => (window as unknown as Board).__api.saw().clear())
+  const ms = await page.evaluate((n) => (window as unknown as Board).__api.showEvent(n), id)
+  expect(ms, `${id} has a place on the map`).toBeGreaterThan(0)
+  // The button's own wait, the view's glide there (showEvent says how long it takes).
+  await page.waitForTimeout(ms)
+  expect(await page.evaluate((n) => (window as unknown as Board).__api.trigger(n), id), `${id} starts`).toBe(true)
+  await expect.poll(() => page.evaluate((all) => all.some((n) => (window as unknown as Board).__api.saw().has(n)), names), { timeout: wait, message: `${id} is observed as ${names.join(' or ')}` }).toBe(true)
+}
+// At eight times the game's speed: the pod comes onto the map at the north end of its lane and swims down the coast
+// past where the view is sent, about 40 seconds at the game's own speed.
+test('the sea\'s and the sky\'s start buttons start their events where the view is sent, and the board sees them', async ({ page }) => {
+  const problems = await openMap(page, '/?arrive=0&speed=8')
+  for (const [id, names] of [['breach', ['whale']], ['blow', ['whale']], ['ferry', ['ferry']], ['orcas', ['orca']], ['eagle', ['eagle']], ['osprey', ['osprey']]] as [string, string[]][]) await startAndSee(page, id, names)
+  expect(problems).toEqual([])
+})
+test('the mountain\'s and the land\'s start buttons start their events where the view is sent, and the board sees them', async ({ page }) => {
+  test.setTimeout(150_000)
+  const problems = await openMap(page, '/?arrive=0')
+  const bears = ['bear', 'bear2']
+  for (const [id, names] of [['cubplay', bears], ['cubclimb', bears], ['marmot', ['marmot']], ['serac', ['serac']], ['ava0', ['avalanche']], ['ava1', ['avalanche']], ['ava2', ['avalanche']], ['avalanche', ['avalanche']], ['lens', ['lens']], ['tumble', ['tumble']]] as [string, string[]][]) await startAndSee(page, id, names)
+  expect(problems).toEqual([])
+})
+// The two that wait for Dusk, in a page opened at Dusk.
+test('the shooting star and the owl start at Dusk where the view is sent, and the board sees them', async ({ page }) => {
+  const problems = await openMap(page, '/?arrive=0&dusk=1')
+  for (const [id, names] of [['star', ['star']], ['hoot', ['hoot']]] as [string, string[]][]) await startAndSee(page, id, names)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: a sound plays once per happening and only when the event is in the view (ENGINE.md, Events; sound()
+// in life.js). window.__sfx keeps the effects asked for, with the sound on or off. A rockfall started while the view
+// is at the Trailhead, far from the Spires, is neither heard nor seen; one started where the view was sent is heard
+// once, a clack as the block lets go and a rumble as it lands, and not again for the rest of it.
+test('a rockfall is heard once, and only when it is in the view', async ({ page }) => {
+  type Heard = { __sfx: string[]; __api: { saw: () => Set<string>; showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+  const problems = await open(page, '/?arrive=0')
+  const asked = () => page.evaluate(() => { const s = (window as unknown as Heard).__sfx; return { clack: s.filter((n) => n === 'clack').length, rumble: s.filter((n) => n === 'rumble').length } })
+  // A serac falling on the Spires' icefall rumbles too, every 40 seconds or so: one is let fall now, out of sight, so
+  // the next comes after the test.
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.trigger('serac'))).toBe(true)
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.trigger('rockfall'))).toBe(true)
+  // Its six and a half seconds play out off screen.
+  await page.waitForTimeout(7500)
+  expect(await asked()).toEqual({ clack: 0, rumble: 0 })
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.saw().has('rockfall'))).toBe(false)
+  const ms = await page.evaluate(() => (window as unknown as Heard).__api.showEvent('rockfall'))
+  await page.waitForTimeout(ms)
+  expect(await page.evaluate(() => (window as unknown as Heard).__api.trigger('rockfall'))).toBe(true)
+  await expect.poll(async () => (await asked()).rumble, { timeout: 10_000 }).toBe(1)
+  // The rest of it: the dust drifts and settles for a few seconds more, and neither sound comes again.
+  await page.waitForTimeout(4000)
+  expect(await asked()).toEqual({ clack: 1, rumble: 1 })
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the side scenes' own start buttons, and words on every debug button in every scene. Each scene's
+// events start (the eyes in the dark wait for Dusk) and draw for a second and a half with nothing complaining, and
+// no button in the panel is without a name, as one whose words are missing from interface.yaml would be. On the
+// map, every act the panel lists for an animal has its words (a missing one would show its raw key).
+test('the side scenes\' start buttons start their events, and every debug button in every scene has a name', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Panel = { __api: { jumpTo: (n: string) => Promise<boolean>; scene: () => string; trigger: (id: string) => boolean; can: (id: string) => boolean; setTheme: (t: string) => void; actList: () => { does: string[] }[] } }
+  const problems = await open(page, '/?arrive=0')
+  const acts = await page.evaluate(async (path) => {
+    const { UI } = (await import(path)) as { UI: { debug: { act: Record<string, string> } } }
+    return (window as unknown as Panel).__api.actList().flatMap((a) => a.does).filter((k) => !UI.debug.act[k])
+  }, `${new URL('/content.js', page.url()).href}`)
+  expect(acts, 'acts with no words').toEqual([])
+  const unnamed = () => page.evaluate(() => [...document.querySelectorAll('#debug button')].filter((b) => !(b.textContent ?? '').trim() && !(b.getAttribute('aria-label') ?? '').trim() || /undefined/.test(b.textContent ?? '')).map((b) => b.outerHTML.slice(0, 80)))
+  await page.locator('#b-debug').click()
+  await expect(page.locator('#debug')).toBeVisible()
+  expect(await unnamed(), 'on the map').toEqual([])
+  const start = (id: string) => page.evaluate((n) => (window as unknown as Panel).__api.trigger(n), id)
+  for (const [scene, events] of [['forest', ['sasquatch']], ['lakeside', ['lens']], ['larches', ['gust']], ['wall', ['ridgegust', 'raven']], ['camp', ['climbers']]] as [string, string[]][]) {
+    expect(await page.evaluate((n) => (window as unknown as Panel).__api.jumpTo(n), scene), scene).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    // The panel is made again for the scene it is in, with that scene's own events under its name.
+    await expect(page.locator('#debug h3').filter({ hasText: /: / })).toHaveCount(1)
+    expect(await unnamed(), scene).toEqual([])
+    // Once the scene has come in (no button works while one scene gives way to the next).
+    for (const id of events) {
+      await expect.poll(() => start(id), { timeout: 5_000, message: `${id} in ${scene}` }).toBe(true)
+      await page.waitForTimeout(1500)
+    }
+  }
+  // The eyes in the dark of the forest wait for Dusk.
+  expect(await page.evaluate(() => (window as unknown as Panel).__api.jumpTo('forest'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.scene()), { timeout: 15_000 }).toBe('forest')
+  await page.evaluate(() => (window as unknown as Panel).__api.setTheme('dark'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.can('eyeshine')), { timeout: 15_000 }).toBe(true)
+  await expect.poll(() => start('eyeshine'), { timeout: 5_000 }).toBe(true)
+  await page.waitForTimeout(1500)
+  expect(problems).toEqual([])
+})

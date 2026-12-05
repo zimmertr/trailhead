@@ -1,0 +1,154 @@
+// What the animals do (round 8, K1): life by the hour, the mallards, the cubs and the sow, the
+// goat on the ledge, and the bull's answer and the orca's follower.
+import { expect, test } from '@playwright/test'
+import { open } from './support.ts'
+
+// Round 8, H1: life by the hour. What an animal does leans on the part of the day, by one table in the
+// animals' own system: at Dusk the elk go down to the water and the marmots go to ground, and with the
+// morning they are back.
+test('the animals live by the hour: the herd goes to water at Dusk and the marmots go to ground', async ({ page }) => {
+  // A visit starts in the afternoon (round 8, L1), so the morning is asked for.
+  const problems = await open(page, '/?homes=0&time=2')
+  type Beast = { critter: string; x: number; y: number; hx: number; hy: number; gone?: boolean; away?: unknown; homing?: boolean }
+  type Hours = { __crit: { items: Beast[] }; __api: { clock: () => { hour: string }; setClock: (c: { t: number }) => void } }
+  const state = () => page.evaluate(() => {
+    const w = window as unknown as Hours, elk = w.__crit.items.filter((a) => a.critter === 'elk'), marmots = w.__crit.items.filter((a) => a.critter === 'marmot')
+    return { hour: w.__api.clock().hour, away: elk.filter((a) => a.away).length, there: elk.filter((a) => !a.homing && Math.hypot(a.x - a.hx, a.y - a.hy) < 45).length, elk: elk.length, home: elk.slice(0, 1).flatMap((a) => [a.hx, a.hy]), gone: marmots.filter((a) => a.gone).length, marmots: marmots.length }
+  })
+  const day = await state()
+  expect(day.hour).toBe('morning')
+  expect(day.away).toBe(0)
+  expect(day.elk).toBeGreaterThan(1)
+  expect(day.marmots).toBeGreaterThan(0)
+  // Dusk: the herd's home moves to a bank, most of the herd has a place there and walks to it, and every marmot goes down.
+  await page.evaluate(() => (window as unknown as Hours).__api.setClock({ t: 312 }))
+  await expect.poll(async () => (await state()).hour, { timeout: 10_000 }).toBe('dusk')
+  const dusk = await state()
+  expect(dusk.away).toBeGreaterThan(dusk.elk / 2)
+  expect(dusk.home).not.toEqual(day.home)
+  await expect.poll(async () => { const s = await state(); return s.there === s.elk && s.gone === s.marmots }, { timeout: 60_000 }).toBe(true)
+  // Morning: the home is the day's again, the herd walks back and the marmots are up.
+  await page.evaluate(() => (window as unknown as Hours).__api.setClock({ t: 2 }))
+  await expect.poll(async () => (await state()).hour, { timeout: 10_000 }).toBe('morning')
+  await expect.poll(async () => { const s = await state(); return s.away === 0 && s.there === s.elk && s.gone === 0 && s.home[0] === day.home[0] && s.home[1] === day.home[1] }, { timeout: 60_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
+// TJ's notes of 25 November: the mallards live on Reflection Lake, apart from each other and on open water,
+// and a click on one sends both up, round the lake and down again.
+test('the mallards live on Reflection Lake, and a click sends both round the lake and back', async ({ page }) => {
+  type Duck = { st: string; x: number; y: number; wet: boolean }
+  type Lake = { __life: { ducks: () => Duck[]; click: (t: number) => string }; __api: { showEvent: (id: string) => number; now: () => number } }
+  const problems = await open(page, '/')
+  const ducks = () => page.evaluate(() => (window as unknown as Lake).__life.ducks())
+  await page.evaluate(() => (window as unknown as Lake).__api.showEvent('ducks'))
+  await page.waitForTimeout(1500)
+  const first = await ducks()
+  expect(first.map((d) => d.wet)).toEqual([true, true])
+  expect(first.filter((d) => d.st === 'fly')).toEqual([])
+  expect(Math.abs((first[0]?.x ?? 0) - (first[1]?.x ?? 0))).toBeGreaterThanOrEqual(17)
+  expect(await page.evaluate(() => { const w = window as unknown as Lake; return w.__life.click(w.__api.now()) })).toBe('quack')
+  await expect.poll(async () => (await ducks()).every((d) => d.st === 'fly')).toBe(true)
+  await expect.poll(async () => (await ducks()).every((d) => d.st !== 'fly' && d.wet), { timeout: 25_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
+// Round 8, H2: the cubs copy her. They dig beside the sow while she digs, and one after the other tries the
+// trunk she has just rubbed.
+test('the cubs copy the sow: they dig when she digs and try the trunk she rubbed', async ({ page }) => {
+  // Its own waits add up to more than the 30 seconds a test is given, and on a busy machine it ran out (round 8, K1).
+  test.setTimeout(180_000)
+  const problems = await open(page, '/?homes=0&bear=0')
+  type Bear = { critter: string; sow?: boolean; roamer?: boolean; cub?: boolean; mum?: Bear; st: string; act?: string }
+  type Den = { __crit: { items: Bear[]; doAct: (i: number, name: string, t: number) => boolean }; __api: { now: () => number } }
+  const begin = (name: string) => page.evaluate((n) => { const w = window as unknown as Den, i = w.__crit.items.findIndex((a) => a.sow && !a.roamer); return i >= 0 && w.__crit.doAct(i, n, w.__api.now()) }, name)
+  const cubs = (st: string) => page.evaluate((s) => (window as unknown as Den).__crit.items.filter((a) => a.cub && a.mum && a.mum.sow && !a.mum.roamer && a.st === s).length, st)
+  // A cub that is up a trunk when she starts does not come down for it, so she digs until one has joined her.
+  await expect.poll(async () => { if ((await cubs('dig')) > 0) return true; await begin('dig'); return false }, { timeout: 60_000, intervals: [1500] }).toBe(true)
+  expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  // She walks to the nearest trunk and rubs. When she is done a cub is up against it.
+  await expect.poll(async () => { if ((await cubs('lean')) > 0) return true; const sow = await page.evaluate(() => { const s = (window as unknown as Den).__crit.items.find((a) => a.sow && !a.roamer); return s ? s.st + ':' + (s.act ?? '') : '' }); if (sow !== 'walk:rub' && sow !== 'act:rub' && !sow.startsWith('walk')) await begin('rub'); return false }, { timeout: 90_000, intervals: [1000] }).toBe(true)
+  expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// Round 8, H3: one goat lives on the grassy ledge halfway up the larch basin's wall, keeps to it whatever
+// it does, and breaks no engine rule there (the ledge is ground a land animal may stand on).
+test('a goat lives on the ledge of the larch basin wall and keeps to it', async ({ page }) => {
+  const problems = await open(page, '/?homes=0')
+  type Billy = { critter: string; x: number; y: number; spots?: [number, number][] }
+  type Wall = { __crit: { items: Billy[]; click: (id: string, x: number, y: number, t: number) => unknown }; __api: { now: () => number } }
+  const billy = () => page.evaluate(() => {
+    const w = window as unknown as Wall, i = w.__crit.items.findIndex((a) => a.spots), a = w.__crit.items[i]
+    if (!a || !a.spots) return null
+    w.__crit.click(`animal:${i}`, a.x, a.y - 4, w.__api.now())
+    return { kind: a.critter, x: a.x, on: a.spots.some(([x, y]) => Math.abs(x - a.x) <= 1 && Math.abs(y - a.y) <= 2), long: a.spots.length }
+  })
+  const first = await billy()
+  expect(first).not.toBeNull()
+  expect(first?.kind).toBe('goat')
+  expect(first?.long).toBeGreaterThanOrEqual(30)
+  // A click steps him through what he does, and one of those is to trot off: along the ledge, never off it.
+  const seen = new Set<number>()
+  for (let k = 0; k < 12; k++) {
+    await page.waitForTimeout(700)
+    const now = await billy()
+    expect(now?.on, `on the ledge at step ${k}`).toBe(true)
+    if (now) seen.add(now.x)
+    expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  }
+  expect(seen.size, 'places along the ledge he has stood').toBeGreaterThan(1)
+  expect(problems).toEqual([])
+})
+
+// Round 8, H4: answers and followers. A second bull answers a bugle from off the map and the herd turns to
+// listen, and when one orca spyhops the one behind it follows a second later.
+test('a far bull answers the bugle and the orca behind follows a spyhop', async ({ page }) => {
+  // Its own waits add up to 66 seconds (round 8, K1).
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?homes=0')
+  type Elk = { critter: string; walker?: boolean; does?: string[]; st: string; far?: number; flip?: boolean; faces?: number }
+  type Sea = { __crit: { items: Elk[]; doAct: (i: number, name: string, t: number) => boolean; click: (id: string, x: number, y: number, t: number) => unknown; podDoes: () => (string | null)[] }; __api: { now: () => number; showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+  expect(await page.evaluate(() => { const w = window as unknown as Sea, i = w.__crit.items.findIndex((a) => a.critter === 'elk' && (a.does ?? []).includes('bugle')); return i >= 0 && w.__crit.doAct(i, 'bugle', w.__api.now()) })).toBe(true)
+  // The answer comes three to five seconds after he starts, and the cows that are free look up, all turned one way.
+  await expect.poll(() => page.evaluate(() => (window as unknown as Sea).__crit.items.some((a) => a.critter === 'elk' && a.far != null)), { timeout: 12_000 }).toBe(true)
+  const heads = await page.evaluate(() => (window as unknown as Sea).__crit.items.filter((a) => a.critter === 'elk' && a.st === 'look').map((a) => (a.faces ?? 1) * (a.flip ? -1 : 1)))
+  expect(heads.length).toBeGreaterThan(0)
+  expect(new Set(heads).size).toBe(1)
+  // The pod comes through. The first orca is clicked until it spyhops, and the second is up a second after it.
+  await page.evaluate(() => { const w = window as unknown as Sea; w.__api.showEvent('orcas'); w.__api.trigger('orcas') })
+  await expect.poll(() => page.evaluate(() => (window as unknown as Sea).__crit.podDoes().length), { timeout: 30_000 }).toBeGreaterThan(1)
+  await expect.poll(async () => page.evaluate(() => { const w = window as unknown as Sea; if (w.__crit.podDoes()[0] === 'spyhop') return true; w.__crit.click('orca:0', 0, 0, w.__api.now()); return w.__crit.podDoes()[0] === 'spyhop' }), { timeout: 20_000, intervals: [400] }).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Sea).__crit.podDoes()[1]), { timeout: 4_000, intervals: [100] }).toBe('spyhop')
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: the rest of HOURS (ENGINE.md, Animals: an entry can make some acts come up more often, more, and all
+// of them, often, and widen or narrow an animal's range, roam). __crit.weights(i) says what the animal's next choice
+// would be by the hour it is now: its chance of each act, and its range. A bull elk beds more at midday and bugles
+// more in the evening; a sow bear keeps closer at midday and roams wider in the evening.
+test('the hour leans on what an animal does and how far it strays', async ({ page }) => {
+  type Weights = { hour: string; acts: Record<string, number>; range: number }
+  type Lean = { __crit: { items: { critter: string; sow?: boolean; does?: string[] }[]; weights: (i: number) => Weights | null }; __api: { setClock: (c: { t: number }) => void } }
+  const problems = await open(page, '/?homes=0&time=2')
+  const [elk, bear] = await page.evaluate(() => { const c = (window as unknown as Lean).__crit; return [c.items.findIndex((a) => a.critter === 'elk' && (a.does ?? []).includes('bugle')), c.items.findIndex((a) => a.sow)] })
+  expect(elk, 'a bull elk').toBeGreaterThanOrEqual(0)
+  expect(bear, 'a sow bear').toBeGreaterThanOrEqual(0)
+  const at = async (t: number, hour: string) => {
+    await page.evaluate((s) => (window as unknown as Lean).__api.setClock({ t: s }), t)
+    await expect.poll(() => page.evaluate((i) => (window as unknown as Lean).__crit.weights(i)?.hour, elk), { timeout: 10_000 }).toBe(hour)
+    return page.evaluate(([e, b]) => { const c = (window as unknown as Lean).__crit; return { elk: c.weights(e as number) as Weights, bear: c.weights(b as number) as Weights } }, [elk, bear])
+  }
+  const sum = (w: Weights) => Object.values(w.acts).reduce((s, v) => s + v, 0)
+  const morning = await at(2, 'morning'), midday = await at(120, 'midday'), evening = await at(230, 'evening')
+  // more: the bull beds more at midday, and bugles more in the evening, than in the morning.
+  expect(midday.elk.acts.bed).toBeGreaterThan((morning.elk.acts.bed ?? 0) * 2)
+  expect(evening.elk.acts.bugle).toBeGreaterThan((morning.elk.acts.bugle ?? 0) * 2)
+  // often: at midday and in the evening he takes up an act more often at all.
+  expect(sum(midday.elk)).toBeGreaterThan(sum(morning.elk) * 1.3)
+  expect(sum(evening.elk)).toBeGreaterThan(sum(morning.elk) * 1.3)
+  // roam: the sow's range is narrower at midday and wider in the evening.
+  expect(midday.bear.range).toBeLessThan(morning.bear.range * 0.8)
+  expect(evening.bear.range).toBeGreaterThan(morning.bear.range * 1.3)
+  expect(problems).toEqual([])
+})

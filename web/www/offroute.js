@@ -1,6 +1,6 @@
 // Off route: what an address with no trail behind it looks like. A whiteout, one wand, and a sign
 // pointing back the way you came.
-import { clamp, frac, hash, fbm, bayer, R, INK, BM, outline } from './core.js';
+import { clamp, frac, hash, fbm, bayer, R, INK, BM, outline, windowPx } from './core.js';
 import { baseline } from './side.js';
 import { makeRunner, frontFig } from './tj.js';
 import { makeSmallSign } from './sprites.js';
@@ -35,17 +35,59 @@ function maskFor(gc) {
 }
 // The cloud and the snow, every pixel: the cloud above with the ghost of a ridge that comes and goes and
 // the 404 in it, wind-packed snow below, the horizon somewhere between.
+// What does not change is worked out once for a size of picture (round 8, I5): how far the ridge stands under the
+// horizon in each column, and the snow's wind-carved bands by their depth below it. The cloud's drifting noise is
+// smooth, so each frame works it out on a grid (every 4 pixels across, every 2 down) and reads between the grid's
+// points. Asked for whole at every pixel, the page took 60 ms a frame on a slow phone.
+// The carving is made ahead (round 8, K2), a few rows a frame from the moment this module arrives, which is as the
+// page is asked for and while the view it leaves is still closing, for the size the window shows a side scene at;
+// and again after the window changes. The frame that first wants it makes only what is not made yet of the rows it
+// reads (those below the horizon). made.inFrame counts the rows a frame had to make, for the browser suite.
+let FIELD = null;
+const made = { inFrame: 0 };
+function newField(VW, VH) {
+  const drop = new Float32Array(VW), lean = new Float64Array(VW), gw = (VW >> 2) + 2, gh = (VH >> 1) + 2;
+  for (let x = 0; x < VW; x++) { drop[x] = 60 + 50 * fbm(x / 90, 3, 403, 3); lean[x] = 1.1 * fbm(x / 50, 1, 405, 2); }
+  return (FIELD = { VW, VH, drop, lean, carve: new Float32Array(VW * VH), rows: 0, gw, gh, n: new Float32Array(gw * gh), show: new Float32Array(VW) });
+}
+// Wind-carved ridges (art pass, E04): bands that widen toward you, each a lit crest over a blue lee,
+// broken into lengths so they read as sastrugi, not stripes. Rows d (depth below the horizon) up to `to`;
+// lean is each column's own wander, which does not change with the depth.
+function carveRows(F, to) {
+  const { VW, carve, lean } = F;
+  for (let d = F.rows; d < to; d++) { const band = 6 * Math.log(1 + d / 12) + d / 40;
+    for (let x = 0; x < VW; x++) { const sx = band + lean[x], r = frac(sx); if (fbm(x / (12 + d / 3), Math.floor(sx) * 1.7, 401, 2) > 0.48) carve[d * VW + x] = r < 0.3 ? 0.07 : r < 0.6 ? -0.22 : 0; } }
+  F.rows = Math.max(F.rows, to);
+}
+function fieldFor(VW, VH, need) {
+  const F = FIELD && FIELD.VW === VW && FIELD.VH === VH ? FIELD : newField(VW, VH);
+  if (F.rows < need) { made.inFrame += need - F.rows; carveRows(F, need); }
+  return F;
+}
+// At most 1.5 ms of each frame, so the frames it shares stay inside theirs.
+let ahead = 0;
+function carveAhead() {
+  if (ahead) return;
+  const step = () => {
+    const { Wd, Hd, S0 } = windowPx(), VW = Math.ceil(Wd / S0), VH = Math.ceil(Hd / S0), F = FIELD && FIELD.VW === VW && FIELD.VH === VH ? FIELD : newField(VW, VH), t0 = performance.now();
+    while (F.rows < VH && performance.now() - t0 < 1.5) carveRows(F, Math.min(VH, F.rows + 2));
+    ahead = F.rows < VH ? requestAnimationFrame(step) : 0;
+  };
+  ahead = requestAnimationFrame(step);
+}
+if (typeof window !== 'undefined') { carveAhead(); addEventListener('resize', carveAhead); }
+// For the browser suite: the size the carving is made for, how many of its rows are made, and how many a frame made.
+export const fieldMade = () => FIELD && { VW: FIELD.VW, VH: FIELD.VH, rows: FIELD.rows, inFrame: made.inFrame };
 function paintFog(scr, t, base, M, gx0, gy0) {
-  const { VW, VH, fb } = scr, snow = R.snow;
+  const { VW, VH, fb } = scr, snow = R.snow, F = fieldFor(VW, VH, clamp(VH - base, 0, VH)), { drop, carve, gw, gh, n: N, show } = F;
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) N[gy * gw + gx] = fbm((gx * 4 + t * 14) / 70, gy * 2 / 26 + t * 0.05, 400, 3);
+  for (let x = 0; x < VW; x++) show[x] = fbm(x / 140 + t * 0.03, 7, 404, 2);
   for (let y = 0; y < VH; y++) {
-    const my = y - gy0 + M.gc, inRows = y < base - 40 && my >= 0 && my < M.h;
+    const my = y - gy0 + M.gc, inRows = y < base - 40 && my >= 0 && my < M.h, r0 = (y >> 1) * gw, r1 = r0 + gw, ay = (y & 1) / 2, d = y - base;
     for (let x = 0; x < VW; x++) {
-      const d = (y - base) / 60, n = fbm((x + t * 14) / 70, y / 26 + t * 0.05, 400, 3);
-      let v = y < base ? 0.62 + 0.3 * n : 0.9 - 0.3 * clamp(d, 0, 1) + 0.14 * (n - 0.5);
-      if (y < base) { const ridge = base - 60 - 50 * fbm(x / 90, 3, 403, 3), show = fbm(x / 140 + t * 0.03, 7, 404, 2); if (y > ridge && show > 0.5) v -= 0.16 * Math.min(1, (show - 0.5) * 6) * (1 - (y - ridge) / (base - ridge)); }
-      // Wind-carved ridges (art pass, E04): bands that widen toward you, each a lit crest over a blue lee,
-      // broken into lengths so they read as sastrugi, not stripes.
-      if (y >= base) { const d = y - base, s = 6 * Math.log(1 + d / 12) + d / 40 + 1.1 * fbm(x / 50, 1, 405, 2), r = frac(s); if (fbm(x / (12 + d / 3), Math.floor(s) * 1.7, 401, 2) > 0.48) v += r < 0.3 ? 0.07 : r < 0.6 ? -0.22 : 0; }
+      const gx = x >> 2, ax = (x & 3) / 4, n0 = N[r0 + gx], n1 = N[r1 + gx], n = (n0 + (N[r0 + gx + 1] - n0) * ax) * (1 - ay) + (n1 + (N[r1 + gx + 1] - n1) * ax) * ay;
+      let v = d < 0 ? 0.62 + 0.3 * n : 0.9 - 0.3 * clamp(d / 60, 0, 1) + 0.14 * (n - 0.5) + carve[d * VW + x];
+      if (d < 0) { const ridge = base - drop[x], sh = show[x]; if (y > ridge && sh > 0.5) v -= 0.16 * Math.min(1, (sh - 0.5) * 6) * (1 - (y - ridge) / (base - ridge)); }
       if (inRows) { const mx = x - gx0 + M.gc; if (mx >= 0 && mx < M.w) { const g = M.d[my * M.w + mx]; if (g > 0) v -= 0.26 * g * (0.85 + 0.3 * n); } }
       const f = clamp(v, 0, 0.999) * 4, i = Math.floor(f);
       fb[y * VW + x] = snow[Math.min(4, i + (bayer(x, y) < f - i ? 1 : 0))];
@@ -78,9 +120,10 @@ export function makeOffroute() {
     draw(scr, env, arg, q) {
       const { VW, VH } = scr, { t } = env, base = baseline(scr, env.shown, st), cx = Math.round(scr.narrow ? VW * 0.5 : VW * 0.62);
       // Where the 404 sits: in the cloud left of him, as big as fits between the top bar and the ghost ridge
-      // and never wider than four fifths of the picture, drifting a few pixels.
+      // and never wider than four fifths of the picture. It stays put (TJ, round 8): a slow drift moved it a whole
+      // pixel at a time, which read as a twitch.
       const top = 18, low = base - 70, gc = Math.max(6, Math.min(30, Math.floor((low - top) / 5.6), Math.floor(VW * 0.8 / 11)));
-      const gx0 = Math.round((scr.narrow ? VW * 0.5 : VW * 0.36) - 5.5 * gc + 6 * Math.sin(t * 0.09)), gy0 = Math.round(Math.max(top + 4, (top + low) / 2 - 2.5 * gc) + 3 * Math.sin(t * 0.07 + 1));
+      const gx0 = Math.round((scr.narrow ? VW * 0.5 : VW * 0.36) - 5.5 * gc), gy0 = Math.round(Math.max(top + 4, (top + low) / 2 - 2.5 * gc));
       paintFog(scr, t, base, maskFor(gc), gx0, gy0);
       const mx = cx - Math.round((1 - q) * 70), my = base + 6;
       // His own tracks, coming in from the left and stopping: pairs of prints, the older ones drifting in.
