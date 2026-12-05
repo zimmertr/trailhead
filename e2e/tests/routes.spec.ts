@@ -1,7 +1,21 @@
 // The opening and the routes (round 8, K1): he runs in as the page opens, every route draws,
 // the lake's scenes load as he needs them, he carries on up the Spires' trail when sent on, and the off-route page.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, scrub, watch } from './support.ts'
+import { origin, LIVE, open, info, scrub, watch, spotOf, unfonted } from './support.ts'
+
+// The words the tests compare against, read from the game's own tables in the page (round 8, K5): each card's
+// title by its id, each summit's name, the route bar's home button on the map and on a climb, the lines a scene
+// that holds him shows, and the words of base camp's menu and the board.
+type Said = { cards: Record<string, string>; projects: Record<string, string>; order: string[]; home: string[]; wait: Record<string, string>; climbed: string; walkOut: string; broken: string; breakScene: string; dest: Record<string, string>; board: Record<string, string> }
+const said = (page: Page) => page.evaluate(async (path) => {
+  type Words = { CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }>; SPIRE_ORDER: string[]; DEST_NAMES: Record<string, string>; UI: { home: string[]; wait: Record<string, string>; broken: string; debug: { breakScene: string }; card: { climbed: string; walkOut: string }; map: { lake: [string]; stack: [string]; spires: [string] }; kiosk: { lakeDone: string; stackDone: string; summits: (n: number) => string } } }
+  const W = (await import(path)) as Words
+  const titles = (o: Record<string, { title?: string; name?: string }>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.title ?? v.name ?? '']))
+  return { cards: titles(W.CARDS), projects: titles(W.PROJECTS), order: W.SPIRE_ORDER, home: W.UI.home, wait: W.UI.wait, climbed: W.UI.card.climbed, walkOut: W.UI.card.walkOut, broken: W.UI.broken, breakScene: W.UI.debug.breakScene, dest: W.DEST_NAMES,
+    board: { lake: W.UI.kiosk.lakeDone, stack: W.UI.kiosk.stackDone, spires: W.UI.kiosk.summits(1), lakeName: W.UI.map.lake[0], stackName: W.UI.map.stack[0], spiresName: W.UI.map.spires[0] } }
+}, '/content.js') as Promise<Said>
+// Where he is, in one value a poll can compare.
+const where = async (page: Page) => { const i = await info(page); return { route: i?.route, p: i?.p, scene: i?.scene } }
 
 test('the Trailhead draws the map', async ({ page }) => {
   const problems = await open(page, '/')
@@ -13,25 +27,24 @@ test('the Trailhead draws the map', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
-for (const route of ['lake', 'stack', 'spires']) {
-  for (const p of [0.05, 0.5, 0.95]) {
-    test(`the ${route} route draws at ${p * 100}% of the way`, async ({ page }) => {
-      const problems = await open(page, `/?route=${route}`)
-      await scrub(page, p)
-      await watch(page)
-      expect((await info(page))?.route).toBe(route)
-      expect(problems).toEqual([])
-    })
-  }
+// Every route draws all the way along, at every tenth from 5% to 95% (round 8, K5): the lake loop, the peak (the
+// West Ridge up, and down the map again), the walk to base camp, and each of the six climbs up to its summit and
+// back down to camp. A scene that throws while it draws puts him on the off-route page, and what it logs fails
+// the test. The six climbs are the Spires' summits in pixel.js (SPIRES), which take no words. Opened straight into the
+// route, Firefox may note the junction sign's fonts unused (unfonted).
+const SUMMITS = ['bluebird', 'tks', 'hevy-garmin-sync', 'trailhead', 'yggdrasil', 'kubernetes-manifests']
+for (const route of ['lake', 'stack', 'spires', ...SUMMITS.map((id) => `spire:${id}`)]) {
+  test(`the ${route} route draws at every tenth of the way`, async ({ page }) => {
+    const problems = await open(page, `/?route=${route}`)
+    for (let k = 0; k < 10; k++) {
+      await scrub(page, 0.05 + k / 10)
+      // A few frames of the scene there, so one that throws while it draws is caught.
+      await page.waitForTimeout(400)
+      expect((await info(page))?.route, `at ${5 + k * 10}%`).toBe(route)
+    }
+    expect(unfonted(problems)).toEqual([])
+  })
 }
-
-test('a spire of its own draws half way up', async ({ page }) => {
-  const problems = await open(page, '/?route=spire:bluebird')
-  await scrub(page, 0.5)
-  await watch(page)
-  expect((await info(page))?.route).toBe('spire:bluebird')
-  expect(problems).toEqual([])
-})
 
 // A scene's code loads when a route needs it (the art pass): the junction signs time the peak's and the
 // Spires' routes from the lengths in pixel.js, and those lengths are the scenes' own once they load.
@@ -104,6 +117,164 @@ test('Glissade to camp sets off at once from inside the binoculars', async ({ pa
   expect(problems).toEqual([])
 })
 
+// The route bar's Trailhead button is the way home that is always on screen (PRD, requirement 7). Part way up the
+// peak it takes him back to the junction; on a climb it says Camp and takes him back to base camp, with the camp's
+// menu of summits up. Round 8, K5.
+test('the Trailhead button takes him home from part way up a route, and to camp from a climb', async ({ page }) => {
+  const problems = await open(page, '/?route=stack&p=0.5&arrive=0')
+  const words = await said(page)
+  await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).not.toBe('world')
+  await expect(page.locator('#home')).toHaveText(words.home[0]!)
+  await page.locator('#home').click()
+  await expect.poll(() => where(page), { timeout: 15_000 }).toEqual({ route: 'lake', p: 0, scene: 'world' })
+  await page.evaluate(() => { location.hash = 'sideproject-spires/bluebird' })
+  await expect(page.locator('#card-title')).toHaveText(words.projects.bluebird!, { timeout: 15_000 })
+  await expect(page.locator('#home')).toHaveText(words.home[1]!)
+  await page.locator('#home').click()
+  await expect.poll(async () => (await where(page)).route, { timeout: 15_000 }).toBe('spires')
+  await expect(page.locator('#card-title')).toHaveText(words.cards['base-camp']!)
+  await expect(page.locator('#card-menu .plank')).toHaveCount(words.order.length + 1)
+  await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).toBe('camp')
+  await expect(page.locator('#home')).toHaveText(words.home[0]!)
+  expect(unfonted(problems)).toEqual([])
+})
+
+// Base camp is the Spires' one choice: its card is a menu of the six summits and the way out. A summit's plank sets
+// off up it, and the glissade from the top lands him back at camp, where the plank says climbed, the summit's tag
+// is marked done and the climb is kept in the browser. A summit's name tag and the summit drawn at camp start a
+// climb too, and Walk out takes him down the trail to the Trailhead. Round 8, K5.
+test('base camp: its menu climbs a summit, the glissade lands back at camp marked climbed, and Walk out goes home', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?speed=8&arrive=0#sideproject-spires')
+  const words = await said(page), [first, second] = words.order as [string, string]
+  const name = (id: string) => words.projects[id]!
+  const title = page.locator('#card-title'), menu = page.locator('#card-menu .plank'), route = async () => (await where(page)).route
+  const atCamp = async () => { await expect(page.locator('#card')).toBeVisible({ timeout: 30_000 }); await expect(title).toHaveText(words.cards['base-camp']!, { timeout: 30_000 }); await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).toBe('camp') }
+  await atCamp()
+  await expect(menu).toHaveText([...words.order.map(name), words.walkOut])
+  await menu.filter({ hasText: name(first) }).click()
+  await expect.poll(route, { timeout: 5_000 }).toBe(`spire:${first}`)
+  await expect(title).toHaveText(name(first), { timeout: 60_000 })
+  await page.locator('#card-go').click()
+  await atCamp()
+  await expect(menu.filter({ hasText: name(first) }).locator('small')).toHaveText(words.climbed)
+  await expect(menu.filter({ hasText: name(second) }).locator('small')).toHaveText('')
+  expect(Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('trailhead.done') ?? '{}')) as object).sort()).toEqual([`spire:${first}`, 'spires'])
+  await expect(page.locator('#names .name.done')).toHaveText([name(first)])
+  // The next summit's name tag sets off up it; the route bar's Camp button brings him back.
+  await page.locator('#names .name', { hasText: name(second) }).click()
+  await expect.poll(route, { timeout: 5_000 }).toBe(`spire:${second}`)
+  await page.locator('#home').click()
+  await atCamp()
+  // A summit drawn at camp answers a click by setting off up it.
+  let spot: [number, number] | null = null
+  await expect.poll(async () => (spot = await spotOf(page, 'spire:')), { timeout: 10_000 }).not.toBeNull()
+  await page.mouse.click(spot![0], spot![1])
+  await expect.poll(route, { timeout: 5_000 }).toMatch(/^spire:/)
+  await page.locator('#home').click()
+  await atCamp()
+  await menu.filter({ hasText: words.walkOut }).click()
+  await expect.poll(route, { timeout: 5_000 }).toBe('spires-home')
+  await expect.poll(() => where(page), { timeout: 30_000 }).toEqual({ route: 'lake', p: 0, scene: 'world' })
+  expect(problems).toEqual([])
+})
+
+// Walks him on to the end of the route he is on, as a visitor does (round 8, K5): each card's button sends him
+// on, and where a scene holds him with no card, Space does, as its line says. Answers what he met on the way, in
+// order: a card by its title and a hold by its line. over says when the walk has ended.
+async function walkOn(page: Page, words: Said, over: () => Promise<boolean>): Promise<string[]> {
+  const met: string[] = [], lines = Object.values(words.wait)
+  for (let n = 0; n < 40; n++) {
+    let now = ''
+    await expect.poll(async () => (now = await page.evaluate((holds) => {
+      if (window.__api.running()) return ''
+      const card = document.getElementById('card'), go = document.getElementById('card-go'), toast = document.getElementById('toast')
+      if (card && !card.hidden && go && !go.hidden) return 'card'
+      return toast && !toast.hidden && holds.includes(toast.textContent ?? '') ? 'hold' : ''
+    }, lines)) || ((await over()) ? (now = 'over') : ''), { timeout: 30_000 }).not.toBe('')
+    if (now === 'over') return met
+    if (now === 'card') { met.push(await page.locator('#card-title').innerText()); await page.locator('#card-go').click() }
+    else {
+      met.push(await page.locator('#toast').innerText())
+      // Space on a button presses the button, so the focus the last click left is let go first, as a visitor's next click would.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await page.keyboard.press('Space')
+    }
+  }
+  throw new Error(`the walk did not end: ${JSON.stringify(met)}`)
+}
+// What each of the route's stops shows him, in order: a card's title, or the line of a scene that holds him.
+const shows = async (page: Page, words: Said) => (await page.evaluate(() => (window.__api as unknown as { stops: () => { id: string }[] }).stops()))
+  .map(({ id }) => (id.startsWith('wait:') ? words.wait[id.slice(5)] : words.cards[id] ?? words.projects[id]) ?? id)
+const doneKept = async (page: Page) => Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('trailhead.done') ?? '{}')) as object).sort()
+// The board's cell for a place: what it says beside the place's name.
+const boardSays = (page: Page, name: string) => page.locator('#sheet .board div').filter({ has: page.getByText(name, { exact: true }) }).locator('dd')
+// The flag sound (window.__sfx keeps the last 50 effects asked for, with the sound on or off): played is how many
+// times it has been asked for since unheard() last emptied the list.
+type Heard = { __sfx: string[] }
+const unheard = (page: Page) => page.evaluate(() => { (window as unknown as Heard).__sfx.length = 0 })
+const flags = (page: Page) => page.evaluate(() => (window as unknown as Heard).__sfx.filter((n) => n === 'flag').length)
+
+// Every route walked end to end at eight times the pace (PRD, the routes): each stop's card comes up as he reaches
+// it and its button sends him on, the West Ridge holds him at the belay until Space, and the route finishes: he is
+// home at the junction, the route is kept as done, its tag on the map is marked and the board says the flag is
+// flying, and the flag sound plays once. The clock is held at Day first, so the find that comes with the Dusk sky cannot take the toast that says
+// to press Space. Nothing else in the suite finishes a route. Round 8, K5.
+for (const route of ['lake', 'stack'] as const) {
+  test(`the ${route} route walked end to end: each stop's card as he reaches it, and home with the flag up`, async ({ page }) => {
+    test.setTimeout(120_000)
+    const problems = await open(page, '/?speed=8&arrive=0')
+    const words = await said(page)
+    await page.locator('#b-dusk').click()
+    await expect.poll(() => page.evaluate(() => (window.__api as unknown as { clock: () => { mode: string } }).clock().mode)).toBe('day')
+    await unheard(page)
+    await page.locator(`#signs [data-route="${route}"]`).click()
+    await expect.poll(async () => (await info(page))?.running, { timeout: 10_000 }).toBe(true)
+    expect((await info(page))?.route).toBe(route)
+    const stops = await shows(page, words)
+    expect(stops.length, 'the route has its stops').toBeGreaterThan(2)
+    if (route === 'stack') expect(stops).toContain(words.wait.belay)
+    const met = await walkOn(page, words, async () => (await doneKept(page)).includes(route) && JSON.stringify(await where(page)) === JSON.stringify({ route: 'lake', p: 0, scene: 'world' }))
+    expect(met).toEqual(stops)
+    expect(await doneKept(page)).toEqual([route])
+    expect(await flags(page), 'the flag sound').toBe(1)
+    await expect(page.locator('#names .name.done')).toHaveText([words.dest[route]!])
+    await page.keyboard.press('KeyC')
+    await expect(boardSays(page, words.board[`${route}Name`]!)).toHaveText(words.board[route]!)
+    expect(problems).toEqual([])
+  })
+}
+
+// The Spires walked end to end: up the trail to base camp, whose card is the end of the walk, then the last of
+// the summits on its menu climbed and the glissade back down, which finishes it: he is at camp, the summit and the
+// Spires are kept as done, the flag sound plays once (the summit's card has its own before it), the summit's
+// tag at camp is marked and the board counts one summit. Round 8, K5.
+test('the Spires walked end to end: to base camp, a summit climbed, and back at camp with the flag up', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?speed=8&arrive=0')
+  const words = await said(page), last = words.order[words.order.length - 1]!
+  await page.locator('#b-dusk').click()
+  await page.locator('#signs [data-route="spires"]').click()
+  await expect.poll(async () => (await info(page))?.running, { timeout: 10_000 }).toBe(true)
+  expect(await shows(page, words)).toEqual([words.cards['base-camp']])
+  const camp = async () => (await page.locator('#card').isVisible()) && (await page.locator('#card-title').innerText()) === words.cards['base-camp']
+  expect(await walkOn(page, words, camp)).toEqual([])
+  await page.locator('#card-menu .plank', { hasText: words.projects[last]! }).click()
+  await expect.poll(async () => (await where(page)).route, { timeout: 10_000 }).toBe(`spire:${last}`)
+  expect(await shows(page, words)).toEqual([words.projects[last]])
+  await expect(page.locator('#card-title')).toHaveText(words.projects[last]!, { timeout: 60_000 })
+  await expect(page.locator('#card-go')).toBeVisible()
+  await unheard(page)
+  expect(await walkOn(page, words, async () => (await camp()) && (await doneKept(page)).length > 0)).toEqual([words.projects[last]])
+  expect(await doneKept(page)).toEqual([`spire:${last}`, 'spires'])
+  expect(await flags(page), 'the flag sound').toBe(1)
+  await expect.poll(async () => (await where(page)).scene, { timeout: 10_000 }).toBe('camp')
+  await expect(page.locator('#names .name.done')).toHaveText([words.projects[last]!])
+  await page.keyboard.press('KeyC')
+  await expect(boardSays(page, words.board.spiresName!)).toHaveText(words.board.spires!)
+  expect(problems).toEqual([])
+})
+
 // Round 6, G2 (TJ): on the way toward Sideproject Spires, stopped part way and sent on to the Spires again,
 // he carries on up the Spires' trail. He used to turn round and walk back toward the Trailhead first. Two
 // ways of stopping: walking to a point on the trail and standing there, and the Stop button on the way.
@@ -148,6 +319,113 @@ test('stopped with the Stop button on the way to the Spires, he carries on to th
   await page.locator('#run').click()
   await expect.poll(() => page.evaluate(() => window.__api.running()), { timeout: 2_000 }).toBe(false)
   await sentOn(page)
+  expect(problems).toEqual([])
+})
+
+// A scene that fails puts him in the fog (PRD): he is put on the off-route page, and a toast says the stretch has
+// washed out. It is not the off-route find, which is for an address that goes nowhere. Three ways a scene fails:
+// it throws as it draws (break=forest), its code cannot be loaded (break=load:forest), and the debug panel's
+// Break this scene. The scene's error is logged on purpose, so only thrown errors are collected, as in the other
+// broken-page tests. Round 8, K5.
+async function washedOut(page: Page, words: Said, thrown: string[]) {
+  await expect.poll(() => where(page), { timeout: 15_000 }).toMatchObject({ route: 'off-route', scene: 'offroute' })
+  await expect(page.locator('#toast')).toHaveText(words.broken)
+  expect(Object.keys(await page.evaluate(() => (window.__api as unknown as { found: () => object }).found()))).not.toContain('offroute')
+  expect(Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('trailhead.found') ?? '{}')) as object)).not.toContain('offroute')
+  expect(thrown).toEqual([])
+}
+const openBroken = async (page: Page, address: string) => {
+  const thrown: string[] = []
+  page.on('pageerror', (error) => thrown.push(error.message))
+  await page.route(`${origin}/api/v1/projects`, (route) => route.fulfill({ json: LIVE }))
+  await page.goto(origin + address)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  return thrown
+}
+for (const [how, address] of [['throws as it draws', '/?route=lake&break=forest'], ['cannot be loaded', '/?route=lake&break=load:forest']]) {
+  test(`a scene that ${how} puts him on the off-route page and says why, and is not the off-route find`, async ({ page }) => {
+    const thrown = await openBroken(page, address!)
+    const words = await said(page)
+    // On to the lake's first milestone, in the forest.
+    await page.keyboard.press('ArrowRight')
+    await washedOut(page, words, thrown)
+  })
+}
+test('the debug panel\'s Break this scene puts him on the off-route page and says why', async ({ page }) => {
+  const thrown = await openBroken(page, '/?route=stack')
+  const words = await said(page)
+  expect(await page.evaluate(() => (window.__api as unknown as { jumpTo: (n: string) => Promise<boolean> }).jumpTo('larches'))).toBe(true)
+  await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).toBe('larches')
+  await page.locator('#b-debug').click()
+  await page.locator('#debug button', { hasText: words.breakScene }).click()
+  await washedOut(page, words, thrown)
+})
+
+// The addresses a link can carry (round 8, K5): a place's own address sets him on its route with no card up, the
+// Spires' opens base camp, round 3's addresses for the lake and the peak open the same cards as the new ones and
+// the address is rewritten to the new one, and a leading slash is let pass. The page of text opened from a card
+// goes back to that card with its own Back button, and the browser's Back from a card goes to the Trailhead.
+test('addresses that name a place, old addresses, and Back from the page of text and from a card', async ({ page }) => {
+  const problems = await open(page, '/#proficiency-peak')
+  const words = await said(page)
+  const go = (hash: string) => page.evaluate((h) => { location.hash = h }, hash)
+  const card = page.locator('#card'), title = page.locator('#card-title'), hash = () => page.evaluate(() => decodeURIComponent(location.hash))
+  await expect.poll(() => where(page)).toEqual({ route: 'stack', p: 0, scene: 'world' })
+  await expect(card).toBeHidden()
+  await go('reflection-lake')
+  await expect.poll(() => where(page), { timeout: 10_000 }).toEqual({ route: 'lake', p: 0, scene: 'world' })
+  await expect(card).toBeHidden()
+  await go('sideproject-spires')
+  await expect(title).toHaveText(words.cards['base-camp']!, { timeout: 15_000 })
+  await expect(card).toBeVisible()
+  expect((await where(page)).route).toBe('spires')
+  for (const [old, now, id] of [['about-lake/who', 'reflection-lake/who', 'who'], ['the-stack/summit', 'proficiency-peak/summit', 'summit']] as const) {
+    await go(old)
+    await expect(title).toHaveText(words.cards[id]!, { timeout: 15_000 })
+    await expect(card).toBeVisible()
+    await expect.poll(hash).toBe(`#${now}`)
+  }
+  await go('/page')
+  await expect(page.locator('#plain')).toBeVisible()
+  // From a card, P opens the page of text and its Back button goes back to the card, at its address.
+  await go('reflection-lake/who')
+  await expect(page.locator('#plain')).toBeHidden()
+  await expect(title).toHaveText(words.cards.who!, { timeout: 15_000 })
+  await page.keyboard.press('KeyP')
+  await expect(page.locator('#plain')).toBeVisible()
+  await expect.poll(hash).toBe('#page')
+  await page.locator('#plain .band button').click()
+  await expect(page.locator('#plain')).toBeHidden()
+  await expect(card).toBeVisible()
+  await expect(title).toHaveText(words.cards.who!)
+  await expect.poll(hash).toBe('#reflection-lake/who')
+  // The browser's Back from a card opened at the Trailhead goes back to the Trailhead, with no card up.
+  await page.goto('/?arrive=0')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await go('proficiency-peak/summit')
+  await expect(title).toHaveText(words.cards.summit!, { timeout: 15_000 })
+  await expect(card).toBeVisible()
+  await page.goBack()
+  await expect.poll(() => where(page), { timeout: 15_000 }).toEqual({ route: 'lake', p: 0, scene: 'world' })
+  await expect(card).toBeHidden()
+  expect(await hash()).toBe('')
+  expect(problems).toEqual([])
+})
+
+// A place picked on the trail map while the register is open takes him there and leaves the register: its book,
+// the notice on its wall and its Close button go, and the route bar comes back. Until round 8 (K5) they stayed up
+// over the forest, with no route bar under them.
+test('a place picked on the trail map from inside the register leaves the register', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const words = await said(page)
+  await page.keyboard.press('KeyR')
+  await expect(page.locator('#book .spot.map')).toBeVisible({ timeout: 15_000 })
+  await page.locator('#book .spot.map').click()
+  await page.locator('#sheet .key button', { hasText: words.cards.who! }).click()
+  await expect(page.locator('#card-title')).toHaveText(words.cards.who!, { timeout: 15_000 })
+  await expect.poll(async () => (await where(page)).scene, { timeout: 15_000 }).toBe('forest')
+  for (const id of ['#book', '#book-x']) await expect(page.locator(id)).toBeHidden()
+  await expect(page.locator('#bar')).toBeVisible()
   expect(problems).toEqual([])
 })
 

@@ -255,6 +255,9 @@ async function navigate(hash) {
   if (slug === 'kiosk') return openKiosk(true);
   if (slug === 'map' || slug === 'keys') return openSheet(slug);
   if (slug === 'page') return openPlain();
+  // Anywhere else is away from the register, whose book, notice and Close button go with it (round 8, K5: they stayed
+  // up over the forest, with no route bar, when a place was picked on the trail map from inside the register).
+  inBook(false);
   const dest = DESTINATIONS.find(d => d.slug === slug && d.route !== 'spires');
   if (dest) { await api.setRoute(dest.route); buildMarks(); hideCard(); return; }
   const id = Object.keys(CARDS).find(k => CARDS[k].slug === slug) || (slug.startsWith('sideproject-spires/') && PROJECTS[slug.split('/')[1]] ? slug.split('/')[1] : null);
