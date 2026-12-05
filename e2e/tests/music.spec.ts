@@ -229,11 +229,13 @@ test('on Auto the tune follows the place, a tune picked by hand plays, and the m
   await page.keyboard.press('Tab')
   await expect(menu).toBeHidden()
   expect(await page.evaluate(() => document.activeElement?.id)).toBe('b-track')
-  // A click anywhere else closes it too.
+  // A click anywhere else closes it too: beside the menu, level with its middle, which is outside it and its button
+  // whatever size the engine draws the menu at.
   await menuOpen(page)
-  const box = await page.locator('#c').boundingBox()
-  if (!box) throw new Error('the canvas is not on the page')
-  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.3)
-  await expect(menu).toBeHidden()
+  const box = await menu.boundingBox()
+  if (!box) throw new Error('the music menu is not on the page')
+  const beside: [number, number] = [Math.max(8, box.x - 40), box.y + box.height / 2]
+  await page.mouse.click(...beside)
+  await expect(menu, `a click at ${beside.join(', ')} beside a menu at ${JSON.stringify(box)}`).toBeHidden()
   expect(problems).toEqual([])
 })
