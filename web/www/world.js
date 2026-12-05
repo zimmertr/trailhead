@@ -1040,7 +1040,7 @@ export function makeWorld() {
       // and the last 26 pixels before them push back.
       // The timeline bar covers the bottom of the view, so the view may go that much further down and the
       // bottom of the map (the river's mouth, the dry corner) can be brought up above it (D11).
-      const bar = barCss() / scr.S;
+      const bar = barCss() * (window.devicePixelRatio || 1) / scr.S;
       if (!env.fixed) { const M = 26, b = { x0: Math.min(0, VW / 2 + M - cam.x), x1: Math.max(0, WW - VW / 2 - M - cam.x), y0: Math.min(0, VH / 2 + M - cam.y), y1: Math.max(0, WH - VH / 2 - M + bar - cam.y) }; if (VW >= WW) b.x0 = b.x1 = 0; env.lookBox = b; }
       let cx = cam.x + env.look.x, cy = cam.y + env.look.y;
       cx = VW >= WW ? WW / 2 : clamp(cx, VW / 2, WW - VW / 2);
