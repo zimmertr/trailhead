@@ -485,7 +485,9 @@ export function makeCritters(W, opts = {}) {
   // A spot is free when no other land animal stands there or is walking there (round 8, I6: in an hour of the
   // soak two elk picked the same spot and stood one on top of the other). Two are kept apart by most of their
   // widths across, or 4 pixels of depth. What a cub does beside its twin or its mother has spots of its own.
-  const free = (a, x, y, skip = null) => { const aw = a.bm ? a.bm.w : 10; for (const b of items) { if (b === a || b === a.with || b === skip || b.col !== 'land') continue; const bw = b.bm ? b.bm.w : 10, gap = (aw + bw) * 0.35;
+  // kin: its mother, its young and its twin are passed over, for one that is only asked whether it may stay where it
+  // is (they keep beside each other by their own rules).
+  const free = (a, x, y, skip = null, kin = false) => { const aw = a.bm ? a.bm.w : 10; for (const b of items) { if (b === a || b === a.with || b === skip || b.col !== 'land' || (kin && (b.mum === a || a.mum === b || (a.mum && b.mum === a.mum)))) continue; const bw = b.bm ? b.bm.w : 10, gap = (aw + bw) * 0.35;
     if (Math.abs(x - (b.fx ?? b.x)) < gap && Math.abs(y - (b.fy ?? b.y)) < 4) return false; if (b.st === 'walk' && b.tx != null && Math.abs(x - b.tx) < gap && Math.abs(y - b.ty) < 4) return false; } return true; };
   const stroll = a => { const far = a.mum && a.mum.st === 'walk', cx = a.mum ? (far ? a.mum.tx : a.mum.x) : a.hx, cy = a.mum ? (far ? a.mum.ty : a.mum.y) + 5 : a.hy;
     for (let k = 0; k < 10; k++) { const [tx, ty] = spotNear(a, cx, cy); if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return true; } }
@@ -531,10 +533,16 @@ export function makeCritters(W, opts = {}) {
       a.answerAt = t + 3.2 + rand() * 1.4; }
     if (name === 'upright') for (const c of items.filter(c => c.mum === a && c.cub && c.st !== 'climb')) { const T = trunkFor(c, 44); if (T) { c.trunk = T; c.tx = T.x; c.ty = T.y + 1; c.goal = 'trunk'; c.st = 'walk'; c.hop = c.lift = 0; } }
     act(a, name, t); return true; };
+  // A few steps to the nearest spot clear of the others, by a straight way it may walk: a step forward or back in
+  // depth first, then round it at one, one and a half and two of its widths (a meadow strewn with rocks can leave
+  // none of the eight spots it once tried, round 8 follow-up). False when there is none.
+  // Each is how many of its widths across and how many pixels deep.
+  const ASIDE = [[0, 5], [0, -5], [0, 7], [0, -7], ...[1, 1.5, 2].flatMap(r => Array.from({ length: 12 }, (_, k) => [r * Math.cos(k / 12 * TAU), 7 * r * Math.sin(k / 12 * TAU)]))];
+  const aside = a => { const w = a.bm ? a.bm.w : 10; for (const [u, dy] of ASIDE) { const x = a.fx + u * w, y = a.fy + dy; if (land(x, y) && free(a, x, y) && landWay(a.fx, a.fy, x, y)) { a.tx = x; a.ty = y; a.st = 'walk'; a.goal = null; return true; } } return false; };
   // It has come to where it was going: the act it came for begins, or it grazes.
   const arrive = (a, t) => { a.fx = a.tx; a.fy = a.ty; a.x = Math.round(a.fx); a.y = Math.round(a.fy); const g = a.goal; a.goal = null;
     // Come to rest on top of another (the end of a way home that another took too): a few steps aside first.
-    if (!g && !free(a, a.fx, a.fy)) { const w = a.bm ? a.bm.w : 10; for (const [dx, dy] of [[w, 0], [-w, 0], [w * 0.6, 5], [-w * 0.6, 5], [w * 0.6, -5], [-w * 0.6, -5], [w * 1.5, 0], [-w * 1.5, 0]]) { const x = a.fx + dx, y = a.fy + dy; if (land(x, y) && free(a, x, y) && landWay(a.fx, a.fy, x, y)) { a.tx = x; a.ty = y; a.st = 'walk'; return; } } }
+    if (!g && !free(a, a.fx, a.fy) && aside(a)) return;
     // A pair act begins only if the other is still waiting for it, in front of it: one that gave up and
     // wandered off (it waits 14 seconds) leaves this one to graze instead (round 8 review).
     const mate = a.with; if (g && ACTS[g] && ACTS[g].pair && (!mate || mate.with !== a || mate.st === 'walk' || Math.abs(mate.fy - a.fy) > 6 || Math.abs(mate.fx - a.fx) > a.f[g][0].w - a.f[g][0].ox + mate.f[g][0].w - mate.f[g][0].ox)) { if (mate && mate.with === a) mate.with = null; a.with = null; a.st = 'graze'; a.until = t + 5 + rand() * 10; return; }
@@ -582,6 +590,11 @@ export function makeCritters(W, opts = {}) {
     const lag = a.mum ? Math.hypot(a.fx - a.mum.fx, (a.fy - a.mum.fy) / 0.6) > a.r + 8 : !!a.homing && t >= (a.wait || 0);
     if (a.st === 'act') { if (t < a.until && !(lag && !a.with)) { acting(a, t); return; } endAct(a, t); if (!lag) return; }
     if (t < a.until && !lag) return;
+    // A walk can end short of where it was going: a step it may not take, a bugle the herd stops to hear, another
+    // that comes to meet it, a click. It can end on top of another, which a walk that arrives never does (arrive),
+    // and an act or grazing begun there kept the two on top of each other for minutes (after round 8, CI's soak found
+    // two elk bedded down as one a minute apart). So before it does anything else in place, it steps aside.
+    if (!lag && !free(a, a.fx, a.fy, null, true) && aside(a)) return;
     // Now and then one of its acts, in place of grazing on or wandering off.
     // Which one leans on the hour (H1): an act its row names for this part of the day comes up that many times as often.
     const hr = hourOf(a);
