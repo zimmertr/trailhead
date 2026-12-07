@@ -24,4 +24,6 @@ It scores 1.0 in accessibility, best practices and SEO. Performance (0.64) is no
 
 The stylesheet's budget went from 12,500 to 12,850 B on 2026-12-04, for round 8's L23 to L26 (a card's button that stays in view on a phone, the posts on the route bar, the sun that sets on the clock's button, photo mode). TJ allowed up to 13,000 B that day if freeing bytes was not enough. The rules nothing used were taken out and the repeated ones written once first, which gave back about 160 B; the four items still needed about 500 B, and the file went from 12,474 to 12,817 B by Lighthouse's count. The new number is that, rounded up to the next 50.
 
+The document's budget went from 3,000 to 5,500 B on 2026-12-07, TJ's call. The web image now writes the page of text into `index.html` when it is built, so a visitor without script, a search engine and a link preview's crawler read the resume, and the document went from 2,333 to 4,924 B by Lighthouse's count. The new number is that plus about 12% for new cards.
+
 Since 2026-11-21 the PR runs the budgets through yggdrasil's `lighthouse` module, which runs Lighthouse CI on the runner's own Chrome ([record 0012](architectural-decision-records/0012-the-pr-builds-the-images-through-yggdrasils-docker-build-module.md)). `make lighthouse` still runs `@lhci/cli` 0.15.1 in a container, against the same config.

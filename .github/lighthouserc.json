@@ -80,7 +80,7 @@
             "resource-summary:document:size": [
               "error",
               {
-                "maxNumericValue": 3000
+                "maxNumericValue": 5500
               }
             ],
             "largest-contentful-paint": [
