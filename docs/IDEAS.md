@@ -420,6 +420,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Flowers That Nod as He Passes** (art pass, E02). The flower spikes on the slope are painted into the strip. The few nearest the trail could be drawn as things instead, so the paintbrush and lupine bend aside for a moment where his legs brush them.
 - **Fresh Snow on the Tent** (round 8, H15). After a squall at camp the tent and the boulders could keep a dusting that melts over a minute, as the lakeside boulders dry after rain.
 - **Headlamps on the Wall at Dusk** (round 8, L13). A party still on a tower at Dusk could show two dots of lamp light, as the glacier's party does on the map.
+- **The Roped Pair Answer a Click** (round 8, L13 follow-up). A click on the climbers at camp could get a wave from the leader and a call down the rope, as Kayti waves, since they are the only people in the world who do not answer one.
 
 ## The Spires Climbs
 
@@ -478,6 +479,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Back View on the Ladders** (round 6, E4). The icefall's ladder could be climbed with his back to us, as on the ice, if the ladder were drawn face-on and wide enough for him.
 - **The Air Under the Knife-Edge** (round 8, K5). On a tall phone the haze under the trailhead summit's fin ends in a flat band. A third far ridge, or a fade that reaches the window's foot, would carry the picture down.
 - **Bluebird's Climb in the World's Weather** (round 8, K5). Bluebird's climb starts in its own storm, so the world's snow does not show there. The two could be one.
+- **A Picture for the Air Under the Knife-Edge** (round 8, K5 follow-up). The code-drawn air below the far ridges could be repainted from a generated picture of a hazy valley, kept to the same paler sky steps.
 
 ## Climbs for Later
 
@@ -642,6 +644,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Side Scenes' Animals in the Soak** (round 8, I6). The forest's deer, the larch basin's pika and the ridge's ravens live in their scenes. If each scene said where its animals are, as `window.__animals` does for the map, the soak could check them too.
 - **The Page Says When the View Is at Rest** (round 8, K1). Some tests wait a fixed time for the view to settle (the tide pool's 2.5 s), and on a busy machine they miss. The page could say when the view has come to rest, so a test waits for that.
 - **A Camera the Tests Can Read** (round 8, K5). The side scenes whose strips do not wrap (the wall, the climbs) could say where their camera is and how far it may go, so a test can hold it to the painted strip. A reader of flat edges cannot, because past the end the strip's other end shows.
+- **The Other Engines Before a Release** (round 8 follow-up). Firefox, WebKit and the soak run only when someone starts them. `release.yml` could start `browsers.yml` on the commit it is about to release and say so in the release notes when one of them is red, without holding the release.
 
 ## Performance
 
