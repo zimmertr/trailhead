@@ -232,9 +232,17 @@ function couloirWalls(S, cfg, seed) {
 }
 
 // The air under the knife-edge: pale haze, and far down in it the fainter shapes of two other ridges.
+// Below the ridges the air carries on down as the sky does (TJ's pick, after round 8): the sky's own steps, paling
+// toward the foot of the strip with a band of haze lying across it, so a tall phone sees no flat band. It starts
+// deeper than a desktop window ever looks (about 106 rows under the line), so a desktop sees what it saw before.
+// Only the paler half of the sky's steps is used: the deeper ones take the night's stars (SKY in core.js).
 function hazeAt(x, y, sx, seed) {
   const r1 = -34 + 44 * fbm(x / 120, 3, seed + 64, 3), r2 = 22 + 50 * fbm(x / 90, 5, seed + 65, 3);
-  return pick('sky', 0.86 - (y > r2 ? 0.26 : y > r1 ? 0.12 : 0) - 0.0006 * Math.max(0, y - r2), sx, y, 0.5);
+  const top = 128 + 14 * (vnoise(x / 45, 7, seed + 67) - 0.5) + 5 * (vnoise(x / 13, 8, seed + 67) - 0.5);
+  if (y < top - 10 || (y < top + 10 && bayer(sx, y) > (y - top + 10) / 20)) return pick('sky', 0.86 - (y > r2 ? 0.26 : y > r1 ? 0.12 : 0) - 0.0006 * Math.max(0, y - r2), sx, y, 0.5);
+  const band = 178 + 18 * (vnoise(x / 80, 9, seed + 68) - 0.5) + 6 * (vnoise(x / 21, 10, seed + 68) - 0.5), h = Math.max(0, 1 - Math.abs(y - band) / (10 + 8 * vnoise(x / 50, 11, seed + 68)));
+  const s = 7.2 + 4.4 * clamp((y - top) / (DOWN - top), 0, 1) + 2 * h + (bayer(sx, y) - 0.5);
+  return R.skyband[clamp(Math.round(s), 7, 13)];
 }
 // How far a block of the knife-edge's crest stands above the line he goes along: nothing, or a pixel or two.
 const toothAt = (cfg, x, seed) => knifeK(cfg, x) > 0.6 && hash(Math.floor(x / 5), 3, seed + 66) > 0.66 ? 1 + Math.round(hash(Math.floor(x / 5), 4, seed + 66)) : 0;

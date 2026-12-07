@@ -55,8 +55,8 @@ test('on a phone every side scene and every kind of climb is painted to the bott
   test.setTimeout(120_000)
   // Round 8, I1: each of the forest, the lakeside and the West Ridge stopped painting its ground above the bottom of
   // a tall, narrow window, which showed as a band of one flat colour under the scene.
-  // Round 8, K5: the larches, the walk to camp, base camp and the climbs, one of each kind, are held to it too, but
-  // for the knife-edge (the test below).
+  // Round 8, K5: the larches, the walk to camp, base camp and the climbs, one of each kind, are held to it too (the
+  // knife-edge in the test below).
   await page.setViewportSize({ width: 390, height: 844 })
   const places: [string, string][] = [['/?route=lake&p=0.36', 'forest'], ['/?route=lake&p=0.72', 'lakeside'], ['/?route=stack&p=0.25', 'wall']]
   for (const [address, name] of places) {
@@ -80,15 +80,19 @@ test('on a phone every side scene and every kind of climb is painted to the bott
   expect(problems).toEqual([])
 })
 
-// Round 8, K5: half way up the knife-edge (the climb of the trailhead summit) a phone held upright shows about 93 rows
-// of one flat pale blue under the fin of rock, the air under it (`hazeAt()` in climb.js). Its far ridges reach about
-// 70 pixels below the crest, and below them the haze darkens too slowly to change colour on a tall window, so it ends
-// in the band the rule in web/ENGINE.md (Side scenes) forbids. Whether the air should take more ridges or a deeper
-// fade is a matter of the picture, TJ's to say, so this waits for him.
-test.fixme('on a phone the knife-edge is painted to the bottom of the window', async ({ page }) => {
+// Round 8, K5: half way up the knife-edge (the climb of the trailhead summit) a phone held upright showed about 93 rows
+// of one flat pale blue under the fin of rock, where the haze under its far ridges stopped changing colour. Since TJ's
+// pick after round 8, the air below the ridges grades on down in the sky's own steps with a band of haze across it
+// (`hazeAt()` in climb.js), so the window ends in no band of one colour. It is held at the phone it was found on and
+// at two taller ones, where the picture sits lower and shows more of the air.
+test('on a phone the knife-edge is painted to the bottom of the window', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.setViewportSize({ width: 390, height: 844 })
   const problems = await open(page, '/?arrive=0')
-  expect(await climbRows(page, 'trailhead')).toBeLessThan(12)
+  for (const [width, height] of [[390, 844], [430, 932], [360, 900]] as [number, number][]) {
+    await page.setViewportSize({ width, height })
+    expect(await climbRows(page, 'trailhead'), `${width} by ${height}`).toBeLessThan(12)
+  }
   expect(problems).toEqual([])
 })
 

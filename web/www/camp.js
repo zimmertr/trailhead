@@ -2,7 +2,7 @@
 // granite wall of the Spires and its six summits, one per project, with the ice sheet running off to
 // far ranges behind. Click a summit and he sets off. The picture is painted to fit the screen it is on, at the same pixel size
 // as everything else, and keeps the towers and the camp clear of the card.
-import { clamp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, BM, outline, thick } from './core.js';
+import { clamp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, BM, outline, thick, covered, saw } from './core.js';
 import { census } from './side.js';
 import { makeCloud, makeFlag, makeBoulder } from './sprites.js';
 import { ell, speck } from './fauna.js';
@@ -80,7 +80,7 @@ function climber(helmet, jacket) {
 // The roped pair (round 8, L13): on some visits a party is on one of the towers, any of the six. They climb it in
 // pitches, slowly: the leader goes up a pitch while the second holds the rope, then the second follows to just
 // below the leader, and once at the top they stay there. The rope hangs between them in a slack curve. u: seconds
-// since they were first seen.
+// since they were first seen. Answers where the leader is, for the conditions board.
 const PITCH = 22, LEAD = 13;
 function party(scr, g, u, who) {
   const foot = g.by - g.h * 0.3, end = g.top + g.h * 0.2, len = (foot - end) / 4, n = Math.floor(u / PITCH), f = u / PITCH - n;
@@ -89,6 +89,7 @@ function party(scr, g, u, who) {
   const [lx, ly] = at(lead), [sx, sy] = at(Math.min(second, lead - 8)), moving = f < LEAD / PITCH ? 0 : 1, beat = Math.floor(u * 1.6) & 1;
   for (let k = 1; k < 12; k++) { const q = k / 12, x = Math.round(lx + (sx - lx) * q + 2 * Math.sin(Math.PI * q)), y = Math.round(ly + (sy - ly) * q); scr.set(x, y, R.blaze[2]); }
   scr.put(who[0][lead < foot - end && !moving ? beat : 0], lx, ly, false); scr.put(who[1][lead < foot - end && moving ? beat : 1], sx, sy, false);
+  return [lx, ly];
 }
 
 // A goat out in the middle distance: the same cream animal as the big one in fauna.js, drawn to a few
@@ -404,7 +405,8 @@ export function makeCamp() {
         const age = frac(t * 0.42 + k / 14 + g.x * 0.01), x = Math.round(g.x + 2 + age * (20 + (k % 4) * 5)), y = Math.round(g.top + 1 - Math.sin(age * 2.6) * 3 + (k % 3) - age * 2);
         if (age < 0.55 || bayer(x, y) > (age - 0.55) / 0.45) scr.set(x, y, age < 0.3 ? R.snow[4] : R.snow[3]);
       }
-      if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; party(scr, g, t - climbers.at, pair); }
+      // The pair are a line on the conditions board: observed once the leader is on the screen clear of the page's panels.
+      if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; const [lx, ly] = party(scr, g, t - climbers.at, pair); if (lx > 0 && lx < VW && ly > 0 && ly < scr.VH && !covered(lx, ly)) saw('climbers'); }
       // The tent, the stove and its smoke, flags on the tops he has stood on.
       const [cx, cy] = camp;
       scr.put(env.mix > 0.5 ? tentLit : tent, cx - 12, cy, false); scr.put(pot, cx + 9, cy + 3, false);

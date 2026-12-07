@@ -143,6 +143,53 @@ test('a thing behind one of the page\'s panels does not count as observed', asyn
   expect(problems).toEqual([])
 })
 
+// Round 8, L13 on the board: the roped pair at camp are a line of their own. Their line under Reported sends the view
+// to base camp's place on the map and starts nothing; at camp a party behind a sheet is not observed, and one in the
+// clear is, and its line moves to Observed.
+test('the roped pair at camp are a line on the board, observed only when clear of the panels', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Camp = { __api: { saw: () => Set<string>; scene: () => string; trigger: (n: string) => boolean; setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> } }
+  const problems = await open(page, '/?arrive=0')
+  const seen = () => page.evaluate(() => (window as unknown as Camp).__api.saw().has('climbers'))
+  const scene = () => page.evaluate(() => (window as unknown as Camp).__api.scene())
+  // The line as the board writes it: who, then where, with a capital.
+  const text = await page.evaluate(async () => {
+    const { W } = (await import(new URL('./words.js', location.href).href)) as { W: { UI: { kiosk: { sightings: { who: Record<string, string>; where?: string }[] } } } }
+    const s = W.UI.kiosk.sightings.find((l) => 'climbers' in l.who)
+    const line = s ? [s.who.climbers, s.where].filter(Boolean).join(' ') : ''
+    return line.charAt(0).toUpperCase() + line.slice(1)
+  })
+  expect(text, 'the pair have a line under kiosk.sightings').not.toBe('')
+  const view = async () => (await info(page))?.o ?? null
+  const before = await view()
+  // The board as the register's scene shows it, so the tap goes back out to the map first.
+  await page.evaluate(() => { location.hash = 'kiosk' })
+  await expect.poll(scene, { timeout: 15_000 }).toBe('register')
+  const told = page.locator('#sheet .board .told li button').filter({ hasText: text })
+  await expect(told).toHaveCount(1)
+  await told.click()
+  await expect(page.locator('#sheet')).toBeHidden()
+  await expect.poll(scene, { timeout: 15_000 }).toBe('world')
+  await expect.poll(async () => { const o = await view(); return o && before ? before.y - o.y : 0 }, { timeout: 10_000 }).toBeGreaterThan(100)
+  expect(await seen(), 'nothing is observed of the pair on the map').toBe(false)
+  // At camp with the Keys sheet over the whole view, a party sent up a tower is not observed.
+  await page.keyboard.press('KeyK')
+  await expect(page.locator('#sheet')).toBeVisible()
+  await page.evaluate(async () => { const a = (window as unknown as Camp).__api; await a.setRoute('spires'); await a.scrub(0.99) })
+  await expect.poll(scene, { timeout: 15_000 }).toBe('camp')
+  await expect.poll(() => page.evaluate(() => (window as unknown as Camp).__api.trigger('climbers')), { timeout: 10_000 }).toBe(true)
+  await page.waitForTimeout(3000)
+  expect(await seen(), 'a party behind the sheet').toBe(false)
+  // The sheet put away, the party on the wall is observed, and the board has it under Observed.
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeHidden()
+  await expect.poll(seen, { timeout: 10_000 }).toBe(true)
+  await page.keyboard.press('KeyC')
+  await expect(page.locator('#sheet .board .seen li').filter({ hasText: text })).toHaveCount(1)
+  await expect(page.locator('#sheet .board .told li').filter({ hasText: text })).toHaveCount(0)
+  expect(problems).toEqual([])
+})
+
 // Round 8, K6: the panels' rectangles, where the game asks whether a thing is clear of them (H10), are in the view's
 // pixels, so they are worked out again when the pixel size changes. The canvas is kept as large as the widest view
 // so far, so after a zoom out and back in it reaches past the window, and its size says nothing of the view's pixels.
@@ -386,6 +433,8 @@ test('every line of the board can become Observed', async ({ page, browserName }
       const p0 = await page.evaluate(() => (window as unknown as Board).__api.progress())
       for (let k = 0; k < 12 && !(await seen('pika')); k++) { await page.evaluate((p) => (window as unknown as Board).__api.scrub(p), p0 + k * 0.01); await page.waitForTimeout(1500) }
     },
+    // The roped pair are seen only from base camp: a party is sent up a tower there.
+    climbers: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; await a.jumpTo('camp'); for (let k = 0; k < 40 && !a.trigger('climbers'); k++) await new Promise((r) => setTimeout(r, 250)) }),
     // The alpenglow comes as the light turns, on peaks a wide view shows.
     alpenglow: () => page.evaluate(() => { const a = (window as unknown as Board).__api; for (let i = 0; i < 6; i++) a.zoom(-1); a.setTheme('dark') }),
   }
@@ -402,7 +451,7 @@ test('every line of the board can become Observed', async ({ page, browserName }
       try { await expect.poll(() => seen(name), { timeout: 20_000 }).toBe(true) } catch (e) { missed.push(e instanceof Error ? name : String(e)) }
       if (name === 'orca') await page.evaluate(() => (window as unknown as Board).__api.setSpeed(1))
     }
-    if (['owl', 'foxfire', 'pika'].includes(name)) await map()
+    if (['owl', 'foxfire', 'pika', 'climbers'].includes(name)) await map()
   }
   expect(missed, 'names never Observed').toEqual([])
   expect(problems).toEqual([])
