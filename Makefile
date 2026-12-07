@@ -5,7 +5,7 @@
 # The Node major lives in .node-version alone; tests/dockerfiles.test.ts holds
 # the Dockerfiles to it.
 NODE_IMAGE := node:$(shell cat .node-version)-alpine
-POSTGRES_IMAGE := postgres:18-alpine
+POSTGRES_IMAGE := postgres:19-alpine
 # Read off @playwright/test in e2e/package.json, so a Renovate bump moves the
 # image too: each release pins its own Chromium.
 PLAYWRIGHT_VERSION := $(shell sed -n 's/.*"@playwright\/test": "\([0-9.]*\)".*/\1/p' e2e/package.json)
