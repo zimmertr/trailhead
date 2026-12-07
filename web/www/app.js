@@ -283,6 +283,9 @@ function openSheet(name, from = null) {
   if (name === 'keys') body.append(el('button', { class: 'plank', onclick: e => { const back = sheetFrom; closeSheet(); photo(true, !e.detail, back); } }, el('span', { text: UI.photo.open })));
   const title = body.querySelector('h2'); if (title) { title.id = 'sheet-title'; sheet.setAttribute('aria-labelledby', 'sheet-title'); }
   sheet.hidden = false; for (const e of document.body.children) if (e !== sheet && e.tagName !== 'SCRIPT') e.inert = true;
+  // The game hears of the panels four times a second, which a scene being made can hold up for longer than that, so a
+  // sheet tells it at once that nothing behind it counts (after round 8: a party at camp counted as observed behind one).
+  if (api && api.cover) api.cover([], true);
   audio.sfx('open'); audio.focus(2); $('close').focus();
 }
 function closeSheet() {
@@ -523,6 +526,7 @@ function openPlain() {
   if (plain.hidden) { plainFrom = document.activeElement; const was = decodeURIComponent(location.hash.slice(1)); plainWas = was === 'page' || was === 'plain' ? null : was; }
   if (!worldDown) setAddress('page');
   plain.hidden = false; plain.scrollTop = 0; if (api && !worldDown) api.stop();
+  if (api && api.cover) api.cover([], true);
   for (const e of document.body.children) if (e !== plain && e.tagName !== 'SCRIPT') e.inert = true;
   (plain.querySelector('.band button') || plain.querySelector('h1')).focus({ preventScroll: true });
 }
