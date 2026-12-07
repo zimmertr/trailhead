@@ -10,7 +10,7 @@ IMAGE="$1"
 name="smoke-fetcher-$$"
 trap 'docker stop "$name-db" >/dev/null 2>&1 || true; docker network rm "$name-net" >/dev/null 2>&1 || true' EXIT
 docker network create "$name-net" >/dev/null
-docker run -d --rm --name "$name-db" --network "$name-net" -e POSTGRES_PASSWORD=test postgres:18-alpine >/dev/null
+docker run -d --rm --name "$name-db" --network "$name-net" -e POSTGRES_PASSWORD=test postgres:19-alpine >/dev/null
 for _ in $(seq 60); do docker exec "$name-db" pg_isready -q -h localhost -U postgres && break; sleep 1; done
 db="postgresql://postgres:test@$name-db/postgres"
 
