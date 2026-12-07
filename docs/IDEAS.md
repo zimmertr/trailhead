@@ -640,9 +640,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Audit as a Tool** (round 8, I2). The phone test fails with a list. A script beside `shot.sh` that takes a screenshot of every card, sheet and menu at any size would make the next pass a matter of reading one sheet.
 - **Every Cut Ends in a Slope, Checked** (round 8, J12). The line in the meadow was a wall left by a square cut. `rules.js` could look for any column where the ground drops more than a few units between two meadow pixels and say where.
 - **The Side Scenes' Animals in the Soak** (round 8, I6). The forest's deer, the larch basin's pika and the ridge's ravens live in their scenes. If each scene said where its animals are, as `window.__animals` does for the map, the soak could check them too.
-- **Firefox and WebKit as Required Checks** (round 8, I7). The two new browser jobs could join "Browser Smoke & Axe" in the default branch's ruleset, so a change that breaks Safari cannot be merged.
 - **The Page Says When the View Is at Rest** (round 8, K1). Some tests wait a fixed time for the view to settle (the tide pool's 2.5 s), and on a busy machine they miss. The page could say when the view has come to rest, so a test waits for that.
-- **The Browser Jobs in Halves** (round 8, K1). Each engine's suite cut into two CI jobs with Playwright's `--shard` would take about half as long. The ruleset's required check "Browser Smoke & Axe" would need to follow.
 - **A Camera the Tests Can Read** (round 8, K5). The side scenes whose strips do not wrap (the wall, the climbs) could say where their camera is and how far it may go, so a test can hold it to the painted strip. A reader of flat edges cannot, because past the end the strip's other end shows.
 
 ## Performance

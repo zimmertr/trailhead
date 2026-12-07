@@ -27,13 +27,23 @@ Each job of the repo's own runs a `make` target, so a red check reruns locally i
 | `Docker Build / Docker Build (zimmertr/trailhead-<service>)`, one per image | `pr.yml` | yggdrasil's `docker-build` module over the release's four images: hadolint, the linux/amd64 build, a sticky Trivy comment, and a failure on any fixable Critical or High. Each image is saved for the jobs below (record [0012](architectural-decision-records/0012-the-pr-builds-the-images-through-yggdrasils-docker-build-module.md)) |
 | `Smoke (web)`, `Smoke (api)`, `Smoke (admin)`, `Smoke (fetcher)` | `pr.yml` | `make smoke` against the image `Docker Build` saved |
 | `Dependency Review / Dependency Review` | `pr.yml` | yggdrasil's `dependency-review` module: fails a PR that adds a package version with a known High or Critical vulnerability |
-| `Browser Smoke & Axe` | `pr.yml` | `make browser-run` against the web image `Docker Build` saved |
-| `Browser Smoke & Axe (Firefox)`, `Browser Smoke & Axe (WebKit)` | `pr.yml` | The same suite in the other two engines. Not required by the ruleset |
-| `Soak & Sound Lab` | `pr.yml` | A game hour of the map and of the crowded map, a quarter of an hour of each side scene and the off-route page, and the sound lab, as Playwright tests against the same image (`make browser-run PROJECT=lab`). Not required by the ruleset |
+| `Browser Smoke & Axe (1 of 2)`, `Browser Smoke & Axe (2 of 2)` | `pr.yml` | The browser suite and axe in Chromium, cut in two with Playwright's `--shard` (`make browser-run PROJECT=chromium SHARD=1/2`), against the web image `Docker Build` saved |
+| `Browser Smoke & Axe` | `pr.yml` | Green only when both halves are. It is the name the ruleset requires |
 | `Lighthouse / Lighthouse` | `pr.yml` | yggdrasil's `lighthouse` module against the same image, with the URLs and budgets in `.github/lighthouserc.json`. `make lighthouse` runs the same config locally |
 | `Compose` | `pr.yml` | `make compose-smoke`: `docker-compose.yml` up, checked from outside |
 
 yggdrasil's `repos/zimmertr/trailhead.yml` lists the ones branch protection requires. Renaming a job strands PRs on a check that never reports.
+
+## Browsers on demand
+
+A PR runs the browser suite in Chromium only. `browsers.yml` runs what it leaves out, and nothing requires it:
+
+| Check | Runs |
+|---|---|
+| `Browser Smoke & Axe (Firefox)`, `Browser Smoke & Axe (WebKit)` | The same suite in the other two engines (`make browser PROJECT=firefox`), 17 to 21 minutes each |
+| `Soak & Sound Lab` | A game hour of the map and of the crowded map, a quarter of an hour of each side scene and the off-route page, and the sound lab, as Playwright tests (`make browser PROJECT=lab`), 6 to 9 minutes |
+
+Start it from the Actions tab ("Browsers On Demand", "Run workflow", pick the branch) or with `gh workflow run browsers.yml --ref <branch>`, before a release or after a change an engine could take differently. Its checks show on the branch's PR. It also runs by itself on a PR that changes `browsers.yml`.
 
 ## The release
 

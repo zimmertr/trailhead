@@ -102,7 +102,8 @@ scan:
 # site; a plain-HTTP hostname would make Chrome ignore and complain about the
 # Cross-Origin-Opener-Policy header. PROJECT=chromium, firefox or webkit runs
 # one engine, and PROJECT=lab the soak and the sound lab in Chromium (about
-# five minutes); all four run without it.
+# five minutes); all four run without it. SHARD=1/2 runs the first half of
+# what PROJECT picked, as CI does for Chromium.
 browser:
 	$(MAKE) image SERVICE=web
 	$(MAKE) browser-run
@@ -112,7 +113,7 @@ browser-run:
 	trap 'docker stop $$name >/dev/null 2>&1' EXIT; \
 	docker run -d --rm --name $$name --read-only --tmpfs /tmp trailhead-web:pr-scan >/dev/null; \
 	docker run --rm --network container:$$name --ipc=host -v "$(CURDIR)":/repo -w /repo -e BASE_URL=http://localhost:8080 $(PLAYWRIGHT_IMAGE) \
-		sh -c "npm ci --ignore-scripts -w e2e && cd e2e && npx playwright test $(if $(PROJECT),--project $(PROJECT))"
+		sh -c "npm ci --ignore-scripts -w e2e && cd e2e && npx playwright test $(if $(PROJECT),--project $(PROJECT)) $(if $(SHARD),--shard $(SHARD))"
 
 # Lighthouse's budgets (.github/lighthouserc.json) against the built web image,
 # on localhost for the reason above. As root, so it can write its report into

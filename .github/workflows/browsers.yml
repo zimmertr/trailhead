@@ -1,0 +1,55 @@
+name: Browsers On Demand
+
+# The browser suite in Firefox and WebKit, and the soak and the sound lab,
+# which a PR no longer waits for (pr.yml runs Chromium only). Start it from
+# the Actions tab, or with `gh workflow run browsers.yml --ref <branch>`,
+# before a release or after a change that an engine could take differently.
+# It also runs on a PR that changes this file, so the workflow itself is
+# tested before it is merged.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/browsers.yml
+
+# A newer run on the same branch replaces the older one.
+concurrency:
+  group: browsers-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  # Each job builds the web image itself (`make browser`), so this workflow
+  # needs nothing from PR Checks. A whole engine on two workers takes 17 to
+  # 21 minutes on the runner, and the lab 6 to 9.
+  browser:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # the checkout
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: firefox, name: Browser Smoke & Axe (Firefox) }
+          - { project: webkit, name: Browser Smoke & Axe (WebKit) }
+          - { project: lab, name: Soak & Sound Lab }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make browser PROJECT="$PROJECT"
+        env:
+          PROJECT: ${{ matrix.project }}
+      # A trace and a screenshot of every failed test, so a red run can be
+      # read rather than guessed at.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-${{ matrix.project }}
+          path: e2e/playwright-report
+          retention-days: 7

@@ -136,26 +136,21 @@ jobs:
     permissions:
       contents: read
 
-  # The suite in each of the three engines, one job each. Chromium's keeps the
-  # name the default branch's ruleset requires. The lab is the soak and the
-  # sound lab (tools/pixel/lib), in Chromium, in a job of its own (round 8, K4).
-  # An engine's run takes 13 to 16 minutes on two workers: two pages drawing at
-  # once slow each other on the runner, so the limit leaves room (round 8, K1).
+  # The suite in Chromium, cut into two jobs with Playwright's --shard so a PR
+  # waits about half as long. Firefox, WebKit, the soak and the sound lab run
+  # on demand, from browsers.yml: this is still a proof of concept, and a PR
+  # that ran all four waited on three jobs that could not block it.
   browser:
-    name: ${{ matrix.name }}
+    name: Browser Smoke & Axe (${{ matrix.shard }} of 2)
     needs: docker-build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read # the checkout
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { project: chromium, name: Browser Smoke & Axe }
-          - { project: firefox, name: Browser Smoke & Axe (Firefox) }
-          - { project: webkit, name: Browser Smoke & Axe (WebKit) }
-          - { project: lab, name: Soak & Sound Lab }
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,17 +159,32 @@ jobs:
         with:
           name: trailhead-web-image
       - run: docker load -i trailhead-web-image.tar
-      - run: make browser-run PROJECT="$PROJECT"
+      - run: make browser-run PROJECT=chromium SHARD="$SHARD/2"
         env:
-          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
       # A trace and a screenshot of every failed test, so a red run can be
       # read rather than guessed at.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ matrix.project }}
+          name: playwright-report-chromium-${{ matrix.shard }}
           path: e2e/playwright-report
           retention-days: 7
+
+  # The name the default branch's ruleset requires, green only when both
+  # halves are. It runs whatever they did: a job skipped because one it needs
+  # failed would count as passed, and a broken half could be merged.
+  browser-gate:
+    name: Browser Smoke & Axe
+    needs: browser
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
 
   # yggdrasil's lighthouse module: the budgets in .github/lighthouserc.json,
   # measured in docs/LIMITS.md, against the web image docker-build saved,
