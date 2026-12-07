@@ -986,6 +986,8 @@ export function makeWorld() {
       const as = { whale: 'breach', orca: 'orcas', rain: 'shower', marine: 'shower', owl: 'hoot', foxfire: 'hoot', star: 'lens', aurora: 'lens' };
       if (key === 'cats') return spots.kiosk;
       if (key === 'pika') return PLACE.peak;
+      // The roped pair are seen only from base camp, at the head of the Spires trail.
+      if (key === 'climbers') return PLACE.spires;
       if (key === 'headlamps') { const P = W.trackUp || []; return P.length ? [P[P.length >> 1][0], P[P.length >> 1][1]] : null; }
       return crit.lives(key) || this.where(as[key] || key);
     },
