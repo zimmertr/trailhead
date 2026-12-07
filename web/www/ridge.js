@@ -10,7 +10,7 @@
 // pitch list in ROUND4.md section 5 is one or more blocks below, in the order the route meets them.
 import { covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, DEBUG, saw } from './core.js';
 import { goat } from './fauna.js';
-import { Strip, drawStrip, baseline, shell } from './side.js';
+import { Strip, drawStrip, baseline, shell, census } from './side.js';
 import { makeConifer, makeCloud, makeHuckleberry, huckClumps } from './sprites.js';
 import { sideFig, frontFig, backFig, FEET, HANDS, KITS } from './tj.js';
 import { makeCragPair, PAIR } from './people.js';
@@ -1362,10 +1362,12 @@ function buildRidge() {
     scr.set(tip[0], tip[1], R.white[1]); scr.set(tip[0], tip[1] + 1, R.white[1]);
     if (stuck) spark(scr, FL.x - cx, rowOf(FL.h), (a - UNDER.snag) * 0.5);
   }
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
     enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; },
     focus: () => focus,
+    animals: zoo.animals,
     pick(sx, sy) {
       if (ravenSeen && Math.abs(sx - ravenSeen[0]) < 10 && sy > ravenSeen[1] - 8 && sy < ravenSeen[1] + 6) return { label: NAMES.ridge.raven, x: ravenSeen[0], y: ravenSeen[1] - 10, act: 'raven' };
       if (goatSeen && Math.abs(sx - goatSeen[0]) < 12 && sy > goatSeen[1] - 22 && sy < goatSeen[1] + 2) return { label: NAMES.ridge.goat, x: goatSeen[0], y: goatSeen[1] - 24, act: 'goat' };
@@ -1375,6 +1377,7 @@ function buildRidge() {
     skip() { const a = ahead; ahead = 0; aheadAt = -1; return a; },
     trigger(name, t) { if (name === 'ridgegust') { gustGo = t; return true; } if (name === 'raven') { ravenGo = t; return true; } return false; },
     draw(scr, env, arg, q) {
+      zoo.start();
       const tau0 = q * DUR, card = env.running ? null : SCRIPT.stops.find(st => st.settle && Math.abs(st.t - tau0) < 0.02);
       if (card) { if (aheadAt !== card.t) { aheadAt = card.t; ahead = 0; } ahead = Math.min(card.settle - card.t, ahead + env.dt); }
       else if (!env.running) { ahead = 0; aheadAt = -1; }
@@ -1604,7 +1607,7 @@ function buildRidge() {
       if (dv >= DESC.under + 0.5) underRope(scr, dv - DESC.under, P, cx, rowOf);
       goatSeen = null;
       if (DEBUG.animals) { const gx = goatAt.x - cx, near = Math.abs(P.tj.x - goatAt.x) < 160, pg = t - poked.goat, leap = pg < 1.6 ? Math.round(8 * Math.abs(Math.sin(pg * Math.PI / 0.8))) : 0;
-        if (gx > -30 && gx < VW + 30) { const gy = rowOf(goatAt.h) + 1; scr.put(near || pg < 1.6 ? GOAT.look : GOAT.stand, gx, gy - leap, pg < 1.6 ? pg > 0.8 : P.tj.x < goatAt.x); goatSeen = [gx, gy]; if (gx > 8 && gx < VW - 8 && !covered(gx, gy)) saw('goat'); } }
+        if (gx > -30 && gx < VW + 30) { const gy = rowOf(goatAt.h) + 1; scr.put(near || pg < 1.6 ? GOAT.look : GOAT.stand, gx, gy - leap, pg < 1.6 ? pg > 0.8 : P.tj.x < goatAt.x); zoo.note('goat', goatAt.x, -goatAt.h, GOAT.stand); goatSeen = [gx, gy]; if (gx > 8 && gx < VW - 8 && !covered(gx, gy)) saw('goat'); } }
       for (const w of WHO) if (P[w].where !== 'n') draw1(w);
       // Jackets snap downwind and loose hair streams from under a helmet once there is wind.
       if (wnd > 0.15) for (const w of WHO) {
@@ -1645,6 +1648,7 @@ function buildRidge() {
           if (roll < 1 && roll > 0.25 && roll < 0.75) { for (let j = 0; j < bm.h; j++) for (let i = 0; i < bm.w; i++) { const c = bm.d[j * bm.w + i]; if (c) scr.set(rx - bm.ox + i, ry - bm.oy + (bm.h - 1 - j), c); } }
           else scr.put(bm, rx, ry, roll < 1 ? roll > 0.5 : u > 7.5);
           ravenSeen = [rx, ry - Math.round(bm.oy / 2)];
+          zoo.note('raven', x, -h, bm, { col: 'flyer' });
         } else ravenSeen = null;
       } else ravenSeen = null;
       windLines(scr, t, wnd, g);

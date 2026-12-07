@@ -1,0 +1,227 @@
+// The sky (round 8, K1): the clock's Auto, the weather in every scene, the ice that drifts with
+// a gust, rain on the lake and the lakeside, and the squall that comes round while the map is not on screen.
+import { expect, test } from '@playwright/test'
+import { origin, open, watch } from './support.ts'
+
+// A visitor who asked for reduced motion: AUTO holds Day even at an hour that would be Dusk (round 5, K1).
+// 330 s into the 390 s cycle is Dusk since round 6 (note 32), when the day became three quarters of it.
+test('reduced motion holds AUTO at Day', async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  const problems = await open(page, '/?time=330')
+  await watch(page)
+  const clock = await page.evaluate(() => (window as unknown as { __api: { clock: () => { mode: string; mix: number } } }).__api.clock())
+  expect(clock).toMatchObject({ mode: 'auto', mix: 0 })
+  expect(problems).toEqual([])
+  await page.close()
+})
+
+// The clock's button shows the sky it is now: the sun by day, the moon at Dusk (round 6, note 30).
+test('AUTO shows the sun by day and the moon at Dusk', async ({ page }) => {
+  const problems = await open(page, '/?time=100')
+  await expect(page.locator('#b-dusk .sky')).toHaveClass(/sun/)
+  await page.goto(`${origin}/?time=330`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await expect(page.locator('#b-dusk .sky')).toHaveClass(/moon/, { timeout: 10_000 })
+  await expect(page.locator('#b-dusk')).toContainText('Auto')
+  expect(problems).toEqual([])
+})
+
+test('the marine layer can be started from inside the forest, where it rains', async ({ page }) => {
+  const problems = await open(page, '/?route=lake&p=0.31')
+  await expect.poll(() => page.evaluate(() => window.__api.hitAt('elk')), { timeout: 10_000 }).not.toBeNull()
+  // Once the scene has come in (no button works while one scene gives way to the next).
+  await expect.poll(() => page.evaluate(() => window.__api.trigger('shower')), { timeout: 5_000 }).toBe(true)
+  await page.waitForTimeout(1500)
+  expect(problems).toEqual([])
+})
+
+// Round 8, E1: every side scene shows the world's weather, and the debug panel's weather buttons work in each.
+test('every side scene shows the weather and takes the weather buttons', async ({ page }) => {
+  type Sky = { __sky?: Record<string, unknown> | undefined; __api: { scene: () => string; trigger: (name: string) => boolean; jumpTo: (n: string) => Promise<boolean> } }
+  const problems = await open(page, '/')
+  for (const scene of ['lakeside', 'larches', 'wall', 'approach', 'camp', 'climb']) {
+    await page.evaluate((n) => (window as unknown as Sky).__api.jumpTo(n), scene)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Sky).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    // Once the scene has come in (no button works while one scene gives way to the next).
+    await expect.poll(() => page.evaluate(() => (window as unknown as Sky).__api.trigger('gustnow')), { timeout: 5_000 }).toBe(true)
+    for (const name of ['shower', 'squall', 'shade', 'clear']) expect(await page.evaluate((n) => (window as unknown as Sky).__api.trigger(n), name), `${name} in ${scene}`).toBe(true)
+    // Everything at once, at full strength: rain, fog, snow, the banner, a gust and a cloud's shadow.
+    await page.evaluate(() => { (window as unknown as Sky).__sky = { rain: 1, deck: 1, fog: 1, snow: 1, banner: 1, gust: () => [1.2, 7, 1], shade: () => 0 } })
+    await page.waitForTimeout(400)
+    await page.evaluate(() => { (window as unknown as Sky).__sky = undefined })
+  }
+  expect(problems).toEqual([])
+})
+
+// Round 8, H5: ice that moves. The bergs in the glacier's lake and the floes on the upper tarns are things:
+// a gust pushes them a little way east, and they never leave their water.
+test('the bergs and floes drift with a gust and stay on their water', async ({ page }) => {
+  const problems = await open(page, '/?homes=0')
+  type Berg = { x: number; y: number; w: number; home: number; floe: boolean; wet: boolean }
+  type Ice = { __life: { bergs: () => Berg[] }; __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+  const ice = () => page.evaluate(() => (window as unknown as Ice).__life.bergs())
+  const still = await ice()
+  expect(still.filter((b) => !b.floe).length).toBeGreaterThanOrEqual(6)
+  expect(still.filter((b) => b.floe).length).toBeGreaterThanOrEqual(2)
+  expect(still.every((b) => b.wet)).toBe(true)
+  // A gust is sent over the lake. Within a few seconds some of the bergs have moved east of where they lie.
+  await page.evaluate(() => { const w = window as unknown as Ice; w.__api.showEvent('calve'); w.__api.trigger('gustnow') })
+  let moved = 0
+  for (let k = 0; k < 20; k++) {
+    await page.waitForTimeout(500)
+    const now = await ice()
+    expect(now.every((b) => b.wet), `every berg on water at step ${k}`).toBe(true)
+    moved = Math.max(moved, now.filter((b) => b.x > b.home).length)
+  }
+  expect(moved).toBeGreaterThan(2)
+  expect(problems).toEqual([])
+})
+
+// Round 8, H6: rain shows on the map's lake as rings, with no fish jumping, and at the lakeside the boulders
+// and the trail are dark while they are wet and dry from the top down.
+test('rain rings the lake and no fish jumps, and the lakeside boulders dry from the top down', async ({ page }) => {
+  type Wet = { rings: number; fish: boolean; rock: number; crown: number; trail: number }
+  type Rain = { __wet: Wet; __sky?: Record<string, unknown> | undefined; __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean; scene: () => string; jumpTo: (n: string) => Promise<boolean> } }
+  const wet = () => page.evaluate(() => ({ ...(window as unknown as Rain).__wet }))
+  // Half a minute into the marine layer the drizzle is at its hardest, and it carries to Reflection Lake.
+  const problems = await open(page, '/?rain=40')
+  await page.evaluate(() => (window as unknown as Rain).__api.showEvent('calm'))
+  await expect.poll(async () => (await wet()).rings, { timeout: 10_000 }).toBeGreaterThan(0)
+  expect((await wet()).fish).toBe(false)
+  // The sky clears: no rings, and the fish may jump again.
+  await page.evaluate(() => (window as unknown as Rain).__api.trigger('clear'))
+  await expect.poll(async () => (await wet()).rings, { timeout: 5_000 }).toBe(0)
+  expect((await wet()).fish).toBe(true)
+  // At the lakeside, soaked: every boulder is dark to its crown, and the trail is dark.
+  await page.evaluate(() => (window as unknown as Rain).__api.jumpTo('lakeside'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Rain).__api.scene()), { timeout: 15_000 }).toBe('lakeside')
+  await page.evaluate(() => { (window as unknown as Rain).__sky = { wet: 1, s: 70 } })
+  await expect.poll(async () => (await wet()).crown, { timeout: 5_000 }).toBeGreaterThan(0)
+  const soaked = await wet()
+  expect(soaked.trail).toBeGreaterThan(0)
+  // Half dry: the crowns are dry and the feet still dark, and less of the trail is dark.
+  await page.evaluate(() => { (window as unknown as Rain).__sky = { wet: 0.4, s: 105 } })
+  await expect.poll(async () => (await wet()).crown, { timeout: 5_000 }).toBe(0)
+  const half = await wet()
+  expect(half.rock).toBeGreaterThan(0)
+  expect(half.rock).toBeLessThan(soaked.rock)
+  expect(half.trail).toBeLessThan(soaked.trail)
+  // Dry again.
+  await page.evaluate(() => { (window as unknown as Rain).__sky = { wet: 0, s: 130 } })
+  await expect.poll(async () => { const w = await wet(); return w.rock + w.trail }, { timeout: 5_000 }).toBe(0)
+  await page.evaluate(() => { (window as unknown as Rain).__sky = undefined })
+  expect(problems).toEqual([])
+})
+
+// Round 8, H15: the mountain's clock runs in every scene, so the summit squall comes round while the map is
+// not on screen and a high scene is snowed on. And the lakeside sounds of rain while it drizzles there.
+test('the squall comes round off the map, and the lakeside sounds of rain when it drizzles', async ({ page }) => {
+  type High = { __sky?: Record<string, unknown> | undefined; __rain: () => number; __api: { skyNow: () => string[]; scene: () => string; trigger: (name: string) => boolean; jumpTo: (n: string) => Promise<boolean>; setSpeed: (k: number) => void; speeds: number[] } }
+  const problems = await open(page, '/')
+  // Every face of Mount Monolith slides, which makes the squall due 60 to 120 seconds later. He goes to base
+  // camp at once, and time runs at its fastest.
+  for (const face of ['ava0', 'ava1', 'ava2']) expect(await page.evaluate((f) => (window as unknown as High).__api.trigger(f), face), face).toBe(true)
+  expect(await page.evaluate(() => (window as unknown as High).__api.jumpTo('camp'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as High).__api.scene()), { timeout: 15_000 }).toBe('camp')
+  expect(await page.evaluate(() => (window as unknown as High).__api.skyNow())).not.toContain('squall')
+  await page.evaluate(() => { const a = (window as unknown as High).__api; a.setSpeed(Math.max(...a.speeds)) })
+  await expect.poll(() => page.evaluate(() => (window as unknown as High).__api.skyNow().includes('squall')), { timeout: 45_000 }).toBe(true)
+  expect(await page.evaluate(() => (window as unknown as High).__api.scene())).toBe('camp')
+  await page.evaluate(() => (window as unknown as High).__api.setSpeed(1))
+  // Rain is heard at the lakeside and nowhere else, as loud as it is heavy, and it stops with the rain.
+  const rain = (k: number) => page.evaluate((v) => { (window as unknown as High).__sky = { rain: v } }, k)
+  const heard = () => page.evaluate(() => (window as unknown as High).__rain())
+  await rain(1)
+  await page.waitForTimeout(500)
+  expect(await heard()).toBe(0)
+  expect(await page.evaluate(() => (window as unknown as High).__api.jumpTo('lakeside'))).toBe(true)
+  await expect.poll(heard, { timeout: 15_000 }).toBe(1)
+  await rain(0.4)
+  await expect.poll(heard, { timeout: 5_000 }).toBeCloseTo(0.4, 1)
+  await rain(0)
+  await expect.poll(heard, { timeout: 5_000 }).toBe(0)
+  await page.evaluate(() => { (window as unknown as High).__sky = undefined })
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: each side scene draws the weather it is given (ENGINE.md, Weather: every side scene reads the sky
+// from env.sky and shows it, the forest its own rain and fog). window.__weather counts what the helpers in
+// weather.js (and the forest's own) drew in the last frame. Each scene is given a clear sky and then one kind of
+// weather at full strength: that kind is drawn, and with it gone nothing of it is. Which kinds each scene shows is
+// in its own code: the walk to camp and camp have the Spires' snow banner and cloud shadows, the wall the squall's
+// snow, the lakes the marine layer.
+type Drawn = { rain: number; fog: number; snow: number; banner: number; shade: number }
+type Given = { __weather: Drawn; __sky?: Record<string, unknown> | undefined; __api: { jumpTo: (n: string) => Promise<boolean>; scene: () => string; setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> } }
+const SHOWS: [string, (keyof Drawn)[]][] = [
+  ['forest', ['rain', 'fog']],
+  ['lakeside', ['rain', 'fog', 'shade']],
+  ['larches', ['shade']],
+  ['wall', ['snow']],
+  ['approach', ['fog', 'snow', 'banner', 'shade']],
+  ['camp', ['snow', 'banner', 'shade']],
+  ['climb', ['snow', 'banner']],
+]
+// The climb is spire:tks, low down: Bluebird's starts in a storm of its own, and a climb's own weather keeps the
+// world's away while it lasts.
+test('each side scene draws the weather it is given, and none when the sky is clear', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?arrive=0')
+  const give = (kind: string) => page.evaluate((k) => {
+    // A clear sky with no gust and no cloud's shadow, and the one kind asked for at full strength.
+    const sky: Record<string, unknown> = { rain: 0, deck: 0, fog: 0, wet: 0, snow: 0, banner: 0, gust: () => null, shade: () => null }
+    if (k === 'fog') { sky.deck = 1; sky.fog = 1 } else if (k === 'shade') sky.shade = () => 0; else if (k !== 'none') sky[k] = 1
+    ;(window as unknown as Given).__sky = sky
+  }, kind)
+  const drawn = (kind: keyof Drawn) => page.evaluate((k) => (window as unknown as Given).__weather[k], kind)
+  for (const [scene, kinds] of SHOWS) {
+    if (scene === 'climb') await page.evaluate(async () => { const a = (window as unknown as Given).__api; await a.setRoute('spire:tks'); await a.scrub(0.1) })
+    else expect(await page.evaluate((n) => (window as unknown as Given).__api.jumpTo(n), scene), scene).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Given).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    for (const kind of kinds) {
+      await give(kind)
+      await expect.poll(() => drawn(kind), { timeout: 5_000, message: `${kind} in ${scene}` }).toBeGreaterThan(0)
+      await give('none')
+      await expect.poll(() => drawn(kind), { timeout: 5_000, message: `no ${kind} in ${scene} under a clear sky` }).toBe(0)
+    }
+  }
+  await page.evaluate(() => { (window as unknown as Given).__sky = undefined })
+  expect(problems).toEqual([])
+})
+
+// Round 8, K5: rain shows on what it falls on, and the map's ground and rock go a step darker while it is wet
+// (ENGINE.md, Weather: the map's wet copy of the ground, west of where the marine layer came in). rain=95 opens the
+// page some 85 seconds into the layer's round: the drizzle is over and the deck gone, and the ground is still wet.
+// The fog left in the trees, the trees and the animals are switched off (the Mist, Trees and Animals layers, as the
+// debug panel does it), so little but the ground can differ.
+// The view is sent to where the rain comes in, and the west half of the frame is copied while wet and again once
+// Clear sky has dried it: far more of its pixels are darker wet than are lighter (a tree's sway goes both ways).
+test('the map\'s ground is a step darker while it is wet', async ({ page }) => {
+  type Wet = { __api: { showPlace: (keys: string[]) => boolean; trigger: (id: string) => boolean; skyNow: () => string[] }; __info: { o: { x: number; y: number }; VW: number; VH: number } }
+  type Held = { __wetFrame?: Uint8ClampedArray }
+  const problems = await open(page, '/?arrive=0&rain=95')
+  await page.evaluate(async (path) => { const { DEBUG } = (await import(path)) as { DEBUG: Record<string, unknown> }; DEBUG.mist = false; DEBUG.trees = false; DEBUG.animals = false }, `${new URL('/core.js', page.url()).href}`)
+  expect(await page.evaluate(() => (window as unknown as Wet).__api.skyNow())).not.toContain('drizzle')
+  expect(await page.evaluate(() => (window as unknown as Wet).__api.showPlace(['rain']))).toBe(true)
+  const view = () => page.evaluate(() => JSON.stringify((window as unknown as Wet).__info.o))
+  await expect.poll(async () => { const a = await view(); await page.waitForTimeout(500); return a === (await view()) }, { timeout: 10_000 }).toBe(true)
+  // The west half of the frame, from a copy of it: kept in the page while wet, and compared with it once dry.
+  const frame = (keep: boolean) => page.evaluate((k) => {
+    const c = document.querySelector('#c') as HTMLCanvasElement, v = (window as unknown as Wet).__info, w = v.VW >> 1
+    const copy = document.createElement('canvas'); copy.width = w; copy.height = v.VH
+    const g = copy.getContext('2d') as CanvasRenderingContext2D
+    g.drawImage(c, 0, 0, w, v.VH, 0, 0, w, v.VH)
+    const d = g.getImageData(0, 0, w, v.VH).data, held = window as unknown as Held
+    if (k) { held.__wetFrame = d; return { darker: 0, lighter: 0 } }
+    const was = held.__wetFrame ?? d
+    let darker = 0, lighter = 0
+    for (let j = 0; j < d.length; j += 4) { const e = ((was[j] ?? 0) + (was[j + 1] ?? 0) + (was[j + 2] ?? 0)) - ((d[j] ?? 0) + (d[j + 1] ?? 0) + (d[j + 2] ?? 0)); if (e < -15) darker++; else if (e > 15) lighter++ }
+    return { darker, lighter }
+  }, keep)
+  await frame(true)
+  expect(await page.evaluate(() => (window as unknown as Wet).__api.trigger('clear'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Wet).__api.skyNow()), { timeout: 5_000 }).toEqual(['clear'])
+  await page.waitForTimeout(500)
+  const { darker, lighter } = await frame(false)
+  expect(darker, `pixels darker wet than dry (${darker}) against lighter (${lighter})`).toBeGreaterThan(Math.max(2000, lighter * 4))
+  expect(problems).toEqual([])
+})

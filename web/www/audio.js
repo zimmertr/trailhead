@@ -114,6 +114,10 @@ export function makeAudio() {
   // The music follows the place unless the visitor has picked a track by hand, and a pick is kept between visits.
   try { muted = localStorage.getItem('trailhead.muted') === '1'; const own = localStorage.getItem('trailhead.track'); if (own != null && TRACKS[+own]) { auto = false; cur = +own; } const v = localStorage.getItem('trailhead.set'); if (v != null && SETS[+v]) set = ownSet = +v; } catch { /* private window */ }
 
+  // For the browser suite (round 8, K5): the last 50 effects asked for, sound on or off, and how loud the music was
+  // (its gain) at the moment the tune or the set last changed, which a fade brings near 0 first.
+  const ASKED = []; let lowAt = null; if (typeof window !== 'undefined') window.__sfx = ASKED;
+
   // held: the sound was running when the page went out of sight, and is waiting for it to come back.
   let held = false;
   // A resume or suspend still waiting when the visitor leaves the page is refused (Firefox says "Navigated away
@@ -157,7 +161,7 @@ export function makeAudio() {
     if (!ctx) { cur = i; set = wantSet(); return; }
     const first = swap == null; swap = i; if (!first) return;
     music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(0.0001, ctx.currentTime, quick ? 0.06 : 0.3);
-    setTimeout(() => { if (swap !== cur) step = 0; cur = swap; swap = null; set = wantSet(); trimTo(); if (out.onchange) out.onchange(); nextAt = Math.max(nextAt, ctx.currentTime + 0.05); music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(level, ctx.currentTime, quick ? 0.12 : 0.5); }, quick ? 220 : 1100);
+    setTimeout(() => { if (swap !== cur) step = 0; lowAt = music.gain.value; cur = swap; swap = null; set = wantSet(); trimTo(); if (out.onchange) out.onchange(); nextAt = Math.max(nextAt, ctx.currentTime + 0.05); music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(level, ctx.currentTime, quick ? 0.12 : 0.5); }, quick ? 220 : 1100);
   }
   // One note: a square, pulse or triangle wave with a quick attack and a falling tail.
   function tone(out, type, f0, t, dur, vol, f1) {
@@ -349,7 +353,8 @@ export function makeAudio() {
 
   const out = {
     start,
-    sfx(name) { if (!ctx || muted || !FX[name]) return; try { FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } },
+    // A name with no effect is an effect that has gone silent, so it says so, and the browser suite fails on that.
+    sfx(name) { ASKED.push(name); if (ASKED.length > 50) ASKED.shift(); if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted) return; try { FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } },
     ambience,
     // Rain on the lake (round 8, H15): a soft hiss with a lower patter under it, as loud as the drizzle is
     // heavy (k, 0 to 1). It is built the first time it rains with the sound on, and is silent between showers.
@@ -374,8 +379,9 @@ export function makeAudio() {
     pick(k) { if (k < 0) { auto = true; fadeTo(PLACES[place][0], true); } else { auto = false; if (k !== (swap == null ? cur : swap)) fadeTo(k, true); } try { if (auto) localStorage.removeItem('trailhead.track'); else localStorage.setItem('trailhead.track', String(k)); } catch { /* private window */ } },
     // The track that Auto plays in the place he is in now.
     autoTrack: () => TRACKS[PLACES[place][0]].name,
-    // The set that is playing, whether the style is on Auto, and the set Auto plays in this place.
-    set: () => ({ index: set, name: SETS[set].name, count: SETS.length, auto: ownSet == null, autoName: SETS[autoSet()].name }),
+    // The set that is playing, whether the style is on Auto, and the set Auto plays in this place. lowAt is for
+    // the browser suite: the music's gain when the tune or the set last changed (null before the first change).
+    set: () => ({ index: set, name: SETS[set].name, count: SETS.length, auto: ownSet == null, autoName: SETS[autoSet()].name, lowAt }),
     // The debug menu's sound test (P3): every effect by its name here, every tune's two parts on their own,
     // and every place's background sound.
     fxNames: () => Object.keys(FX),

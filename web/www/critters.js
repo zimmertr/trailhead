@@ -1,11 +1,12 @@
 // The animals of the world map and the water that moves: herds that graze and wander, a moose and its calf, bears with cubs, squirrels
 // and chipmunks that dart, marmots that sit up and whistle, birds that circle, a whale, jellyfish, the
 // ferry, the mist, and the swells and the wash on the beach. The world scene draws them; so does the block-in page, at time 0.
-import { TAU, clamp, lerp, smooth, frac, hash, vnoise, bayer, rng, R, INK, SHADE, KIND, RAMP_OF, BM, outline, litBack, thick, pick, veilTable, DEBUG, saw } from './core.js';
+import { TAU, clamp, lerp, smooth, frac, hash, vnoise, bayer, rng, R, INK, SHADE, KIND, RAMP_OF, BM, outline, litBack, thick, pick, veilTable, DEBUG, saw, whenIdle } from './core.js';
 import { makeElk, makeMoose } from './sprites.js';
 import { ell, goat, marmot, speck } from './fauna.js';
 import { NW, NH } from './land.js';
 import { makeCollide } from './collide.js';
+import { callMarks, CALL as CALL_LEN } from './calls.js';
 import { inClear } from './events.js';
 import { NAMES } from './content.js';
 
@@ -207,9 +208,9 @@ export function makeCritters(W, opts = {}) {
   const jellyAt = (k, t) => { const J = JELLY[k]; if (!J) return null; const e = ebbAt(t) / EBB, x = lerp(J.hi[0], J.lo[0], e) + 5 * Math.sin(t * 0.05 + k * 2), y = lerp(J.hi[1], J.lo[1], e) + 2.5 * Math.sin(t * 0.07 + k); return col.canBe('floater', x, y, t, 2) ? [x, y] : null; };
   const onSea = (x, y) => onSeaAt(x, y);
   // The map animals the debug menu can place (C4), and the homes each one's own rule chose for it (habitat in land.js).
-  const SPAWN = ['elk', 'moose', 'goat', 'sheep', 'bear', 'marmot', 'squirrel', 'eagle', 'osprey'];
+  const SPAWN = ['elk', 'moose', 'goat', 'sheep', 'bear', 'marmot', 'squirrel', 'eagle', 'osprey', 'shore'];
   // A band of sheep's home is where its first ram stands; the bears' first home is the clearing's family's.
-  const homesOf = k => k === 'eagle' ? TOPS.map(p => [p.x, p.s.y]) : k === 'osprey' ? (OSPREY ? OSPREY.dives : []) : k === 'bear' ? [...(spots.bearHome ? [spots.bearHome.slice(0, 2)] : []), ...(HOMES.bear || [])] : k === 'sheep' ? (HOMES.sheep || []).map(b => b[0].slice(0, 2)) : (HOMES[k] || []).map(h => h.slice(0, 2));
+  const homesOf = k => k === 'shore' ? SHORE.map(h => [h.x, h.y]) : k === 'eagle' ? TOPS.map(p => [p.x, p.s.y]) : k === 'osprey' ? (OSPREY ? OSPREY.dives : []) : k === 'bear' ? [...(spots.bearHome ? [spots.bearHome.slice(0, 2)] : []), ...(HOMES.bear || [])] : k === 'sheep' ? (HOMES.sheep || []).map(b => b[0].slice(0, 2)) : (HOMES[k] || []).map(h => h.slice(0, 2));
   // Where the trees stand, so a wandering animal goes round them, and the ground just behind anything
   // tall (a tree, a snag, a big rock), where it would stand hidden.
   const CELL = 8, GW = Math.ceil(NW / CELL), GH = Math.ceil(NH / CELL), wood = new Uint8Array(GW * GH), bole = new Uint8Array(GW * GH), hid = new Uint8Array(GW * GH);
@@ -411,6 +412,9 @@ export function makeCritters(W, opts = {}) {
   };
   let part = null; const NO_HOUR = {};
   const hourOf = a => { const H = HOURS[a.critter]; return (part && H && H[part]) || NO_HOUR; };
+  // How the hour leans on an animal's next choice: the chance it takes up one of its acts at all (often), and its
+  // acts with how many times as likely each is (more). The choice and the browser suite's weights() both use these.
+  const leanP = hr => 0.3 * (hr.often || 1), leanActs = (a, hr) => { const own = a.does.filter(n => ACTS[n]); return { own, wt: own.map(n => (hr.more && hr.more[n]) || 1) }; };
   const wetG = (x, y) => x > 1 && y > 1 && x < NW - 2 && y < NH - 2 && WET.includes(RAMP_OF[g[Math.round(y) * NW + Math.round(x)]]);
   // A way on foot from a spot to the nearest place that will do (goal), round whatever stands between: over
   // the animals' own grid of 8-pixel cells, from the middle of one to the middle of the next where a straight
@@ -445,6 +449,21 @@ export function makeCritters(W, opts = {}) {
     else { const P = placeOf(L, name); if (P) { const sx = P.to[0] + hx - lx, sy = P.to[1] + hy - ly;
       route = routeFind(hx, hy, (x, y) => Math.hypot(x - sx, y - sy) < 24 ? clear(okIn(a, x, y)) : null); } }
     return (a.places[name] = route ? { to: route[route.length - 1], route } : null); };
+  // The places for the hour are worked out ahead (round 8, K2: each is a search of up to about 3,400 cells, and every
+  // herd's were made in the frame the part of the day changed). That is done while the browser is idle once the map
+  // is made, and again after the debug panel makes or moves a group, one animal at a time in the order the change of
+  // hour goes through them, so each finds the place it would have found then. The change of hour reads them, and
+  // works out itself only what the idle time has not reached (a page opened at that hour, in its first frame).
+  let placing = false;
+  const placeAhead = () => { if (placing) return; placing = true;
+    whenIdle(dl => { placing = false; let done = 0;
+      for (const a of items) { const H = HOURS[a.critter]; if (!H || !a.ok || !a.walker || a.mum) continue;
+        for (const h of Object.values(H)) if (h.at && !(a.places && h.at in a.places)) { if (done++ && dl.timeRemaining() < 3) { placeAhead(); return; } placeOf(a, h.at); } } }); };
+  placeAhead();
+  // A mother the hour puts at its place at once (a page opened at that hour) takes her young with her, each to
+  // ground of its own beside her where it stood beside her at home (round 8, K2); after that they follow her as always.
+  const youngWith = a => { const [hx, hy] = a.away.home;
+    for (const b of items) if (b.mum === a) { const [x, y] = settle(b.ok || a.ok, a.hx + clamp(b.fx - hx, -18, 18), a.hy + clamp(b.fy - hy, -10, 10)); b.fx = b.tx = b.x = x; b.fy = b.ty = b.y = y; b.path = null; b.homing = false; } };
   // The part of the day has changed (or the page has just opened, first): each animal takes up what its row says.
   const byHour = (a, t, first) => { const h = hourOf(a);
     if (h.roam) { if (a.r0 == null) a.r0 = a.r; a.r = a.r0 * h.roam; } else if (a.r0 != null) { a.r = a.r0; a.r0 = null; }
@@ -453,7 +472,7 @@ export function makeCritters(W, opts = {}) {
     if (P && !a.away) { a.away = { home: [a.hx, a.hy], route: P.route }; [a.hx, a.hy] = P.to; a.path = P.route.slice(1); a.homing = true; a.tries = 0; }
     else if (!P && a.away) { [a.hx, a.hy] = a.away.home; a.path = [...a.away.route].reverse().slice(1).concat([a.away.home]); a.away = null; a.homing = true; a.tries = 0; }
     // The page opened at this hour, so it is there already. After that it walks.
-    if (first && P && a.walker) { a.fx = a.tx = a.hx; a.fy = a.ty = a.hy; a.x = Math.round(a.hx); a.y = Math.round(a.hy); a.homing = false; a.path = null; }
+    if (first && P && a.walker) { a.fx = a.tx = a.hx; a.fy = a.ty = a.hy; a.x = Math.round(a.hx); a.y = Math.round(a.hy); a.homing = false; a.path = null; youngWith(a); }
     // They do not all go down at once.
     a.abed = h.gone ? t + (first ? 0 : 2 + 9 * hash(a.hx, a.hy, 6601)) : null; };
   const act = (a, name, t) => { const A = ACTS[name]; a.st = 'act'; a.act = name; a.t0 = t; a.until = t + A.dur[0] + rand() * (A.dur[1] - A.dur[0]); a.goal = null; a.push = 0; a.bm = a.f[name][0]; if (A.sound) a.say = A.sound; };
@@ -566,7 +585,7 @@ export function makeCritters(W, opts = {}) {
     // Now and then one of its acts, in place of grazing on or wandering off.
     // Which one leans on the hour (H1): an act its row names for this part of the day comes up that many times as often.
     const hr = hourOf(a);
-    if (!lag && a.does && rand() < 0.3 * (hr.often || 1)) { const own = a.does.filter(n => ACTS[n]), wt = own.map(n => (hr.more && hr.more[n]) || 1); let pick = rand() * wt.reduce((s, v) => s + v, 0), k = 0; while (k < own.length - 1 && pick >= wt[k]) pick -= wt[k++]; if (own.length && begin(a, own[k], t)) return; }
+    if (!lag && a.does && rand() < leanP(hr)) { const { own, wt } = leanActs(a, hr); let pick = rand() * wt.reduce((s, v) => s + v, 0), k = 0; while (k < own.length - 1 && pick >= wt[k]) pick -= wt[k++]; if (own.length && begin(a, own[k], t)) return; }
     const roll = lag ? 0 : rand();
     if (roll < (a.roam || 0.25)) {
       // A kid keeps near its mother, or near where she is walking to; everyone else keeps near home.
@@ -1133,7 +1152,7 @@ export function makeCritters(W, opts = {}) {
     return col.canBe('swimmer', x, y, t, 4) ? [x, y] : null; };
   const podNow = [];   // what each orca in the view is at, for the checks
   function orcas(scr, ox, oy, t) {
-    seen.orca.length = 0; podNow.length = 0;
+    seen.orca.length = 0; podNow.length = 0; calfSeen = null;
     const T = t + orcaAhead - ORCA.first, n = Math.floor(T / ORCA.slot), s = T - n * ORCA.slot; if (T < 0 || s > ORCA.dur) return;
     // As the tide goes out the pod keeps the same depth under it, so its lanes move out with the water (T15).
     POD.forEach((o, i) => {
@@ -1162,6 +1181,39 @@ export function makeCritters(W, opts = {}) {
       // A blow as it comes up, now and then.
       if (q < 0.45 && (kind || hash(Math.floor(s / 4.2), i, 6302) < 0.35)) { const k = q / 0.45, hgt = Math.round(3 + 4 * k); for (let j = 0; j < hgt; j++) { if (k > 0.6 && (j + Math.floor(t * 8)) % 2) continue; const sp = j > hgt - 3 ? 1 : 0; scr.set(x + 3 - sp, y - 3 - j, R.white[1]); if (sp) scr.set(x + 3 + sp, y - 3 - j, R.white[1]); } }
     });
+    calf(scr, ox, oy, t, s);
+  }
+  // The calf (round 8, L15): a small fifth orca at its mother's side, the cow farthest out (POD[1]), a little
+  // behind her in her lane (about six pixels, so the two read apart) and a few pixels farther out to sea, so it is
+  // always in water as deep as hers or deeper.
+  // It comes up in a rhythm of its own, about twice as often as she does, and does nothing else: no breach, no
+  // tail slap, no spyhop with the grown ones. Where no open water is beside her it is not drawn.
+  const MUM = 1, CALF_OUT = [4, 6, 2], CALF_LAG = 0.9;
+  let calfSeen = null;
+  const calfAt = (s, t) => { const p = orcaAt(MUM, s - CALF_LAG, t); if (!p) return null; for (const d of CALF_OUT) if (col.canBe('swimmer', p[0] - d, p[1], t, 4)) return [p[0] - d, p[1]]; return null; };
+  function calf(scr, ox, oy, t, s) {
+    const at = calfAt(s, t); if (!at) return;
+    const x = Math.round(at[0]) - ox, y = Math.round(at[1]) - oy; if (x < -12 || x > scr.VW + 12 || y < -12 || y > scr.VH + 4) return;
+    const q = frac(s / 2.3 + 0.6) / 0.55; if (q >= 1) return; const h = Math.sin(Math.PI * q);
+    calfBack(scr, x, y, h, t);
+    if (h > 0.3) { calfSeen = [x, y]; if (inClear(scr, x, y)) saw('orca'); }
+    // A small blow, now and then, as it comes up.
+    if (q < 0.4 && hash(Math.floor(s / 2.3), 5, 6302) < 0.3) for (let j = 0; j < Math.round(2 + 3 * q / 0.4); j++) if (q < 0.25 || (j + Math.floor(t * 8)) % 2) scr.set(x + 2, y - 2 - j, R.white[1]);
+  }
+  // Its back (drawn without a picture): as a grown one's (orcaBack) at about three fifths the length and two
+  // thirds the height, with a small curved fin. A young orca's white is peach, so the eye patch at the head and
+  // the flank patch low behind the fin are the skin ramp's palest steps.
+  function calfBack(scr, x, y, h, t) {
+    const N = R.navy, top = dx => Math.round(h * 2.4 * (1 - (dx / 5.6) ** 2));
+    for (let dx = -5; dx <= 5; dx++) { const tp = top(dx); for (let j = 1; j <= tp; j++) {
+      let c = j === tp ? (dx < 1 ? N[2] : INK) : N[0];
+      if (h > 0.6 && (dx === 3 || dx === 4) && j === 1) c = R.skin[2];
+      if (h > 0.7 && (dx === -2 || dx === -3) && j === 1) c = R.skin[1];
+      scr.set(x + dx, y - j, c); } }
+    const fh = Math.round(3 * h), base = y - top(0);
+    for (let j = 1; j <= fh; j++) scr.set(x - (j === fh && fh > 2 ? 1 : 0), base - j, j === fh ? INK : N[1]);
+    const beat = Math.floor(t * 6);
+    for (let dx = -7; dx <= 7; dx++) if (Math.abs(dx) > 4 - h * 2 && hash(dx, beat + 41, 6303) < 0.5) scr.set(x + dx, y, R.white[1]);
   }
   // Clear of the water (round 8, D2, after pictures of orcas breaching and porpoising): the whale comes out,
   // goes over in an arc and back in head first, drawn along the arc it travels. u: 0 as the head leaves the
@@ -1272,6 +1324,89 @@ export function makeCritters(W, opts = {}) {
     return { s, pools: list.map(p => basin(p.x, p.y, p.rx, p.ry, p.life)) }; }).filter(P => P.pools.length >= 2 || P.pools.some(p => p.life === 3));
   const FIND = (() => { for (const P of pools) { const p = P.pools.find(q => q.life === 3); if (p) return { P, p }; } return null; })();
 
+  // ---- the shorebirds on the low-tide flats (round 8, L16) ----
+  // Scenery that lives: they feed on the flat the low water bares, beside the tide pools and along the edges of
+  // the rivers' channels on the sand, and nowhere else. They answer no click, count on no board and have no name
+  // (TJ). Their homes are found from the pools and the channels (each group of pools is one home, and each run of
+  // channel edge another), so they move with the land. They fly in as the water draws back past four fifths of the
+  // way out and are off again as it turns, before it reaches the sand they were on. Sandpipers run along a
+  // channel's edge and peck; at the pools a pair of oystercatchers walks the rims and probes.
+  const WADE = EBB * 0.8, WING = 2.5;
+  // When, in the tide's 100 s, the water passes a level on its way out (sIn) and on its way back in (sOut).
+  const when = lvl => { let a = 44, b = 60; for (let s = 8; s <= 44; s += 0.05) if (EBB * smooth(8, 44, s) >= lvl) { a = s; break; } for (let s = 60; s <= 96; s += 0.05) if (EBB * smooth(96, 60, s) < lvl) { b = s; break; } return [a, b]; };
+  // A spot a bird may feed on: sand bared while they are there, with room to spare, off a stack's foot and out of the pools.
+  const inPool = (x, y) => pools.some(P => P.pools.some(p => Math.abs(x - p.x) <= p.rx + 3 && Math.abs(y - p.y) <= p.ry + 2));
+  const feedOk = (x, y) => col.canBe('wader', x, y, { ebb: WADE }, 2) && !inPool(x, y);
+  const SHORE = (() => { const out = [];
+    // Round each pool's rim, a little way out from the water.
+    for (const P of pools) { const spots = [];
+      for (const p of P.pools) for (let a = 0; a < 10; a++) { const an = a / 10 * TAU + p.x, x = Math.round(p.x + Math.cos(an) * (p.rx + 5)), y = Math.round(p.y + Math.sin(an) * (p.ry + 3)); if (feedOk(x, y) && !spots.some(([u, v]) => Math.abs(u - x) < 3 && Math.abs(v - y) < 2)) spots.push([x, y]); }
+      if (spots.length >= 4) out.push({ pool: true, spots, cs: P.s.cs }); }
+    // The channels' edges: wet sand right beside the river's water, a spot every few pixels, gathered into runs.
+    const edge = [];
+    for (let j = 0; j < CHAN.length; j++) { if (CHAN[j] !== 1) continue; const x = j % SEA.w, y = SEA.y0 + ((j / SEA.w) | 0);
+      if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => CHAN[j + a + b * SEA.w] === 2) || !feedOk(x, y) || edge.some(([u, v]) => Math.hypot(u - x, v - y) < 4)) continue;
+      edge.push([x, y]); }
+    const runs = []; for (const p of edge) { const near = runs.filter(r => r.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 12)); if (!near.length) runs.push([p]); else { near[0].push(p); for (const r of near.slice(1)) { near[0].push(...r); runs.splice(runs.indexOf(r), 1); } } }
+    for (const r of runs) if (r.length >= 5) out.push({ pool: false, spots: r.slice(0, 16) });
+    // The birds at the pools go as the water starts over the pools' rims (tidePools shows them from 9 above their stack),
+    // which is before four fifths for the stack farther out.
+    for (const h of out) [h.sIn, h.sOut] = when(h.pool ? Math.max(WADE, h.cs + 11) : WADE);
+    for (const h of out) { h.x = Math.round(h.spots.reduce((a, p) => a + p[0], 0) / h.spots.length); h.y = Math.round(h.spots.reduce((a, p) => a + p[1], 0) / h.spots.length); h.birds = []; }
+    return out; })();
+  // Drawn without pictures, lit from the upper left. A sandpiper, 6 by 4: a grey-brown back, a white breast, a short
+  // black bill and dark legs; and pecking, its head down to the sand. An oystercatcher, 10 by 5: black, a long
+  // orange bill, a red eye and pink legs; and probing, its bill in the sand. Each faces east and is turned to go west.
+  const WADERS = (() => { const P = { g: R.ash[2], G: R.ash[1], w: R.white[1], b: INK, l: R.fur[1], K: R.fur[0], k: R.fur[2], e: R.red[1], O: R.blaze[2], o: R.blaze[1], p: R.pink[1] };
+    const bm = (rows, oy) => { const b = new BM(rows[0].length, rows.length); b.ox = rows[0].length >> 1; b.oy = oy; rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P[ch]) b.set(x, y, P[ch]); })); return b; };
+    return { sand: { stand: bm(['...gg.', 'gGGgwb', '.Gwww.', '..l.l.'], 3), peck: bm(['......', 'gGgg..', '.GwwGg', '..l..b'], 3) },
+      oyster: { stand: bm(['.....kk...', '.....KeOOo', 'kkKKKKK...', '.KKKKK....', '..p.p.....'], 4), peck: bm(['..........', 'kkkkK.....', '.KKKKKKk..', '.KKKKKKKeO', '..p.p....o'], 4) } }; })();
+  // Who lives where this visit: each home has its birds on some visits, by the visit's dice, and always at least one
+  // home; homes=0 puts them on every home.
+  const flock = h => { if (h.birds.length) return; const n = h.pool ? 2 : Math.min(h.spots.length - 2, 5 + Math.floor(hash(h.x, h.y, 6401) * 3));
+    for (let k = 0; k < n; k++) { const [x, y] = h.spots[Math.floor(k * h.spots.length / n)]; h.birds.push({ k, kind: h.pool ? 'oyster' : 'sand', col: 'wader', f: WADERS[h.pool ? 'oyster' : 'sand'], x, y, tx: x, ty: y, st: 'peck', until: 0, dir: 1, late: 0.8 * hash(k, h.x, 6402) }); } };
+  { const dice = draw === Math.random ? Math.random : draw ? rng(9100 + homesSeed) : null, on = SHORE.filter(() => !dice || dice() < 0.6); for (const h of on.length ? on : SHORE.slice(0, 1)) flock(h); }
+  const tideS = t => ((t + tideAhead) % TIDE + TIDE) % TIDE;
+  // A free spot near it to run to: open sand no other bird of its home stands on or is going to.
+  const nextSpot = (h, b) => { const reach = b.kind === 'sand' ? 14 : 12, gap = b.kind === 'sand' ? 5 : 11, free = h.spots.filter(([x, y]) => Math.hypot(x - b.x, y - b.y) < reach && Math.hypot(x - b.x, y - b.y) > 1.5 && h.birds.every(o => o === b || (Math.hypot(o.tx - x, o.ty - y) > gap && Math.hypot(o.x - x, o.y - y) > gap)));
+    return free.length ? free[Math.floor(wrand() * free.length)] : null; };
+  // Dice of their own, so the other animals do what they did before the birds came.
+  const wrand = rng(6403);
+  // It runs round another bird of its home, never through it: a step that would bring it within 3 of one is not taken.
+  const clearOf = (h, b, x, y) => h.birds.every(o => o === b || Math.hypot(o.x - x, o.y - y) > 3 || Math.hypot(o.x - x, o.y - y) > Math.hypot(o.x - b.x, o.y - b.y));
+  let shoreT = null;
+  function shorebirds(scr, ox, oy, t) {
+    const dt = shoreT == null ? 0 : Math.max(0, Math.min(0.1, t - shoreT)); shoreT = t;
+    const s = tideS(t);
+    for (const h of SHORE) { if (!h.birds.length || s < h.sIn || s > h.sOut + WING + 1 || h.x - ox < -80 || h.x - ox > scr.VW + 30 || h.y - oy < -50 || h.y - oy > scr.VH + 20) continue;
+      for (const b of h.birds) {
+        const qi = (s - h.sIn - b.late) / WING, qo = (s - h.sOut - b.late) / WING, F = b.f;
+        if (qi < 0 || qo >= 1) continue;
+        // In from the sea and down onto its spot, or up and away to the west.
+        if (qi < 1 || qo >= 0) { const q = qi < 1 ? 1 - qi : qo, e = q * q, x = Math.round(b.x - 56 * e) - ox, y = Math.round(b.y - 6 * e - 30 * e) - oy; waderFlying(scr, x, y, b.kind, t + b.k * 0.3); continue; }
+        if (b.st === 'run') { const dx = b.tx - b.x, dy = b.ty - b.y, far = Math.hypot(dx, dy), v = Math.min(far, (b.kind === 'sand' ? 14 : 4) * dt), nx = b.x + dx / (far || 1) * v, ny = b.y + dy / (far || 1) * v;
+          if (far < 0.5) { b.st = 'peck'; b.until = t + (b.kind === 'sand' ? 0.5 + wrand() : 1 + 2 * wrand()); }
+          else if (col.canBe('wader', nx, ny, t, 1) && clearOf(h, b, nx, ny)) { b.x = nx; b.y = ny; if (Math.abs(dx) > 0.3) b.dir = dx < 0 ? -1 : 1; } else { b.st = 'peck'; b.until = t + 0.3; } }
+        else if (t >= b.until) { const p = nextSpot(h, b); if (p) { [b.tx, b.ty] = p; b.st = 'run'; } else b.until = t + 0.6; }
+        // A sandpiper's bill goes down and up as it feeds; an oystercatcher's stays in the sand a while.
+        const down = b.st !== 'run' && (b.kind === 'sand' ? frac(t * 2.2 + b.k * 0.37) < 0.5 : frac(t * 0.6 + b.k * 0.5) < 0.6);
+        const walk = b.st === 'run' && (Math.floor(t * (b.kind === 'sand' ? 14 : 6)) & 1);
+        scr.put(down ? F.peck : F.stand, Math.round(b.x) - ox, Math.round(b.y) - oy - (walk ? 1 : 0), b.dir < 0);
+      }
+    }
+  }
+  // In the air: wings out to each side, up on one beat and down on the next. A sandpiper's grey with the white bar
+  // along them, an oystercatcher's black with its white bar.
+  function waderFlying(scr, x, y, kind, t) {
+    const up = Math.floor(t * 9) & 1, span = kind === 'sand' ? 3 : 5, dark = kind === 'sand' ? R.ash[2] : R.fur[0];
+    for (let i = -span; i <= span; i++) { const d = Math.abs(i), wy = y + (d < 2 ? 0 : up ? -1 - (d > span - 1 ? 1 : 0) : 1); scr.set(x + i, wy, d === 2 || d === 3 ? R.white[1] : dark); }
+    scr.set(x, y + 1, kind === 'sand' ? R.white[1] : dark); scr.set(x + 1, y, dark);
+  }
+  // Spawn (the debug panel): birds on that home, or on every home that has none, and if the water is in, the tide
+  // moved on to just after they have come down on the channels (at the pools of the farther stack a little later).
+  function shoreSpawn(i, t) { if (!SHORE.length) return false; for (const h of i === 'all' ? SHORE : [SHORE[i]].filter(Boolean)) flock(h);
+    const s = tideS(t), [a, b] = when(WADE); if (s < a || s > b) tideAhead = (((a + WING + 1 - t) % TIDE) + TIDE) % TIDE; return true; }
+
   // ---- the ferry -----------------------------------------------------------------------------
   // It sails the length of the water outside the sea stacks, is gone past the edge of the map for half
   // a minute or less, and comes back the other way. Its wake is drawn with the water; the hull is
@@ -1300,6 +1435,17 @@ export function makeCritters(W, opts = {}) {
   const FLANE = [ferryLane(0), ferryLane(EBB)];
   const shipPt = (s, t) => { const p = coursePt(s), k = clamp(s, 0, 1) * NF, k0 = Math.min(NF - 1, Math.floor(k)), f = k - k0, e = ebbAt(t) / EBB;
     const d = lerp(lerp(FLANE[0][k0], FLANE[0][k0 + 1], f), lerp(FLANE[1][k0], FLANE[1][k0 + 1], f), e); return [p[0] + OUT[0] * d, p[1] + OUT[1] * d]; };
+  // Plankton sparkle (round 8, L4): at Dusk the sea gives off its own light where it is stirred, as it does on
+  // summer nights. Now and then a pixel of the wash on the beach or of the ferry's wake lights blue-green in the
+  // foxfire's colours and goes out a fifth of a second later, the wake's churn more often than the wash. By Day,
+  // and until the light has turned, it is null and nothing changes. The jellies stay as they are.
+  // SEAFX counts what each drew in the last frame, for the browser suite.
+  const SEAFX = { sparks: 0, chan: 0 }; if (typeof window !== 'undefined') window.__sea = SEAFX;
+  const sparkle = rate => part === 'dusk' ? (wx, wy, t) => { const h = hash(wx, wy, Math.floor(t * 5 + 7 * hash(wx, wy, 6301))); if (h >= rate) return 0; SEAFX.sparks++; return R.foxfire[h < rate * 0.25 ? 1 : 0]; } : null;
+  // The rivers run on across the bared sand (round 8, L6): flecks go down the channel toward the sea, along the
+  // tide's own measure of how far out a spot lies (k), each band of it lit at a few spots that change from band
+  // to band, so they never line up across the channel.
+  const chanFleck = (k, wx, wy, flow) => { const q = (k - flow) / 3, b = Math.floor(q); if (q - b >= 0.34 || hash(b, (wx * 3 + wy) >> 1, 6601) >= 0.22) return false; SEAFX.chan++; return true; };
   function drawWake(scr, ox, oy, t) {
     const at = ferryAt(t + ferryAhead); if (!at) return;
     const [s, dir] = at, [fx, fy] = shipPt(s, t), { VW, VH } = scr;
@@ -1308,14 +1454,14 @@ export function makeCritters(W, opts = {}) {
     const dot = (wx, wy, c) => { if (wx >= 0 && wy < NH) scr.set(wx - ox, wy - oy, c); };
     // The wake. Each bit of foam stays where the boat left it and only fades: two lines open out from
     // the bow and break into dashes, and the water churned up astern trails off between them.
-    const here = s * FLEN, white = R.white[1];
+    const here = s * FLEN, white = R.white[1], sp = sparkle(0.08);
     for (let n = 0; n < 240; n++) {
       const k = n / 2, c = here + dir * (19 - k), [qx, qy] = shipPt(c / FLEN, t);   // k: how far astern of the bow's tip
       if (k >= 5) {
         const age = (k - 5) / 115, wide = 5.6 + (k - 5) * 0.24, cell = Math.floor(c / 5);
         if (frac(c / 5) < 1 - age * 0.75) for (const side of [-1, 1]) {
           if (hash(cell, side, 71) < age * 1.15 - 0.2) continue;
-          dot(Math.round(qx + side * 0.56 * wide), Math.round(qy - side * 0.83 * wide), age < 0.3 ? white : age < 0.65 ? R.sea[5] : R.sea[4]);
+          { const x = Math.round(qx + side * 0.56 * wide), y = Math.round(qy - side * 0.83 * wide); dot(x, y, (sp && sp(x, y, t)) || (age < 0.3 ? white : age < 0.65 ? R.sea[5] : R.sea[4])); }
         }
       }
       if (k > 36 && k < 104) {
@@ -1323,7 +1469,7 @@ export function makeCritters(W, opts = {}) {
         for (let off = -half; off <= half; off += 0.5) {
           if (age > 0.18 && hash(Math.floor(c / 3), Math.round(off), 72) < age * 1.2 - 0.1) continue;
           const x = Math.round(qx + 0.56 * off), y = Math.round(qy - 0.83 * off);
-          dot(x, y, age < 0.3 ? ((x + y) & 1 ? white : R.sea[5]) : age < 0.62 ? R.sea[5] : R.sea[4]);
+          dot(x, y, (sp && sp(x, y, t)) || (age < 0.3 ? ((x + y) & 1 ? white : R.sea[5]) : age < 0.62 ? R.sea[5] : R.sea[4]));
         }
       }
     }
@@ -1507,6 +1653,11 @@ export function makeCritters(W, opts = {}) {
   if (draw) for (const a of items) if (a.does) { begin(a, a.does[Math.floor(draw() * a.does.length)], 0); a.say = null; a.answerAt = null; }
   return {
     items,
+    // For the browser suite (round 8, K5): the chance that item i takes up each of its acts the next time it
+    // chooses, by the hour it is now (HOURS: more and often), and how far it strays (its range, which roam
+    // widens or narrows). Worked out only when asked; null for an animal with no acts of its own.
+    weights(i) { const a = items[i]; if (!a || !a.does) return null; const h = hourOf(a), { own, wt } = leanActs(a, h), sum = wt.reduce((s, v) => s + v, 0), p = Math.min(1, leanP(h)), acts = {};
+      own.forEach((n, k) => { acts[n] = p * wt[k] / sum; }); return { hour: part, acts, range: a.r }; },
     // Sounds the animals made while they were drawn this frame; the map plays them and empties the list.
     sounds,
     // hour: the part of the day (morning, midday, evening or dusk), for what each kind does by the hour (HOURS).
@@ -1529,6 +1680,8 @@ export function makeCritters(W, opts = {}) {
       // A marmot that has just sat up whistles, if it is being drawn (so only when it is on screen).
       if (a.critter === 'marmot' && a.st !== 'act' && a.rose != null && a.sung !== a.rose && t - a.rose < 0.5) { a.sung = a.rose; sounds.push('whistle'); }
       scr.put(a.bm, a.x - ox + (a.push ? dirOf(a) * a.push : 0) + (a.ofx || 0), a.y - oy - (a.hop || 0) - (a.perch || 0) + (a.drop || 0), a.flip);
+      // The marks of its whistle (round 8, L17), for as long as the whistle lasts.
+      if (a.critter === 'marmot' && a.st !== 'act' && a.rose != null) callMarks(scr, a.bm, a.x - ox + (a.ofx || 0), a.y - oy - (a.hop || 0) - (a.perch || 0) + (a.drop || 0), a.flip, t - a.rose, CALL_LEN.whistle);
       // What an act throws up (grass as a bull rakes it, earth as a sow digs): flecks before its head, low.
       if (a.walker && a.st === 'act' && ACTS[a.act].bits) { const C = ACTS[a.act].bits, dir = dirOf(a), beat = Math.floor(t * 9);
         for (let k = 0; k < 6; k++) if (hash(k, beat + a.hx, 6401) > 0.45) scr.set(a.x - ox + dir * (Math.round(a.bm.w * 0.36) + Math.floor(hash(k, beat, 6402) * 7) - 2), a.y - oy - Math.floor(hash(k, beat, 6403) * 7), C[k % C.length]); }
@@ -1557,6 +1710,8 @@ export function makeCritters(W, opts = {}) {
       if (top) return { label: nameOf(top.a), wx: top.a.x, wy: top.y0 - 1, act: 'animal:' + top.i };
       const sx = wx - ox, sy = wy - oy, near = (p, rx, up, dn) => p && Math.abs(sx - p[0]) <= rx && sy >= p[1] - up && sy <= p[1] + dn;
       for (const [i, p] of seen.orca.entries()) if (near(p, 9, 14, 3)) return { label: NAMES.map.orca, wx: p[0] + ox, wy: p[1] + oy - 15, act: 'orca:' + i };
+      // The calf answers as its mother: a click on it is a click on her, and it keeps to its own rhythm beside her.
+      if (near(calfSeen, 6, 8, 3)) return { label: NAMES.map.orca, wx: calfSeen[0] + ox, wy: calfSeen[1] + oy - 9, act: 'orca:' + MUM };
       for (const [i, p] of seen.jelly.entries()) if (near(p, 4, 2, 7)) return { label: NAMES.map.jelly, wx: p[0] + ox, wy: p[1] + oy - 3, act: 'jelly:' + i };
       if (near(seen.whale, 22, 18, 4)) return { label: NAMES.map.whale, wx: seen.whale[0] + ox, wy: seen.whale[1] + oy - 18, act: 'whale' };
       for (const k of ['eagle', 'osprey']) if (near(seen[k], 12, 6, 6)) return { label: NAMES.map[k], wx: seen[k][0] + ox, wy: seen[k][1] + oy - 8, act: 'air:' + k };
@@ -1566,6 +1721,12 @@ export function makeCritters(W, opts = {}) {
     // A click on one of them, by the act pick() gave: what it does, and the sound it makes (or null).
     click(id, px, py, t) { return poke(id, px, py, t); },
     podDoes: () => [...podNow],
+    // The shorebirds at time t, for the checks: each one's home, kind and spot, whether it is on the sand now, and the
+    // room the shared rule gives a bird that walks wet sand there.
+    shore: t => { const s = tideS(t); return SHORE.flatMap((h, i) => h.birds.map(b => ({ home: i, pool: h.pool, kind: b.kind, x: b.x, y: b.y, st: b.st, down: s >= h.sIn + b.late + WING && s < h.sOut + b.late, room: col.room('wader', b.x, b.y, t, 0) }))); },
+    shoreHomes: () => SHORE.map(h => ({ x: h.x, y: h.y, pool: h.pool, spots: h.spots.length, birds: h.birds.length })),
+    // Where the calf is at time t, with the room the shared rule gives it there and where its mother is, for the checks.
+    calf: t => { const T = t + orcaAhead - ORCA.first, s = T - Math.floor(T / ORCA.slot) * ORCA.slot; if (T < 0 || s > ORCA.dur) return null; const p = calfAt(s, t), m = orcaAt(MUM, s, t); return p && { x: p[0], y: p[1], room: col.room('swimmer', p[0], p[1], t, 4), mum: m }; },
     // The debug panel's list of acts (round 8, H13): every walker with the five things it does, under the name
     // a click shows for it and where it is now. An animal that has gone to ground for the hour is left out.
     actors: () => items.map((a, i) => a.walker && a.does && !a.gone ? { i, name: nameOf(a), x: a.x, y: a.y, does: a.does } : null).filter(Boolean),
@@ -1600,6 +1761,9 @@ export function makeCritters(W, opts = {}) {
     // round 8), so pressing it twice adds nothing the second time.
     homes: () => SPAWN.map(k => ({ kind: k, homes: homesOf(k) })).filter(k => k.homes.length),
     spawn(kind, i) {
+      // What it makes or moves has its places for the hour worked out ahead (round 8, K2).
+      placeAhead();
+      if (kind === 'shore') return shoreSpawn(i, nowT);
       // The eagle moves to that stack's top (every one of them, or "everywhere", is its own again); the osprey
       // is brought straight to its hover over the lake.
       if (kind === 'eagle') { if (!TOPS.length) return false; eagleAt = i === 'all' ? eagleHome : clamp(i, 0, TOPS.length - 1); eagleSits(nowT); return true; }
@@ -1646,6 +1810,8 @@ export function makeCritters(W, opts = {}) {
       if (xa >= xb || ya >= yb) return;
       const shift = Math.floor(t * 46) % 240, far = R.sea[4], nearC = R.sea[5], white = R.white[1], tw = t * 4.6, ebb = ebbAt(t), CS = SEA.cs, sea4 = R.sea[4], sand0 = R.sand[0], sand1 = R.sand[1], wat3 = R.water[3], wat4 = R.water[4];
       const PH = SEA.ph, GATE = SEA.gate;
+      const sp = sparkle(0.03);
+      const flow = t * 6, wat5 = R.water[5]; SEAFX.sparks = SEAFX.chan = 0;
       for (let wy = ya; wy < yb; wy++) {
         const r = wy - SEA.y0, row = r * SEA.w, irow = (wy - oy) * VW - ox, { runs, glints } = seaRow(r);
         // Out in the open water only the glints change.
@@ -1656,14 +1822,14 @@ export function makeCritters(W, opts = {}) {
         for (let wx = x0; wx < x1; wx++, j++, i++) {
           const k = CS[j], cs = k ? k - 4 - ebb : 99;
           // Bared by the tide: wet sand, shining just above the water, ripple-marked higher up.
-          if (k >= 4 && cs < 0) { const f = FILM[j], c = CHAN[j]; fb[i] = c === 2 ? ((wx + 2 * wy) % 5 < 2 ? wat4 : wat3) : c === 1 || cs > -3 || (f & 15) > ((wx * 3 + wy * 5) & 7) ? ((wx + wy) & 1 ? sea4 : sand0) : f & 16 ? sand1 : sand0; if (cs > -4) { const w = up0(wx, wy, tw); if (cs > -w && (cs < -w + 1.3 || ((wx + wy) & 1))) fb[i] = white; } continue; }
+          if (k >= 4 && cs < 0) { const f = FILM[j], c = CHAN[j]; fb[i] = c === 2 ? (chanFleck(k, wx, wy, flow) ? wat5 : (wx + 2 * wy) % 5 < 2 ? wat4 : wat3) : c === 1 || cs > -3 || (f & 15) > ((wx * 3 + wy * 5) & 7) ? ((wx + wy) & 1 ? sea4 : sand0) : f & 16 ? sand1 : sand0; if (cs > -4) { const w = up0(wx, wy, tw); if (cs > -w && (cs < -w + 1.3 || ((wx + wy) & 1))) fb[i] = (sp && sp(wx, wy, t)) || white; } continue; }
           const gt = SEA.gate[j];
           if (gt && cs >= 8) { let p = SEA.ph[j] + shift; if (p >= 240) p -= 240; if (p < 22) fb[i] = gt === 2 ? nearC : far; continue; }
           if (!k || cs >= 8) continue;
           // A swell that reaches the beach runs up it and drains back, so the wash keeps time with the waves.
           const u = frac((7 * Math.sin(wx / 37 + wy / 61) + tw) / 24), surge = u < 0.2 ? u / 0.2 : 1 - (u - 0.2) / 0.8;
           const lace = 1.4 * Math.sin(wx / 7 + wy / 9), up = 0.4 + 3.2 * surge + lace * 0.5, out = 1.6 + 2.4 * surge + lace;
-          if (cs > -up && cs < out && (cs < -up + 1.3 || cs > out - 1.2 || ((wx + wy) & 1))) fb[i] = white;
+          if (cs > -up && cs < out && (cs < -up + 1.3 || cs > out - 1.2 || ((wx + wy) & 1))) fb[i] = (sp && sp(wx, wy, t)) || white;
         }
         }
       }
@@ -1678,6 +1844,7 @@ export function makeCritters(W, opts = {}) {
         }
       }
       tidePools(scr, ox, oy, t, ebb);
+      shorebirds(scr, ox, oy, t);
       orcas(scr, ox, oy, t);
       drawWake(scr, ox, oy, t);
       // Moon jellies drift slowly in open water beyond the surf (T26), each round its own spot, and move out

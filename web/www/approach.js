@@ -7,14 +7,15 @@
 // moraine's crest beside the glacier. In part three he steps off the moraine onto the ice and walks up
 // the glacier to camp on its rock island, the Spires and the walls beside them growing as he nears.
 import { covered, clamp, lerp, smooth, frac, sq, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, windAt, veilTable, saw } from './core.js';
-import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks } from './side.js';
-import { paintSpires, dome, stove, tower, wallTall } from './camp.js';
+import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } from './side.js';
+import { paintSpires, dome, stove, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
 import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
 import { makeRunner } from './tj.js';
 import { marmot, shyPika } from './fauna.js';
+import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
-import { veil, cloudSea, flurry, spindrift, shadow } from './weather.js';
+import { veil, cloudSea, flurry, spindrift, shadow, alpenglow } from './weather.js';
 
 // SW: the near strip's width; he walks LEN of it, from X0, in DUR seconds: LEN1 of flower slope (part
 // one), then LEN2 along the moraine's crest beside the glacier (part two), which starts at XM, then
@@ -79,7 +80,7 @@ const META = {
   stops: () => [],
   elev: (arg, q) => -g(X0 + q * LEN) * 1.5
 };
-export const makeApproach = () => shell(META, buildApproach, ['enter', 'focus', 'pick', 'act', 'draw']);
+export const makeApproach = () => shell(META, buildApproach, ['enter', 'focus', 'pick', 'act', 'draw', 'labels']);
 
 // Far ranges across the valley: a pale back range with snow on its higher tops, and in front of it the
 // Cascades' peaks, broad and lit from the west, gullied, as the larch basin paints its far mountains.
@@ -230,6 +231,21 @@ function paintMain(S) {
   for (const dx of [-2, 2]) { S.set(RUNNEL + dx, g(RUNNEL) + 1, R.rock[3]); S.set(RUNNEL + dx + 1, g(RUNNEL) + 1, R.rock[2]); }
 }
 
+// Glacier lilies (round 8, L11): a ring of them in the wet ground just clear of each snow patch, where the snow
+// has only lately gone, on the meadow and the verge but not the trail, the stream or the drop. Each nods: a
+// stalk that arches over and a yellow bloom hanging from it, its petals swept back up, lit from the upper left,
+// so it reads apart from the upright spikes and dots of the meadow's other flowers. From dice of their own.
+const LILY = ['.gg..', 'g.ysy', 'g..Y.', 'g..o.', 'g....'];
+function paintLilies(S) {
+  const C = { g: R.grass[0], s: R.grass[1], y: R.sun[2], Y: R.yellow[1], o: R.yellow[0] };
+  for (const p of PATCHES) for (let x = Math.round(p.x - p.w * 1.5); x <= p.x + p.w * 1.5; x += 3) for (let r = Math.round(p.r - p.back * 1.6); r <= p.r + p.front * 1.6; r += 3) {
+    const jx = x + Math.floor(3 * hash(x, r, 4301)), jr = r + Math.floor(3 * hash(x, r, 4302)), k = snowIn(jx, jr);
+    if (k > -0.04 || k < -0.32 - 0.12 * hash(jx, jr, 4303) || hash(jx, jr, 4304) > 0.55) continue;
+    if ((jr >= -1 && jr <= 3) || Math.abs(jx - STREAM) < 5 || mor(jx) > 0.05 || (jr < 0 && jr < lipAt(jx) + 2)) continue;
+    const flip = hash(jx, jr, 4305) < 0.5, y0 = g(jx) + jr - LILY.length + 1;
+    LILY.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') S.set(jx + (flip ? 2 - i : i - 2), y0 + j, C[ch]); }));
+  }
+}
 // A crevasse at this spot of the ice, or 0: its blue depth, or the white lip beside it. rl: rows in
 // front of the ice's near edge (behind it is less than 0); d: how far back toward the far edge, 0 to 1,
 // and below 0 in front of the trail, where the same cracks run on toward the camera and gape wider.
@@ -316,7 +332,8 @@ function paintIce(S, x, gy, lip) {
 const SPW = 320, SPH = 210, SPY = 150;
 function makeSpires() {
   const b = new BM(SPW, SPH); b.ox = SPW >> 1; b.oy = SPH - 1;
-  paintSpires(b, 44, 262, SPY + 4, 120, null);
+  // Where each summit stands in the picture, as camp has it (round 8, L21: a tap names them from afar).
+  b.geo = paintSpires(b, 44, 262, SPY + 4, 120, null);
   // The massif's shoulders spread down from the ridge's ends to the picture's foot, so the ice lies in
   // a valley head between rock walls instead of hanging in the sky. Lit from the west, snow in streaks.
   for (let y = SPY - 2; y < SPH; y++) {
@@ -384,7 +401,7 @@ function buildApproach() {
   const floor = new Strip(1300, FLOOR_H + 2, 30); paintFloor(floor, haze2, th, haze);
   const floorFill = haze[R.conifer[0]];
   // Tall enough above its zero for the trail's whole climb plus the glacier's far edge behind it.
-  const main = new Strip(SW, ICE_UP + 70, 600); paintMain(main);
+  const main = new Strip(SW, ICE_UP + 70, 600); paintMain(main); paintLilies(main);
   const spiresPic = makeSpires(), west = makeWall(WEST), east = makeWall(EAST);
   // The Spires' highest point in their picture, where the wind's banner of snow streams from (round 8, E1).
   const spTop = (() => { for (let i = 0; i < spiresPic.d.length; i++) if (spiresPic.d[i]) return [i % SPW, (i / SPW) | 0]; return [SPW >> 1, 0]; })();
@@ -442,26 +459,41 @@ function buildApproach() {
   for (let i = things.length - 1; i >= 0; i--) if (P.some(p => things[i].x > p.x - 18 && things[i].x < p.sx + 16 && Math.abs(things[i].y - p.y) < 12)) things.splice(i, 1);
   for (const p of P) { things.push({ bm: p.rock, x: p.x, y: p.y }, { bm: p.side, x: p.sx, y: p.y + 1 }); for (const [dx, dy] of [[0, -1], [0, -2], [1, -1]]) main.set(p.hx + dx, p.y + dy, INK); }
   const marm = { sun: marmot('sun'), up: marmot('up') };
-  const tent = dome('tent'), pot = stove(), kayti = makeKayti(); let waved = -9, now = 0;
+  const tent = dome('tent'), pot = stove(), kayti = makeKayti(), axe = iceAxe(), rope = ropeCoil(); let waved = -9, now = 0;
 
   let cam = 0, last = { camX: 0, base: 0, dir: 1, VW: 0 };
+  // The six towers far off (round 8, L21): a tap on one hangs the name camp gives it over it for a while, and
+  // the tag follows the tower as it grows. SP: where this frame drew the Spires' picture, its corner and its
+  // size, before the frame is turned round for the walk the other way. The test is camp's own, nearest tower
+  // first, but never under 6 pixels either side, so a fingertip can find a tower far off.
+  const TW = [...spiresPic.geo].sort((a, c) => c.by - a.by); let SP = null, named = null;
+  const towerAt = (x, y) => { if (!SP) return null; const { x0, y0, k } = SP; for (const g of TW) { const X = x0 + g.x * k, top = y0 + g.top * k; if (y > top - 3 && y < y0 + g.by * k && Math.abs(x - X) < Math.max(6, 4 + (y - top) / (g.h * k) * g.w * k * 0.55)) return g; } return null; };
+  const towerTag = g => { const X = SP.x0 + g.x * SP.k; return { id: g.id, name: g.name, tag: true, x: last.dir < 0 ? last.VW - 1 - X : X, y: Math.max(13, SP.y0 + g.top * SP.k - 4) }; };
+  // For the checks: where each tower's name would hang now, in the scene's pixels, and which is named.
+  window.__towers = () => ({ at: SP ? TW.map(towerTag) : [], named: named && now - named.t < 2.2 ? named.g.id : null });
   const list = [];
   const xOf = q => X0 + q * LEN;
 
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
     enter(scr, arg, q) { cam = xOf(q); st.y = null; for (const p of P) p.shy.reset(); },
     focus: () => focus,
-    act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('pika')) { if (P[+id.slice(4)].shy.startle(env.t)) env.sfx('eep'); return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
+    // The tower tapped last, named for as long as a tapped name stays up elsewhere.
+    labels: () => named && named.g && SP && now - named.t < 2.2 ? [towerTag(named.g)] : [],
+    act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('tower:')) { named = { g: TW.find(g => g.id === id.slice(6)), t: now }; return true; } if (id.startsWith('pika')) { const p = P[+id.slice(4)]; if (p.shy.startle(env.t)) { env.sfx('eep'); p.callAt = env.t; } return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
+    animals: zoo.animals,
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
       const wx = sx + last.camX, wy = sy - last.base, mx = v => last.dir < 0 ? last.VW - 1 - (v - last.camX) : v - last.camX;
       if (Math.abs(wx - KAYTI) < 9 && wy > g(KAYTI) - 25 && wy < g(KAYTI) + 3) return { label: NAMES.kayti, x: mx(KAYTI), y: last.base + g(KAYTI) - 27, act: 'kayti' };
       for (let k = 0; k < M.length; k++) { const m = M[k]; if (Math.abs(wx - m.x) < 13 && wy > m.y - m.top - 14 && wy < m.y + 2) return { label: NAMES.approach.marmot, x: mx(m.x), y: last.base + m.y - m.top - 16, act: 'marmot' + k }; }
       for (let k = 0; k < P.length; k++) { const p = P[k]; if (wx > p.x - 10 && wx < p.sx + 8 && wy > p.y - p.top - 12 && wy < p.y + 3) return { label: NAMES.approach.pika, x: mx(p.x), y: last.base + p.y - p.top - 14, act: 'pika' + k }; }
+      { const g = towerAt(sx, sy), t = g && towerTag(g); if (g) return { label: g.name, named: true, x: t.x, y: t.y, act: 'tower:' + g.id }; }
       return null;
     },
     draw(scr, env, arg, q) {
+      zoo.start();
       const { VW, VH, fb } = scr, { t, tq } = env, dir = arg.dir < 0 ? -1 : 1; now = t;
       const mx = xOf(q), d = q * LEN;
       // He hops the stream: a small jump as he crosses it.
@@ -495,6 +527,9 @@ function buildApproach() {
         const hz = base + g(camX + spx) + Math.round(iceTop(camX + spx)), kB = Math.max(kA, Math.min(VW * 0.98 / 240, (hz - 6) / 120, wallTall(VH, scr.narrow) / 120));
         const k = lerp(kA, kB, u3 * (0.45 + 0.55 * u3)), foot = Math.round(lerp(foot0, hz - 4 + (SPH - SPY - 5) * k, up)), far0 = kB / k - 1;
         blitScaled(fb, VW, VH, spiresPic, spx, foot, k);
+        SP = { x0: spx - spiresPic.ox * k, y0: foot - spiresPic.oy * k, k };
+        // The map's alpenglow on the Spires and the far peaks (round 8, L8), before the nearer walls go on.
+        alpenglow(scr, env, Math.max(foot, hor + 4), 0.38, 6, dir < 0);
         spindrift(scr, t, blow, [[spx + (spTop[0] - (SPW >> 1)) * k, foot - (SPH - 1 - spTop[1]) * k]], 26 + 60 * k, 1);
         // The walls stand nearer than the Spires, so they go on over them (a phone has no room for them,
         // as at camp). The west one's foot is level with the foot of the Spires' picture, down behind the
@@ -533,21 +568,21 @@ function buildApproach() {
         const m = M[k], near = Math.abs(mx - m.x) < 60; if (m.x - camX > 8 && m.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (m.x - camX) : m.x - camX, base + m.y)) saw('marmot');
         if (near && env.running && t - m.seen > 6) { m.seen = t; env.sfx('whistle'); }
         // Clicked, it whistles and dives behind its rock, and is back up a few seconds later (round 6, note 10).
-        if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) list.push({ bm: near || t - m.seen < 1.6 ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x });
+        if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) { list.push({ bm: near || t - m.seen < 1.6 ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x, call: [t - m.seen, CALL.whistle] }); zoo.note('marmot', m.x + 1, m.y - m.top + 3, marm.sun, { col: 'perch' }); }
       }
       // The pika: each calls and bolts for its gap as he comes up, and looks out once he has gone by.
       for (const p of P) {
         if (p.x < camX - 60 || p.x > camX + VW + 60) continue;
         const a = p.shy.step(t, Math.abs(mx - p.x));
-        if (p.shy.called) env.sfx('eep');
+        if (p.shy.called) { env.sfx('eep'); p.callAt = t; }
         if (a && p.x - camX > 8 && p.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (p.x - camX) : p.x - camX, base + p.y)) saw('pika');
-        if (a) list.push({ bm: a.bm, x: Math.round(lerp(p.x, p.hx, a.go)), y: Math.round(lerp(p.y - p.top + 2, p.y, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: p.y + (a.peek ? 1.5 : 0.6), flip: !!a.back });
+        if (a) { list.push({ bm: a.bm, x: Math.round(lerp(p.x, p.hx, a.go)), y: Math.round(lerp(p.y - p.top + 2, p.y, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: p.y + (a.peek ? 1.5 : 0.6), flip: !!a.back, call: [t - p.callAt, CALL.eep] }); zoo.note('pika', lerp(p.x, p.hx, a.go), lerp(p.y - p.top + 2, p.y, a.go), a.bm, { col: 'perch' }); }
       }
       // Camp comes into view on its island ahead in the last seconds: the tent just behind the trail, smoke
       // from the stove beside it, and Kayti beyond them painting the towers.
       if (TENT - camX < VW + 30) {
         list.push({ bm: tent, x: TENT, y: g(TENT) - 2 }, { bm: pot, x: STOVE, y: g(STOVE) - 1 });
-        list.push({ kayti: true, x: KAYTI, y: g(KAYTI) });
+        list.push({ kayti: true, x: KAYTI, y: g(KAYTI) }, { gear: true, x: TENT + 12, y: g(TENT) - 2.5 });
       }
       list.push({ me: true, x: mx, y: g(mx) + 0.5 });
       list.sort((a, b) => (a.z || a.y) - (b.z || b.y));
@@ -558,9 +593,10 @@ function buildApproach() {
           scr.shadow(Math.round(sx), Math.round(base + g(mx)), 5 - Math.min(2, hop), 1);
           scr.put(env.moving ? run.side[hop ? 1 : Math.floor(d / 4.2) % 6] : run.sideIdle[0], sx, base + my, false);
         } else if (th.kayti) kayti.draw(scr, Math.round(sx), Math.round(sy), t, t - waved < 1.6);
+        else if (th.gear) gear(scr, axe, rope, Math.round(sx), Math.round(sy + 0.5));
         else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
-        } else scr.put(th.bm, sx, sy, !!th.flip);
+        } else { scr.put(th.bm, sx, sy, !!th.flip); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
       }
       if (TENT - camX < VW + 30) { const cx = STOVE - camX, cy = base + g(STOVE) - 7; for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + age * 9 + Math.sin(age * 6 + k)), Math.round(cy - age * 24), age < 0.5 ? R.granite[4] : R.granite[3]); } }
       // Spindrift off the glacier where it is in view, the cloud's shadow over the valley and the ice, the snow.

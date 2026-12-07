@@ -4,13 +4,14 @@
 // growing ahead of him. He goes the way the map's trail was going when
 // it handed him over (arg.dir), so the whole picture is drawn left to right and mirrored when needed.
 import { covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, DAY, INK, pick, BM, outline, windAt, saw } from './core.js';
-import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks } from './side.js';
+import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } from './side.js';
 import { makeConifer, makeBoulder, makeCloud, makeHuckleberry, huckClumps, swaying } from './sprites.js';
 import { makeRunner, sideFig } from './tj.js';
 import { goat, pika, shyPika } from './fauna.js';
+import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
 import { PROFICIENCY } from './land.js';
-import { shadow } from './weather.js';
+import { shadow, alpenglow } from './weather.js';
 
 // SW: the near strip's width; he walks LEN of it, from X0, in WALK seconds.
 const SW = 1500, X0 = 320, LEN = 700, WALK = 9;
@@ -359,12 +360,20 @@ function buildLarches() {
     for (let n = 0; n < 150; n++) { const x = Math.round(-OFF + br() * (edge + OFF)), y = 135 + Math.round(br() * 420), v = (br() * FWB.length) | 0; if (fbm(x / 26, y / 12, 656, 2) > 0.46 && br() < burnt(x)) main.stamp(FWB[v], x, g(x) + y, false); }
     for (let n = 0; n < 16; n++) { const x = Math.round(-OFF + 30 + br() * (edge - 60 + OFF)), y = 170 + Math.round(br() * 330), tall = br(), flip = br() < 0.5; things.push({ bm: makeBurnSnag(760 + n, Math.round(110 + tall * 60), n % 6 === 0), x, y: g(x) + y, flip }); } }
   for (let x = X0 - 60; x < SW; x += 1) if (bench(x + 1) < bench(x) && bench(x) >= bench(x - 3)) { things.push({ bm: makeCairn(670 + x), x: x + 6, y: g(x + 6) - 3 + bench(x) - bench(x + 6) }); x += 60; }
-  // Goats (G5). A nanny and her kid (behind her, facing her) on the first broad slab below the trail past the scene's first third;
-  // a billy on the verge above it past two thirds, who turns to watch him go by.
+  // Goats (G5). A nanny and her kid (behind her, facing her) on a slab below the trail, between the scene's
+  // first third and four fifths; a billy on the verge above it past two thirds, who turns to watch him go by.
+  // The pair stand where every hoof of both has bare slab under it and two rows more below (`hooves`), so
+  // none stands on the slab's shaded foot or off its edge. The nanny's feet are at least 24 rows below the
+  // trail, as they always were: she is 21 rows tall, so her horns stay below the trail and she never covers
+  // him as he goes by. The search used to want one slab 43 wide and 12 deep, which the slabs here never
+  // are, so the pair stood on the heather at its fallback, `was` (round 8, K3: the soak's ground check). Of
+  // the places that fit, the one nearest `was` is taken, so they stay as near where the scene has always
+  // shown them as the slab allows.
   const G = { stand: goat('stand'), look: goat('look'), graze: goat('graze'), kid: goat('stand', true), hop: goat('stand', true, 1) };
-  let nanny = null;
-  for (let x = X0 + LEN * 0.33; x < X0 + LEN * 0.8 && !nanny; x += 4) for (let r = 16; r < 44 && !nanny; r += 2) { let ok = true; for (let k = -24; k <= 18 && ok; k += 4) for (const d of [-3, 0, 4, 8]) ok = ok && slabAt(x + k, r + d); if (ok) nanny = { x: Math.round(x), y: g(x) + r }; }
-  if (!nanny) nanny = { x: X0 + LEN * 0.45, y: g(X0 + LEN * 0.45) + 24 };
+  const hooves = (x, y, a, b) => { for (let k = a; k <= b; k++) for (let d = 0; d <= 2; d++) if (!slabAt(x + k, y + d - g(x + k))) return false; return true; };
+  const was = { x: X0 + LEN * 0.45, y: g(X0 + LEN * 0.45) + 24 };
+  let nanny = was, best = Infinity;
+  for (let x = Math.round(X0 + LEN * 0.33); x < X0 + LEN * 0.8; x++) for (let r = 24; r < 44; r++) { const y = g(x) + r, d = Math.hypot(x - was.x, y - was.y); if (d < best && hooves(x, y, -6, 6) && hooves(x - 21, y + 3, -5, 5)) { best = d; nanny = { x, y }; } }
   const kidAt = { x: nanny.x - 21, y: nanny.y + 3 }, billy = { x: Math.round(X0 + LEN * 0.7), y: g(X0 + LEN * 0.7) - 7 };
   // The pika (G7, moved here from Proficiency Peak's talus): two rocks on the verge above the trail, on the first stretch
   // past halfway with no larch within 30, and the pika shuttling between them with flowers for its haystack.
@@ -388,6 +397,8 @@ function buildLarches() {
   // and bolts for the gap between its two rocks, and it looks out once he has gone by. `hx` is the gap, `sat`
   // where it last was while at ease, and `t0` when it last settled, so its trips for flowers start from rest.
   const shy = shyPika(), hx = px + rockA.w - rockA.ox + 1, home = { x: px, y: py - rockA.h + 4 }, pk0 = { sat: { ...home }, t0: 0, easy: true };
+  // When the pika last called (round 8, L17), for the marks of the call.
+  let pkCall = -9;
   for (const [dx, dy] of [[0, -1], [0, -2], [1, -1]]) main.set(hx + dx, py + dy, INK);
   // A gust now and then (G6), lasting 2.6 s. Needles stream off the larches across the whole view and the trees
   // bend harder; down in the burn it lifts a trail of ash and dust along the ground instead. The gusts are the
@@ -405,15 +416,17 @@ function buildLarches() {
   // On the rungs, side-on and facing the rock: hands and feet move up them in turn.
   const rungFig = [0, 1].map(f => sideFig('wall', { feet: f ? [[4, 3], [3, 8]] : [[3, 8], [4, 3]], hands: f ? [[5, -10], [5, -4]] : [[5, -4], [5, -10]], lean: 3, look: 'up' }));
 
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
     enter(scr, arg, q) { cam = xOf(q); st.y = null; st.rung = -1; shy.reset(); pk0.easy = true; },
     focus: () => focus,
+    animals: zoo.animals,
     act(id, env) {
       // The goats answer a click (round 6, note 10): the nanny looks up and snorts, the kid springs about and
       // bleats, and the billy on call bounds off along the verge and comes back.
       if (id === 'nanny' || id === 'kid' || id === 'billy') { if (env.t - poked[id] > 1.5) { poked[id] = env.t; env.sfx(id === 'kid' ? 'bleat' : 'snort'); } return true; }
-      if (id === 'pika') { if (shy.startle(env.t)) env.sfx('eep'); env.found('pika'); return true; } return false; },
+      if (id === 'pika') { if (shy.startle(env.t)) { env.sfx('eep'); pkCall = env.t; } env.found('pika'); return true; } return false; },
     trigger(name, t) { if (name === 'gust') { gustGo = t; return true; } return false; },
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
@@ -426,6 +439,7 @@ function buildLarches() {
       return null;
     },
     draw(scr, env, arg, q) {
+      zoo.start();
       const { VW, VH, fb } = scr, { t, tq } = env, dir = arg.dir < 0 ? -1 : 1;
       const me = at(q), mx = me.x, d = me.d, my = me.y, up = RUNG.rise * me.rung;
       cam += (mx - cam) * (env.calm ? 1 : Math.min(1, env.dt * 8));
@@ -443,6 +457,8 @@ function buildLarches() {
       // height above them at the start to 90% at the end.
       const foot = base - 20, k = lerp(0.45, 0.9, smooth(0, 1, q)) * (foot - 4) / PKH;
       blitScaled(fb, VW, VH, peak, Math.round(VW * (scr.narrow ? 0.62 : 0.74) - (camX - X0) * P_PEAK + LEN * P_PEAK * 0.5), foot, k);
+      // The map's alpenglow on Proficiency Peak and the far range (round 8, L8), before the benches go on.
+      alpenglow(scr, env, foot, 0.38, 6, dir < 0);
       const midX = camX * P_MID + 120;
       drawStrip(scr, mid, midX, base - 30, false, R.rock[2]);
       // The tarn glints, and the cascade below it runs.
@@ -463,21 +479,25 @@ function buildLarches() {
       if ([nanny, kidAt, billy].some(g => g.x - camX > 8 && g.x - camX < VW - 8 && !covered(onScr(g.x), base + g.y))) saw('goat');
       list.push({ bm: near ? G.look : G.graze, x: nanny.x, y: nanny.y, flip: pn < 2.4 ? false : near && mx < nanny.x });
       list.push({ bm: hop ? G.hop : G.kid, x: kidAt.x, y: kidAt.y - (spring > 0 ? Math.round(7 * spring) : hop ? 2 : 0), z: kidAt.y, flip: pkid < 2.1 ? (Math.floor(pkid / 0.7) & 1) === 1 : false });
+      { const n = zoo.note('goat', nanny.x, nanny.y, G.stand, { st: near ? 'look' : 'graze', ground: slabAt(nanny.x, nanny.y - g(nanny.x)) }); zoo.note('goat', kidAt.x, kidAt.y, G.kid, { mum: n, ground: slabAt(kidAt.x, kidAt.y - g(kidAt.x)) }); }
       // The billy bounds 18 along the verge and back over three seconds, hopping as he goes.
       billyOff = pb < 3 ? Math.round(18 * Math.sin(Math.PI * pb / 3)) : 0;
       list.push({ bm: pb < 3 ? G.hop : Math.abs(mx - billy.x) < 160 ? G.look : G.stand, x: billy.x + billyOff, y: billy.y - (pb < 3 ? Math.round(3 * Math.abs(Math.sin(pb * 7))) : 0), z: billy.y, flip: pb < 3 ? pb > 1.5 : mx < billy.x });
+      zoo.note('goat', billy.x + billyOff, billy.y, G.stand, { st: pb < 3 ? 'walk' : '' });
       // The pika. At ease it goes about its haystack: a hop over, a pause with a mouthful of flowers, a hop back.
       // As he comes up it calls and bolts, from wherever it is, and comes back to its rock when he is well away.
       { const a = shy.step(t, Math.abs(mx - px - 11)); if (a && px - camX > 8 && px - camX < VW - 8 && !covered(onScr(px), base + py)) saw('pika');
-        if (shy.called) env.sfx('eep');
+        if (shy.called) { env.sfx('eep'); pkCall = t; }
         if (a && a.sit) {
           if (!pk0.easy) pk0.t0 = t;
           const u = frac((t - pk0.t0) / 6 + 0.6), h = u < 0.1 ? u / 0.1 : u < 0.5 ? 1 : u < 0.6 ? 1 - (u - 0.5) / 0.1 : 0;
           pk0.sat.x = Math.round(px + h * 22); pk0.sat.y = home.y - Math.round(Math.sin(h * Math.PI) * 6) + Math.round(lerp(0, 2, h));
           list.push({ bm: pk[u >= 0.5 ? 1 : 0], x: pk0.sat.x, y: pk0.sat.y, z: py + 0.5, flip: u > 0.5 && u < 0.62 });
+          zoo.note('pika', pk0.sat.x, pk0.sat.y, pk[0], { col: 'perch' });
         } else if (a) {
           if (a.back || a.peek) { pk0.sat.x = home.x; pk0.sat.y = home.y; }
-          list.push({ bm: a.bm, x: Math.round(lerp(pk0.sat.x, hx, a.go)), y: Math.round(lerp(pk0.sat.y, py, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: py + (a.peek ? 1.5 : 0.6), flip: !!a.back });
+          list.push({ bm: a.bm, x: Math.round(lerp(pk0.sat.x, hx, a.go)), y: Math.round(lerp(pk0.sat.y, py, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: py + (a.peek ? 1.5 : 0.6), flip: !!a.back, call: [t - pkCall, CALL.eep] });
+          zoo.note('pika', lerp(pk0.sat.x, hx, a.go), lerp(pk0.sat.y, py, a.go), a.bm, { col: 'perch' });
         }
         pk0.easy = !!(a && a.sit); }
       list.push({ me: true, x: mx, y: my + 0.5 });
@@ -493,7 +513,7 @@ function buildLarches() {
           else scr.put(env.moving ? run.side[Math.floor(d / 4.2) % 6] : run.sideIdle[0], sx, base + my, false);
         } else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway * (1 + 2.5 * ge)); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
-        } else scr.put(th.bm, sx, sy, !!th.flip);
+        } else { scr.put(th.bm, sx, sy, !!th.flip); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
       }
       // The shadow of one of the map's fair-weather clouds, when it crosses the peak there, crosses the benches
       // and the ground here; the peak and the far range stay in the sun.

@@ -2,10 +2,11 @@
 // peak. He runs left to right along the near shore, stops for the view with the map out, and
 // again at the boulder where his journal lies open.
 import { DEBUG, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, INK, LIGHT, pick, BM, outline, windAt, veilTable, SHADE, RAMP_OF, saw } from './core.js';
-import { Strip, drawStrip, blitTall, baseline, shell } from './side.js';
+import { Strip, drawStrip, blitTall, baseline, shell, census } from './side.js';
 import { makeTrunk, makeLimb, swordFern } from './forest.js';
 import { makeConifer, makeFir, makeSpruce, makeBoulder, makeCloud, makeSmallSign, makeBush, makeMaple } from './sprites.js';
 import { marmot, speck } from './fauna.js';
+import { callMarks, CALL } from './calls.js';
 import { makeRunner, sideFig, cheerFig, swimFig } from './tj.js';
 import { NAMES } from './content.js';
 import { drawLens, startLens } from './events.js';
@@ -387,10 +388,12 @@ function buildLakeside() {
   const list = [];
   const xOf = q => X0 + q * LEN;
 
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
     enter(scr, arg, q) { cam = xOf(q); st.y = null; swim = 0; dir = 0; },
     focus: () => focus,
+    animals: zoo.animals,
     pick(sx, sy) {
       const wx = sx + last.camX, wy = sy - last.base;
       if (Math.abs(wx - signX) < 8 && wy > g(signX) - 22 && wy < g(signX) - 2) return { label: NAMES.lakeside.sign, x: signX - last.camX, y: last.base + g(signX) - 24 };
@@ -418,6 +421,7 @@ function buildLakeside() {
     // The debug menu's start for the lenticular cloud works here too, and starts it on the map as well.
     trigger: (name, t) => name === 'lens' && startLens(t),
     draw(scr, env, arg, q) {
+      zoo.start();
       const { VW, VH, fb } = scr, { t, tq } = env;
       const mx = xOf(q), d = q * LEN, my = g(mx);
       const anchor = scr.narrow ? 0.5 : 0.56;
@@ -497,6 +501,7 @@ function buildLakeside() {
       { const k = Math.floor(t / 5.3), u = frac(t / 5.3) * 5.3, rx = Math.round(hash(k, 1, 151) * VW), ry = hor + 14 + Math.round(hash(k, 2, 151) * 18); if (u < 1.6 && dry > 0.95) { const r = 1 + u * 5; for (let a = 0; a < 24; a++) { const x = rx + Math.round(Math.cos(a / 24 * 6.283) * r), y = ry + Math.round(Math.sin(a / 24 * 6.283) * r * 0.35); if (y < base + shore(camX + x) - 1 && y > hor + 2) scr.set(x, y, tarn[5]); } } }
       // A loon and her chick paddle along the far side, leaving a wake.
       const ld = t - loonDive; if (ld > 3.4 && !loonUp) { loonUp = true; loonOff += 22; env.sfx('wail'); }
+      let loonN = -1;
       for (let k = 0; k < 2; k++) {
         // The chick keeps 13 behind her, closes up when clicked, and swims up to her new place after a dive.
         const gap = k ? 13 - 9 * Math.sin(Math.PI * clamp((t - chickGo) / 4, 0, 1)) : 0, off = k && loonUp ? loonOff - 22 * (1 - smooth(0, 6, ld - 3.4)) : loonOff;
@@ -506,6 +511,7 @@ function buildLakeside() {
         // Under the water: a ring where it went down, spreading.
         if (!k && ld > 0.3 && ld < 3.4) { if (ld < 1.4) { const r = 1 + ld * 4; for (let a = 0; a < 16; a++) scr.set(lx + 3 + Math.round(Math.cos(a / 16 * 6.283) * r), ly + Math.round(Math.sin(a / 16 * 6.283) * r * 0.35), R.white[1]); } continue; }
         loonAt[k] = [lx, ly];
+        { const n = zoo.note(k ? 'chick' : 'loon', camX + lx + 3, ly - base, null, { col: 'swimmer', w: 8 - sm * 2, mum: k ? loonN : -1 }); if (!k) loonN = n; }
         for (let j = 0; j < 6 - sm * 2; j++) scr.set(lx + j, ly, INK);
         for (let j = 1; j < 5 - sm * 2; j++) scr.set(lx + j, ly - 1, (j + k) & 1 ? R.navy[1] : R.white[0]);
         scr.set(lx + 5 - sm * 2, ly - 1, R.white[1]); scr.set(lx + 5 - sm * 2, ly - 2, INK); scr.set(lx + 6 - sm * 2, ly - 2, INK); scr.set(lx + 7 - sm * 2, ly - 2, R.rock[2]);
@@ -551,7 +557,7 @@ function buildLakeside() {
       const alert = Math.abs(d - D_MARMOT) < 46 || t - whistled < 1.6;
       if (Math.abs(d - D_MARMOT) < 46 && !whistled && env.running) { whistled = t; env.sfx('whistle'); }
       if (Math.abs(d - D_MARMOT) > 120 && t - whistled > 2) whistled = false;
-      if (!(t - dived > 1.2 && t - dived < 4.6)) list.push({ bm: alert ? marm.up : marm.sun, x: xMarmot + 1, y: shore(xMarmot) + 5 - rockTop + 3, z: shore(xMarmot) + 5.5, flip: d > D_MARMOT });
+      if (!(t - dived > 1.2 && t - dived < 4.6)) { list.push({ bm: alert ? marm.up : marm.sun, x: xMarmot + 1, y: shore(xMarmot) + 5 - rockTop + 3, z: shore(xMarmot) + 5.5, flip: d > D_MARMOT, call: [whistled === false ? -1 : t - whistled, CALL.whistle] }); zoo.note('marmot', xMarmot + 1, shore(xMarmot) + 5 - rockTop + 3, marm.sun, { col: 'perch' }); }
       list.push({ me: true, x: mx, y: (at ? at.y : my) + 0.5 });
       list.sort((a, b) => (a.z || a.y) - (b.z || b.y));
       const snack = !env.running && env.still > 60 && swim === 0;
@@ -606,6 +612,7 @@ function buildLakeside() {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
         } else if (th.tall) blitTall(scr, th.bm, sx - th.bm.ox, sy - th.bm.oy);
         else { scr.put(th.bm, sx, sy, th.flip);
+          if (th.call) callMarks(scr, th.bm, sx, sy, th.flip, th.call[0], th.call[1]);
           // A boulder in the rain (round 8, H6): drops speckle it darker as the drizzle sets in, it stays dark
           // while the ground is wet, and then it dries from the top down, its crown first.
           if (wetK > 0.02 && th.bm.rock) { const b = th.bm, D = wetRock(b), x0 = th.flip ? sx - (b.w - 1 - b.ox) : sx - b.ox, y0 = sy - b.oy, line = b.rock - 1 + (1 - wetK) * (b.h - b.rock);

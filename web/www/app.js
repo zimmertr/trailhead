@@ -13,7 +13,6 @@ const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]); else if (k === 'style') n.style.cssText = attrs[k]; else n.setAttribute(k, attrs[k]); } n.append(...kids.filter(k => k != null)); return n; };
 const status = $('status'), fork = $('fork'), card = $('card'), line = $('line'), sheet = $('sheet'), plain = $('plain'), tip = $('tip'), toast = $('toast'), tab = $('tab');
 const audio = makeAudio();
-const BUILT = new Date(), VERSION = 'v0.1.5, pixel build';
 let api, shown = null, profile = [], toastT = 0;
 // A scene may hold him at a spot with no card (a stop whose id starts with 'wait:'), until Space or Start: one line says so.
 let waiting = false;
@@ -69,7 +68,7 @@ function showCard(id) {
   }
   $('card-egg').hidden = !pr; if (pr) $('card-egg').textContent = pr.clue;
   $('card-draft').hidden = !((c && c.draft) || (pr && false));
-  const go = $('card-go'); go.hidden = id === 'base-camp'; go.querySelector('span').textContent = pr ? UI.card.glissade : c.go || '';
+  const go = $('card-go'); go.hidden = go.parentElement.hidden = id === 'base-camp'; go.querySelector('span').textContent = pr ? UI.card.glissade : c.go || '';
   card.hidden = false; card.scrollTop = 0; audio.focus(1);
   setAddress(slugOf(id));
   audio.sfx(id === 'summit' ? 'summit' : pr ? 'flag' : 'stop');
@@ -200,9 +199,28 @@ function buildMarks() {
 // Labels of milestones that sit close together are pushed apart, left to right.
 function nudgeMarks() {
   const marks = [...$('marks').children]; if (!marks.length) return;
+  // On a phone the stops are posts (round 8, L24), which stand where their stops are.
+  if (POSTS.matches) { for (const m of marks) m.style.marginLeft = '0px'; return; }
   let edge = -1e9;
   for (const m of marks) { m.style.marginLeft = '0px'; const r = m.getBoundingClientRect(); if (r.left < edge + 4 && !m.classList.contains('last')) m.style.marginLeft = (edge + 4 - r.left) + 'px'; edge = m.getBoundingClientRect().right; }
   for (let i = marks.length - 1; i > 0; i--) { const a = marks[i - 1].getBoundingClientRect(), b = marks[i].getBoundingClientRect(); if (a.right > b.left - 4) marks[i - 1].style.marginLeft = (parseFloat(marks[i - 1].style.marginLeft) - (a.right - b.left + 4)) + 'px'; }
+}
+// On a phone (style.css's media query) each stop is a small post, and the next stop he has not passed gives its
+// name in full (round 8, L24), moved along so that it stays between the Start and Trailhead buttons. A card, the
+// junction sign or the tab of a closed one stands just above the bar, so while one is up no name shows. The bar
+// is measured only when the name changes or the window does.
+const POSTS = window.matchMedia ? matchMedia('(max-width: 760px), (max-height: 480px)') : { matches: false };
+let nextAt = null, nextKey = '';
+function nextMark(p) {
+  let m = null;
+  if (POSTS.matches && card.hidden && fork.hidden && tab.hidden) for (const d of $('marks').children) if (+d.dataset.at > p + 0.001) { m = d; break; }
+  const key = m ? m.dataset.at + m.textContent + innerWidth + 'x' + innerHeight : '';
+  if (m === nextAt && key === nextKey) return;
+  if (nextAt) { nextAt.classList.remove('next'); nextAt.style.translate = ''; }
+  nextAt = m; nextKey = key; if (!m) return;
+  m.classList.add('next');
+  const r = m.getBoundingClientRect(), L = line.getBoundingClientRect();
+  m.style.translate = (r.left < L.left ? L.left - r.left : r.right > L.right ? L.right - r.right : 0) + 'px 0';
 }
 function drawProfile(p) {
   const c = $('prof'), k = api.scale(), w = Math.max(40, Math.round(line.clientWidth / k)), h = Math.max(8, Math.round(line.clientHeight / k));
@@ -238,6 +256,9 @@ async function navigate(hash) {
   if (slug === 'kiosk') return openKiosk(true);
   if (slug === 'map' || slug === 'keys') return openSheet(slug);
   if (slug === 'page') return openPlain();
+  // Anywhere else is away from the register, whose book, notice and Close button go with it (round 8, K5: they stayed
+  // up over the forest, with no route bar, when a place was picked on the trail map from inside the register).
+  inBook(false);
   const dest = DESTINATIONS.find(d => d.slug === slug && d.route !== 'spires');
   if (dest) { await api.setRoute(dest.route); buildMarks(); hideCard(); return; }
   const id = Object.keys(CARDS).find(k => CARDS[k].slug === slug) || (slug.startsWith('sideproject-spires/') && PROJECTS[slug.split('/')[1]] ? slug.split('/')[1] : null);
@@ -259,6 +280,8 @@ function openSheet(name, from = null) {
   else if (name === 'kiosk') body.append(...kiosk());
   else body.append(el('div', { class: 'band' }, el('h2', { text: UI.keys.title }), el('p', { text: UI.keys.note })), el('dl', { class: 'keys' }, ...HELP.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])));
   // The dialog is named by its own heading.
+  // Pressed from the keyboard (a click with no detail), photo mode takes the focus as a dialog would (photo, below).
+  if (name === 'keys') body.append(el('button', { class: 'plank', onclick: e => { const back = sheetFrom; closeSheet(); photo(true, !e.detail, back); } }, el('span', { text: UI.photo.open })));
   const title = body.querySelector('h2'); if (title) { title.id = 'sheet-title'; sheet.setAttribute('aria-labelledby', 'sheet-title'); }
   sheet.hidden = false; for (const e of document.body.children) if (e !== sheet && e.tagName !== 'SCRIPT') e.inert = true;
   audio.sfx('open'); audio.focus(2); $('close').focus();
@@ -269,6 +292,54 @@ function closeSheet() {
   audio.sfx('close'); audio.focus(shown ? 1 : 0);
   const back = sheetFrom; sheetFrom = null;
   if (back && back.isConnected && back !== document.body && (!back.checkVisibility || back.checkVisibility())) back.focus({ preventScroll: true });
+}
+
+// ------------------------------------------------------------------ photo mode
+
+// Photo mode (round 8, L26): the panels go (the class on the page, style.css), so only the view is left, and two
+// planks in the corner save it or bring them back; F or Escape does too. The picture is the view, each of its pixels
+// a square as big as the window shows it, with no smoothing, and it is saved from a blob address, since the site's
+// policy allows no data: address. The canvas keeps its words for a screen reader all the while.
+// Started from the keyboard (keys: the Keys sheet's plank, pressed with Enter or Space), the focus goes to "Show the
+// panels", as it would in a dialog: it was left on a button the panels' going hid, and the next Space started him
+// walking (round 8, K6). When the panels come back it returns to where the keyboard was before the sheet (back), as
+// closeSheet() does, and it never stays on a plank that is hidden again.
+let snap = null, photoBack = null;
+function photo(on, keys = false, back = null) {
+  const root = document.documentElement; if (on === root.classList.contains('photo')) return;
+  if (!snap) {
+    snap = el('div', { id: 'snap', hidden: '' }, el('button', { class: 'plank', onclick: savePhoto }, el('span', { text: UI.photo.save })), el('button', { class: 'plank', onclick: e => { e.currentTarget.blur(); photo(false); } }, el('span', { text: UI.photo.done })));
+    document.body.append(snap);
+  }
+  root.classList.toggle('photo', on); snap.hidden = !on; audio.sfx(on ? 'open' : 'close');
+  if (on) { photoBack = keys ? back : null; if (keys) snap.lastChild.focus({ preventScroll: true }); return; }
+  if (snap.contains(document.activeElement)) document.activeElement.blur();
+  const to = photoBack; photoBack = null;
+  if (to && to.isConnected && to !== document.body && (!to.checkVisibility || to.checkVisibility())) to.focus({ preventScroll: true });
+}
+function savePhoto() {
+  // Only the view: the canvas stays at the largest size any frame has asked for (core.js), and a frame draws its
+  // top-left corner, so after a zoom in, or in a scene with bigger pixels than the map's, the rest is black.
+  const c = $('c'), [w, h] = api.view(), k = Math.max(1, Math.round(c.getBoundingClientRect().width * (window.devicePixelRatio || 1) / c.width));
+  const big = document.createElement('canvas'); big.width = w * k; big.height = h * k;
+  const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, w, h, 0, 0, big.width, big.height);
+  big.toBlob(b => {
+    if (!b) return;
+    const url = URL.createObjectURL(b), a = el('a', { href: url, download: UI.photo.file }); snap.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000); audio.sfx('select');
+  }, 'image/png');
+}
+// F, and Escape while the panels are away. A key held with Command, Control or Alt belongs to the browser, and
+// while a sheet or the page of text is open the keys are theirs. A key held down repeats, and its repeats do
+// nothing: a held F turned the panels off and on with every repeat, and the repeats of an Escape that ended photo
+// mode went on to open the trail map. photoHeld is the key that last started or ended it, until it comes up.
+let photoHeld = '';
+function photoKey(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey || !sheet.hidden || !plain.hidden) return false;
+  const on = document.documentElement.classList.contains('photo');
+  if (e.repeat && (e.code === 'KeyF' || e.code === photoHeld)) { e.preventDefault(); return true; }
+  if (e.code !== 'KeyF' && !(on && e.code === 'Escape')) return false;
+  photo(!on); photoHeld = e.code; e.preventDefault(); return true;
 }
 
 // ------------------------------------------------------------------ the debug panel
@@ -312,7 +383,7 @@ function openDebug(on) {
   // What the sky is doing, in one line that keeps up with it while the panel is open (round 8, H13).
   skyLine = el('p', { class: 'legend skyline', role: 'status', text: UI.debug.skyLine(api.skyNow()) });
   // The timed events of the scene on screen (E5f): the map's, or the scene's own.
-  const SCENE_EVENTS = { world: ['breach', 'blow', 'ferry', 'tide', 'orcas', 'eagle', 'osprey', 'cubplay', 'cubclimb', 'marmot', 'serac', 'avalanche', 'ava0', 'ava1', 'ava2', 'lens', 'tumble', 'devil', 'star', 'alpenglow', 'rockfall', 'calve', 'pair', 'talus', 'band', 'calm', 'ducks', 'rainbow', 'treefall', 'hoot'], forest: ['sasquatch', 'eyeshine'], larches: ['gust'], wall: ['ridgegust', 'raven'], lakeside: ['lens'] };
+  const SCENE_EVENTS = { world: ['breach', 'blow', 'ferry', 'tide', 'orcas', 'eagle', 'osprey', 'cubplay', 'cubclimb', 'marmot', 'serac', 'avalanche', 'ava0', 'ava1', 'ava2', 'lens', 'tumble', 'devil', 'star', 'alpenglow', 'rockfall', 'calve', 'pair', 'talus', 'band', 'calm', 'ducks', 'rainbow', 'treefall', 'hoot'], forest: ['sasquatch', 'eyeshine'], larches: ['gust'], wall: ['ridgegust', 'raven'], lakeside: ['lens'], camp: ['climbers'] };
   const here = api.scene(), events = SCENE_EVENTS[here] || [];
   // The weather (round 8, E1): the same buttons in every scene that has a sky, since every scene shows it.
   const weather = ['world', 'forest', 'lakeside', 'larches', 'wall', 'approach', 'camp', 'climb'].includes(here) ? ['shower', 'squall', 'gustnow', 'shade', 'clear'] : [];
@@ -385,6 +456,8 @@ function trailMap() {
     el('button', { class: 'plank', onclick: () => navigate('#page') }, el('span', { text: UI.map.plain })),
     el('button', { class: 'plank', onclick: () => navigate('#kiosk') }, el('span', { text: UI.kiosk.title })),
     el('button', { class: 'plank', onclick: () => navigate('#register') }, el('span', { text: UI.register.link }), el('small', { text: all ? UI.register.canSign : UI.register.canRead })),
+    // The Keys sheet, which a phone has no button for in the top bar, holds photo mode's (round 8, L26).
+    el('button', { class: 'plank', onclick: () => openSheet('keys') }, el('span', { text: UI.keys.title })),
     el('h3', { text: UI.map.settings }),
     // Clear my flags (L11): the finished routes and the finds, and the note that the register is open, so
     // finishing all three again says so again. A signed register entry is the visitor's own words and stays.
@@ -393,9 +466,31 @@ function trailMap() {
     el('button', { class: 'plank debug-sign', onclick: () => { closeSheet(); openDebug(true); } }, el('span', { text: UI.debug.title })));
   return [el('div', { class: 'band' }, el('h2', { text: UI.map.title }), el('p', { text: UI.map.sub })), el('div', { class: 'cols' }, el('div', {}, box, key), side)];
 }
+// The release that is really running (round 8, L27): the web image writes version.json as it is built, with the
+// version, the commit and the build time, and the board reads it each time it opens, filling in its first three
+// cells when the answer comes. A local build says dev, and the board shows that as it is; so does a copy of the
+// game served without the file, as the render tools serve it.
+let rel = null;
+function release() {
+  fetch('version.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null).then(j => {
+    rel = j && typeof j.version === 'string' ? j : { version: 'dev', commit: 'dev', builtAt: 'dev' };
+    const cells = sheet.hidden ? [] : $('sheet-body').querySelectorAll('.board > div:nth-child(-n+3) dd');
+    releaseLines().forEach((t, i) => { if (cells[i]) cells[i].textContent = t; });
+  });
+  return releaseLines();
+}
+// A commit that is missing or not a string shows the version alone (round 8, K6: it showed "commit undefine"), and a
+// build time that is not a string leaves its two cells empty.
+function releaseLines() {
+  if (!rel) return ['', '', ''];
+  const version = rel.version, commit = typeof rel.commit === 'string' && rel.commit ? rel.commit : version, built = typeof rel.builtAt === 'string' ? rel.builtAt : '';
+  const at = Date.parse(built), known = !isNaN(at);
+  return [UI.kiosk.release(version, commit), known ? new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : built,
+    known ? UI.kiosk.up(Math.max(0, Math.round((Date.now() - at) / 1000))) : built];
+}
 function kiosk() {
   api.find('kiosk');
-  const done = api.done(), up = Math.round((Date.now() - BUILT) / 1000), found = api.found(), ids = Object.keys(FINDS);
+  const done = api.done(), found = api.found(), ids = Object.keys(FINDS), [running, deployed, up] = release();
   const cell = (k, v, cls) => el('div', {}, el('dt', { text: k }), el('dd', { class: cls || '', text: v }));
   // What lives and happens here, in two lists (round 8, F2): what has been on the screen this visit, and the rest.
   // A line of the second list is a button where the map knows a place for what it names (round 8, H9): it
@@ -404,7 +499,7 @@ function kiosk() {
   const lookFor = async keys => { closeSheet(); if (api.scene() !== 'world') await home(); let n = 0; const go = () => { if (!api.showPlace(keys) && n++ < 50) setTimeout(go, 100); }; go(); };
   const [seen, told, names] = UI.kiosk.sightings(api.saw()), list = (cls, [head, none], lines, keys) => el('div', { class: 'wide ' + cls }, el('dt', { text: head }), el('dd', {}, lines.length ? el('ul', {}, ...lines.map((s, i) => keys && api.hasPlace(keys[i]) ? el('li', {}, el('button', { text: s, onclick: () => lookFor(keys[i]) })) : el('li', { text: s }))) : el('span', { text: none })));
   return [el('div', { class: 'band' }, el('h2', { text: UI.kiosk.title }), el('p', { text: UI.kiosk.sub })),
-    el('dl', { class: 'board' }, cell(UI.kiosk.version, VERSION), cell(UI.kiosk.deployed, BUILT.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })), cell(UI.kiosk.uptime, UI.kiosk.up(up)), cell(UI.kiosk.status[0], UI.kiosk.status[1], 'open'),
+    el('dl', { class: 'board' }, cell(UI.kiosk.version, running), cell(UI.kiosk.deployed, deployed), cell(UI.kiosk.uptime, up), cell(UI.kiosk.status[0], UI.kiosk.status[1], 'open'),
       cell(UI.map.lake[0], done.lake ? UI.kiosk.lakeDone : UI.kiosk.open), cell(UI.map.stack[0], done.stack ? UI.kiosk.stackDone : UI.kiosk.open), cell(UI.map.spires[0], UI.kiosk.summits(SPIRE_ORDER.filter(s => done['spire:' + s]).length)), list('seen', UI.kiosk.observed, seen), list('told', UI.kiosk.reported, told, names)),
     el('h3', { text: UI.kiosk.checklist(ids.filter(k => found[k]).length, ids.length) }),
     el('ul', { class: 'checks' }, ...ids.map(k => el('li', { class: found[k] ? 'got' : '' }, el('b', { text: found[k] ? FINDS[k][0] : UI.kiosk.notFound }), el('span', { text: found[k] ? UI.kiosk.got : FINDS[k][1] }))))];
@@ -504,9 +599,26 @@ function syncTop() {
   $('b-track').querySelector('span').textContent = said; $('b-track').setAttribute('aria-label', trackLabel + ': ' + said);
   $('b-track').dataset.state = audio.muted() ? 'off' : audio.live() || soundAsked ? 'playing' : 'waits';
   // The sun or the moon before the clock's word: what the sky is now, so AUTO says what it is for (note 30).
-  const mode = api.clock().mode, dark = mode === 'dusk' || (mode === 'auto' && api.theme() === 'dark'); audio.dusk(dark);
+  const mode = api.clock().mode; audio.dusk(mode === 'dusk' || (mode === 'auto' && api.theme() === 'dark'));
   topHeight();
-  $('b-dusk').querySelector('.sky').className = 'sky ' + (dark ? 'moon' : 'sun'); $('b-dusk').querySelector('span').textContent = UI.theme[mode]; $('b-dusk').setAttribute('aria-label', UI.map.dusk + ': ' + UI.theme[mode]);
+  skyIcon(); $('b-dusk').querySelector('span').textContent = UI.theme[mode]; $('b-dusk').setAttribute('aria-label', UI.map.dusk + ': ' + UI.theme[mode]);
+}
+// The sun on the clock's button keeps time with the sky (round 8, L25): through the 20 seconds of sunset it sinks
+// under a line of horizon a pixel at a time, and the moon rises after it; at sunrise the moon sets and the sun
+// comes up. Day or Dusk held on the button shows the whole sun or moon, and so does AUTO under reduced motion,
+// where the light does not change. Asked every frame; the button is touched only when its picture changes.
+const stillSky = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+let skyWas = '';
+function skyIcon() {
+  const k = api.clock(), fade = k.cycle - k.sunrise;
+  // How far the sky is from day to dusk, 0 to 1, straight through each fade.
+  const f = Math.min(1, Math.max(0, k.t < k.sunrise ? (k.t - k.sunset) / fade : 1 - (k.t - k.sunrise) / fade));
+  const free = k.mode === 'auto' && !stillSky.matches, moon = free ? f > 0.5 : k.mode === 'dusk' || (k.mode === 'auto' && api.theme() === 'dark');
+  // Six steps down, from the whole picture to the last row behind the horizon.
+  const sink = free ? Math.ceil(Math.min(f, 1 - f) * 12) : 0, now = (moon ? 'moon' : 'sun') + (sink ? ' low' : '');
+  if (now + sink === skyWas) return;
+  skyWas = now + sink;
+  const i = $('b-dusk').querySelector('.sky'); i.className = 'sky ' + now; i.style.setProperty('--sink', sink);
 }
 
 
@@ -559,7 +671,7 @@ try {
   // ?start=avalanche,osprey starts those timed events (the debug menu's names) once the opening is done,
   // for screenshots; the clocks' own switches (sea=, tide=, serac=, lens=, rain=, bear=) still set where a clock begins.
   if (q.get('start')) setTimeout(() => { for (const id of q.get('start').split(',')) api.trigger(id.trim()); }, 900);
-  // Every visit starts on AUTO at the beginning of day (T76); dusk=1 holds Dusk, for screenshots.
+  // Every visit starts on AUTO, in the afternoon (T76, round 8 L1); dusk=1 holds Dusk, for screenshots.
   if (q.get('dusk')) api.setTheme('dark');
   syncTop();
   if (q.get('sheet')) openSheet(q.get('sheet'));
@@ -575,7 +687,7 @@ try {
   // H10), so that a thing behind one does not count as observed: the junction's placard and signs, a card,
   // the debug panel, the music menu, the buttons along the top, the route bar and a message. While a sheet
   // or the plain page is up, nothing behind it counts.
-  const PANELS = '#fork .placard, #fork .post, #card, #debug, #music, #bar, #toast, #tab, #top .plank';
+  const PANELS = '#fork .placard, #fork .post, #card, #debug, #music, #bar, #toast, #tab, #top .plank, #snap';
   const tellCover = () => { if (!sheet.hidden || !plain.hidden) { api.cover([], true); return; } const out = []; for (const n of document.querySelectorAll(PANELS)) { const r = n.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(r); } api.cover(out, false); };
   setInterval(tellCover, 250); tellCover();
   // For screenshot scripts: the debug panel's controls (speed, start buttons) without clicking.
@@ -632,6 +744,7 @@ addEventListener('keydown', e => {
   if (worldDown) return;
   if (e.target.closest && e.target.closest('input, textarea')) return;
   audio.start();
+  if (photoKey(e)) return;
   if (e.code === 'Backquote' && !e.metaKey && !e.ctrlKey && !e.altKey) { openDebug(debug.hidden); e.preventDefault(); return; }
   if (e.code === 'Escape' && !book.hidden && sheet.hidden && plain.hidden) { closeBook(); e.preventDefault(); return; }
   if (e.code === 'Escape') { if (!plain.hidden) leavePlain(); else if (!sheet.hidden) closeSheet(); else if (!debug.hidden) openDebug(false); else openSheet('map'); e.preventDefault(); return; }
@@ -651,7 +764,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && chosen) pressDown(); return; }
   if (api.key(e.code)) e.preventDefault();
 });
-addEventListener('keyup', e => { if (api) api.grab(e.code, false); if (e.code === 'Space') pressUp(); });
+addEventListener('keyup', e => { if (e.code === photoHeld) photoHeld = ''; if (api) api.grab(e.code, false); if (e.code === 'Space') pressUp(); });
 
 let dragging = false;
 const scrubTo = e => { const r = line.getBoundingClientRect(); api.scrub((e.clientX - r.left) / r.width); };
@@ -661,6 +774,10 @@ line.addEventListener('pointerup', () => { dragging = false; });
 line.addEventListener('pointercancel', () => { dragging = false; });
 $('thumb').addEventListener('keydown', e => { if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { api.scrub(api.progress() + (e.code === 'ArrowRight' ? 0.02 : -0.02)); e.preventDefault(); e.stopPropagation(); } });
 
+// The look round rests on a destination (round 8, L22): its plank on the junction sign takes the hover look
+// for as long as it does. Only the look changes; the keyboard's focus stays where it is.
+let litPlank = null;
+function lightPlank(route) { if (route === litPlank) return; litPlank = route; for (const b of $('signs').querySelectorAll('[data-route]')) b.classList.toggle('on', b.dataset.route === route); }
 const names = $('names'); let nameKey = '', nameBox = null;
 addEventListener('resize', () => { nameBox = null; });
 (function tick() {
@@ -670,7 +787,9 @@ addEventListener('resize', () => { nameBox = null; });
   drawProfile(p);
   $('thumb').setAttribute('aria-valuenow', Math.round(p * 100));
   document.querySelectorAll('.mark').forEach(d => d.classList.toggle('passed', +d.dataset.at <= p + 0.001));
+  nextMark(p);
   $('run').textContent = UI.run[running ? 1 : 0];
+  skyIcon();
   const atFork = !(running || p > 0.002 || shown != null || api.route() !== 'lake');
   if (!atFork) chosen = true;
   if (timeSlider && !debug.hidden && document.activeElement !== timeSlider) timeSlider.value = Math.round(api.clock().t);
@@ -679,12 +798,15 @@ addEventListener('resize', () => { nameBox = null; });
   if (skyLine && !debug.hidden) { const s = UI.debug.skyLine(api.skyNow()); if (skyLine.textContent !== s) skyLine.textContent = s; }
   if (!debug.hidden) syncEvents();
   fork.hidden = !atFork || forkShut;
+  lightPlank(fork.hidden ? null : api.resting());
   { const text = shown && cardShut ? LABELS[shown] || (PROJECTS[shown] ? PROJECTS[shown].name : CARDS[shown].title) : atFork && forkShut ? DEST_NAMES.trailhead : '';
     tab.hidden = !text || !sheet.hidden || !plain.hidden; if (text && text !== tabText) { tabText = text; tab.querySelector('span').textContent = text; } }
   // The six summits carry their names at base camp, and the four places carry theirs on the map. The tags
   // are made once and then only moved, so a press that starts on one still lands on it while the view pans.
+  // On the walk to camp a tower tapped from afar carries its name for a moment (round 8, L21): the same tag,
+  // but not a button, since the climb starts from camp.
   const labels = sheet.hidden && plain.hidden ? api.labels() : [], done = api.done(), key = labels.map(l => l.id + (done[l.id.startsWith('go:') ? l.id.slice(3) : 'spire:' + l.id] ? '+' : '')).join('|');
-  if (key !== nameKey) { nameKey = key; nameBox = null; names.replaceChildren(...labels.map(l => { const go = l.id.startsWith('go:'); return el('button', { class: 'name' + (done[go ? l.id.slice(3) : 'spire:' + l.id] ? ' done' : ''), text: l.name, onclick: e => { e.currentTarget.blur(); if (go) send(l.id.slice(3)); else climb(l.id); } }); })); }
+  if (key !== nameKey) { nameKey = key; nameBox = null; names.replaceChildren(...labels.map(l => { const go = l.id.startsWith('go:'); if (l.tag) return el('div', { class: 'name' + (done['spire:' + l.id] ? ' done' : ''), text: l.name }); return el('button', { class: 'name' + (done[go ? l.id.slice(3) : 'spire:' + l.id] ? ' done' : ''), text: l.name, onclick: e => { e.currentTarget.blur(); if (go) send(l.id.slice(3)); else climb(l.id); } }); })); }
   if (!nameBox) { nameBox = { t: $('top').getBoundingClientRect().bottom + 4, b: $('bar').getBoundingClientRect().top - 6, w: innerWidth, sizes: [...names.children].map(b => [b.offsetWidth, b.offsetHeight]) }; }
   // A place that is out of view keeps its name at the nearest edge, so he can be sent there from anywhere on the map.
   const put = [];

@@ -83,3 +83,23 @@ export async function scrub(page: Page, p: number) {
 
 // A second of frames, so a scene that throws while it draws is caught.
 export const watch = (page: Page) => page.waitForTimeout(1000)
+
+// Where a click lands on what the scene draws for act (a prefix will do), in CSS pixels, or null (round 8, K5).
+// hitAt answers the first point the scene draws for it, which can lie under a panel, a name tag or the sign;
+// this answers only a point where the canvas itself takes the click, near the middle of the thing found first,
+// so a visitor's click there reaches it.
+export const spotOf = (page: Page, act: string) => page.evaluate((a) => {
+  const c = document.getElementById('c'), api = window.__api as unknown as { pickAt: (x: number, y: number) => string | null }
+  const on = (x: number, y: number) => { const h = api.pickAt(x, y); return !!h && h.startsWith(a) && document.elementFromPoint(x, y) === c }
+  const hits: [number, number][] = []
+  for (let y = 0; y < innerHeight; y += 4) for (let x = 0; x < innerWidth; x += 4) if (on(x, y)) hits.push([x, y])
+  if (!hits.length) return null
+  const [x0, y0] = hits[0]!, near = hits.filter(([x, y]) => Math.abs(x - x0) < 24 && Math.abs(y - y0) < 24)
+  const mid: [number, number] = [Math.round(near.reduce((s, h) => s + h[0], 0) / near.length), Math.round(near.reduce((s, h) => s + h[1], 0) / near.length)]
+  return on(mid[0], mid[1]) ? mid : hits[0]!
+}, act)
+
+// Firefox warns that the fonts preloaded for the first view, the junction sign, went unused for a few seconds when
+// the page opens straight into a route with no card or toast up (docs/IDEAS.md, Preload Only What the First View
+// Uses). A test that opens there passes over that one note; everything else the page says counts (round 8, K5).
+export const unfonted = (problems: string[]) => problems.filter((p) => !/preloaded with link preload was not used/.test(p))

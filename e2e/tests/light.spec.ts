@@ -1,0 +1,206 @@
+// Light on the map (round 8, L1 to L7): the clock that starts in the afternoon, his headlamp, the ferry's
+// windows, the sparkle in the sea, the mist over the bog, the rivers that run and the dust devil.
+import { expect, test } from '@playwright/test'
+import { open, info, watch } from './support.ts'
+
+// Each test opens the page more than once or waits on the clock, which takes longer than the default allows.
+test.describe.configure({ timeout: 120_000 })
+
+type Clock = { mode: string; t: number; mix: number; hour: string; sunset: number }
+type ClockApi = { __api: { clock: () => Clock; setClock: (c: { mode?: string; t?: number; speed?: number }) => void } }
+const clockNow = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as ClockApi).__api.clock())
+
+// L1: a visit's clock starts in the afternoon, so the first sunset comes about a minute and a half in.
+test('a visit starts in the afternoon, and Dusk comes on its own about a minute and a half in', async ({ page }) => {
+  const problems = await open(page, '/')
+  const first = await clockNow(page)
+  expect(first).toMatchObject({ mode: 'auto', mix: 0 })
+  expect(first.t).toBeGreaterThanOrEqual(199)
+  expect(first.t).toBeLessThan(215)
+  expect(first.sunset - first.t).toBeGreaterThan(70)
+  expect(first.sunset - first.t).toBeLessThan(90)
+  // About 85 seconds of Day are left. Run the clock fast and the light turns by itself. A frame counts 50 ms at
+  // most, however long it took, so a slow runner is given time.
+  await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ speed: 40 }))
+  await expect.poll(async () => { const c = await clockNow(page); return c.hour === 'dusk' && c.mix > 0.9 }, { timeout: 60_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
+test('reduced motion still holds Day, from the beginning of the day', async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  const problems = await open(page, '/')
+  await watch(page)
+  const clock = await clockNow(page)
+  expect(clock).toMatchObject({ mode: 'auto', mix: 0, hour: 'morning' })
+  expect(clock.t).toBeLessThan(15)
+  expect(problems).toEqual([])
+  await page.close()
+})
+
+test('an address that sets the time still sets it, time=0 and dusk=1 included', async ({ page }) => {
+  const problems = await open(page, '/?time=0')
+  expect((await clockNow(page)).t).toBeLessThan(10)
+  await page.goto('/?time=120')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  const at = await clockNow(page)
+  expect(at.t).toBeGreaterThanOrEqual(120)
+  expect(at.t).toBeLessThan(130)
+  expect(at.hour).toBe('midday')
+  await page.goto('/?dusk=1')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  expect((await clockNow(page)).mode).toBe('dusk')
+  // The light eases over a few seconds of frames.
+  await expect.poll(async () => (await clockNow(page)).mix, { timeout: 30_000 }).toBeGreaterThan(0.9)
+  expect(problems).toEqual([])
+})
+
+// A test that imports one of the page's own modules passes its path in as an argument: the typecheck looks for
+// a module named by a literal path on this side and finds none.
+type Light = { __light: { pool: number; cap: number; bog: number; flecks: number }; __sea: { sparks: number; chan: number } }
+const light = (page: import('@playwright/test').Page) => page.evaluate(() => ({ ...(window as unknown as Light).__light, ...(window as unknown as Light).__sea }))
+
+// L2: at Dusk a pool of warm light lies ahead of him and a dot shows on his cap; by Day there is none.
+test('at Dusk his headlamp lights the ground ahead of him, standing, walking in and running', async ({ page }) => {
+  const problems = await open(page, '/?dusk=1&arrive=0')
+  await expect.poll(async () => (await light(page)).pool, { timeout: 10_000 }).toBeGreaterThan(30)
+  expect((await light(page)).cap).toBe(1)
+  // Walking in up the south trail as the page opens.
+  await page.goto('/?dusk=1&x=in')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await expect.poll(async () => (await light(page)).pool, { timeout: 10_000 }).toBeGreaterThan(30)
+  // By Day nothing of it is drawn.
+  await page.goto('/?arrive=0&time=100')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await watch(page)
+  expect(await light(page)).toMatchObject({ pool: 0, cap: 0 })
+  // Running out along the lake trail, last, since the forest's scene is still loading as he sets out and
+  // Firefox warns of a module cut off by leaving the page.
+  await page.goto('/?dusk=1&arrive=0&route=lake&x=run')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.keyboard.press('Space')
+  await expect.poll(() => page.evaluate(() => window.__api.running()), { timeout: 10_000 }).toBe(true)
+  await expect.poll(async () => (await light(page)).pool, { timeout: 10_000 }).toBeGreaterThan(30)
+  expect(problems).toEqual([])
+})
+
+// L3: the ferry's windows are glass in the lamp colours, which light at Dusk, and none are left in the old navy.
+test('the ferry\'s windows are in the lamp colours', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const counts = await page.evaluate(async (at) => {
+    const { ferry } = (await import(at.fauna)) as { ferry: () => { d: Uint8Array } }, { R } = (await import(at.core)) as { R: { lamp: number[]; navy: number[] } }, b = ferry()
+    let lamp = 0, navy = 0; for (const c of b.d) { if (R.lamp.includes(c)) lamp++; if (c === R.navy[1]) navy++ }
+    return { lamp, navy }
+  }, { fauna: '/mapfauna.js', core: '/core.js' })
+  expect(counts.lamp).toBeGreaterThan(40)
+  expect(counts.navy).toBe(0)
+  expect(problems).toEqual([])
+})
+
+// L4: at Dusk the wash and the ferry's wake sparkle; by Day they do not.
+test('at Dusk the wash and the ferry\'s wake sparkle, and by Day they do not', async ({ page }) => {
+  const problems = await open(page, '/?dusk=1&arrive=0')
+  await page.evaluate(() => { window.__api.trigger('ferry'); window.__api.showEvent('ferry') })
+  await expect.poll(async () => (await light(page)).sparks, { timeout: 20_000 }).toBeGreaterThan(3)
+  await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ mode: 'day' }))
+  await expect.poll(async () => (await clockNow(page)).mix, { timeout: 10_000 }).toBe(0)
+  await watch(page)
+  expect((await light(page)).sparks).toBe(0)
+  expect(problems).toEqual([])
+})
+
+// L5: at Dusk mist lies over the rainforest's bog; by Day, or with the Mist layer off, there is none.
+// The view is dragged until the bog (land.js) is in its middle, as far as the map lets it go.
+const toBog = (page: import('@playwright/test').Page) => page.evaluate(async (at) => {
+  const { LAND } = (await import(at)) as { LAND: { bog: [number, number, number, number]; toY: (u: number, v: number) => number } }, [u, v] = LAND.bog, i = window.__info as unknown as { o: { x: number; y: number }; VW: number; VH: number }
+  ;(window.__api as unknown as { look: (x: number, y: number) => void }).look(u - i.o.x - i.VW / 2, LAND.toY(u, v) - i.o.y - i.VH / 2)
+}, '/land.js')
+test('at Dusk mist lies over the bog, and not by Day or with the Mist layer off', async ({ page }) => {
+  const problems = await open(page, '/?dusk=1&arrive=0')
+  await toBog(page)
+  await expect.poll(async () => (await light(page)).bog, { timeout: 10_000 }).toBeGreaterThan(500)
+  await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ mode: 'day' }))
+  await expect.poll(async () => (await light(page)).bog, { timeout: 10_000 }).toBe(0)
+  await page.goto('/?dusk=1&arrive=0&debug=-mist')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await toBog(page)
+  await watch(page)
+  expect((await light(page)).bog).toBe(0)
+  expect(problems).toEqual([])
+})
+
+// L6: flecks run down the rivers, whose lines came from the bake, and down the beach channel at low tide.
+test('flecks run down the rivers and down the beach channel at low tide', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  expect((await page.evaluate(() => window.__info))?.baked).toBe(true)
+  const rivers = await page.evaluate(async (at) => ((await import(at)) as { LAND: { rivers: unknown[] } }).LAND.rivers.length, '/land.js')
+  expect(rivers).toBeGreaterThan(4)
+  await expect.poll(async () => (await light(page)).flecks, { timeout: 10_000 }).toBeGreaterThan(5)
+  // They move: the flecks of one moment are not where they were a second before.
+  const picture = () => page.evaluate(() => (document.querySelector('#c') as HTMLCanvasElement).toDataURL())
+  const a = await picture(); await page.waitForTimeout(1000)
+  expect(await picture()).not.toBe(a)
+  await page.evaluate(() => { window.__api.trigger('tide'); window.__api.showEvent('tide') })
+  await expect.poll(async () => (await light(page)).chan, { timeout: 60_000 }).toBeGreaterThan(3)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K6: ground.png's text chunks are read whole, however long. Read with one argument per byte, a chunk past
+// about 120,000 bytes overflowed Chromium's stack (WebKit and Firefox took 500,000), and the rivers' chunk is
+// already 29,466. So the bake is served here with one more chunk of 200,000 bytes, and the page must still read it.
+test('the bake is read with a text chunk longer than an engine takes as arguments', async ({ page }) => {
+  test.setTimeout(60_000)
+  // The page's own fetch of ground.png hands back the file with the chunk put in after the signature and the header
+  // chunk (8 + 4 + 4 + 13 + 4 bytes). readBake checks no CRC, so it is left 0.
+  await page.addInitScript(() => {
+    const real = window.fetch.bind(window)
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const res = await real(input, init)
+      if (!(input instanceof Request ? input.url : String(input)).endsWith('/ground.png')) return res
+      const png = new Uint8Array(await res.arrayBuffer()), at = 33, text = new TextEncoder().encode('pad\0' + 'x'.repeat(200_000)), out = new Uint8Array(png.length + 12 + text.length)
+      out.set(png.subarray(0, at)); new DataView(out.buffer).setUint32(at, text.length); out.set(new TextEncoder().encode('tEXt'), at + 4); out.set(text, at + 8); out.set(png.subarray(at), at + 12 + text.length)
+      return new Response(out, { status: res.status, headers: res.headers })
+    }
+  })
+  const problems = await open(page, '/?arrive=0')
+  const i = await info(page)
+  expect(i?.bakeNote).toBe('')
+  expect(i?.baked).toBe(true)
+  expect(problems).toEqual([])
+})
+
+// L7: the dust devil spins up only at midday, and its start button is greyed at any other hour, as the
+// debug panel greys every button whose event cannot happen now. At midday it starts and is seen.
+test('the dust devil comes only at midday, and is seen when started then', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0&time=250')
+  const can = () => page.evaluate(() => (window as unknown as { __api: { can: (n: string) => boolean } }).__api.can('devil'))
+  expect(await can()).toBe(false)
+  expect(await page.evaluate(() => window.__api.trigger('devil'))).toBe(false)
+  await page.goto('/?arrive=0&time=110')
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await expect.poll(can, { timeout: 5_000 }).toBe(true)
+  expect(await page.evaluate(() => window.__api.trigger('devil'))).toBe(true)
+  await page.evaluate(() => window.__api.showEvent('devil'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __api: { saw: () => Set<string> } }).__api.saw().has('devil')), { timeout: 15_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
+// Round 8, K6: the hour is asked once, as a devil starts, so one started late in midday plays out whole after
+// midday ends rather than vanishing in the middle.
+test('a dust devil started late in midday plays out whole after midday ends', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0&time=181')
+  const devil = () => page.evaluate(() => (window as unknown as { __events: { devil: number } }).__events.devil)
+  await page.evaluate(() => window.__api.showEvent('devil'))
+  await page.waitForTimeout(1000)
+  expect((await clockNow(page)).hour).toBe('midday')
+  expect(await page.evaluate(() => window.__api.trigger('devil'))).toBe(true)
+  // Into the evening, the devil goes on. The world clock is put just short of the evening rather than waited for:
+  // on a slow machine it moves slower than the scenes' clock (its step is capped), and the devil would be over first.
+  await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ t: 189.6 }))
+  await expect.poll(async () => (await clockNow(page)).hour, { timeout: 20_000 }).toBe('evening')
+  expect(await devil()).toBeGreaterThan(0)
+  // And to its end: the last moment drawn is near its twelve seconds.
+  let last = 0
+  await expect.poll(async () => { const s = await devil(); if (s > 0) last = s; return s }, { timeout: 20_000, intervals: [100] }).toBe(-1)
+  expect(last).toBeGreaterThan(10)
+  expect(problems).toEqual([])
+})

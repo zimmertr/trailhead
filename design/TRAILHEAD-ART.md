@@ -18,7 +18,7 @@ Landmarks, the far layers of side-on scenes, mountains in scene backgrounds, clo
 ## Two ways to use a picture
 
 - **Drawn by the game from the picture.** The picture becomes data: its outline, what each pixel is (rock, snow, ice) and how light it is. The code that draws that material in the game colours it with its own ramps, streaks and outline. Set the lightness so each step of a ramp shows in the same proportions as in the code it replaces, and read it through a tall, narrow blur (about 3 wide, 7 high) to get the world's vertical banding. Tried on the Sideproject Spires, it read as part of the world by day and at Dusk, with the picture's silhouette; its surface came out softer than the code's own. Stretch the picture to its slot rather than painting it at the slot's shape (see Making a landmark).
-- **A reference for code.** An agent studies the picture and writes or changes the drawing code to match it. It fits the world by construction and stays editable, but it can only go as far as code can draw. Reading the Spires' summit heights and gullies into the existing code's numbers moved the layout but kept the code's own character; matching the picture's shapes needs new shape functions.
+- **A reference for code.** An agent studies the picture and writes or changes the drawing code to match it. [`docs/ART-PASS.md`](../docs/ART-PASS.md) is the worked method. It fits the world by construction and stays editable, but it can only go as far as code can draw. Reading the Spires' summit heights and gullies into the existing code's numbers moved the layout but kept the code's own character; matching the picture's shapes needs new shape functions.
 - **Never lay a picture's own pixels over the map.** Matched to the palette and laid over the map as it was, the Spires picture looked foreign: darker, browner, and in a texture nothing else in the world has. It looked fine in crops beside the game's art, so judge only in place.
 
 ## The style model
@@ -28,6 +28,7 @@ Landmarks, the far layers of side-on scenes, mountains in scene backgrounds, clo
 - **Start every prompt with "pixel art, side view scene,"** and then the subject. Leave out the trigger word "trlhd": the LoRA is always on, and the word gets drawn as lettering on signs.
 - **Never ask it for an overhead map.** It comes back as a generic piece of the map instead of the subject.
 - **Use it to see a place or landmark before it's built, and as a reference for code.** It paints at about four times the game's pixel size with its own dither, so its pixels are never laid over the map either. Whether it can replace the first pass of the landmark recipe below is untested.
+- **Run it beside `qwen-image-2.1`, never instead of it.** Which model won which kind of piece, and what each gets wrong, is in [`docs/ART-PASS.md`](../docs/ART-PASS.md), Picking a Picture.
 
 ## The look
 

@@ -1824,7 +1824,10 @@ for (const br of BRIDGES) {
   rail(-1, Math.floor(Math.min(ay, by)) - 3, br.v1); rail(1, Math.ceil(Math.max(ay, by)) + 4, br.v0);
 }
 const toY = (u, v) => Math.round(SY - v - hAt(u, v));
-return { mesa, eastAmt, g, depth: zb, mat: mb, bare, fogField, mouthFog, jams: JAMS, plants: STREAMSIDE, stacks: STACKS, dest, destBox, DEST, hg, mg, painted, falls: FALLS, glFall: GL.fall, monoCover: MONO_COVER, trackUp: TRACK_UP, MATS, hAt, toY, things: live, C, lookout: LOOK, hills, hillUp, hillList, forestEdge, volc: VOLC, spires: SP, peak: PF, routes, water, trail, coast, forestAmt, fogAmt, dryAmt, sageAmt, palAmt, talusAt, snowPatch, parkAmt, flowerAmt, larchAmt, burnAmt, lakeAt, slope, matAt: (u, v) => MATS[mg[at(clamp(Math.round(u), 0, NW - 1), clamp(Math.round(v), 0, VD - 1))]] };
+// Each river's line on the picture (round 8, L6), for the flecks that run down it: its points from the source down,
+// as [x, y, half width], three pixels or more apart. They come from the routing above, which a bake skips, so the bake keeps them.
+const RIVERS = B ? B.rivers || [] : routes.map(r => { const out = []; for (const [u, v, w] of r.pts || []) { const x = Math.round(u), y = toY(u, v), l = out[out.length - 1]; if (!l || Math.hypot(x - l[0], y - l[1]) >= 3) out.push([x, y, Math.round(w * 10) / 10]); } return out; }).filter(p => p.length > 1);
+return { bog: BOG, rivers: RIVERS, mesa, eastAmt, g, depth: zb, mat: mb, bare, fogField, mouthFog, jams: JAMS, plants: STREAMSIDE, stacks: STACKS, dest, destBox, DEST, hg, mg, painted, falls: FALLS, glFall: GL.fall, monoCover: MONO_COVER, trackUp: TRACK_UP, MATS, hAt, toY, things: live, C, lookout: LOOK, hills, hillUp, hillList, forestEdge, volc: VOLC, spires: SP, peak: PF, routes, water, trail, coast, forestAmt, fogAmt, dryAmt, sageAmt, palAmt, talusAt, snowPatch, parkAmt, flowerAmt, larchAmt, burnAmt, lakeAt, slope, matAt: (u, v) => MATS[mg[at(clamp(Math.round(u), 0, NW - 1), clamp(Math.round(v), 0, VD - 1))]] };
 }
 
 // ---- for the scene --------------------------------------------------------------------------------
@@ -1853,12 +1856,15 @@ async function readBake() {
   if (globalThis.__noBake) { BAKE.note = 'switched off'; return null; }
   try {
     const res = await fetch(new URL('./ground.png', import.meta.url)); if (!res.ok) { BAKE.note = 'ground.png answered ' + res.status; return null; }
-    const b = new Uint8Array(await res.arrayBuffer()), dv = new DataView(b.buffer), parts = []; let w = 0, h = 0, sig = '', falls = null, homes = null, plants = null;
+    // The text chunks are decoded whole (round 8, K6): one argument per byte, as they were read, overflowed the
+    // stack past about 120,000 bytes in Chromium. bake.mjs writes them as latin1; the decoder's latin1 is the web's
+    // windows-1252, which differs only in 0x80 to 0x9f, and the chunks are plain ASCII (numbers and JSON).
+    const b = new Uint8Array(await res.arrayBuffer()), dv = new DataView(b.buffer), parts = [], text = new TextDecoder('latin1'); let w = 0, h = 0, sig = '', falls = null, homes = null, plants = null, rivers = null;
     for (let p = 8; p + 12 <= b.length;) {
       const n = dv.getUint32(p), type = String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]);
       if (type === 'IHDR') { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); }
       else if (type === 'IDAT') parts.push(b.subarray(p + 8, p + 8 + n));
-      else if (type === 'tEXt') { const t = String.fromCharCode(...b.subarray(p + 8, p + 8 + n)); if (t.startsWith('sig\0')) sig = t.slice(4); else if (t.startsWith('falls\0')) falls = JSON.parse(t.slice(6)); else if (t.startsWith('homes\0')) homes = JSON.parse(t.slice(6)); else if (t.startsWith('plants\0')) plants = JSON.parse(t.slice(7)); }
+      else if (type === 'tEXt') { const t = text.decode(b.subarray(p + 8, p + 8 + n)); if (t.startsWith('sig\0')) sig = t.slice(4); else if (t.startsWith('falls\0')) falls = JSON.parse(t.slice(6)); else if (t.startsWith('homes\0')) homes = JSON.parse(t.slice(6)); else if (t.startsWith('plants\0')) plants = JSON.parse(t.slice(7)); else if (t.startsWith('rivers\0')) rivers = JSON.parse(t.slice(7)); }
       p += 12 + n;
     }
     const want = await sourceSig();
@@ -1872,7 +1878,7 @@ async function readBake() {
     for (let i = 0; i < zb.length; i++) { const q = zh[i] << 8 | zl[i]; zb[i] = q === 65535 ? 1e9 : q / 64; }
     for (let i = 0; i < hg.length; i++) hg[i] = (hh[i] << 8 | hl[i]) / 32;
     BAKE.used = true;
-    return { g, zb, mb, painted, hg, mg, water, bare, dest, fog, hillLight, deck, monoSnow, monoQ, mist, falls, homes, plants };
+    return { g, zb, mb, painted, hg, mg, water, bare, dest, fog, hillLight, deck, monoSnow, monoQ, mist, falls, homes, plants, rivers };
   } catch (e) { BAKE.note = 'could not be read: ' + e.message; console.warn('ground.png could not be read', e); return null; }
 }
 // The bake is kept as well: buildTerrain takes the hills' evening light and the cloud deck from it (M3).
@@ -2219,6 +2225,8 @@ export function buildTerrain() {
     const cross = []; if (peak) for (let u = peak.cu - 110; u <= peak.cu + 110; u += 3) if (fan(u, peak.cv - 31)) cross.push(sxy(u, peak.cv - 31));
     return { rock, talus, cross };
   })();
+  // The rainforest's bog on the picture (round 8, L5): its middle and its half widths, for the mist over it at Dusk.
+  spots.bog = LAND.bog ? [...sxy(LAND.bog[0], LAND.bog[1]), LAND.bog[2], LAND.bog[3]] : null;
   // The light on the foothills at Dusk (E5j), after the evening light in TJ's photographs: the sun is low
   // in the west, so a hill's crest and the west end of its skyline catch it and the rest is in shade.
   // For each pixel of the picture: how much of that warm rim it catches (1 to 15: the few pixels below a

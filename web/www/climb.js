@@ -2,7 +2,7 @@
 // with its own crux on the way up and its own thing on the summit to click. All six end the same
 // way: he sits down and glissades back to camp.
 import { clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, BM, outline, disc, thick } from './core.js';
-import { Strip, drawStrip, baseline } from './side.js';
+import { Strip, drawStrip, baseline, census } from './side.js';
 import { makeTent, makeFlag, clump, makeCloud } from './sprites.js';
 import { bluebird, speck } from './fauna.js';
 import { sideFig, frontFig, backFig } from './tj.js';
@@ -944,6 +944,7 @@ export function makeClimb() {
   const busyFor = kind => kind === 'wands' ? CAIRN[st.did] || 0 : BUSY[kind] || 0;
   const busy = t => last.ph === 'up' && ROUTES[last.id] && ((!!bino && !bino.going) || t - egg < busyFor(ROUTES[last.id].kind));
 
+  const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     name: 'climb',
     dur: arg => plan(arg.id).dur,
@@ -970,6 +971,7 @@ export function makeClimb() {
     },
     enter(scr, arg, q) { const w = where(arg.id, q * plan(arg.id).dur); cam.x = w.x; cam.y = w.y; st.y = null; st.lift = null; egg = -99; bino = null; st.fixed = false; st.banged = -99; st.cairn = cairnGet(); st.did = null; st.left = false; st.clack = -99; st.synced = -99; },
     focus: () => focus,
+    animals: zoo.animals,
     hold: env => busy(env.t),
     // Glissade to camp with the binoculars up (note 18): they start closing now and no longer hold him, and
     // the burst of snow as he pushes off covers the rest of the closing.
@@ -1005,6 +1007,7 @@ export function makeClimb() {
       }
       if (id === 'egg' && env.shown && env.t - egg > (ROUTES[last.id].kind === 'ridge' ? BIRD.gone : 6)) { egg = env.t; env.sfx('egg'); env.found('egg:' + last.id); return true; } return false; },
     draw(scr, env, arg, q) {
+      zoo.start();
       const { VW, VH, fb } = scr, { t } = env, id = arg.id, cfg = ROUTES[id], kind = cfg.kind, pl = plan(id), SXr = sxOf(cfg);
       const tau = q * pl.dur, me = where(id, tau), S = me.ph === 'up' ? get(id) : slope.S, pts = me.ph === 'up' ? cfg.pts : slope.cfg.pts;
       cam.x += (me.x - cam.x) * (env.calm || me.cut != null ? 1 : Math.min(1, env.dt * 8)); cam.y += (me.y - cam.y) * (env.calm ? 1 : Math.min(1, env.dt * 6));
@@ -1136,7 +1139,7 @@ export function makeClimb() {
         else if (kind === 'couloir') { const racked = !(u > 0.4 && u < 4.2), key = racked ? 'bench' : 'bare'; scr.put((tops[key] = tops[key] || TOPS.bench(racked)), X(tx), Y(ty), false); }
         else if (kind !== 'wands') scr.put((tops[kind] = tops[kind] || TOPS[kind]()), X(tx), Y(ty), false);
         if (kind === 'wands') { tops.wands = tops.wands || TOPS.wands(); scr.put(tops.wands, X(tx), Y(ty), false); const n = st.cairn - (st.did === 'stone' && u < CAIRN.land ? 1 : 0); for (let k = 0; k <= n; k++) scr.put(STONES[STACK[k][0]], X(tx + 2 + STACK[k][1]), Y(ty - 14 - CAIRN.rise * k), false); }
-        if (kind === 'ladder') { scr.put(speck(u < 4.5 && u > 3 ? Math.floor(t * 8) & 1 : 0), X(tx), Y(ty - 64), false); if (u < 6) { const lit = Math.floor(clamp(u / 3, 0, 1) * 9), sq2 = clamp(u / 3, 0, 1); for (let k = 0; k < 9; k++) { const a = k / 9, lx = tx + Math.sin(k * 2.1) * (3 + a * 13), ly = ty - 6 - a * 52; if (k < lit && (u < 4.6 || (Math.floor(t * 6) & 1))) { scr.set(X(lx), Y(ly), R.white[1]); scr.set(X(lx) - 1, Y(ly), R.yellow[1]); scr.set(X(lx) + 1, Y(ly), R.yellow[1]); scr.set(X(lx), Y(ly) - 1, R.yellow[1]); scr.set(X(lx), Y(ly) + 1, R.yellow[1]); } } if (u < 3) scr.put(squirrel, X(tx + Math.sin(sq2 * 9 * 2.1 / 1) * (3 + sq2 * 10)), Y(ty - 4 - sq2 * 54), Math.cos(sq2 * 19) < 0); } }
+        if (kind === 'ladder') { scr.put(speck(u < 4.5 && u > 3 ? Math.floor(t * 8) & 1 : 0), X(tx), Y(ty - 64), false); if (u < 6) { const lit = Math.floor(clamp(u / 3, 0, 1) * 9), sq2 = clamp(u / 3, 0, 1); for (let k = 0; k < 9; k++) { const a = k / 9, lx = tx + Math.sin(k * 2.1) * (3 + a * 13), ly = ty - 6 - a * 52; if (k < lit && (u < 4.6 || (Math.floor(t * 6) & 1))) { scr.set(X(lx), Y(ly), R.white[1]); scr.set(X(lx) - 1, Y(ly), R.yellow[1]); scr.set(X(lx) + 1, Y(ly), R.yellow[1]); scr.set(X(lx), Y(ly) - 1, R.yellow[1]); scr.set(X(lx), Y(ly) + 1, R.yellow[1]); } } if (u < 3) { scr.put(squirrel, X(tx + Math.sin(sq2 * 9 * 2.1 / 1) * (3 + sq2 * 10)), Y(ty - 4 - sq2 * 54), Math.cos(sq2 * 19) < 0); zoo.note('squirrel', tx + Math.sin(sq2 * 9 * 2.1 / 1) * (3 + sq2 * 10), ty - 4 - sq2 * 54, squirrel, { col: 'perch' }); } } }
         // The bluebird is the weather station's find, and comes only when the station is clicked (round 5,
         // T51). It flies in from beyond the right edge, circles his head, lands on the station's white
         // box, sings three times, and leaves the way it came, climbing, until it is off the picture.
@@ -1150,6 +1153,7 @@ export function makeClimb() {
           else { const a = u - off; p = [perch[0] + 55 * a + 70 * a * a, perch[1] - 8 - 34 * a - 6 * Math.sin(a * 5)]; left = false; }
           if (u < BIRD.calls[0]) st.sang = 0;
           if (p[0] < VW + 20) bird = { bm, x: Math.round(p[0]), y: Math.round(p[1]), left };
+          if (bird) zoo.note('bluebird', bird.x, bird.y, bm, { col: 'flyer' });
         }
       } else {
         // Camp at the bottom of the glissade.

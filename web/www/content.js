@@ -36,7 +36,9 @@ export const UI = {
   },
   kiosk: {
     ...K,
-    up: s => s < 90 ? fill(s === 1 ? K.up.second : K.up.seconds, { n: s }) : fill(K.up.minutes, { n: Math.round(s / 60) }),
+    up: s => s < 90 ? fill(s === 1 ? K.up.second : K.up.seconds, { n: s }) : s < 5400 ? fill(K.up.minutes, { n: Math.round(s / 60) }) : s < 172800 ? fill(K.up.hours, { n: Math.round(s / 3600) }) : fill(K.up.days, { n: Math.round(s / 86400) }),
+    // The running version and its commit's first seven letters; a local build's two are both dev, said once.
+    release: (version, commit) => commit === version ? version : fill(K.release, { version, commit: commit.slice(0, 7) }),
     summits: n => fill(K.summits, { n }),
     // The board's two lists (round 8, F2): what has been on the screen this visit, and the rest. Each place
     // gives a line to either list, made of those of its own that belong there: "A, b and c where".

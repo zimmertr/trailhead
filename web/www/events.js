@@ -66,15 +66,21 @@ export function drawLens(scr, sx, sy, t, k = 1, ox = 0, oy = 0) {
 // point of it the dice pick. start(k, t) is a start button: a start time of its own, which runs once and
 // then gives way to the clock again. now(k, t) says which one of event k is on at t and how far into it:
 // [number, seconds in], or null.
+// Whether one may happen (its ok, which can read the hour or the light) is asked once, the first time it is
+// met, and the answer holds to its end (round 8, K6): the hour and the light run on the world's clock, not on
+// this one, and a dust devil asked on every frame popped in at full height as midday began and vanished
+// whole as it ended. So each plays out whole or not at all. A start from a button was asked at the press.
 export function makeClock(EV) {
-  const manual = {};
+  const manual = {}, metN = {}, metOk = {};
   return {
     start(k, t) { manual[k] = t; },
     now(k, t) {
       const e = EV[k];
       if (manual[k] !== undefined) { const s = t - manual[k]; if (s >= 0 && s < e.dur) return [manual[k] * 7 | 0, s, true]; if (s >= e.dur) delete manual[k]; }
       const T = t - e.first + e.slot, n = Math.floor(T / e.slot), s = T - n * e.slot - (e.slot - e.dur) * 0.6 * hash(n, 1, 7110);
-      return n > 0 && s >= 0 && s < e.dur ? [n, s] : null;
+      if (!(n > 0 && s >= 0 && s < e.dur)) return null;
+      if (metN[k] !== n) { metN[k] = n; metOk[k] = e.ok(); }
+      return metOk[k] ? [n, s] : null;
     }
   };
 }
@@ -86,11 +92,14 @@ export function makeEvents(W, col) {
   // button sets a start time of its own instead, which runs once and then gives way to the clock again.
   const EV = {
     tumble: { slot: 32, first: 12, dur: 8, ok: () => spots.tumbles.length > 0 },
-    devil: { slot: 55, first: 30, dur: 12, ok: () => spots.devils.length > 0 },
+    // A dust devil spins up only in the heat of midday (round 8, L7), by the hour of the world's clock.
+    devil: { slot: 55, first: 30, dur: 12, ok: () => spots.devils.length > 0 && hour === 'midday' },
     star: { slot: 50, first: 20, dur: 1.1, ok: () => lastMix > 0.5 }
   };
   const { now, start } = makeClock(EV);
-  let lastMix = 0;
+  let lastMix = 0, hour = null;
+  // For the checks (round 8, K6): how many seconds into each the frame last drawn was, or -1 when none was on.
+  const shown = { tumble: -1, devil: -1, star: -1 };
 
   // A tumbleweed rolls east about 170 pixels on a gust, bouncing, turning as it goes, and fades out.
   // How far each tumbleweed may roll before ground a land thing may not cross (collide.js) stops it.
@@ -107,21 +116,32 @@ export function makeEvents(W, col) {
   }
   // A dust devil spins up, wanders a little with the wind and leans with it, and falls apart. Its dust is
   // paler than the dry ground on the side toward the light and shaded on the other, so it reads as a column.
+  // Round 8, L7: denser, its foot thick and pale and its shaded side darker, with bits of sage and twig
+  // whirling round it, so it reads from the opening view. It casts no shadow on the ground.
   function devil(scr, ox, oy, n, s, t) {
     const [x0, y0] = spots.devils[n % spots.devils.length], a = smooth(0, 2.2, s) * smooth(12, 9, s), cx = x0 + 18 * Math.sin(s * 0.45) + 3 * s, cy = y0 + 5 * Math.sin(s * 0.6), H = 8 + 34 * a;
     // Row by row up the column: as wide as the funnel there, dust through a dither that thins with
     // height, and bands that wind round it as it spins, pale on the lit west side, shaded on the east.
     if (a > 0.6 && inClear(scr, cx - ox, cy - oy)) saw('devil');
     for (let j = 0; j <= H; j++) {
-      const hk = j / H, r = 1.5 + 9 * Math.pow(hk, 1.2) * (0.5 + 0.5 * a), lean = hk * H * 0.22 + 1.2 * Math.sin(t * 3 + j * 0.3), y = Math.round(cy - j - oy), dens = a * (0.75 - 0.45 * hk), F = Math.floor(t * 12);
+      const hk = j / H, r = 1.5 + 9 * Math.pow(hk, 1.2) * (0.5 + 0.5 * a), lean = hk * H * 0.22 + 1.2 * Math.sin(t * 3 + j * 0.3), y = Math.round(cy - j - oy), dens = a * (1.15 - 0.55 * hk), F = Math.floor(t * 12);
       for (let dx = -Math.ceil(r); dx <= r; dx++) {
         const q = dx / r; if (Math.abs(q) > 1 || hash(dx + 40, j, F + 7123) > dens * (1 - 0.5 * q * q)) continue;
         const band = (q * 1.6 + t * 3.2 + j * 0.18) % 1, x = Math.round(cx + dx + lean - ox);
-        scr.set(x, y, band < 0.35 ? (q < 0.3 ? R.white[0] : R.sand[2]) : q > 0.4 ? R.ochre[1] : R.sand[1]);
+        scr.set(x, y, band < 0.3 ? (q < 0.2 ? R.white[1] : R.white[0]) : q > 0.45 ? R.ochre[0] : q > 0 ? R.ochre[1] : R.sand[2]);
       }
     }
+    debris(scr, ox, oy, cx, cy, H, a, t);
     // Dust kicked up round its foot.
-    for (let k = 0; k < 16; k++) { const ang = t * 4 + k * 0.4, r = 3 + 3 * hash(k, 3, 7121); if (hash(k, Math.floor(t * 10), 7122) < a * 0.7) scr.set(Math.round(cx + Math.cos(ang) * r * 1.6 - ox), Math.round(cy + Math.sin(ang) * r * 0.4 - oy), k & 1 ? R.sand[2] : R.sand[1]); }
+    for (let k = 0; k < 30; k++) { const ang = t * 4 + k * 0.4, r = 3 + 3 * hash(k, 3, 7121); if (hash(k, Math.floor(t * 10), 7122) < a * 0.95) scr.set(Math.round(cx + Math.cos(ang) * r * 1.6 - ox), Math.round(cy + Math.sin(ang) * r * 0.4 - oy), k & 1 ? R.sand[2] : R.sand[1]); }
+  }
+  // Nine bits of sage and twig whirling round the column at heights of their own, a twig two pixels long.
+  function debris(scr, ox, oy, cx, cy, H, a, t) {
+    for (let k = 0; k < 9; k++) {
+      const hk = 0.1 + 0.8 * hash(k, 1, 7140), r = 2 + 9 * hk * (0.5 + 0.5 * a), ang = t * (5 + 2 * hash(k, 2, 7140)) + k * 1.9, lean = hk * H * 0.22;
+      const x = Math.round(cx + Math.cos(ang) * r + lean - ox), y = Math.round(cy - hk * H + Math.sin(ang) * r * 0.3 - oy), c = k % 3 === 0 ? R.wood[1] : R.sage[k & 1 ? 1 : 2];
+      scr.set(x, y, c); if (k % 3 === 0) scr.set(x + 1, y, c);
+    }
   }
   // A shooting star: a bright head and a long fading trail, about a second, drawn only over the sky. It
   // starts in the top band of whatever view is on screen, since the sky shows in a different band of
@@ -133,12 +153,12 @@ export function makeEvents(W, col) {
       scr.set(x - ox, y - oy, k < 3 && fade > 0.5 ? R.white[1] : k < 12 ? R.star[2] : R.star[1]); if (k < 2) scr.set(x - ox, y - oy - 1, R.star[2]); }
   }
   return {
-    draw(scr, ox, oy, t, mix) {
-      lastMix = mix;
+    draw(scr, ox, oy, t, mix, part) {
+      lastMix = mix; hour = part;
       let e;
-      if ((e = now('tumble', t)) && EV.tumble.ok()) tumble(scr, ox, oy, e[0], e[1]);
-      if ((e = now('devil', t)) && EV.devil.ok()) devil(scr, ox, oy, e[0], e[1], t);
-      if ((e = now('star', t)) && EV.star.ok()) star(scr, ox, oy, e[0], e[1]);
+      if ((e = now('tumble', t))) tumble(scr, ox, oy, e[0], e[1]); shown.tumble = e ? e[1] : -1;
+      if ((e = now('devil', t))) devil(scr, ox, oy, e[0], e[1], t); shown.devil = e ? e[1] : -1;
+      if ((e = now('star', t))) star(scr, ox, oy, e[0], e[1]); shown.star = e ? e[1] : -1;
     },
     // Where a tumbleweed or a dust devil starts, for the debug panel to look there first. A shooting star
     // crosses whatever sky is in view, so it has no place.
@@ -149,6 +169,7 @@ export function makeEvents(W, col) {
       if (!EV[name] || !EV[name].ok()) return false;
       start(name, t); return true;
     },
-    can: name => !EV[name] || EV[name].ok()
+    can: name => !EV[name] || EV[name].ok(),
+    shown
   };
 }
