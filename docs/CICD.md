@@ -27,8 +27,9 @@ Each job of the repo's own runs a `make` target, so a red check reruns locally i
 | `Docker Build / Docker Build (zimmertr/trailhead-<service>)`, one per image | `pr.yml` | yggdrasil's `docker-build` module over the release's four images: hadolint, the linux/amd64 build, a sticky Trivy comment, and a failure on any fixable Critical or High. Each image is saved for the jobs below (record [0012](architectural-decision-records/0012-the-pr-builds-the-images-through-yggdrasils-docker-build-module.md)) |
 | `Smoke (web)`, `Smoke (api)`, `Smoke (admin)`, `Smoke (fetcher)` | `pr.yml` | `make smoke` against the image `Docker Build` saved |
 | `Dependency Review / Dependency Review` | `pr.yml` | yggdrasil's `dependency-review` module: fails a PR that adds a package version with a known High or Critical vulnerability |
-| `Browser Smoke & Axe (1 of 2)`, `Browser Smoke & Axe (2 of 2)` | `pr.yml` | The browser suite and axe in Chromium, cut in two with Playwright's `--shard` (`make browser-run PROJECT=chromium SHARD=1/2`), against the web image `Docker Build` saved |
-| `Browser Smoke & Axe` | `pr.yml` | Green only when both halves are. It is the name the ruleset requires |
+| `Changes` | `pr.yml` | Whether the PR changes anything but docs (Markdown and `design/art/`). When it does not, the browser suite is skipped |
+| `Browser Smoke & Axe (1 of 4)` to `(4 of 4)` | `pr.yml` | The browser suite and axe in Chromium, cut in four with Playwright's `--shard` (`make browser-run PROJECT=chromium SHARD=1/4`), against the web image `Docker Build` saved. Skipped on a PR that changes only docs |
+| `Browser Smoke & Axe` | `pr.yml` | Green only when all four quarters are, or when they were skipped for a PR that changes only docs. It is the name the ruleset requires |
 | `Lighthouse / Lighthouse` | `pr.yml` | yggdrasil's `lighthouse` module against the same image, with the URLs and budgets in `.github/lighthouserc.json`. `make lighthouse` runs the same config locally |
 | `Compose` | `pr.yml` | `make compose-smoke`: `docker-compose.yml` up, checked from outside |
 

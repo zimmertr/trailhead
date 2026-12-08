@@ -102,8 +102,8 @@ scan:
 # site; a plain-HTTP hostname would make Chrome ignore and complain about the
 # Cross-Origin-Opener-Policy header. PROJECT=chromium, firefox or webkit runs
 # one engine, and PROJECT=lab the soak and the sound lab in Chromium (about
-# five minutes); all four run without it. SHARD=1/2 runs the first half of
-# what PROJECT picked, as CI does for Chromium.
+# five minutes); all four run without it. SHARD=1/4 runs the first quarter
+# of what PROJECT picked, as CI does for Chromium.
 browser:
 	$(MAKE) image SERVICE=web
 	$(MAKE) browser-run

@@ -25,8 +25,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   // The game in the three engines visitors use: Chrome and Edge (Chromium), Firefox, and Safari
-  // (WebKit, the engine of every browser on an iPhone). PROJECT picks one. A PR's CI runs Chromium, in two
-  // halves (--shard); Firefox, WebKit and the lab run on demand (.github/workflows/browsers.yml).
+  // (WebKit, the engine of every browser on an iPhone). PROJECT picks one. A PR's CI runs Chromium, in four
+  // quarters (--shard); Firefox, WebKit and the lab run on demand (.github/workflows/browsers.yml).
   // The lab (round 8, K4) is the soak and the sound lab of tools/pixel/, which take minutes each: Chromium only,
   // in a project and a job of their own, at the soak's own window size. make browser PROJECT=lab runs it.
   // Every test in the engines' files opens its own page and leans on no other, so the two workers share them out
