@@ -19,6 +19,30 @@ concurrency:
 permissions: {}
 
 jobs:
+  # Whether the push changes anything but docs: Markdown and the art prompt
+  # logs are read by no test and built into no image, so a PR that changes
+  # only those skips the browser suite. The other jobs run whatever changed,
+  # since the ruleset requires each by name and a skipped one never reports.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # the list of changed files
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # A file counts as code when it matches every line: not Markdown,
+          # and not under design/art.
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '!**/*.md'
+              - '!design/art/**'
+
   static:
     name: Static Checks
     runs-on: ubuntu-latest
@@ -136,13 +160,16 @@ jobs:
     permissions:
       contents: read
 
-  # The suite in Chromium, cut into two jobs with Playwright's --shard so a PR
-  # waits about half as long. Firefox, WebKit, the soak and the sound lab run
-  # on demand, from browsers.yml: this is still a proof of concept, and a PR
-  # that ran all four waited on three jobs that could not block it.
+  # The suite in Chromium, cut into four jobs with Playwright's --shard so a
+  # PR waits about a quarter as long: CI must be fast and stay out of the way.
+  # A PR that changes only docs skips it (the changes job). Firefox, WebKit,
+  # the soak and the sound lab run on demand, from browsers.yml: this is still
+  # a proof of concept, and a PR that ran all four waited on three jobs that
+  # could not block it.
   browser:
-    name: Browser Smoke & Axe (${{ matrix.shard }} of 2)
-    needs: docker-build
+    name: Browser Smoke & Axe (${{ matrix.shard }} of 4)
+    needs: [changes, docker-build]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -150,7 +177,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -159,7 +186,7 @@ jobs:
         with:
           name: trailhead-web-image
       - run: docker load -i trailhead-web-image.tar
-      - run: make browser-run PROJECT=chromium SHARD="$SHARD/2"
+      - run: make browser-run PROJECT=chromium SHARD="$SHARD/4"
         env:
           SHARD: ${{ matrix.shard }}
       # A trace and a screenshot of every failed test, so a red run can be
@@ -171,12 +198,13 @@ jobs:
           path: e2e/playwright-report
           retention-days: 7
 
-  # The name the default branch's ruleset requires, green only when both
-  # halves are. It runs whatever they did: a job skipped because one it needs
-  # failed would count as passed, and a broken half could be merged.
+  # The name the default branch's ruleset requires, green only when all four
+  # quarters are. It runs whatever they did: a job skipped because one it
+  # needs failed would count as passed, and a broken quarter could be merged.
+  # The one skip it allows is the suite's on a PR that changes only docs.
   browser-gate:
     name: Browser Smoke & Axe
-    needs: browser
+    needs: [changes, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -185,6 +213,7 @@ jobs:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
+          allowed-skips: ${{ needs.changes.outputs.code != 'true' && 'browser' || '' }}
 
   # yggdrasil's lighthouse module: the budgets in .github/lighthouserc.json,
   # measured in docs/LIMITS.md, against the web image docker-build saved,
