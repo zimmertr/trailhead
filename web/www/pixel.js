@@ -309,7 +309,12 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   const SPEEDS = [0, 0.5, 1, 2, 4, 8];
   let simT = performance.now() / 1000, speed = (() => { const k = typeof location !== 'undefined' ? +(/[?&]speed=([\d.]+)/.exec(location.search) || [])[1] : NaN; return SPEEDS.includes(k) ? k : 1; })();
   let last = performance.now(), alive = true, lastAct = simT, dragging = null;
-  const acted = () => { lastAct = simT; };
+  // lastStir: when the visitor last stirred him, for how long he has been still (env.still). A press on the view over
+  // something that answers a click (pressHit) does not stir him until its release shows it was not a click on it
+  // (endLook). The jay that shares his snack flies off once he is stirred, and a frame drawn between press and release
+  // took it away before the click could reach it (after round 8: no click held for a frame could find the jay).
+  let lastStir = simT, pressHit = false;
+  const acted = e => { lastAct = simT; if (!(e && e.type === 'pointerdown' && e.target === canvas && pressHit)) lastStir = simT; };
   addEventListener('pointerdown', acted); addEventListener('keydown', acted);
   const onResize = () => scr.resize();
   addEventListener('resize', onResize);
@@ -432,7 +437,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     if (!env.home || arrive) homeAt = t;
     env.idle = env.home && dragging == null ? t - Math.max(lastAct, homeAt) : 0; env.calm = calm.matches;
     if (env.moving || tr) stillAt = t;
-    env.still = t - Math.max(stillAt, lastAct);
+    env.still = t - Math.max(stillAt, lastStir);
     // A scene that threw stays as it was last shown until the page has taken him somewhere else.
     if (drawn === broken) return;
     try {
@@ -477,7 +482,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   const touches = new Map(); let pinch0 = 0, pinchZ = 0;
   const spread = () => { const [a, b] = [...touches.values()]; return [Math.hypot(a[0] - b[0], a[1] - b[1]), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]; };
   canvas.addEventListener('wheel', e => { if (drawn.s !== 'world') return; e.preventDefault(); acted(); const dy = clamp(e.deltaY * (e.deltaMode === 1 ? 30 : 1), -240, 240); zoomTo((zT || scr.S) * Math.exp(-dy * 0.0016), [e.clientX, e.clientY]); }, { passive: false });
-  canvas.addEventListener('pointerdown', e => { touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size > 1) { if (touches.size === 2) { dragging = 'pinch'; pinch0 = spread()[0]; pinchZ = zT || scr.S; lastPt = null; } try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } return; } dragging = 'look'; recentre = false; moved = 0; lastPt = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } });
+  canvas.addEventListener('pointerdown', e => { touches.set(e.pointerId, [e.clientX, e.clientY]); pressHit = touches.size === 1 && !!(probe(...toView(e), e.pointerType !== 'mouse') || {}).act; if (touches.size > 1) { if (touches.size === 2) { dragging = 'pinch'; pinch0 = spread()[0]; pinchZ = zT || scr.S; lastPt = null; } try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } return; } dragging = 'look'; recentre = false; moved = 0; lastPt = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } });
   canvas.addEventListener('pointermove', e => {
     // Where a mouse rests, for things that notice being looked at; the frame turns it into the picture's pixels.
     if (e.pointerType === 'mouse') ptrCss = [e.clientX, e.clientY];
@@ -496,10 +501,14 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   });
   const endLook = e => {
     touches.delete(e.pointerId);
+    // A press on something that answers stirs him once it turns out not to be a click on it.
+    if (pressHit && !(dragging === 'look' && moved < 5 && e.type === 'pointerup')) lastStir = simT;
+    pressHit = false;
     // After a pinch the finger still down neither drags nor clicks.
     if (dragging === 'pinch' || dragging === 'held') { dragging = touches.size ? 'held' : null; lastPt = null; return; }
     if (dragging === 'look' && moved < 5 && e.type === 'pointerup') {
       const [x, y] = toView(e), h = probe(x, y, e.pointerType !== 'mouse');
+      if (!h || !h.act) lastStir = simT;
       if (!h) walkTo(x, y);
       if (h) { const k = scr.S / (window.devicePixelRatio || 1); if (h.label && !h.named) emit({ type: 'hover', label: h.label, x: h.x * k, y: h.y * k, tap: true }); if (h.act) { if (!drawn.scene.act || !drawn.scene.act(h.act, env)) emit({ type: 'act', id: h.act }); else { hover = null; emit({ type: 'hover', label: null, x: 0, y: 0 }); } } }
     }

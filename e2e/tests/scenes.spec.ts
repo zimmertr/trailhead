@@ -204,14 +204,15 @@ type Walk = { __sfx: string[]; __api: { scrub: (p: number) => Promise<void>; jum
 // Where the animal answers on the screen, unless a card or a sign stands over that spot and would take the click.
 const hit = (page: Page, act: string) => page.evaluate((a) => { const at = (window as unknown as Walk).__api.hitAt(a); return at && document.elementFromPoint(at[0], at[1])?.id === 'c' ? at : null }, act)
 // Clicks the animal until it has asked for its sound (one that springs about may be somewhere else by the click).
-const answer = async (page: Page, act: string, sound: string | null) => {
+// hold: how long the button is held, in milliseconds, for an animal that a press alone could send off.
+const answer = async (page: Page, act: string, sound: string | null, hold = 0) => {
   await page.evaluate(() => { (window as unknown as Walk).__sfx.length = 0 })
   if (!sound) {
     const at = await hit(page, act)
     if (at) await page.mouse.click(at[0], at[1])
     return
   }
-  await expect.poll(async () => { const at = await hit(page, act); if (at) await page.mouse.click(at[0], at[1]); return page.evaluate(() => (window as unknown as Walk).__sfx) }, { timeout: 10_000, intervals: [800], message: `${act}'s sound` }).toContain(sound)
+  await expect.poll(async () => { const at = await hit(page, act); if (at) await page.mouse.click(at[0], at[1], { delay: hold }); return page.evaluate(() => (window as unknown as Walk).__sfx) }, { timeout: 10_000, intervals: [800], message: `${act}'s sound` }).toContain(sound)
 }
 const ANSWERS: [string, [string, string | null][]][] = [
   ['lakeside', [['chick', 'eep'], ['loon', 'plop']]],
@@ -250,7 +251,10 @@ test('the jay and the deer in the forest answer a click', async ({ page }) => {
   await clear(page)
   await goTo(page, 'forest')
   await expect.poll(() => hit(page, 'jay'), { timeout: 30_000, message: 'the jay comes down' }).not.toBeNull()
-  await answer(page, 'jay', 'chirp')
+  // Held for a tenth of a second, as a visitor clicks, so frames are drawn between the press and the release: the jay
+  // flies off once he is stirred, and a press on it must not stir him (after round 8: in Firefox and WebKit a frame
+  // drawn between them sent it off, and the click found nothing).
+  await answer(page, 'jay', 'chirp', 100)
   await page.evaluate(() => (window as unknown as Walk).__api.setTheme('dark'))
   await expect.poll(() => page.evaluate(() => (window as unknown as Walk).__api.can('eyeshine')), { timeout: 15_000 }).toBe(true)
   let p = (await info(page))?.p ?? 0
