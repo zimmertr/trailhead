@@ -538,11 +538,21 @@ export function makeCritters(W, opts = {}) {
   // none of the eight spots it once tried, round 8 follow-up). False when there is none.
   // Each is how many of its widths across and how many pixels deep.
   const ASIDE = [[0, 5], [0, -5], [0, 7], [0, -7], ...[1, 1.5, 2].flatMap(r => Array.from({ length: 12 }, (_, k) => [r * Math.cos(k / 12 * TAU), 7 * r * Math.sin(k / 12 * TAU)]))];
-  const aside = a => { const w = a.bm ? a.bm.w : 10; for (const [u, dy] of ASIDE) { const x = a.fx + u * w, y = a.fy + dy; if (land(x, y) && free(a, x, y) && landWay(a.fx, a.fy, x, y)) { a.tx = x; a.ty = y; a.st = 'walk'; a.goal = null; return true; } } return false; };
+  // Each spot it has stepped aside from since it last stood clear (shun) is passed over, and after four it stays: a
+  // sow whose own cubs kept both her spot and the one five pixels below it taken walked between the two for ever, in a
+  // walk at the same pixel minute after minute (after round 8, CI's soak). It then carries on in place as it did
+  // before it ever stepped aside, and it is cleared once it stands where it is free.
+  const ASIDES = 4;
+  const aside = a => { const w = a.bm ? a.bm.w : 10, shun = a.shun || (a.shun = []); if (shun.length >= ASIDES) return false;
+    for (const [u, dy] of ASIDE) { const x = a.fx + u * w, y = a.fy + dy; if (shun.some(([sx, sy]) => Math.abs(x - sx) < 1.5 && Math.abs(y - sy) < 1.5)) continue;
+      if (land(x, y) && free(a, x, y) && landWay(a.fx, a.fy, x, y)) { shun.push([a.fx, a.fy]); a.tx = x; a.ty = y; a.st = 'walk'; a.goal = null; return true; } } return false; };
+  // Whether it must step aside where it stands: it is on top of another (its mother, its young and its twin aside,
+  // which keep beside it by their own rules) and has a spot to go to. One that stands clear forgets where it has been.
+  const crowded = a => { if (free(a, a.fx, a.fy, null, true)) { a.shun = null; return false; } return aside(a); };
   // It has come to where it was going: the act it came for begins, or it grazes.
   const arrive = (a, t) => { a.fx = a.tx; a.fy = a.ty; a.x = Math.round(a.fx); a.y = Math.round(a.fy); const g = a.goal; a.goal = null;
     // Come to rest on top of another (the end of a way home that another took too): a few steps aside first.
-    if (!g && !free(a, a.fx, a.fy) && aside(a)) return;
+    if (!g && crowded(a)) return;
     // A pair act begins only if the other is still waiting for it, in front of it: one that gave up and
     // wandered off (it waits 14 seconds) leaves this one to graze instead (round 8 review).
     const mate = a.with; if (g && ACTS[g] && ACTS[g].pair && (!mate || mate.with !== a || mate.st === 'walk' || Math.abs(mate.fy - a.fy) > 6 || Math.abs(mate.fx - a.fx) > a.f[g][0].w - a.f[g][0].ox + mate.f[g][0].w - mate.f[g][0].ox)) { if (mate && mate.with === a) mate.with = null; a.with = null; a.st = 'graze'; a.until = t + 5 + rand() * 10; return; }
@@ -594,7 +604,7 @@ export function makeCritters(W, opts = {}) {
     // that comes to meet it, a click. It can end on top of another, which a walk that arrives never does (arrive),
     // and an act or grazing begun there kept the two on top of each other for minutes (after round 8, CI's soak found
     // two elk bedded down as one a minute apart). So before it does anything else in place, it steps aside.
-    if (!lag && !free(a, a.fx, a.fy, null, true) && aside(a)) return;
+    if (!lag && crowded(a)) return;
     // Now and then one of its acts, in place of grazing on or wandering off.
     // Which one leans on the hour (H1): an act its row names for this part of the day comes up that many times as often.
     const hr = hourOf(a);

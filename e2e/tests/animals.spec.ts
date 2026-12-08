@@ -48,14 +48,17 @@ const frames = (page: Page, ms: number) => page.evaluate((ms) => new Promise<Sam
 }), ms)
 const apart = (brood: Chick[]) => brood.every((a, i) => brood.slice(i + 1).every((b) => Math.abs(a.x - b.x) >= 7 || Math.abs(a.y - b.y) >= 3))
 // The view comes back to the lake: from the first frame a duckling is on screen it moves no more than it can paddle
-// in a frame, and the brood is spread out, not piled on one spot.
+// in a frame, and the brood is spread out, not piled on one spot. A step counts from a frame the duckling was on screen
+// in: out of sight it is put where it would be (settle in life.js) as the lake comes near, and a slow frame can bring
+// the lake from well out of the view into it at once, so the step from out of sight to its place is not one anybody
+// saw (after round 8: WebKit on CI's runner counted that step as a jump of 44 to 65 pixels).
 function cameBack(samples: Sample[]) {
   const on = (s: Sample, c: Chick) => c.x - s.o.x > -8 && c.x - s.o.x < s.VW + 8 && c.y - s.o.y > -6 && c.y - s.o.y < s.VH + 4
   const first = samples.findIndex((s) => s.brood.some((c) => on(s, c)))
   let jump = 0
   for (let i = Math.max(1, first); i < samples.length; i++) for (let k = 0; k < 4; k++) {
-    const a = samples[i - 1]?.brood[k], b = samples[i]?.brood[k], s = samples[i - 1], s2 = samples[i]
-    if (a && b && s && s2 && (on(s, a) || on(s2, b))) jump = Math.max(jump, Math.hypot(b.x - a.x, b.y - a.y))
+    const a = samples[i - 1]?.brood[k], b = samples[i]?.brood[k], s = samples[i - 1]
+    if (a && b && s && on(s, a)) jump = Math.max(jump, Math.hypot(b.x - a.x, b.y - a.y))
   }
   return { first, jump, spread: first >= 0 && apart(samples[first]?.brood ?? []) }
 }

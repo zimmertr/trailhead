@@ -184,3 +184,82 @@ test('a walker left on top of another steps aside before it does anything in pla
   }
   expect(problems).toEqual([])
 })
+
+// After round 8: CI's soak found the sow in a walk at the same pixel minute after minute. Her own cubs, beside her as
+// they keep, made the spot she came to taken, so she stepped five pixels aside, and they made that one taken too, so
+// she stepped back, once a second for ever. A walk that ends beside her cubs now leaves her where it ends, as her
+// mother, her young and her twin leave any animal that only asks whether it may stay where it is. Three times over.
+test('the sow is not walked off her spot by her own cubs', async ({ page }) => {
+  type Bear = { sow?: boolean; roamer?: boolean; cub?: boolean; mum?: Bear; x: number; y: number; fx: number; fy: number; tx: number; ty: number; st: string; until: number; goal: unknown; path: unknown; homing: boolean }
+  type Den = { __crit: { items: Bear[] }; __api: { now: () => number } }
+  const problems = await open(page, '/?homes=0&bear=0')
+  for (let round = 0; round < 3; round++) {
+    // She is a step from where she is going, and her cubs are two pixels to either side of it, looking about.
+    const at = await page.evaluate(() => {
+      const w = window as unknown as Den, t = w.__api.now(), s = w.__crit.items.find((a) => a.sow && !a.roamer)
+      if (!s) return null
+      const cubs = w.__crit.items.filter((b) => b.cub && b.mum === s)
+      cubs.forEach((b, n) => { const x = s.fx + (n ? 2 : -2); Object.assign(b, { fx: x, x: Math.round(x), tx: x, fy: s.fy, y: Math.round(s.fy), ty: s.fy, st: 'look', until: t + 0.5, goal: null, path: null, homing: false }) })
+      Object.assign(s, { st: 'walk', tx: s.fx, ty: s.fy, goal: null, path: null, homing: false })
+      return cubs.length === 2 ? [s.fx, s.fy] : null
+    })
+    expect(at, `round ${round + 1}: the sow and her two cubs`).not.toBeNull()
+    await expect.poll(() => page.evaluate(() => (window as unknown as Den).__crit.items.find((a) => a.sow && !a.roamer)?.st), { timeout: 5_000, message: `round ${round + 1}: she has come to where she was going` }).not.toBe('walk')
+    expect(await page.evaluate(() => { const s = (window as unknown as Den).__crit.items.find((a) => a.sow && !a.roamer); return s && [s.fx, s.fy] }), `round ${round + 1}: she is where her walk ended`).toEqual(at)
+  }
+  expect(problems).toEqual([])
+})
+
+// A walker that has stepped aside, and finds the spot it came to taken as well, tries the next spot and not the one
+// it has just left, which may be free again a second later and taken again a second after that. A cow is left on top
+// of another bedded down at midday and steps aside five pixels; before she gets there the bedded one is put on the
+// spot she is making for and a third bedded five pixels beyond it, so the first free spot from there is the one she left.
+test('a walker that steps aside does not step back to where it was', async ({ page }) => {
+  type Elk = { critter: string; walker?: boolean; does?: string[]; x: number; y: number; fx: number; fy: number; tx: number; ty: number; st: string; until: number; goal: unknown; path: unknown; homing: boolean }
+  type Herd = { __crit: { items: Elk[]; doAct: (i: number, name: string, t: number) => boolean; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __api: { now: () => number } }
+  type Three = { lying: number; mover: number; third: number }
+  const problems = await open(page, '/?homes=0&time=120')
+  const cows = await page.evaluate(() => (window as unknown as Herd).__crit.items.flatMap((a, i) => (a.critter === 'elk' && a.walker && !(a.does ?? []).includes('bugle') ? [i] : [])))
+  expect(cows.length, 'three cows').toBeGreaterThan(2)
+  const [lying, mover, third] = cows as [number, number, number], who: Three = { lying, mover, third }
+  // The first cow beds near where she is, on a spot with ground for twelve pixels down from it and nobody else near,
+  // and the second is put on top of her.
+  const from = await page.evaluate(({ lying, mover, third }: Three) => {
+    const w = window as unknown as Herd, c = w.__crit, t = w.__api.now(), a = c.items[lying] as Elk, b = c.items[mover] as Elk, d = c.items[third] as Elk
+    const land = (x: number, y: number) => c.collide.canBe('land', Math.round(x), Math.round(y), 0), others = c.items.filter((e) => e !== a && e !== b && e !== d)
+    let p: [number, number] | undefined
+    for (let r = 0; r < 60 && !p; r += 2) for (const [ox, oy] of [[r, 0], [-r, 0], [0, r], [0, -r]] as [number, number][]) { const x = Math.round(a.fx) + ox, y = Math.round(a.fy) + oy
+      if (Array.from({ length: 20 }, (_, n) => n - 7).every((dy) => land(x, y + dy)) && others.every((e) => Math.abs(e.x - x) > 24 || Math.abs(e.y - y) > 16)) { p = [x, y]; break } }
+    if (!p || !c.doAct(lying, 'bed', t) || !c.doAct(third, 'bed', t)) return null
+    const [x, y] = p
+    Object.assign(a, { fx: x, x, tx: x, fy: y, y, ty: y })
+    // The third is bedded well away until she is wanted.
+    Object.assign(d, { fx: x, x, fy: y - 40, y: y - 40 })
+    Object.assign(b, { fx: x, x, tx: x, fy: y, y, ty: y, st: 'look', until: t + 0.3, goal: null, path: null, homing: false })
+    return p
+  }, who)
+  expect(from, 'one bedded on ground with room below her, and another on top of her').not.toBeNull()
+  const [px, py] = from as [number, number]
+  // She sets off five pixels down, and on her way there the spot is taken and the one beyond it too.
+  const moved = await (async () => {
+    for (let k = 0; k < 100; k++) {
+      const done = await page.evaluate(({ lying, mover, third, x, y }: Three & { x: number; y: number }) => {
+        const c = (window as unknown as Herd).__crit, a = c.items[lying] as Elk, b = c.items[mover] as Elk, d = c.items[third] as Elk
+        if (b.st !== 'walk') return null
+        if (Math.abs(b.tx - x) > 0.01 || Math.abs(b.ty - (y + 5)) > 0.01 || Math.hypot(b.tx - b.fx, b.ty - b.fy) < 1.5) return false
+        Object.assign(a, { fy: y + 5, y: Math.round(y + 5) }); Object.assign(d, { fx: x, x: Math.round(x), fy: y + 10, y: Math.round(y + 10) })
+        return true
+      }, { ...who, x: px, y: py })
+      if (done !== null) return done
+      await page.waitForTimeout(50)
+    }
+    return null
+  })()
+  expect(moved, 'she stepped five pixels down and the two were put in her way before she got there').toBe(true)
+  // Once there, she makes for somewhere else, or stays.
+  const next = () => page.evaluate((j) => { const b = (window as unknown as Herd).__crit.items[j] as Elk; return { st: b.st, tx: b.tx, ty: b.ty } }, mover)
+  await expect.poll(async () => { const n = await next(); return n.st !== 'walk' || Math.abs(n.ty - (py + 5)) > 0.01 }, { timeout: 5_000 }).toBe(true)
+  const n = await next()
+  expect(n.st === 'walk' && Math.abs(n.tx - px) < 1.5 && Math.abs(n.ty - py) < 1.5, `she makes for ${n.tx.toFixed(1)},${n.ty.toFixed(1)} (${n.st}), not back to ${px.toFixed(1)},${py.toFixed(1)}`).toBe(false)
+  expect(problems).toEqual([])
+})
