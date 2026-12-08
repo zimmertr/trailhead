@@ -1006,6 +1006,12 @@ export const W = {
     },
     {
      "who": {
+      "climbers": "a roped pair climbing a tower"
+     },
+     "where": "above base camp"
+    },
+    {
+     "who": {
       "talus": "rocks coming down the talus",
       "band": "goats crossing it"
      },

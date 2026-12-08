@@ -44,7 +44,7 @@ Each image builds from the repo root with its Dockerfile in its own folder, beca
 
 ## Database
 
-Postgres 18. One table so far, `project_stats`, defined in [`db/migrations/0001_project_stats.sql`](../db/migrations/0001_project_stats.sql). Migrations are plain SQL run by `node migrate.js` from the fetcher image with the owner's login (record [0008](architectural-decision-records/0008-migrations-are-plain-sql-run-from-the-fetcher-image.md)).
+Postgres 19. One table so far, `project_stats`, defined in [`db/migrations/0001_project_stats.sql`](../db/migrations/0001_project_stats.sql). Migrations are plain SQL run by `node migrate.js` from the fetcher image with the owner's login (record [0008](architectural-decision-records/0008-migrations-are-plain-sql-run-from-the-fetcher-image.md)).
 
 ### Database roles
 
