@@ -526,12 +526,12 @@ function lakeLight(scr, camX, base, t, M) {
   const { VW, VH, fb } = scr, T = R.tarn;
   for (let x = 0; x < VW; x++) {
     const wx = camX + x, k = farThin(wx); if (k <= 0) continue;
-    const lake = wx < 580, top = base - 131 - Math.round(4 * k), bot = base - 110, mx = M ? x - M.x0 : -1, mono = mx >= 0 && mx < MPW, fir = top - shoreFir(wx);
+    const lake = wx < 580, top = base - 131 - Math.round(4 * k), bot = base - 110, mx = M ? x - M.x0 : -1, mono = mx >= 0 && mx < MPW, sf = mono ? shoreFir(wx) : 0, fir = top - Math.floor(sf), west = sf % 1 > 0;
     for (let y = 0, y1 = Math.min(VH, base + 14); y < y1; y++) {
       const b = gapAt(camX, x, y);
       if (b >= k * 0.9) continue;
       let c = b < (k - 0.45) * 1.2 ? R.sky[4] : R.mist[5];
-      if (mono && y >= M.top && y < top) { const j = y - M.top; c = y >= fir ? (y < fir + 2 && frac(wx / 4) < 0.5 ? R.mist[2] : R.mist[1]) : (j < MPH && M.d[j * MPW + mx]) || c; }
+      if (mono && y >= M.top && y < top) { const j = y - M.top; c = y >= fir ? (west && y < fir + 3 ? R.mist[2] : R.mist[1]) : (j < MPH && M.d[j * MPW + mx]) || c; }
       if (lake && y >= top && y < bot) {
         const r = y - top;
         // The far shore: a line of trees, ragged on top (T40: the lake lies up on its bench, over the rock band's rim).
@@ -563,8 +563,21 @@ function monoPic() {
     if (first > 0) d[(first - 1) * MPW + x] = INK; }
   return (MONO = { rev: faceSnow.rev, d });
 }
-// The shore's firs in front of the mountain: how far above the shore line each column's crown reaches.
-const shoreFir = wx => { const c = Math.floor(wx / 4), f = frac(wx / 4), h = 3 + Math.round(5 * hash(c, 1, 4110)); return hash(c, 2, 4110) < 0.25 ? 1 : Math.round(h * (1 - Math.abs(f - 0.5) * 1.6)); };
+// The shore's firs in front of the mountain: how far above the shore line each column's crown reaches, and a half
+// when the column is on a fir's lit west side. Redrawn after a picture in round 8 (M4): narrow spires of many
+// heights standing close in clumps, with low gaps and a lone tree between, where they were one fir every 4 pixels.
+// A fir may stand in every 3 pixels, by the dice of its cell, more often where a slow noise along the shore says
+// a clump is; a clump's firs are the taller ones. Each spire is about a quarter as wide as it is tall, and the
+// columns between firs keep two pixels of the shore's own trees.
+const shoreFir = wx => {
+  const c0 = Math.floor(wx / 3); let best = 2, lit = false;
+  for (let c = c0 - 2; c <= c0 + 2; c++) {
+    const clump = vnoise(c / 9, 3, 4111); if (hash(c, 2, 4110) > 0.3 + 0.7 * clump) continue;
+    const h = 2 + Math.round((2 + 4 * clump) * (0.5 + hash(c, 1, 4110))), cx = c * 3 + Math.floor(hash(c, 3, 4110) * 3), w = 0.5 + h * 0.22, d = Math.abs(wx - cx);
+    const v = Math.round(h * (1 - d / (w + 0.5))); if (v > best) { best = v; lit = wx < cx; }
+  }
+  return Math.min(8, best) + (lit ? 0.5 : 0);
+};
 // Where it stands this frame (worked out once a frame; lakeLight draws it): its picture, its left column and its top row.
 function monolith(scr, camX, base, my) {
   const shore = base - 135, climb = clamp((CLIMB0 - my) / (CLIMB0 - CLIMB1), 0, 1);
