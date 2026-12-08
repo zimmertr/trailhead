@@ -1,5 +1,7 @@
 # Trailhead
 
+<img src="web/www/favicon.svg" alt="" width="96">
+
 * [Summary](#summary)
 * [How It Works](#how-it-works)
 * [Quick Start](#quick-start)
