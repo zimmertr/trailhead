@@ -32,6 +32,7 @@ When there is more to redraw than time, rank each piece by what it gives for wha
 - **Ask for what you need outright.** A count ("exactly four, only backs and fins above the water") and a proportion ("low domes twice as wide as tall") both worked where a description alone did not. Every word is drawn literally (TRAILHEAD-ART.md, Making a landmark): "a granite bench" came back twice as a stone bench to sit on, and ribs spreading "like fingers" as an even fan.
 - **Edit the game's own picture for a scene.** For a scene that is already laid out, an edit of a screenshot told to keep its layout gave detail on the composition the game has. From a prompt alone Qwen put the horizon low and left the glacier blank. Ask for the detail in clusters with smooth ground between, or the edit keeps too little.
 - **For air and sky, the layout does not matter.** A Qwen edit of the game's own phone view, told to keep everything above a line, still moved the whole layout. What the picture was for is how the air grades and how a step's edge breaks up, and that carries over whatever the layout. Both models agreed that air under a crest is deepest right under it and pales downward into haze; neither put a deeper band in the middle.
+- **For mist, read the shape and never the strength.** Qwen's edits of a Dusk view darkened it to near night, even when told to keep the brightness, and painted the mist opaque and near white, which the game's veils cannot reach. The style model paints mist the way the game's veils already look, in translucent bands with a speckled top edge. However, from a prompt it laid boardwalks across the bog, and image to image it repainted the trees.
 - **A sprite sheet near the game's size** checks a silhouette quickly: the bear's hump, the ram's curl and the squirrel's tail all came from one.
 - **Take each feature from the picture that has it best.** The trees' leaves came from three pictures (maples, ponderosas and aspens each from their own), and a runner-up often had the one thing the pick lacked. When a repaint comes out washed out, use the composition itself as the reference.
 
@@ -90,9 +91,11 @@ Measured on the sprites the pass drew, so the next drawing starts from what is k
 | Kiosk (`makeKiosk`) | 26 by 26 | Seven roof courses and four notes with a small map; a map filling half the board shrank the notes to pins |
 | Elk (`elk` in `fauna.js`) | 46 by 40 | Antlers one pixel wide with a brow tine and three tines, drawn after the outline |
 | Cloud (`makeCloud`) | 56 by 20 | Five to seven puffs on a flat base, white and pale blue only; a warm white body read as dirty stripes |
+| Mist on the map (`bogMist`) | 186 by 46 | One soft lens of veils with streaks. Banks with gaps and pointed ends, as a picture has them, read as stripes or planks: they need far more rows than a mist on the map has |
 
 - **Thin lines on a slant need two rows.** The ferry's window bands, one row deep on its slant, broke into dashes.
 - **A one-pixel pole cannot lean.** The off-route page's wand broke in two at a lean of one pixel, so it stands upright.
+- **A veil that clears over trees takes the mist away.** The map looks down on the canopy, so a mist that reaches past a clearing lies mostly over crowns. Letting tree pixels show through it left the bog's mist faint.
 
 <hr>
 

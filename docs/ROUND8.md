@@ -48,7 +48,7 @@ Ranked as ART-PASS.md ranks a pass: what is seen most and falls furthest short c
 ### M. Remake From Pictures
 
 - [x] **M1** The air under the knife-edge of the trailhead summit's climb (`climb.js`, `hazeAt`), about 440 by 120.
-- [ ] **M2** The mist over the bog (`world.js`, `bogMist`, `bogTex`), about 186 by 46.
+- [x] **M2** The mist over the bog (`world.js`, `bogMist`, `bogTex`), about 186 by 46. Kept as it was.
 - [ ] **M3** The dust devil's column and its debris (`events.js`, `devil`, `debris`), up to 21 by 42.
 - [ ] **M4** The firs along the far shore under Mount Monolith (`forest.js`, `shoreFir`), 1 to 8 tall.
 - [ ] **M5** The bow in the fall's spray (`forest.js`, `sprayBow`), radius 22.
@@ -80,6 +80,7 @@ One line for each call, newest last.
 - 2026-12-08, M1: remade. Before, a deep step of the sky lay across the middle of a tall phone (purple at Dusk) and its edges dithered in ordered rows. The pick is a Qwen edit of the game's own phone view (`e2day-s13`, `e2dusk-s13`): it grades the air down to a pale band of haze lying low and breaks each step's edge into long thin streaks. Drawn that way in `hazeAt()`, in the sky's paler steps only, with no clouds or ridges added (TJ's pick stands). Rows above the far ridge are unchanged. `check.sh` passed (202 browser tests in Chromium, 11.1 ms a frame), and `phones.spec.ts` passed in all three engines with the knife-edge at three phone sizes. Three tries: the first hatched the whole air and lost the far ridge, the second paled so far that the haze did not read as a band.
 - 2026-12-08: the style model cannot run. `z-image-turbo-trailhead` and `z-image-turbo-pixel-art` answer HTTP 500, "file model read denied" for their LoRA files, so sd-server on llama-swap cannot read them. It is TJ's server, so it is his to fix. Until then each item runs `qwen-image-2.1` and plain `z-image-turbo`, and the log says so.
 - 2026-12-08: the style model runs again. TJ asked for it to be fixed before M2. sd-server in llama-swap's image 280 only reads a LoRA whose real path is inside a folder it was started with, and each `/models/hf/` file is a link into the cache beside it. Both LoRA models now start with `--model-dir /models` (https://github.com/zimmertr/Kubernetes-Manifests/pull/2688, merged on his word), and `z-image-turbo-trailhead` answered with a picture. From M2 on each item runs both models again; M1 stays as it is, since its pick was an edit of the game's own view, which only Qwen makes.
+- 2026-12-08, M2: kept. Up close the bog's mist is one soft lens with streaks, without the banks, gaps and pointed ends the pictures give low mist. Both models ran, ten pictures in three rounds; the pick is a Qwen edit of the game's own Dusk view (`e2dusk-s34`), with the style model's `zt1-s4` a runner-up. Seven tries at banks in `bogMist()` all read worse at the map's size: thin stripes or planks, fainter and covering less of the clearing than the lens. So the drawing stays and only the prompts are committed. The try most like the picture is on the review page beside what ships, in case TJ wants the banked look anyway.
 
 <hr>
 
