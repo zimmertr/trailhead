@@ -33,11 +33,13 @@ Read in [`fetcher/src/config.ts`](../fetcher/src/config.ts).
 
 ## web
 
-Nothing at run time: nginx serves files built into the image, configured by [`web/nginx.conf`](../web/nginx.conf) and [`web/security-headers.conf`](../web/security-headers.conf). `/version.json` is written from the `APP_VERSION`, `APP_COMMIT` and `APP_BUILT_AT` build arguments, and the trail conditions board reads it.
+Nothing at run time: nginx serves files built into the image, configured by [`web/nginx.conf`](../web/nginx.conf) and [`web/security-headers.conf`](../web/security-headers.conf). `/version.json` is written from the `APP_VERSION`, `APP_COMMIT` and `APP_BUILT_AT` build arguments, and the trail conditions board reads it. The link preview names its picture at the address in `SITE_URL`.
 
 ## Build arguments
 
 Every Dockerfile takes `APP_VERSION`, `APP_COMMIT` and `APP_BUILT_AT`, which yggdrasil's release module passes. A local build says `dev`.
+
+`web` also takes `SITE_URL`, the site's own address (`https://tjzimmerman.com` unless it is passed). A link preview needs its picture at an absolute address, and the hostnames are not settled yet ([PRD.md](PRD.md)), so this is the one place to change it.
 
 ## Secrets
 

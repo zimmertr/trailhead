@@ -1,0 +1,4 @@
+/* Loaded only when there is no script (index.html), so it costs a visitor with script nothing. The world cannot be
+   drawn, and the page of text web's build wrote into index.html is the page. */
+#plain[hidden] { display: block !important; }
+canvas#c, #status { display: none; }

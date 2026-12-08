@@ -16,7 +16,7 @@ The direct dependencies the images ship. `tests/notices.test.ts` fails when this
 
 ## Fonts in the pixel world
 
-The pixel world (`web/www`) serves eight font families from its own `fonts` folder, each the Latin set of the family from [Fontsource](https://fontsource.org) 5.3.0. All eight are under the SIL Open Font License 1.1, and `fonts/LICENSE.txt` beside them carries every copyright line and the full licence text.
+The pixel world (`web/www`) serves eight font families from its own `fonts` folder, each the Latin set of the family from [Fontsource](https://fontsource.org) 5.3.0. Jersey 10, Jersey 15, Tiny5 and Silkscreen are served cut down to the letters the site uses (`tools/fonts/subset.sh`, from the whole sets in `tools/fonts/full/`), with their names and copyright lines kept. All eight are under the SIL Open Font License 1.1, and `fonts/LICENSE.txt` beside them carries every copyright line and the full licence text.
 
 | Font | Used for | Copyright |
 |---|---|---|

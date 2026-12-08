@@ -22,6 +22,9 @@ COPY e2e/package.json e2e/
 # script.
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts -w web
 COPY web/ web/
+# The site's own address, which the link preview names its picture by. Hostnames
+# are not settled yet (docs/PRD.md), so this is the one place to change it.
+ARG SITE_URL=https://tjzimmerman.com
 RUN npm run build -w web
 
 # The unprivileged nginx build, which listens on 8080 and needs no root.

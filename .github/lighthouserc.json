@@ -4,7 +4,8 @@
       "url": ["http://localhost:8080/"],
       "numberOfRuns": 3,
       "settings": {
-        "chromeFlags": "--no-sandbox --disable-gpu --disable-dev-shm-usage"
+        "chromeFlags": "--no-sandbox --disable-gpu --disable-dev-shm-usage",
+        "throttlingMethod": "devtools"
       }
     },
     "assert": {
@@ -80,7 +81,7 @@
             "resource-summary:document:size": [
               "error",
               {
-                "maxNumericValue": 3000
+                "maxNumericValue": 5500
               }
             ],
             "largest-contentful-paint": [

@@ -1,0 +1,134 @@
+// What the site gives before the game runs, and what it costs: the link preview, the page of text written into
+// index.html by the build, and the pixel fonts cut down to the letters the site uses.
+import { type Page, expect, test } from '@playwright/test'
+import { origin, open } from './support.ts'
+
+const meta = (html: string, key: string) => new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)">`).exec(html)?.[1]
+
+test("the link preview names a picture of 1200 by 630 that is served, and the page's own words", async ({ request }) => {
+  const html = await (await request.get(`${origin}/`)).text()
+  const description = meta(html, 'description')
+  expect(description).toMatch(/^TJ Zimmerman is /)
+  expect(meta(html, 'og:title')).toBe('TJ Zimmerman')
+  expect(meta(html, 'og:description')).toBe(description)
+  expect(meta(html, 'twitter:card')).toBe('summary_large_image')
+  // The picture's description is the canvas's, since the picture is the opening view.
+  const alt = /<canvas id="c" aria-label="([^"]+)"/.exec(html)?.[1]
+  expect(meta(html, 'og:image:alt')).toBe(alt)
+  expect(meta(html, 'twitter:image:alt')).toBe(alt)
+  // A crawler wants absolute addresses. The image's are the site's own (SITE_URL), so the path is fetched here.
+  const image = new URL(meta(html, 'og:image') ?? '')
+  expect(image.protocol).toBe('https:')
+  expect(meta(html, 'og:url')).toBe(`${image.origin}/`)
+  const png = await request.get(origin + image.pathname)
+  expect(png.status()).toBe(200)
+  expect(png.headers()['content-type']).toBe('image/png')
+  const body = await png.body()
+  expect([body.readUInt32BE(16), body.readUInt32BE(20)]).toEqual([1200, 630])
+  expect([meta(html, 'og:image:width'), meta(html, 'og:image:height')]).toEqual(['1200', '630'])
+  expect(body.length).toBeLessThan(300_000)
+})
+
+test('the page of text is in the HTML before any script runs', async ({ request }) => {
+  const html = await (await request.get(`${origin}/`)).text()
+  const plain = /<main id="plain" tabindex="-1" hidden>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? ''
+  expect(plain).toContain('<h1>TJ Zimmerman</h1>')
+  for (const heading of ['Who TJ is', 'A personal note', 'Platform Engineering', 'Bluebird Forecast', 'Kubernetes-Manifests']) expect(plain).toContain(`<h3>${heading}</h3>`)
+  expect(plain).toContain('href="https://github.com/zimmertr/bluebird"')
+})
+
+test('without script the page of text is the page', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false })
+  const page = await context.newPage()
+  await page.goto(`${origin}/`)
+  await expect(page.locator('#plain')).toBeVisible()
+  await expect(page.locator('#plain h1')).toHaveText('TJ Zimmerman')
+  await expect(page.locator('#plain h3', { hasText: 'Bluebird Forecast' })).toBeVisible()
+  // Nothing that needs the game is left on the screen: not the canvas, not the line that says it is drawing.
+  await expect(page.locator('canvas#c')).toBeHidden()
+  await expect(page.locator('#status')).toBeHidden()
+  await expect(page.locator('#top')).toBeHidden()
+  await context.close()
+})
+
+test('with script the page of text waits until it is asked for, and then says what the HTML says', async ({ page }) => {
+  const problems = await open(page, '/')
+  await expect(page.locator('#plain')).toBeHidden()
+  await expect(page.locator('canvas#c')).toBeVisible()
+  await page.locator('#b-page').click()
+  await expect(page.locator('#plain')).toBeVisible()
+  await expect(page.locator('#plain .band button')).toBeFocused()
+  // The build and the browser write it with the same code, so the two match but for what only the browser has:
+  // the way back to the world and the picture of the map.
+  const [built, shown] = await page.evaluate(async () => {
+    const doc = new DOMParser().parseFromString(await (await fetch('/')).text(), 'text/html')
+    const strip = (from: Element | null) => { const copy = from?.cloneNode(true) as Element; copy.querySelectorAll('.band button, canvas').forEach((n) => n.remove()); return copy.innerHTML }
+    return [strip(doc.getElementById('plain')), strip(document.getElementById('plain'))]
+  })
+  expect(built.length).toBeGreaterThan(5000)
+  expect(shown).toBe(built)
+  expect(problems).toEqual([])
+})
+
+// Each pixel font and a line the page sets in it.
+const FONTS = [
+  { family: 'Jersey 10', line: '#intro' },
+  { family: 'Jersey 15', line: '#fork h1' },
+  { family: 'Tiny5', line: '#signs .plank small' },
+  { family: 'Silkscreen', line: '#signs .plank > span > span:not(.where)' },
+]
+
+// How `text` measures in `family` with two different faces behind it, and in a fallback alone. A letter the
+// font lacks is drawn by the face behind it, so the first two match only when the font draws every letter, and
+// the third differs when the font has loaded at all. The faces behind are the register's handwriting, which the
+// site serves whole and which differ from each other in every letter (the engines' own generic faces do not).
+const widths = (page: Page, family: string, texts: string[]) => page.evaluate(async ({ family, texts }) => {
+  await Promise.all(['Caveat', 'Patrick Hand'].map((f) => document.fonts.load(`20px "${f}"`, texts.join(''))))
+  const g = document.createElement('canvas').getContext('2d')
+  const width = (font: string, text: string) => { if (!g) return NaN; g.font = font; return g.measureText(text).width }
+  return texts.map((text) => [width(`20px "${family}", "Caveat"`, text), width(`20px "${family}", "Patrick Hand"`, text), width('20px monospace', text)])
+}, { family, texts })
+
+for (const { family, line } of FONTS) {
+  test(`${family} loads and the page's line in it is drawn in it`, async ({ page, browserName }) => {
+    const problems = await open(page, '/')
+    await page.evaluate(() => document.fonts.ready)
+    expect(await page.evaluate((family) => Array.from(document.fonts).some((f) => f.family.replace(/"/g, '') === family && f.status === 'loaded'), family)).toBe(true)
+    const el = page.locator(line).first()
+    await expect(el).toBeVisible()
+    expect(await el.evaluate((n) => getComputedStyle(n).fontFamily.split(',')[0]?.replace(/["']/g, '').trim())).toBe(family)
+    const [[oneBehind, otherBehind, fallback] = []] = await widths(page, family, [await el.innerText()])
+    expect(oneBehind).toBe(otherBehind)
+    expect(oneBehind).not.toBe(fallback)
+    // Chromium can say which face drew each glyph of a node, which settles it.
+    if (browserName === 'chromium') {
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('DOM.enable'); await cdp.send('CSS.enable')
+      const { root } = await cdp.send('DOM.getDocument')
+      const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: line })
+      const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId })
+      expect(fonts.map((f) => f.familyName)).toEqual([family])
+    }
+    expect(problems).toEqual([])
+  })
+}
+
+test("every letter of the site's words is drawn by each pixel font", async ({ page }) => {
+  const problems = await open(page, '/')
+  await page.evaluate(() => document.fonts.ready)
+  const letters = await page.evaluate(async () => {
+    const words = '/words.js'
+    const { W } = await import(words) as { W: unknown }
+    const all = new Set<string>()
+    const walk = (v: unknown): void => { if (typeof v === 'string') for (const c of v) all.add(c); else if (v && typeof v === 'object') Object.values(v).forEach(walk) }
+    walk(W)
+    return [...all].filter((c) => c.codePointAt(0)! >= 0x20).join('')
+  })
+  expect(letters.length).toBeGreaterThan(80)
+  for (const { family } of FONTS) {
+    await page.evaluate(({ family, letters }) => document.fonts.load(`20px "${family}"`, letters), { family, letters })
+    const each = await widths(page, family, [...letters])
+    expect([...letters].filter((_, i) => each[i]?.[0] !== each[i]?.[1]), `${family} lacks these`).toEqual([])
+  }
+  expect(problems).toEqual([])
+})
