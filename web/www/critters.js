@@ -524,7 +524,7 @@ export function makeCritters(W, opts = {}) {
     if (name === 'graze') { a.st = 'graze'; a.until = t + 5 + rand() * 6; return true; }
     if (name === 'look' || name === 'bark') { lookUp(a, t, 3.5); return true; }
     if (name === 'hop') { a.spring = t; lookUp(a, t, 2); return true; }
-    if (name === 'trot') { a.fast = t + 3; a.bound = a.critter === 'goat' || a.critter === 'sheep'; return (from && flee(a, from[0], from[1], 14, 28)) || stroll(a); }
+    if (name === 'trot') { a.fast = t + 3; a.bound = a.critter === 'goat' || a.critter === 'sheep'; return (from && flee(a, from[0], from[1], 14, 28)) || stroll(a) || (!!from && ringWay(a)); }
     if (name === 'rub') return toTrunk(a);
     if (name === 'dip') return toWater(a);
     if (ACTS[name].pair) return meet(a, name, t);
@@ -1625,6 +1625,10 @@ export function makeCritters(W, opts = {}) {
     if (a.critter === 'squirrel') return a.f === sq[1] ? N.chipmunk : N.squirrel;
     return N[a.critter] || a.critter; };
   // A walker heads off away from the click, on ground it may cross, to a spot in its own country.
+  // A clicked walker whose dice found it no way (the 22 tries of flee and stroll can all miss where its country is
+  // tight: one click in fifty for an elk cow under the firs) tries the spots on three rings round it in turn, so a
+  // trot is passed over only where there is nowhere to go.
+  const ringWay = a => { for (let k = 0; k < 36; k++) { const n = (k / 12) | 0, an = k * 0.5236 + n * 0.26, rr = [14, 22, 8][n], tx = a.fx + Math.cos(an) * rr, ty = a.fy + Math.sin(an) * rr * 0.6; if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return true; } } return false; };
   const flee = (a, px, py, d0, d1) => { for (let k = 0; k < 12; k++) { const an = Math.atan2(a.fy - py, a.fx - px) + (rand() - 0.5) * 1.6, rr = d0 + rand() * (d1 - d0), tx = a.fx + Math.cos(an) * rr, ty = a.fy + Math.sin(an) * rr * 0.6; if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return true; } } return false; };
   const lookUp = (a, t, s) => { a.st = 'look'; a.until = t + s; a.bm = a.f.look; };
   // What each kind says when a click sets it to something that has no sound of its own: grown, and young.

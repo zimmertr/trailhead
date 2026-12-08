@@ -373,6 +373,20 @@ test('a click steps a walker through its five things in order, and round to the 
   const first = does.indexOf(seen[0]?.[0] ?? '')
   expect(first).toBeGreaterThanOrEqual(0)
   expect(seen).toEqual(Array.from({ length: 6 }, (_, k) => { const name = does[(first + k) % 5] as string; return [name, shows[name]] }))
+  // Her trot is never passed over where she has room. The dice that pick where she trots to missed every one of their
+  // tries about one click in fifty at this spot, and the click went on to her grazing: a hundred more rounds of clicks,
+  // each of which must come to the trot in its turn.
+  const passed = await page.evaluate((n) => {
+    const w = window as unknown as Crit, a = w.__crit.items[n] as Animal
+    let over = 0
+    for (let k = 0; k < 500; k++) {
+      const due = a.does?.[((a.turn ?? -1) + 1) % 5]
+      w.__crit.click(`animal:${n}`, a.x, a.y - 4, w.__api.now())
+      if (due === 'trot' && a.does?.[a.turn ?? -1] !== 'trot') over++
+    }
+    return over
+  }, i)
+  expect(passed, 'trots passed over in a hundred rounds').toBe(0)
   expect(problems).toEqual([])
 })
 
