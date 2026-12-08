@@ -118,22 +118,38 @@ export function makeEvents(W, col) {
   // paler than the dry ground on the side toward the light and shaded on the other, so it reads as a column.
   // Round 8, L7: denser, its foot thick and pale and its shaded side darker, with bits of sage and twig
   // whirling round it, so it reads from the opening view. It casts no shadow on the ground.
+  // Redrawn after pictures in round 8 (M3): the column is a stack of rounded puffs of dust of different depths,
+  // thin and dense at the ground and swelling upward, the column bending from one to the next as they wind round,
+  // so it twists as it spins. Each puff is pale on its west side, tan in the middle and shaded on the east,
+  // with a darker seam along its foot where it sits on the puff below, and its edge thins to loose grains toward
+  // the top, where dust streams off downwind. A low skirt of dust lies round its foot. The grains change five
+  // times a second, never every frame, so it reads as dust and not as static.
   function devil(scr, ox, oy, n, s, t) {
     const [x0, y0] = spots.devils[n % spots.devils.length], a = smooth(0, 2.2, s) * smooth(12, 9, s), cx = x0 + 18 * Math.sin(s * 0.45) + 3 * s, cy = y0 + 5 * Math.sin(s * 0.6), H = 8 + 34 * a;
-    // Row by row up the column: as wide as the funnel there, dust through a dither that thins with
-    // height, and bands that wind round it as it spins, pale on the lit west side, shaded on the east.
     if (a > 0.6 && inClear(scr, cx - ox, cy - oy)) saw('devil');
-    for (let j = 0; j <= H; j++) {
-      const hk = j / H, r = 1.5 + 9 * Math.pow(hk, 1.2) * (0.5 + 0.5 * a), lean = hk * H * 0.22 + 1.2 * Math.sin(t * 3 + j * 0.3), y = Math.round(cy - j - oy), dens = a * (1.15 - 0.55 * hk), F = Math.floor(t * 12);
-      for (let dx = -Math.ceil(r); dx <= r; dx++) {
-        const q = dx / r; if (Math.abs(q) > 1 || hash(dx + 40, j, F + 7123) > dens * (1 - 0.5 * q * q)) continue;
-        const band = (q * 1.6 + t * 3.2 + j * 0.18) % 1, x = Math.round(cx + dx + lean - ox);
-        scr.set(x, y, band < 0.3 ? (q < 0.2 ? R.white[1] : R.white[0]) : q > 0.45 ? R.ochre[0] : q > 0 ? R.ochre[1] : R.sand[2]);
+    const F = Math.floor(t * 5), spin = t * 3.2;
+    // The skirt first, so the column stands in it: a low mound of dust, ragged along its top.
+    const sw = Math.round(3 + 4 * a);
+    for (let dx = -sw; dx <= sw; dx++) {
+      const e = 1 - Math.abs(dx) / (sw + 1), h = Math.round(Math.sqrt(e) * (1 + 2.5 * a) * (0.4 + 0.9 * hash(dx >> 1, F, 7124)));
+      for (let k = 0; k < h; k++) if (hash(dx, k, F + 7125) < a * (1.1 - 0.25 * k)) scr.set(Math.round(cx + dx - ox), Math.round(cy - k - oy), k === h - 1 && dx < 0 ? R.white[0] : dx > sw * 0.3 ? R.sand[1] : R.sand[2]);
+    }
+    // Up the column, puff by puff: each 4 to 8 rows deep, by its own dice.
+    for (let j = 0, p = 0, p0 = 0; j <= H; j++) {
+      while (j - p0 >= 4 + Math.floor(hash(p, 1, 7126) * 5)) { p0 += 4 + Math.floor(hash(p, 1, 7126) * 5); p++; }
+      const deep = 4 + Math.floor(hash(p, 1, 7126) * 5), v = (j - p0) / (deep - 1), hk = j / H;
+      const r = (1.5 + 9 * Math.pow(hk, 1.2) * (0.5 + 0.5 * a)) * (0.72 + 0.4 * Math.sin(Math.PI * Math.min(1, v * 1.15))), sway = i => Math.sin(spin + i * 2.1 + hash(i, 2, 7126) * 2), side = 0.4 * r * (sway(p) + (sway(p + 1) - sway(p)) * smooth(0, 1, v));
+      const lean = hk * H * 0.22 + 1.2 * Math.sin(t * 3 + j * 0.3), y = Math.round(cy - j - oy), dens = a * (1.3 - 0.6 * hk - 2.5 * Math.max(0, hk - 0.8));
+      for (let dx = -Math.ceil(r + Math.abs(side)); dx <= r + Math.abs(side); dx++) {
+        const q = (dx - side) / r; if (Math.abs(q) > 1 || hash(dx + 40, j, F + 7123) > dens * (1.5 - 1.2 * q * q)) continue;
+        const x = Math.round(cx + dx + lean - ox);
+        scr.set(x, y, v > 0.82 && q > 0.35 && hash(p, 3, 7126) < 0.6 ? R.ochre[2] : q < -0.15 && hash(dx, j, F + 7129) < 0.75 ? (hk < 0.55 ? R.white[1] : R.white[0]) : q < 0.2 ? R.sand[2] : q < 0.6 ? R.sand[1] : R.ochre[3]);
       }
     }
+    // Dust streaming off the top downwind, grains rising and drifting east and fading.
+    for (let k = 0; k < 14; k++) { const u = (t * (0.6 + 0.4 * hash(k, 3, 7127)) + hash(k, 4, 7127)) % 1; if (hash(k, F, 7128) > a * (1 - u)) continue;
+      scr.set(Math.round(cx + H * 0.22 + 2 + u * 14 + 4 * (hash(k, 5, 7127) - 0.5) - ox), Math.round(cy - H + 2 - u * 6 + 6 * hash(k, 6, 7127) - oy), u < 0.5 ? R.sand[2] : R.sand[1]); }
     debris(scr, ox, oy, cx, cy, H, a, t);
-    // Dust kicked up round its foot.
-    for (let k = 0; k < 30; k++) { const ang = t * 4 + k * 0.4, r = 3 + 3 * hash(k, 3, 7121); if (hash(k, Math.floor(t * 10), 7122) < a * 0.95) scr.set(Math.round(cx + Math.cos(ang) * r * 1.6 - ox), Math.round(cy + Math.sin(ang) * r * 0.4 - oy), k & 1 ? R.sand[2] : R.sand[1]); }
   }
   // Nine bits of sage and twig whirling round the column at heights of their own, a twig two pixels long.
   function debris(scr, ox, oy, cx, cy, H, a, t) {
