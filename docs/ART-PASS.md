@@ -33,6 +33,7 @@ When there is more to redraw than time, rank each piece by what it gives for wha
 - **Edit the game's own picture for a scene.** For a scene that is already laid out, an edit of a screenshot told to keep its layout gave detail on the composition the game has. From a prompt alone Qwen put the horizon low and left the glacier blank. Ask for the detail in clusters with smooth ground between, or the edit keeps too little.
 - **For air and sky, the layout does not matter.** A Qwen edit of the game's own phone view, told to keep everything above a line, still moved the whole layout. What the picture was for is how the air grades and how a step's edge breaks up, and that carries over whatever the layout. Both models agreed that air under a crest is deepest right under it and pales downward into haze; neither put a deeper band in the middle.
 - **For mist, read the shape and never the strength.** Qwen's edits of a Dusk view darkened it to near night, even when told to keep the brightness, and painted the mist opaque and near white, which the game's veils cannot reach. The style model paints mist the way the game's veils already look, in translucent bands with a speckled top edge. However, from a prompt it laid boardwalks across the bog, and image to image it repainted the trees.
+- **For a small thing that moves, read the silhouette from the style model's scene.** From a prompt it gave the dust devil its offset puffs, its seams and its skirt. However, its sprite sheets turned the thing into an object (a spinning top, an ice-cream cone), and Qwen's sheet, near the game's size, repeated one frame. So a sheet only checks the size.
 - **A sprite sheet near the game's size** checks a silhouette quickly: the bear's hump, the ram's curl and the squirrel's tail all came from one.
 - **Take each feature from the picture that has it best.** The trees' leaves came from three pictures (maples, ponderosas and aspens each from their own), and a runner-up often had the one thing the pick lacked. When a repaint comes out washed out, use the composition itself as the reference.
 
@@ -56,6 +57,7 @@ The art rules warn against evenly spaced patterns. At this pixel size, any regul
 - Domes of one width in a row read as a row of thumbs. Ledges and snow runnels at every turn crossed like window bars.
 - Steps across a stream at a steady interval read as a ladder, and so did joints in a band of pale rock. Flower heads side by side at one height joined into dashes.
 - Crack fields everywhere read as rain; small cells cracked all round read as cobblestones or gravel.
+- Puffs of a column that jump sideways at each boundary read as stacked plates, so the offset is blended from one puff to the next and the column bends. A lit edge drawn on every row reads as a post's edge, so it is broken into grains.
 
 The fix each time: vary every form's width and height from its own dice, keep a feature to fields and places instead of everywhere, break long lines into segments, step most towers down to a shoulder on one side, and alternate short and tall.
 
@@ -68,6 +70,7 @@ The fix each time: vary every form's width and height from its own dice, keep a 
 - **Dithered middle tones turn to dots.** The Palouse lost its swells, a peak turned to grey speckle, and a mirror dithered with the water read as grain. Broad flat planes a shade apart, and half the dithering, read as the pictures do.
 - **Air reads as broad steps when each step stays flat for its first half** and breaks into horizontal runs of the next step only after that, runs of a few pixels to about 15 (`vnoise(x / 15, y)` on whole rows). Breaking up from a third of the way in hatched the whole air like scanlines. A layer meant to read as a shape (a far ridge) needs its first step clearly deeper than the step above it, about one and a half steps of `skyband`.
 - **An object keeps its ramp everywhere.** The Spires are drawn on the grey `rock` ramp on the map, at camp, on the walk in and on every climb; the brown `granite` ramp read as mud beside them. Matching a picture to its material's ramps is in TRAILHEAD-ART.md (Colours).
+- **Dust thrown afresh every frame reads as static.** The dust devil's grains changed twelve times a second and it flickered. As a few lit forms whose grains change five times a second it reads as dust. Dust in the ground's own tan disappears, so the lit side stays white and the shade tan.
 
 ### The Map's Angle
 
