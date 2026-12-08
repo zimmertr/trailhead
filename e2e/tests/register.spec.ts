@@ -451,6 +451,10 @@ test('every line of the board can become Observed', async ({ page, browserName }
       try { await expect.poll(() => seen(name), { timeout: 20_000 }).toBe(true) } catch (e) { missed.push(e instanceof Error ? name : String(e)) }
       if (name === 'orca') await page.evaluate(() => (window as unknown as Board).__api.setSpeed(1))
     }
+    // The light is turned for the rest of the Dusk names whether or not the alpenglow still needed showing. The clock runs by
+    // itself from mid afternoon (pixel.js: FIRST, SUNSET), so a run slow enough to reach its own sunset among the Day names can
+    // have the alpenglow already, and its way above, which is what turns the light, is then passed over.
+    if (name === 'alpenglow') await page.evaluate(() => (window as unknown as Board).__api.setTheme('dark'))
     if (['owl', 'foxfire', 'pika', 'climbers'].includes(name)) await map()
   }
   expect(missed, 'names never Observed').toEqual([])
