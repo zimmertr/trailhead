@@ -76,6 +76,8 @@ Ranked as ART-PASS.md ranks a pass: what is seen most and falls furthest short c
 
 One line for each call, newest last.
 
+- 2026-12-07: before part M, one fault left from round 8's last CI run. "A far bull answers the bugle and the orca behind follows a spyhop" found no elk looking up, once. The game was wrong: the herd's look of four seconds could end before an answer that comes up to 4.6 seconds after the bugle. The herd and the bull now look until the answer has come (`begun()`, `endAct()`), and the test also holds that those who looked up are still looking then: 18 and 19 failures in 40 runs on the old code, none on the new. The walker fixes of 7 December did not bring it (the same pattern shows before them).
+
 <hr>
 
 ## 5. For TJ
