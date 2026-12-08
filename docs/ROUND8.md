@@ -1,0 +1,83 @@
+# Round 8: The Last Two Parts
+
+The checklist and log for the two parts TJ added to round 8 on 2026-12-07, worked through by an unattended loop on branch `round8-remake`, in a PR of their own. Round 8 itself merged that day as https://github.com/zimmertr/trailhead/pull/66 (v0.6.0). This file is deleted when both parts are done, as the round's first checklist was (`git show 42d1b4d:docs/ROUND8.md` has that one, with everything TJ picked before; the tag `archive/round8-final` keeps that commit reachable).
+
+<hr>
+
+## 1. What TJ Asked For
+
+On 2026-12-07 TJ was asked what a loop should spend the rest of the week's usage on, and answered: "Prioritize remaking the drawings from pictures. Once that finishes, then perform the fault hunt." Later that day he had round 8 and the site speed PR merged first: "lets merge 66, then 88, and then do the oustanding loop work in a new PR".
+
+- **Part M** - the drawings of parts K and L were made in code without pictures while the R9700 was out of reach ("We can always remake them later using local image models"). Each is redrawn pictures first. The list is https://github.com/zimmertr/trailhead/issues/37#issuecomment-7413730408.
+- **Part N** - a fault hunt: the hour-long animal traces, the soaks and the suite in Firefox and WebKit, run again and again, and whatever turns up fixed with a test.
+
+<hr>
+
+## 2. Ground Rules
+
+**How one drawing goes (part M)**
+
+1. Read the item and the code it names. Render the before from `v0.6.0`: Day, Dusk and a phone, up close; film anything that moves (`frames.sh`). Write down in one sentence what is wrong with it.
+2. Follow [`ART-PASS.md`](ART-PASS.md), Redrawing One Thing: pictures on the R9700 through the `generate-image` skill, with both `z-image-turbo-trailhead` and `qwen-image-2.1`, at the angle and size the game shows the thing. Review every picture up close. PNGs go to `~/Documents/trailhead-art/generated/R8-<item>/`, never into Git; the prompts go in `design/art/R8-<item>/log.jsonl`.
+3. Draw it in code after the picture, never from its pixels. Keep its size, foot, seeds and outline. Colours come from the palette in `core.js`.
+4. Compare with the before, side by side, up close, Day, Dusk and phone. Ship it only if it is better. If it is not after fixing, keep the old drawing, tick the item as kept, and write down why. Never describe a regression as "rough".
+5. `tools/pixel/bake.sh` after any change to `land.js`, `core.js` or what `land.js` imports, and commit `ground.png` when the bake rewrites it. `tools/pixel/check.sh`, lint in Docker.
+6. Tick the item, log every call in section 4 in one line, commit, push, read CI and fix it before the next item, republish the game artifact with a short label.
+7. Add the before, the picked picture and the after to the review page for TJ (section 5), since every one of these is a change of look he has not seen.
+
+**How one hunt goes (part N)**
+
+1. Run what the item names, as many times as it says. A failure is read to its cause, with the line, before anything is changed.
+2. A fault in the game is fixed by the engine's rules with a test that fails on the old code. A fault in a test is fixed without loosening what the test holds: no longer timeouts as a fix, no retries, no skipped engine.
+3. A run that finds nothing is logged as that, with how many runs.
+
+**Rules that must not be broken**
+
+- Everything builds, runs and tests in Docker. Nothing is attributed to an AI. No em dash or en dash in anything committed or published.
+- Never push to main and never merge. Never widen a budget (script 520,000 B, stylesheet 12,850 B).
+- Never switch off or remove a feature. Never invent a find. New words are drafts for TJ in `content/game/*.yaml`.
+- One stream of work, in order, by one agent at a time, reviewed before it reaches `round8-remake`.
+- No questions while TJ is away from the loop: make the call, log it and carry on.
+
+<hr>
+
+## 3. The Checklist
+
+Ranked as ART-PASS.md ranks a pass: what is seen most and falls furthest short comes first.
+
+### M. Remake From Pictures
+
+- [ ] **M1** The air under the knife-edge of the trailhead summit's climb (`climb.js`, `hazeAt`), about 440 by 120.
+- [ ] **M2** The mist over the bog (`world.js`, `bogMist`, `bogTex`), about 186 by 46.
+- [ ] **M3** The dust devil's column and its debris (`events.js`, `devil`, `debris`), up to 21 by 42.
+- [ ] **M4** The firs along the far shore under Mount Monolith (`forest.js`, `shoreFir`), 1 to 8 tall.
+- [ ] **M5** The bow in the fall's spray (`forest.js`, `sprayBow`), radius 22.
+- [ ] **M6** Base camp's climbers: a climber on a far wall and the rope between the pair (`camp.js`, `climber`, `party`), the ice axe (`iceAxe`) and the coiled rope (`ropeCoil`).
+- [ ] **M7** The shorebirds: the sandpiper, the oystercatcher and one in the air (`critters.js`, `WADERS`, `waderFlying`).
+- [ ] **M8** A duckling, swimming and dabbling (`life.js`, `CHICK`), 8 by 4.
+- [ ] **M9** The orca calf's back and fin (`critters.js`, `calfBack`), 11 wide.
+- [ ] **M10** A glacier lily (`approach.js`, `LILY`, `paintLilies`), 5 by 5.
+- [ ] **M11** The headlamp's pool of light and the dot on his cap (`world.js`, `lampPool`, `capLamp`).
+- [ ] **M12** The sea's sparkle in the wash and the ferry's wake (`critters.js`, `sparkle`), and the flecks on the rivers and the beach channel (`world.js`, `riverFlecks`; `critters.js`, `chanFleck`).
+- [ ] **M13** The marks of a call (`calls.js`, `callMarks`), the ring round the tide pool and round an animal the board sent the view to (`world.js`, `ring`), and the walked trails and the diamond on the register's map (`kiosk.js`, `walkedOn`).
+- [ ] **M14** The horizon under the clock button's sun and the post at each stop of the route bar (`style.css`). These are a line and a box in CSS: a picture is made of the button and the bar as a whole, and they change only if it shows something better within the stylesheet's budget.
+
+### N. The Fault Hunt
+
+- [ ] **N1** Twelve hour-long traces of the crowded map by the soak's own rules (the tracer the walker fixes were shown with), and four crowded-map soaks.
+- [ ] **N2** The whole suite five times in Firefox and five in WebKit (`browsers.yml`, run on demand on the branch), every failure read to its cause.
+- [ ] **N3** A quarter of an hour's soak of each side scene, three times over.
+- [ ] **N4** The whole suite in Chromium with every test repeated five times (`--repeat-each 5`), to find the tests that pass by luck.
+- [ ] **N5** Closing: `check.sh`, the numbers against the last measurement, the PR's description, this file deleted.
+
+<hr>
+
+## 4. Log
+
+One line for each call, newest last.
+
+<hr>
+
+## 5. For TJ
+
+- The review page of every remade drawing, with its before, the picked picture and its after: not published yet.
