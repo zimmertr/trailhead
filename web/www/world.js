@@ -1,15 +1,18 @@
 // The world map: the top-down view of the Trailhead and its three destinations.
-import { DEBUG, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, bayer, R, DAY, RAMP_OF, STEP_OF, INK, SHADE, LIGHT, KIND, BM, makePath } from './core.js';
-import { breeze, veilTable } from './core.js';
+import { covered, DEBUG, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, RAMP_OF, STEP_OF, INK, SHADE, LIGHT, KIND, BM, makePath } from './core.js';
+import { breeze, gustOver, askGust, veilTable, saw } from './core.js';
+import { DUSK, N } from './core.js';
 import { makeCloud, makeSmallSign, makeKiosk, makeLookout, makeTent, makeJournal, makeFlag, makeRegister } from './sprites.js';
 import { speck } from './fauna.js';
 import { SIGNS, NAMES, DEST_NAMES, UI } from './content.js';
 import { makeCats } from './cats.js';
 import { makeCritters } from './critters.js';
 import { checkRules } from './rules.js';
-import { makeEvents, drawLens, startLens } from './events.js';
+import { makeEvents, drawLens, startLens, inClear } from './events.js';
+import { makeLife } from './life.js';
 import { makeRunner } from './tj.js';
 import { buildTerrain, NW as WW, NH as WH, T } from './land.js';
+import { LAND } from './land.js';
 import { faceSnow } from './monolith.js';
 // How much of the bottom of the window the timeline bar covers, in page pixels: from its top edge down, measured
 // from its layout once it shows (F9; 32 of its own pixels, the old guess, was a third too tall on a big window and
@@ -53,6 +56,13 @@ function openFrame(T, boxes, names, VW, VH, WW, WH, bar, sign) {
 // Proficiency Peak in the middle, Sideproject Spires on the right. The ground itself, every biome and
 // everything rooted in it, comes from land.js; this file adds what moves and what is clicked.
 
+// Low tide is observed when a spot of the flat it bares by the big pool is in the clear view, with no margin
+// (round 8, K2: the pool's middle with a margin of -60 counted it from 60 pixels off screen). The spots are the
+// pool's middle and the ground round it that the pool's own rule found bared at low water (BIG in critters.js).
+function tideSeen(scr, p, ox, oy) {
+  for (const [dx, dy] of [[0, 0], [-p.rx - 3, 0], [p.rx + 3, 0], [0, -p.ry - 3], [0, p.ry + 5]]) if (inClear(scr, p.x + dx - ox, p.y + dy - oy, 0)) return true;
+  return false;
+}
 const KM = 0.008; // kilometres per pixel along a trail, for the sign's distances
 const RUN = 78; // pixels a second
 
@@ -233,19 +243,83 @@ function whiteWater(fb, VW, VH, ox, oy, P, F, t) {
     for (let d = 0; d < 3; d++) { const h = hash(F.x[k] * 3 + d, beat, 5201); if (h < 0.45) fb[(sy + (d >> 1)) * VW + sx + (d === 1 ? 1 : d === 2 ? -1 : 0)] = h < 0.3 ? W1 : W4; } }
 }
 
+const RING_W = 7, RING_H = 4;
+// What the rain did to the lakes in the last frame, for the checks: the rings it drew, and whether a fish may jump.
+const WET = { rings: 0, fish: true };
+// Still water moves too (round 8, C6, TJ), drawn over the ground each frame after pictures of a calm alpine
+// lake in a breeze: short level ripples that drift east and come and go, a few glints in patches where the
+// light catches, now and then a gust that crosses from the west as a darker, ruffled band and wipes the
+// reflection out as it goes, and in the clear lakes a fish that jumps and leaves two rings.
+// L: the lakes, each with its pixels (x, y), its box, a mask of its water over that box, and the spots a
+// fish can rise at. glint: how much the water glitters (less at Dusk). fish: whether the animals show.
+// rain (round 8, H6): how hard it rains (k), where the weather's edge is in each row (front), and the lake
+// the drizzle carries to at half strength (light: Reflection Lake, as its lakeside shows). Water in the
+// rain loses its glints to the grey sky, drops open rings on it, and no fish jumps there.
+function stillWater(fb, VW, VH, ox, oy, L, t, glint, fish, calmL, calm, rain) {
+  const W = R.water, WHITE = R.white[1], beat = Math.floor(t * 4);
+  WET.rings = 0; WET.fish = true;
+  for (let n = 0; n < L.length; n++) { const l = L[n]; if (l.x1 < ox || l.x0 >= ox + VW || l.y1 < oy || l.y0 >= oy + VH) continue;
+    const lake = l.kind === 'lake', w = l.x1 - l.x0 + 1, ym = (l.y0 + l.y1) / 2, edge = !rain ? -1e9 : l === rain.light ? 1e9 : rain.front(ym), rk = l.x0 >= edge ? 0 : l === rain.light ? 0.5 * rain.k : rain.k, dull = glint * (1 - rk);
+    // The gust: one every 16 to 26 s, a slanted band about a third of the lake wide, patchy inside.
+    const every = 16 + 10 * hash(n, 0, 6101), tg = t + every * hash(n, 1, 6101), gk = Math.floor(tg / every), gu = tg - gk * every, cross = 3.5 + w / 30, bw = Math.max(7, 0.32 * w);
+    const front = gu < cross ? Math.floor(l.x0 - bw + (w + 2 * bw) * gu / cross) : null;
+    for (let k = 0; k < l.x.length; k++) { const x = l.x[k], y = l.y[k], sx = x - ox, sy = y - oy; if (sx < 0 || sy < 0 || sx >= VW || sy >= VH) continue;
+      // A dead calm (round 8, E2): the gusts, the ripples and the glints leave this lake patch by patch, and it lies like glass.
+      if (calm > 0 && l === calmL && hash(x >> 2, y >> 1, 6140) < calm) continue;
+      const i = sy * VW + sx, c = fb[i], wet = RAMP_OF[c] === 'water';
+      if (front !== null) { const a = 1 - Math.abs(x + 0.7 * (y - ym) - front) / bw;
+        // Ruffled water is short dashes, and they travel with the band.
+        if (a > 0 && hash((x - front + (y & 1)) >> 1, y, 6104) < 1.5 * a * (0.35 + 0.65 * vnoise(x / 8, y / 2.5 + gk, 6102))) { fb[i] = lake && !wet ? (hash(x >> 1, y, 6103) < 0.25 ? W[2] : W[1]) : SHADE[c]; continue; } }
+      // A ripple: a dash two or three long in a cell of four that slides east, each row at its own pace.
+      const xs = x + Math.floor(t * (1.5 + (y % 3))), h = hash(xs >> 2, y, 6110 + n);
+      if (h < 0.065 && (xs & 3) < 2 + (h * 1000 & 1) && frac(h * 211 + t * 0.3) < 0.55) fb[i] = lake ? (wet ? W[3] : W[2]) : LIGHT[c];
+      else if (glint > 0 && hash(x, y, 6120 + beat) < (x < edge ? dull : glint) * 0.012 && vnoise(x / 13, y / 4, 6121 + n) > 0.62) fb[i] = WHITE;
+    }
+    // Rain rings: each drop lands in its own patch of the lake (RING_W by RING_H), a white dot that opens to
+    // a pale pair two apart, then four apart, thinner and dimmer, and is gone in half a second.
+    if (rk > 0.05) for (let gy = Math.floor(Math.max(l.y0, oy) / RING_H); gy * RING_H <= Math.min(l.y1, oy + VH - 1); gy++) for (let gx = Math.floor(Math.max(l.x0, ox) / RING_W); gx * RING_W <= Math.min(l.x1, ox + VW - 1, edge); gx++) {
+      const id = gy * 311 + gx, age = t / 0.5 + hash(id, 1, 6150), c = Math.floor(age), q = age - c; if (hash(id, c, 6151) > rk * 0.55) continue;
+      const x = gx * RING_W + Math.floor(hash(id, c, 6152) * RING_W), y = gy * RING_H + Math.floor(hash(id, c, 6153) * RING_H), r = q < 0.3 ? 0 : q < 0.65 ? 1 : 2; if (x + 2 >= edge) continue;
+      for (const dx of r ? [-r, r] : [0]) { const X = x + dx, a = X - l.x0, b = y - l.y0, sx = X - ox, sy = y - oy;
+        if (a < 0 || a >= w || b < 0 || y > l.y1 || !l.m[b * w + a] || sx < 0 || sy < 0 || sx >= VW || sy >= VH || (r === 2 && hash(X, c, 6154) < 0.4)) continue;
+        const i = sy * VW + sx, v = fb[i]; WET.rings++; fb[i] = !r ? WHITE : lake ? (r === 1 ? W[4] : RAMP_OF[v] === 'water' ? W[3] : W[2]) : r === 1 ? LIGHT[LIGHT[v]] : LIGHT[v]; } }
+    if (rk > 0.3) WET.fish = false;
+    if (!fish || !l.spots.length || rk > 0.3) continue;
+    // The fish: every 9 to 20 s it leaves the water at one of the lake's spots, arcs five pixels up and six
+    // along, head first up and head first down, and drops back with a splash. A ring spreads from where it
+    // left and another from where it landed: pale on dark water, dark where the water is pale with the
+    // mountain's reflection. The fish is a trout, brown and gold with a flash of its side, to stand off the blue.
+    const fe = 9 + 11 * hash(n, 2, 6130), tf = t + fe * hash(n, 3, 6130), fk = Math.floor(tf / fe), u = tf - fk * fe; if (u > 2.6) continue;
+    const s = l.spots[Math.floor(hash(n, fk, 6131) * l.spots.length)], fx0 = s % l.w + l.x0, fy0 = (s / l.w | 0) + l.y0, dir = hash(n, fk, 6132) < 0.5 ? -1 : 1, AIR = 0.6, FAR = 6 * dir;
+    const on = (x, y) => { const sx = x - ox, sy = y - oy; return sx >= 0 && sy >= 0 && sx < VW && sy < VH ? sy * VW + sx : -1; }, put = (x, y, c) => { const i = on(x, y); if (i >= 0) fb[i] = c; };
+    const inWater = (x, y) => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1 && l.m[(y - l.y0) * l.w + x - l.x0];
+    for (const [cx, u0] of [[fx0, 0.05], [fx0 + FAR, AIR]]) { const a = u - u0; if (a < 0 || a > 2) continue;
+      for (const r of a > 0.6 ? [2 + 4.5 * a, 1 + 2.4 * a] : [2 + 4.5 * a]) { const ry = Math.max(1, 0.33 * r), N = Math.ceil(5 * r);
+        for (let j = 0; j < N; j++) { const an = j / N * 6.2832, x = Math.round(cx + r * Math.cos(an)), y = Math.round(fy0 + ry * Math.sin(an)), i = inWater(x, y) && hash(x, y, 6133) > a / 2 ? on(x, y) : -1; if (i < 0) continue;
+          const c = fb[i]; fb[i] = lake ? (RAMP_OF[c] === 'water' && STEP_OF[c] <= 2 ? (a < 0.7 ? WHITE : W[4]) : W[1]) : a < 0.7 ? WHITE : LIGHT[LIGHT[c]]; } } }
+    if (u < AIR) { const q = u / AIR, x = fx0 + Math.round(FAR * q), y = fy0 - Math.round(5 * Math.sin(q * Math.PI)), tip = q < 0.4 ? -1 : q < 0.6 ? 0 : 1;
+      put(x - 2 * dir, y - tip, R.wood[0]); put(x - dir, y - tip, R.wood[2]); put(x, y, R.dirt[3]); put(x + dir, y, R.shoe[2]); put(x + 2 * dir, y + tip, R.wood[1]);
+      if (q < 0.3) { put(fx0, fy0, WHITE); put(fx0 - 1, fy0 - 1, WHITE); put(fx0 + 1, fy0 - 1, WHITE); } }
+    else if (u < AIR + 0.25) { const x = fx0 + FAR; put(x, fy0, WHITE); put(x - 1, fy0 - 1, WHITE); put(x + 1, fy0 - 1, WHITE); put(x, fy0 - 2, WHITE); }
+  }
+}
+
 export function makeWorld() {
   const W = buildTerrain(), { g: ground, spots, forestAmt } = W;
-  const paths = {}; for (const k of ['lake', 'stack', 'spires']) paths[k] = makePath({ pts: W.trails[k], stops: [] });
+  const paths = {}; for (const k of ['lake', 'stack', 'spires', 'south']) paths[k] = makePath({ pts: W.trails[k], stops: [] });
   // The few steps from the junction to the register's east side, where he stands to fold its front down (L2).
   { const [rx, ry] = W.spots.register; paths.register = makePath({ pts: [[T.x, T.y], [(T.x + rx + 9) / 2, (T.y + ry + 1) / 2 + 1], [rx + 9, ry + 1]], stops: [] });
     // Its points with their depth, as the trails carry, so ground nearer than him still stands in front.
     W.lines.register = [...Array(9).keys()].map(k => { const p = paths.register.at(k / 8); return [p.x, p.y, W.vAt(p.x, p.y)]; }); }
+  // The colours of open lake water, with the pale ones of the mountain's reflection in it.
+  const LAKEC = new Uint8Array(256); for (const k of ['water', 'ice', 'snow', 'glac', 'far']) for (const c of R[k]) LAKEC[c] = 1;
   // Shafts of light slant through the forest, and give out where the mist takes over in the west.
   const shaftMask = new Uint8Array(WW * WH);
   for (let y = 300; y < WH; y++) for (let x = 0; x < 760; x++) {
     if (forestAmt(x, y) < 0.7) continue;
+    shaftMask[y * WW + x] = 4;
     const band = frac((x * 0.55 + y) / 64);
-    if (band < 0.15 && vnoise((x * 0.55 + y) / 64, (y - x * 0.4) / 40, 77) > 0.42 + smooth(430, 200, x) * 0.4) shaftMask[y * WW + x] = band < 0.05 || band > 0.1 ? 1 : 2;
+    if (band < 0.15 && vnoise((x * 0.55 + y) / 64, (y - x * 0.4) / 40, 77) > 0.42 + smooth(430, 200, x) * 0.4) shaftMask[y * WW + x] = 4 | (band < 0.05 || band > 0.1 ? 1 : 2);
   }
 
   // Everything that stands up, sorted by its feet each frame.
@@ -254,6 +328,20 @@ export function makeWorld() {
   // band below it is lit with the snow's dusk colours, one step lighter than the rock's own, thinning
   // downward through a dither. GLOW maps a colour to the snow step of the same lightness.
   const tipTop = [6, 7].map(k => { const top = new Int16Array(WW).fill(-1); for (let x = 0; x < WW; x++) for (let y = 0; y < WH; y++) if (W.dest[y * WW + x] === k) { top[x] = y; break; } return top; });
+  // The skyline of the whole map, for the alpenglow on every other mountain (TJ, round 8): for each column the
+  // first row that is not sky, then the highest of those within 48 columns either way, so the light is measured
+  // down from the summit nearest each column and lies on a mountain as a cap, not as a stripe along its outline. PEAK: the colours a mountain is made of (snow, ice and rock, near and far), so
+  // the forested foothills on the skyline stay dark.
+  const skyTop = new Int16Array(WW).fill(-1), PEAK = new Uint8Array(256).map((_, c) => ['snow', 'farsnow', 'far', 'ice', 'glac', 'serac', 'granite', 'rock', 'white', 'ash', 'mauve'].includes(RAMP_OF[c]) ? 1 : 0);
+  for (let x = 0; x < WW; x++) for (let y = 0; y < 330; y++) { const k = RAMP_OF[ground[y * WW + x]]; if (k !== 'sky' && k !== 'skyband') { skyTop[x] = y; break; } }
+  // tall: how far each column's mountain reaches down from the sky, to where its snow and rock give way to trees,
+  // so the light can cover the same share of a tall mountain as of a small one.
+  const skyOwn = skyTop.slice(), tall = new Int16Array(WW);
+  { const own = skyOwn; for (let x = 0; x < WW; x++) { let m = 999; for (let i = Math.max(0, x - 48); i <= Math.min(WW - 1, x + 48); i++) if (own[i] >= 0 && own[i] < m) m = own[i]; skyTop[x] = own[x] < 0 ? -1 : m; } }
+  for (let x = 0; x < WW; x++) { if (skyTop[x] < 0) continue; let y = skyOwn[x], miss = 0; while (y < WH - 1 && miss < 8) { y++; miss = PEAK[ground[y * WW + x]] ? 0 : miss + 1; } tall[x] = y - 8 - skyTop[x]; }
+  { const t = tall.slice(); for (let x = 0; x < WW; x++) { let m = 0; for (let i = Math.max(0, x - 48); i <= Math.min(WW - 1, x + 48); i++) m = Math.max(m, t[i]); tall[x] = m; } }
+  // How deep the skyline's alpenglow reaches in each column at its strongest (see the draw).
+  const glowH = Float32Array.from(tall, (h, x) => Math.max(84, 0.25 * h) * (1 + 0.35 * (fbm(x / 40, 2, 811, 3) - 0.5)));
   // The warm light on the hills: only the lit half of each colour (the sunny side of a crown, the lit
   // tips of the canopy) turns to ochre, so by Dusk the faces glint rust while the shade between stays
   // blue and the trees keep their shapes. Ink, water, sky and lit glass keep theirs.
@@ -270,6 +358,10 @@ export function makeWorld() {
     const xs = new Int16Array(n), vals = new Uint8Array(n); n = 0;
     for (let y = 0; y < WH; y++) { rows[y] = n; for (let x = 0; x < WW; x++) { const m = M[y * WW + x]; if (keep(m)) { xs[n] = x; vals[n++] = m; } } } rows[WH] = n; return { rows, xs, vals }; })();
   const TIP_H = [26, 34], GLOW = new Uint8Array(256).map((_, c) => { const r = c && R[RAMP_OF[c]]; if (!r) return c; const k = Math.min(R.snow.length - 1, Math.round((STEP_OF[c] + 1) / r.length * (R.snow.length - 1)) + 1); return R.snow[k]; });
+  // The alpenglow's colours, after pictures of it (R8-E2): at the tips the rock's lit steps go to orange and its shade
+  // to dusky rose; below them, lit rock to peach, half-lit to rose and shade to dusky rose. All are colours with a
+  // Dusk of their own (the lamp's orange, the snow's evening steps): a ramp without one goes dark at Dusk.
+  const ALPEN = [[R.lamp[0], R.ochre[3], R.snow[1]], [R.snow[3], R.snow[2], R.snow[1]]].map(to => new Uint8Array(256).map((_, c) => { const r = c && R[RAMP_OF[c]]; if (!r || c === INK) return c; const f = STEP_OF[c] / Math.max(1, r.length - 1); return to[f > 0.5 ? 0 : f > 0.2 ? 1 : 2]; }));
   // The lenticular cloud (E3) over Mount Monolith's summit: its clock and its drawing are in events.js,
   // shared with the lake scene.
   const lenticular = (scr, ox, oy, t) => drawLens(scr, spots.summit[0], spots.summit[1], t, 1, ox, oy);
@@ -281,7 +373,12 @@ export function makeWorld() {
   // serac=<seconds> in the address starts the clock that far on, for screenshots.
   const SER = spots.seracs; let serAhead = typeof location !== 'undefined' ? +(/[?&]serac=([\d.]+)/.exec(location.search) || [])[1] || 0 : 0; const SLOT = 40;
   let serPick = { n: -1, k: -1 };
-  const serAt = n => { if (serPick.n === n) return serPick.k; const ok = SER.map((_, k) => k).filter(k => serFace[k] < 0 || FACE[serFace[k]].cover <= 0.5), pool = ok.length > 1 ? ok.filter(k => k !== serPick.k) : ok;
+  const bareSer = () => SER.map((_, k) => k).filter(k => serFace[k] < 0 || FACE[serFace[k]].cover <= 0.5);
+  // The fall the start button asks for, from where the button sends the view first (round 8, K5: the view went to
+  // the first spot on Monolith, under snow, while the block fell on the Spires): the first spot on bare ice that
+  // is not the last to have fallen, or -1 when there is none.
+  const serNow = () => { const ok = bareSer(), pool = ok.length > 1 ? ok.filter(k => k !== serPick.k) : ok; return pool.length ? pool[0] : -1; };
+  const serAt = n => { if (serPick.n === n) return serPick.k; const ok = bareSer(), pool = ok.length > 1 ? ok.filter(k => k !== serPick.k) : ok;
     serPick = { n, k: pool.length ? pool[Math.floor(hash(n, 2, 4741) * pool.length)] : -1 }; return serPick.k; };
   let rumbled = -1;
   function seracFall(scr, ox, oy, t, env) {
@@ -291,6 +388,7 @@ export function makeWorld() {
     const [sx, sy] = SER[sk], fall = 40, path = q => [sx + Math.round(2 * Math.sin(q * 5 + n)), sy + Math.round(fall * Math.pow(q, 1.6))];
     const on = sx - ox > -20 && sx - ox < scr.VW + 20 && sy - oy > -40 && sy - oy < scr.VH + 10;
     if (on && a > 0.9 && rumbled !== n) { rumbled = n; env.sfx('rumble'); }
+    if (a > 0.2 && a < 3 && inClear(scr, sx - ox, sy - oy)) saw('serac');
     const dot = (x, y, c) => { const vx = x - ox, vy = y - oy; if (vx >= 0 && vy >= 0 && vx < scr.VW && vy < scr.VH) scr.fb[vy * scr.VW + vx] = c; };
     // The puffs: one where each stretch of the fall was passed, growing and fading from when it was made.
     for (let k = 0; k < 5; k++) { const age = a - 0.3 - k * 0.25; if (age < 0) continue; const [px, py] = path(Math.min(1, k / 4)), r = 2 + 8 * Math.min(1, age / 3), al = smooth(4.2, 0.6, age);
@@ -337,6 +435,7 @@ export function makeWorld() {
     if (!AVS.length) return;
     if (t >= AVA.next) { const snowy = snowyFaces(); if (snowy.length) slide(snowy[Math.floor(hash(AVA.count, 5, 4792) * snowy.length)], t); }
     FACE.forEach((F, f) => { if (F.phase !== 'falling') return; const a = t - F.start, A = AVS[f];
+      if (a >= AV_RELEASE && A.cx - ox > 8 && A.cx - ox < VW - 8 && A.y0 - oy > 0 && A.y0 - oy < VH - 8 && !covered(A.cx - ox, A.y0 - oy)) saw('avalanche');
       if (a >= AV_RELEASE && !F.gone) { F.gone = true; F.cover = 0; if (A.cx - ox > -40 && A.cx - ox < VW + 40 && A.y0 - oy > -60 && A.y0 - oy < VH) env.sfx('avalanche'); }
       if (a > AV_LONG) F.phase = 'bare'; });
     // Every face bare: the squall is due 60 to 120 s after the last slide began.
@@ -438,6 +537,14 @@ export function makeWorld() {
   const [FX0, FX1] = span(W.fog, 72), [DX0, DX1] = span(W.deck, 14);
   // The veils as one flat table, seven of 256: entry (l - 1) * 256 + c is colour c through veil l.
   const VEIL = new Uint8Array(7 * 256); FOGV.forEach((t, k) => VEIL.set(t, k * 256));
+  // The mist over the bog at Dusk (round 8, L5): the four faintest of the fog's veils, and its shape, made once the page is idle,
+  // or after two seconds at most, since a busy page may never be idle.
+  const BOGV = FOGV.slice(0, 4); let bogT = null; const makeBog = () => { bogT = bogTex(); };
+  if (window.requestIdleCallback) requestIdleCallback(makeBog, { timeout: 2000 }); else setTimeout(makeBog, 300);
+  // The rivers' lines a pixel apart, for the flecks that run down them (round 8, L6).
+  const RIVP = riverPaths(LAND.rivers);
+  // How many pixels the headlamp, the mist over the bog and the rivers' flecks drew in the last frame, for the browser suite.
+  const DREW = { pool: 0, cap: 0, bog: 0, flecks: 0 }; window.__light = DREW;
   // A drizzle streak's colour over each colour: grey over light ones, pale over dark ones.
   const STREAK = new Uint8Array(256).map((_, c) => { const p = DAY[c] || [0, 0, 0]; return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] > 150 ? R.nebel[1] : R.fog[1]; });
   // A snowflake's colour over each colour (the summit squall): grey-blue over light ones, white over dark ones.
@@ -457,20 +564,38 @@ export function makeWorld() {
   };
   // The small fair-weather clouds that cast the drifting shadows, each its shadow's size, FAIR_ALT above it.
   const FAIR_ALT = 64, FAIR = [0, 1, 2, 3].map(k => { const cw = 40 + 16 * hash(k, 1, 91), chh = 11 + 5 * hash(k, 2, 91); return { cw, chh, y: Math.round(620 + hash(k, 3, 91) * 380), bm: puff(Math.round(cw * 1.9), Math.round(chh * 2.4), 610 + k) }; });
-  const fairX = (k, t) => ((k * 310 + t * (5 + k * 1.3)) % (WW + 300)) - 150;
+  // fairOff: how far the debug panel has moved the first of them on, to bring its shadow over a spot (E1).
+  let fairOff = 0;
+  const fairX = (k, t) => ((k * 310 + t * (5 + k * 1.3) + (k ? 0 : fairOff)) % (WW + 300)) - 150;
+  // On the map the Shade button also brings the first cloud to the row he stands on (round 8, K2: its shadow kept to the
+  // cloud's own row, so it seldom reached him). It keeps that row until it next goes off the east edge of the map.
+  let fairRow = null;
+  const fairLap = t => Math.floor((t * 5 + fairOff) / (WW + 300)), fairY = (k, t) => (k === 0 && fairRow && fairLap(t) === fairRow.lap ? fairRow.y : FAIR[k].y);
+  const shadeOn = (spot, t) => { fairRow = { y: Math.round(spot[1]), lap: fairLap(t) }; };
+  let lastHere = { x: T.x, y: T.y };
+  // Where each side scene's country is on the map, for the weather over it (sky): the lake's west shore, and
+  // the ends of the peak's trail and of the Spires'.
+  const PLACE = { lake: [lx0, (ly0 + ly1) >> 1], peak: W.trails.stack[W.trails.stack.length - 1], spires: W.trails.spires[W.trails.spires.length - 1] };
   const things = [];
   for (const th of W.things) things.push(th.tree ? { kind: 'tree', t: th, x: th.x, y: th.y } : th);
-  const put = (bm, x, y, extra = {}) => things.push({ bm, x: Math.round(x), y: Math.round(y), ...extra });
-  for (const s of spots.signs) put(makeSmallSign(), s[0], s[1]);
-  put(makeJournal(), spots.journal[0], spots.journal[1]); put(makeKiosk(), spots.kiosk[0], spots.kiosk[1]);
+  const put = (bm, x, y, extra = {}) => { const th = { bm, x: Math.round(x), y: Math.round(y), ...extra }; things.push(th); return th; };
+  const SIGN_TH = spots.signs.map(s => put(makeSmallSign(), s[0], s[1]));
+  put(makeJournal(), spots.journal[0], spots.journal[1]); const KIOSK = makeKiosk(), KIOSK_TH = put(KIOSK, spots.kiosk[0], spots.kiosk[1]);
   const REGS = [...Array(16).keys()].map(k => makeRegister(k & 7, k > 7)), regBox = { bm: REGS[0], x: spots.register[0], y: spots.register[1] }; things.push(regBox);
-  if (spots.lookout) put(makeLookout(), spots.lookout[0], spots.lookout[1]);
+  const LOOK_TH = spots.lookout ? put(makeLookout(), spots.lookout[0], spots.lookout[1]) : null;
   for (const [x, y, c] of spots.tents) put(makeTent(c), x, y);
   // The falls' and the feet's pixels, as x and y, with each column's own offset so the streaks are not in step.
   // Each column streams at its own length (p) and phase (o); the fall's edges (e) show more blue.
   const xy = (I, off) => { const n = I.length, x = new Int16Array(n), y = new Int16Array(n), o = new Float32Array(n), p = new Float32Array(n), e = new Uint8Array(n), S = new Set(I);
     for (let k = 0; k < n; k++) { x[k] = I[k] % WW; y[k] = (I[k] / WW) | 0; if (off) { o[k] = hash(x[k], 0, 5202); p[k] = 7 + hash(x[k], 1, 5203) * 6; e[k] = !S.has(I[k] - 1) || !S.has(I[k] + 1) ? 1 : 0; } } return { x, y, o, p, e }; };
   const WWP = W.whiteWater ? xy(W.whiteWater.fall, true) : null, WWF = W.whiteWater ? xy(W.whiteWater.foot) : null;
+  // The lakes for stillWater. A fish rises only in clear water (not in glacial silt), at a spot with water
+  // six pixels either side and two above and below, so its arc and its rings stay on the lake.
+  const STILL = W.still.map(l => { const { x, y } = xy(l.px), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), w = x1 - x0 + 1, m = new Uint8Array(w * (y1 - y0 + 1)), spots = [];
+    for (let k = 0; k < x.length; k++) m[(y[k] - y0) * w + x[k] - x0] = 1;
+    const wet = (a, b) => a >= 0 && b >= 0 && a < w && b <= y1 - y0 && m[b * w + a];
+    if (l.kind === 'lake' || l.kind === 'tarn' || l.kind === 'pond') for (let k = 0; k < x.length; k++) { const a = x[k] - x0, b = y[k] - y0; if (wet(a - 6, b) && wet(a + 6, b) && wet(a, b - 2) && wet(a, b + 2) && wet(a - 3, b - 1) && wet(a + 3, b + 1)) spots.push(b * w + a); }
+    return { kind: l.kind, x, y, x0, x1, y0, y1, w, m, spots }; });
   // At Dusk the tents glow from inside (E8): the fabric warm, brightest low down and at the door.
   const tentGlow = spots.tents.map(([x, y, c]) => { const b = makeTent(c); for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) { const k = j * b.w + i, v = b.d[k]; if (!v || v === INK) continue; b.d[k] = v === R.ink[0] || (j > b.h * 0.55 && bayer(i, j) < (j / b.h - 0.4) * 1.6) ? R.lamp[1] : R.lamp[0]; } return { b, x, y }; });
   // Headlamps (E8): at Dusk a party of eight climbs the boot track from base camp up the Spires' glacier
@@ -488,18 +613,42 @@ export function makeWorld() {
     for (let k = 0; k < GAP.length; k++) { const d = lead - GAP[k]; if (d < 0 || d > TRK.L) continue; const [x, y, v] = lampAt(d), sx = Math.round(x) - ox, sy = Math.round(y) - 2 - oy;
       if (sx < 0 || sy < 0 || sx >= scr.VW || sy >= scr.VH || W.depth[Math.round(y) * WW + Math.round(x)] < v - 4) continue;
       const fade = smooth(TRK.L, TRK.L - 20, d) * smooth(0, 6, d) * smooth(0.5, 0.75, mix); if (bayer(sx + ox, sy + oy) > fade) continue;
-      const dim = hash(k, Math.floor(t * 1.3), 4901) < 0.12; scr.set(sx, sy + 1, INK); scr.set(sx, sy + 2, INK); scr.set(sx, sy, dim ? R.lamp[0] : R.lamp[1]); if (!dim) { const [ax, ay] = lampAt(Math.min(TRK.L, d + 3)); scr.set(Math.round(ax) - ox, Math.round(ay) - 2 - oy, R.lamp[0]); } }
+      const dim = hash(k, Math.floor(t * 1.3), 4901) < 0.12; scr.set(sx, sy + 1, INK); scr.set(sx, sy + 2, INK); scr.set(sx, sy, dim ? R.lamp[0] : R.lamp[1]); if (fade > 0.8 && inClear(scr, sx, sy)) saw('headlamps'); if (!dim) { const [ax, ay] = lampAt(Math.min(TRK.L, d + 3)); scr.set(Math.round(ax) - ox, Math.round(ay) - 2 - oy, R.lamp[0]); } }
   }
   // The animals look after themselves: see critters.js. Where each one lives comes from land.js.
   const crit = makeCritters(W); window.__crit = crit;
   let pokeAt = [0, 0];   // where the last animal under the pointer was, so a click on it knows which way to flee
   // For the browser suite: every engine rule the map breaks (rules.js).
   window.__rules = () => checkRules(W.things, crit.items, crit.collide);
-  const ev = makeEvents(W, crit.collide);
+  // For the soak (tools/pixel/soak.sh): where every map animal is and what it is doing. pixel.js asks whatever scene
+  // is drawn (round 8, K3: the side scenes say where theirs are, in this shape, with census() in side.js).
+  const animals = () => crit.items.map(a => ({ k: a.critter, col: a.col, x: a.x, y: a.y, st: (a.st || '') + (a.act ? ':' + a.act : '') + (a.goal ? '>' + a.goal : '') + (a.homing ? ' homing' : ''), w: a.bm ? a.bm.w : 0, walker: !!a.walker, perch: !!a.perch, mum: a.mum ? crit.items.indexOf(a.mum) : -1, with: a.with ? crit.items.indexOf(a.with) : -1 }));
+  const ev = makeEvents(W, crit.collide), life = makeLife(W, STILL); window.__life = life; window.__events = ev.shown; window.__wet = Object.assign(WET, window.__wet);
+  // The streamside plants by kind, each with its spot and how far it stands from the water (H8), for the checks.
+  window.__plants = () => W.things.filter(th => th.tree && th.tree.what).map(th => [th.tree.what, th.x, th.y, th.near || 0]);
+  // Where the beach's driftwood gathers and where its logs lie (H7), for the checks.
+  window.__pair = () => ANS.key === 'register' ? ANS.lit : 0;
+  // For the checks (L19): whether a ring is waiting for the view to arrive, closing on its animal, or not there.
+  window.__sent = () => ({ state: SENT.who ? (SENT.t0 < 0 ? 'waiting' : 'ringing') : 'none', rung: SENT.n, widest: SENT.k });
+  // For the checks (L18): what is lit and how far, whether its drawing was marked, how far each destination is
+  // lifted (K6), and where on the screen (in the map's own pixels) the signs, the lookout and the tide pool are,
+  // which hitAt cannot find by an act.
+  window.__lit = () => ({ key: ANS.key, lit: ANS.lit, drawn: ANS.any, lifted: lifted.slice(), signs: spots.signs.map(s => [s[0] - last.ox, s[1] - 9 - last.oy]), lookout: spots.lookout ? [spots.lookout[0] - last.ox, spots.lookout[1] - 14 - last.oy] : null, pool: (p => p ? [p.x - last.ox, p.y - last.oy] : null)(crit.findPool(nowT)) });
+  window.__jams = { spots: W.jams, logs: W.things.filter(th => th.bm && th.bm.what === 'drift').map(th => [th.x, th.y]) };
   for (const it of crit.items) things.push(it);
   const birds = [speck(0), speck(1)];
   const clouds = [0, 1, 2, 3, 4, 5].map(i => ({ bm: makeCloud(600 + i), x: i * 330 + 40, y: 50 + (i & 1) * 70 + i * 18, v: 3 + (i % 4) }));
   const runner = makeRunner('trail');
+  // In by headlamp (round 8, L2): the pool's three strengths, where the lamp sits on each drawing of him, and the
+  // way the beam points, which swings round as he turns rather than jumping (lampPool, below makeWorld).
+  const LIT = [0.2, 0.36, 0.52].map(lampLit), LAMP = new Map(), beam = { x: 0, y: 1 };
+  for (const [set, view] of [['side', 'side'], ['sideIdle', 'side'], ['down', 'front'], ['downIdle', 'front'], ['up', 'back'], ['upIdle', 'back']]) for (const bm of runner[set]) LAMP.set(bm, lampSpot(bm, R.blaze[0], view));
+  function headlamp(scr, x, y, dt, k) {
+    const [tx, ty] = facing === 'side' ? [flip ? -1 : 1, 0] : [0, facing === 'up' ? -1 : 1], e = Math.min(1, dt * 6);
+    beam.x += (tx - beam.x) * e; beam.y += (ty - beam.y) * e; const n = Math.hypot(beam.x, beam.y) || 1;
+    return lampPool(scr.fb, scr.VW, scr.VH, last.ox, last.oy, x, y, beam.x / n, beam.y / n, k, LIT, W.depth, WW, WH, W.depth[Math.round(y) * WW + Math.round(x)]);
+  }
+  const capLamp = (scr, bm, X, Y) => { const s = LAMP.get(bm), f = flip && facing === 'side'; if (!s) return 0; scr.set(f ? X + bm.ox - s[0] : X - bm.ox + s[0], Y - bm.oy + s[1], R.lamp[1]); return 1; };
   const kit = makeCats(); window.__cats = kit;
   const flags = [makeFlag(0), makeFlag(1)];
   const FLAGS = spots.flags;
@@ -520,6 +669,9 @@ export function makeWorld() {
   // two fifths of its climb: from there on it is the high traverse and the moraine. Height on the map is
   // read the way the land lays it out: a pixel's row plus its depth, less for higher ground.
   const spiresIn = (() => { const P = paths.spires, h = q => { const a = P.at(q); return -(W.vAt(a.x, a.y) + a.y); }, h0 = h(0), h1 = h(1); for (let q = 0; q < 1; q += 0.002) if (h(q) - h0 >= 0.4 * (h1 - h0)) return q; return 0.5; })();
+  // The Peak's trail leaves the map where it comes up the step into Postmortem Burn (round 8, C2), a quarter
+  // of its climb done: the larch basin's scene begins in the burn.
+  const stackIn = (() => { const P = paths.stack, h = q => { const a = P.at(q); return -(W.vAt(a.x, a.y) + a.y); }, h0 = h(0), h1 = h(1); for (let q = 0; q < 1; q += 0.002) if (h(q) - h0 >= 0.25 * (h1 - h0)) return q; return 0.6; })();
   const lakeOut = (() => { const P = paths.lake; let best = 0, bd = 1e9; for (let q = 0.5; q < 1; q += 0.002) { const a = P.at(q), d = Math.hypot(a.x - spots.lakeShore[0], a.y - spots.lakeShore[1]); if (d < bd) { bd = d; best = q; } } return best; })();
   // Between the two the map is not shown: the forest scene stands for the trail from lakeIn to the lake's outlet
   // (lakeMid: where the trail comes nearest the lake's west end) and the lakeshore scene for the rest (round 5, F5).
@@ -531,6 +683,75 @@ export function makeWorld() {
   // How far from the camera he is on a trail, from the trail's own points.
   const vOn = (path, x, y) => { let best = 0, bd = 1e9; for (const p of W.lines[path]) { const d = Math.abs(p[0] - x) + Math.abs(p[1] - y); if (d < bd) { bd = d; best = p[2]; } } return best; };
   const saved = new Uint8Array(25 * 34);
+  let homeRings = null;
+  // Everything on the map that answers a click lights with one white outline while the pointer is on it (round
+  // 8, L18), as the register and the board have since H12: the lookout, the signs and every animal. The outline
+  // is read off the drawing itself. Whatever draws the thing under the pointer draws it through a screen that
+  // also marks each pixel it sets inside a window round the thing (via, recorder), and the outline goes round
+  // the marks, so it fits a moose, an orca or a sign alike. The register's box and the board light as one: each
+  // row is outlined from their leftmost mark to the rightmost, the ground between them included. Anything else
+  // is outlined alone, by the marks that touch the one nearest the pointer, since a flock or the pod is drawn
+  // in one go. The tide pool is ground, not a drawing, so it takes a ring. It comes in faint, then full.
+  const ANS = { key: '', t: 0, on: [], whole: false, pool: false, want: false, rec: false, any: false, lit: 0, at: [0, 0], x0: 0, y0: 0, m: new Uint8Array(AW * AW), q: new Int32Array(AW * AW), lo: new Int16Array(AW + 2), hi: new Int16Array(AW + 2) };
+  // What the pointer is on (pick's answer), as a key that names one thing to draw through the recorder.
+  function aim(h) {
+    const key = !h || !(h.label || h.act) || (h.act && h.act.startsWith('dest:')) ? '' : h.act || h.what || '';
+    ANS.want = !!key; if (!key) return;
+    ANS.at[0] = h.x + last.ox; ANS.at[1] = h.y + last.oy;
+    if (key === ANS.key) return;
+    const [kind, id] = key.split(':'), cat = kind === 'cat' && kit.items().find(it => it.cat.id === id);
+    ANS.key = key; ANS.lit = 0; ANS.whole = key === 'register'; ANS.pool = key === 'pool';
+    ANS.on = key === 'register' ? [KIOSK_TH, regBox] : kind === 'sign' ? [SIGN_TH[+id]] : key === 'lookout' ? [LOOK_TH] : kind === 'animal' ? [crit.items[+id]]
+      : key === 'whale' ? [crit.items.find(a => a.critter === 'whale')] : cat ? [cat.cat] : kind === 'duck' ? ['life'] : kind === 'orca' || kind === 'jelly' ? ['sea'] : kind === 'air' || kind === 'flock' ? ['over'] : [];
+  }
+  // The window the marks are kept in for this frame, round where pick put the thing's name.
+  function prep(ox, oy, fixed) {
+    ANS.rec = !fixed && ANS.on.length > 0; ANS.any = false; if (!ANS.rec) return;
+    ANS.x0 = Math.round(ANS.at[0]) - ox - (AW >> 1); ANS.y0 = Math.round(ANS.at[1]) - oy - 16; ANS.m.fill(0);
+  }
+  let recOf = null, rec = null;
+  const via = (what, scr) => { if (!ANS.rec || !ANS.on.includes(what)) return scr; if (recOf !== scr) { recOf = scr; rec = recorder(scr, ANS); } return rec; };
+  // Faint, then full, and out again as it came; then nothing is drawn through the recorder. It keeps the page's
+  // own time, not the scenes' clock, so it answers the pointer with the debug panel's clock paused too.
+  function lightUp(scr, env, t, ox, oy) {
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (ANS.t || now)); ANS.t = now;
+    ANS.lit += ((ANS.want ? 1 : 0) - ANS.lit) * Math.min(1, dt * 9);
+    if (!ANS.want && ANS.lit < 0.05) { ANS.key = ''; ANS.on = []; ANS.pool = false; }
+    if (ANS.lit <= 0.25 || env.fixed) return;
+    const c = R.white[ANS.lit > 0.6 ? 1 : 0];
+    if (ANS.pool) { const p = crit.findPool(t); if (p) ring(scr, p.x - ox, p.y - oy, p.rx + 3, p.ry + 2, c, 1, false); }
+    else if (ANS.any) outlineMarks(scr, ANS, c, env.ptr || [ANS.at[0] - ox, ANS.at[1] - oy + 8]);
+  }
+  // A tap on a line of the conditions board sends the view to an animal (H9), and a white ring closes on it as
+  // the view arrives and follows it for a second (round 8, L19; TJ: only after a tap, never on a first
+  // sighting). who: where the animal is now, as [x, y of its middle, half its width, half its height], or
+  // null once it has gone; it is a map animal where whereIs found it, or one of the cats or the mallards.
+  // The ring waits for the view to stop moving with the animal in it, and gives up after 6 seconds.
+  // With reduced motion it does not close: it stands round the animal for the second. Page time throughout.
+  const SENT = { who: null, at: 0, t0: -1, ox: 0, oy: 0, still: 0, n: 0, k: 0 };
+  function sentTo(key, p) {
+    if (key === 'cats') { const c = kit.items().map(it => it.cat)[0]; return c && (() => { const it = kit.items().find(q => q.cat === c); return it ? [it.x, it.y - 5, 8, 7] : null; }); }
+    if (key === 'ducks') return () => { const d = life.ducks()[0]; return d ? [d.x, d.y - 3, 8, 5] : null; };
+    const a = p && crit.items.find(q => q.critter && !q.gone && q.bm && Math.round(q.x) === p[0] && Math.round(q.y) === p[1]);
+    // Round what is drawn of the animal, not its whole picture, which has room above for a raised head, and
+    // where crit.draw puts it: an act shoves it along (push, ofx), lifts it (hop, perch) or sinks it (drop).
+    return a ? () => { if (a.gone || !a.bm) return null; const [x0, y0, x1, y1] = solidBox(a.bm), l = a.flip ? a.bm.w - 1 - x1 : x0, r = a.flip ? a.bm.w - 1 - x0 : x1;
+      const dx = (a.push ? a.faces * (a.flip ? -1 : 1) * a.push : 0) + (a.ofx || 0), dy = (a.drop || 0) - (a.hop || 0) - (a.perch || 0);
+      return [a.x + dx - (a.flip ? a.bm.w - 1 - a.bm.ox : a.bm.ox) + (l + r) / 2, a.y + dy - a.bm.oy + (y0 + y1) / 2, (r - l) / 2 + 4, (y1 - y0) / 2 + 4]; } : null;
+  }
+  function sentRing(scr, env, ox, oy) {
+    if (!SENT.who || env.fixed) return;
+    const now = performance.now() / 1000, p = SENT.who(); if (!p) { SENT.who = null; return; }
+    const sx = p[0] - ox, sy = p[1] - oy;
+    if (SENT.t0 < 0) {
+      SENT.still = ox === SENT.ox && oy === SENT.oy ? SENT.still + 1 : 0; SENT.ox = ox; SENT.oy = oy;
+      if (sx > 0 && sy > 0 && sx < scr.VW && sy < scr.VH && SENT.still > 2) { SENT.t0 = now; SENT.n++; SENT.k = 0; }
+      else { if (now - SENT.at > 6) SENT.who = null; return; }
+    }
+    const u = now - SENT.t0; if (u > 1.1) { SENT.who = null; return; }
+    const e = Math.min(1, u / 0.6), k = env.calm ? 1 : 1 + 4 * (1 - e) * (1 - e); SENT.k = Math.max(SENT.k, k);
+    ring(scr, sx, sy, p[2] * k, p[3] * k, R.white[1], 1, true);
+  }
   // The destinations rise a little, each with its whole country, when the pointer rests on one or it is
   // tapped (D12a, D12b). W.dest holds the destination's number (1 to 3) and 4 on the landmark itself.
   const lifted = [0, 0, 0, 0]; let tapped = 0, tapUntil = 0;
@@ -588,15 +809,18 @@ export function makeWorld() {
   // goes to each destination in the order of the junction sign, rests there, and comes home, over and over.
   // A destination's rest puts its name a little above the middle, right of the sign, so its peaks and its country show.
   // On an upright phone the sign spans the bottom, so the name sits 40% of the way down what shows above it, centred across the narrow view (F8). Skipped when everything is in frame.
+  // restOn: the destination it rests on now, for the junction sign to light that plank (round 8, L22), or null.
   // It starts after 2 minutes with no input at all (T2, round 5): an idle animation, never part of the opening.
   // Any key, click, tap, wheel or drag stops it, and the camera eases back to him. tour=<seconds> in the
   // address starts it sooner, for screenshots.
   const ROUND = { hold: 5, go: 3.5 }, TOUR = (typeof location !== 'undefined' && +(/[?&]tour=([\d.]+)/.exec(location.search) || [])[1]) || 120;
+  let restOn = null;
   const lookRound = (scr, t, hx, hy) => {
     const { VW, VH } = scr, stops = [[hx, hy]];
-    for (let k = 1; k <= 3; k++) { const b = W.destBox[k], p = PLACES[k], cx = scr.narrow ? p.x : (b.x0 + b.x1) / 2 - VW * 0.1, cy = scr.narrow ? p.y + VH / 2 - 0.4 * (VH - openCover) : p.y + VH * 0.06; if (p.x - hx < -VW / 2 + 40 || p.x - hx > VW / 2 - 40 || p.y - hy < -VH / 2 + 20 || p.y - hy > VH / 2 - 60) stops.push([cx, cy]); }
+    for (let k = 1; k <= 3; k++) { const b = W.destBox[k], p = PLACES[k], cx = scr.narrow ? p.x : (b.x0 + b.x1) / 2 - VW * 0.1, cy = scr.narrow ? p.y + VH / 2 - 0.4 * (VH - openCover) : p.y + VH * 0.06; if (p.x - hx < -VW / 2 + 40 || p.x - hx > VW / 2 - 40 || p.y - hy < -VH / 2 + 20 || p.y - hy > VH / 2 - 60) stops.push([cx, cy, W.DEST[k]]); }
     if (stops.length < 2) return [hx, hy];
     const leg = ROUND.hold + ROUND.go, n = stops.length, i = Math.floor(t / leg) % n, u = smooth(ROUND.hold, leg, t % leg), a = stops[i], b = stops[(i + 1) % n];
+    restOn = u === 0 ? a[2] || null : null;
     return [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
   };
   // The page never opens on a pan (T1). A new view size (the first frame, the canvas growing once the fonts
@@ -631,16 +855,16 @@ export function makeWorld() {
   };
 
   // The roam areas' colours, one per kind, none of them a colour of the ground (T32).
-  const ROAM_C = { elk: R.yellow[1], moose: R.lupine[2], goat: R.white[1], sheep: R.lamp[0], bear: R.pink[2], marmot: R.sky[4] || R.white[0], squirrel: R.red[1], gulls: R.jay[3], birds: R.aurora[2] };
+  const ROAM_C = { elk: R.yellow[1], moose: R.lupine[2], goat: R.white[1], sheep: R.lamp[0], bear: R.pink[2], marmot: R.sky[4] || R.white[0], squirrel: R.red[1], gulls: R.jay[3], birds: R.aurora[2], shore: R.sand[2] };
   function roamArea(scr, a, ox, oy) {
-    const c = ROAM_C[a.kind] || R.white[1], cx = a.x - ox, cy = a.y - oy, x0 = Math.floor(cx - a.rx - 2), x1 = Math.ceil(cx + a.rx + 2), y0 = Math.floor(cy - a.ry - 2), y1 = Math.ceil(cy + a.ry + 2);
+    const c = a.c || ROAM_C[a.kind] || R.white[1], cx = a.x - ox, cy = a.y - oy, x0 = Math.floor(cx - a.rx - 2), x1 = Math.ceil(cx + a.rx + 2), y0 = Math.floor(cy - a.ry - 2), y1 = Math.ceil(cy + a.ry + 2);
     if (x1 < 0 || y1 < 0 || x0 >= scr.VW || y0 >= scr.VH) return;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const q = Math.hypot((x - cx) / a.rx, (y - cy) / a.ry), edge = (1 - q) * Math.min(a.rx, a.ry);
       if (edge < -2 || edge > 1.2 && ((x + y) & 3)) continue;
       scr.set(x, y, edge < 0 ? c : edge < 1.2 ? INK : c);
     }
-    tinyText(scr, Math.round(cx), Math.round(cy - a.ry - 9), (UI.debug.animals[a.kind] || a.kind).toUpperCase(), c);
+    tinyText(scr, Math.round(cx), Math.round(cy - a.ry - 9), (a.label || UI.debug.animals[a.kind] || a.kind).toUpperCase(), c);
   }
   // The spawn menu (C4): each map animal with its homes, each named after the nearest place the map names
   // (a joke sign within 160 pixels, else the nearest of the four places, as "near ..." or "east of ...").
@@ -656,7 +880,8 @@ export function makeWorld() {
     return { kind, name: UI.debug.animals[kind] || kind, homes: names.map(n => names.filter(m => m === n).length > 1 ? n + ' ' + (seen[n] = (seen[n] || 0) + 1) : n) }; });
 
   return {
-    name: 'world', paths, spawnList, spawn: (kind, i) => { const ok = crit.spawn(kind, i); for (const it of crit.items) if (!things.includes(it)) { things.push(it); still = null; } return ok; }, lakeIn, lakeMid, lakeOut, spiresIn, T, WW, WH,
+    animals,
+    name: 'world', paths, spawnList, homeAt: (kind, i) => { const k = crit.homes().find(q => q.kind === kind); return (k && k.homes[i]) || null; }, actors: () => crit.actors(), doAct: (i, name, t) => crit.doAct(i, name, t), spawn: (kind, i) => { const ok = crit.spawn(kind, i); for (const it of crit.items) if (!things.includes(it)) { things.push(it); still = null; } return ok; }, lakeIn, lakeMid, lakeOut, spiresIn, stackIn, T, WW, WH,
     // For the trail map sheet (L9): the peak's summit and the six Spires summits on the map, and the picture's
     // frame: the box round the Trailhead and the three destinations' countries with a margin, widened to the
     // sheet's shape (8 by 5) and kept on the map.
@@ -674,6 +899,9 @@ export function makeWorld() {
     // camp; and the lake loop all the way round, for the trail map. Round 3 wrote the lake's 5.2 by hand.
     lengths: () => { const km = (k, f = 1) => Math.round(paths[k].len * f * KM * 10) / 10; return { lake: km('lake', lakeOut), loop: km('lake'), stack: km('stack'), spires: km('spires') }; },
     dur: leg => leg.secs || Math.abs(leg.to - leg.from) * paths[leg.path].len / RUN,
+    // The way in (round 8, J13): a route asked for while he is still coming up from the foot of the map
+    // waits at the junction until he is there.
+    hold: env => !!env.arrive,
     stops: () => [],
     // North on the map is uphill, which is all the profile along the bottom needs.
     elev: (leg, q) => (T.y - where(leg, q).y) * 0.8,
@@ -686,6 +914,7 @@ export function makeWorld() {
     // Back from the register's close-up (L6) the view opens on the Trailhead's own frame, not one leaning toward him.
     enter(scr, leg, q) { regTrip = leg.path === 'register'; const [tx, ty] = target(scr, where(leg, q), regTrip ? { lead: 0 } : undefined); cam.x = tx; cam.y = ty; },
     focus: () => focus,
+    resting: () => restOn,
     // The spot of the map under a point of the screen.
     at: (sx, sy) => ({ x: sx + last.ox, y: sy + last.oy }),
     // Which way he faces, for the test scripts (B8): 'side-l', 'side-r', 'up' or 'down'.
@@ -697,13 +926,16 @@ export function makeWorld() {
     // What is under a point of the screen: a sign with a name, the kiosk, a cat.
     pick(sx, sy) {
       const wx = sx + last.ox, wy = sy + last.oy;
-      for (const s of spots.signs) if (Math.abs(wx - s[0]) < 8 && wy > s[1] - 17 && wy < s[1] + 3) return { label: SIGNS[s[2]], x: s[0] - last.ox, y: s[1] - 18 - last.oy };
+      for (let i = 0; i < spots.signs.length; i++) { const s = spots.signs[i]; if (Math.abs(wx - s[0]) < 8 && wy > s[1] - 17 && wy < s[1] + 3) return { label: SIGNS[s[2]], x: s[0] - last.ox, y: s[1] - 18 - last.oy, what: 'sign:' + i }; }
       const c = kit.pick(wx, wy); if (c) return { label: c.label, x: c.wx - last.ox, y: c.wy - last.oy, act: c.act };
       // Every animal on the map answers a click (round 6, note 10); critters.js says which is under the point.
-      { const a = crit.pick(wx, wy, last.ox, last.oy); if (a) { pokeAt = [wx, wy]; return { label: a.label, x: a.wx - last.ox, y: a.wy - last.oy, act: a.act }; } }
-      if (spots.lookout) { const [lx, ly] = spots.lookout; if (Math.abs(wx - lx) < 9 && wy > ly - 30 && wy < ly + 2) return { label: NAMES.lookout, x: lx - last.ox, y: ly - 31 - last.oy }; }
-      { const [rx, ry] = spots.register; if (Math.abs(wx - rx) < 6 && wy > ry - 21 && wy < ry + 2) return { label: NAMES.register, x: rx - last.ox, y: ry - 21 - last.oy, act: 'register' }; }
-      { const [kx, ky] = spots.kiosk; if (Math.abs(wx - kx) < 14 && wy > ky - 27 && wy < ky + 3) return { label: NAMES.kiosk, x: kx - last.ox, y: ky - 27 - last.oy, act: 'kiosk' }; }
+      { const a = crit.pick(wx, wy, last.ox, last.oy) || life.pick(wx, wy); if (a) { pokeAt = [wx, wy]; return { label: a.label, x: a.wx - last.ox, y: a.wy - last.oy, act: a.act }; } }
+      if (spots.lookout) { const [lx, ly] = spots.lookout; if (Math.abs(wx - lx) < 9 && wy > ly - 30 && wy < ly + 2) return { label: NAMES.lookout, x: lx - last.ox, y: ly - 31 - last.oy, what: 'lookout' }; }
+      // The register's box and the conditions board beside it are one thing to click (round 8, F1; TJ's note 6):
+      // one box round the pair and the gap between them, one name tag over its middle in the register's own
+      // words. It opens the register's scene, where the notebook, the conditions and the map open from.
+      { const [rx, ry] = spots.register, [kx, ky] = spots.kiosk, x0 = Math.min(rx - 6, kx - 14), x1 = Math.max(rx + 6, kx + 14), y0 = Math.min(ry - 21, ky - 27), y1 = Math.max(ry + 2, ky + 3);
+        if (wx > x0 && wx < x1 && wy > y0 && wy < y1) { return { label: NAMES.register, x: Math.round((x0 + x1) / 2) - last.ox, y: y0 - last.oy, act: 'register' }; } }
       // The tide pool to find (E7), only while the low water has left it.
       { const p = crit.findPool(nowT); if (p && Math.abs(wx - p.x) <= p.rx + 3 && Math.abs(wy - p.y) <= p.ry + 3) return { label: NAMES.tidepool, x: p.x - last.ox, y: p.y - p.ry - 5 - last.oy, act: 'pool' }; }
       { const k = destUnder(wx, wy); if (k) return { label: DEST_NAMES[W.DEST[k]], named: true, x: sx, y: sy, act: 'dest:' + W.DEST[k] }; }
@@ -715,16 +947,63 @@ export function makeWorld() {
     where(name) {
       if (/^ava\d$/.test(name)) { const A = AVS[+name[3]]; return A ? [A.AX[A.AX.length >> 1], A.AY[A.AY.length >> 1]] : null; }
       if (name === 'avalanche') return AVS.length ? [AVS[AVS.length >> 1].AX[AVS[AVS.length >> 1].AX.length >> 1], AVS[AVS.length >> 1].AY[AVS[AVS.length >> 1].AY.length >> 1]] : null;
-      if (name === 'serac') return SER.length ? [SER[0][0], SER[0][1]] : null;
-      if (name === 'squall' || name === 'lens') return spots.summit || null;
+      if (name === 'serac') { const k = SER.length < 2 ? -1 : serNow(); return k < 0 ? null : [SER[k][0], SER[k][1]]; }
+      // The shooting star falls in the top of whatever view is up, over the sky, so its button sends the view up to
+      // the volcano's summit, where the sky is (round 8, K5: from the Trailhead it fell where no sky showed).
+      if (name === 'squall' || name === 'lens' || name === 'star') return spots.summit || null;
       if (name === 'shower') return [lx0 - 50, (ly0 + ly1) >> 1];
-      return crit.where(name) || ev.where(name);
+      return crit.where(name) || ev.where(name) || life.where(name);
     },
-    // The weather at a moment, for the side scenes in the rainforest (the forest's rain and fog, note 13).
-    sky: t => weather(t),
+    // The weather at a moment, for the side scenes. The marine layer (the forest's rain and fog, note 13), and
+    // for the other scenes (round 8, E1) what else the map's sky is doing: snow, while the squall is over the
+    // volcano; banner, the spindrift as it clears; the map's gusts and the shadows of its fair-weather
+    // clouds over a place ('lake', 'peak' or 'spires'). gust answers as gustOver does; shade answers how far
+    // a shadow has crossed the place, from 1 (coming in from the west) to -1 (gone east), or null.
+    sky: t => { const w = weather(t), q = AVA.squall >= 0 ? t - AVA.squall : -1;
+      w.snow = q < 0 ? 0 : smooth(SQ.build - 3, SQ.build + 2, q) * smooth(SQ.clear + 2, SQ.clear - 3, q);
+      w.banner = q < 0 ? 0 : smooth(SQ.clear - 4, SQ.clear + 1, q) * smooth(SQ.end, SQ.end - 4, q);
+      w.gust = place => gustOver(PLACE[place][0], PLACE[place][1], t);
+      w.shade = place => { for (let k = 0; k < 4; k++) { const u = (PLACE[place][0] - fairX(k, t) - 8) / (FAIR[k].cw * 2.2); if (u > -1 && u < 1) return u; } return null; };
+      return w; },
+    // The mountain's clock while another scene is on screen (round 8, H15): the faces slide and the summit
+    // squall comes round as they do on the map, unseen and unheard, so the sky a high scene reads is the
+    // one the map would show. The view given is nowhere, so nothing is sounded or counted as observed.
+    tick(t) { avalancheStep(t, null, 1e9, 1e9, 0, 0); },
+    // The map's alpenglow for a side scene that looks up at summits (round 8, L8): how strong it is now, and its
+    // colours. Asking is what lets the light turning with that scene on screen start it, as the map would.
+    glow(env) { life.turn(env.t, env.mix); return life.alpenglow(env.t, env.dawn); },
+    alpen: ALPEN,
+    // What the sky is doing, for the debug panel's one line (round 8, H13): the marine layer's part of its
+    // round (rolling in, drizzling, breaking up, fog left in the trees, the ground drying, or clear), and the
+    // summit's squall or the spindrift after it. The names are the keys of `debug.sky` in the words.
+    skyNow(t) { const w = this.sky(t), out = [w.rain > 0.05 ? 'drizzle' : w.deck > 0.02 ? (w.s < 20 ? 'rolling' : 'breaking') : w.fog > 0.05 ? 'fog' : w.wet > 0.05 ? 'drying' : 'clear'];
+      if (w.snow > 0.05) out.push('squall'); else if (w.banner > 0.05) out.push('banner'); return out; },
+    // Where a thing on the kiosk's board lives or happens (round 8, H9), by the board's name for it: an animal
+    // where it is now, an event where it happens, the weather where it comes in, the cats at the kiosk, the
+    // sky's own (shooting stars, the aurora) over the volcano's summit, and what lives only in a side scene
+    // at that scene's place on the map.
+    whereIs(key) {
+      const as = { whale: 'breach', orca: 'orcas', rain: 'shower', marine: 'shower', owl: 'hoot', foxfire: 'hoot', star: 'lens', aurora: 'lens' };
+      if (key === 'cats') return spots.kiosk;
+      if (key === 'pika') return PLACE.peak;
+      // The roped pair are seen only from base camp, at the head of the Spires trail.
+      if (key === 'climbers') return PLACE.spires;
+      if (key === 'headlamps') { const P = W.trackUp || []; return P.length ? [P[P.length >> 1][0], P[P.length >> 1][1]] : null; }
+      return crit.lives(key) || this.where(as[key] || key);
+    },
     lookFor: (x, y) => [x - cam.x, y - cam.y],
+    // The board has sent the view to key (L19): an animal there gets its ring when the view arrives.
+    ringOn(key) { SENT.who = key ? sentTo(key, this.whereIs(key)) : null; SENT.at = performance.now() / 1000; SENT.t0 = -1; SENT.still = 0; },
     // The debug panel's start buttons (E5f): each moves its event's clock so the event begins now.
-    trigger(name, t) {
+    // The weather's own buttons work in every scene (round 8, E1; TJ: the weather is managed from the debug
+    // panel). place: the side scene's country ('lake', 'peak' or 'spires'); on the map, where he stands.
+    trigger(name, t, place) {
+      const spot = PLACE[place] || [lastHere.x, lastHere.y];
+      // A gust that reaches the spot now; the first fair-weather cloud, moved to just west of it so that its
+      // shadow comes over; and a clear sky: the marine layer gone and the squall over.
+      if (name === 'gustnow') { askGust(spot[0], spot[1], t); return true; }
+      if (name === 'shade') { const span = WW + 300, want = spot[0] - 8 - FAIR[0].cw * 1.4 + 150; fairOff = ((want - t * 5) % span + span) % span; if (!PLACE[place]) shadeOn(spot, t); return true; }
+      if (name === 'clear') { const s = weather(t).s; if (s < RAIN.gone) rainAhead += RAIN.gone + 1 - s; if (AVA.squall >= 0) AVA.squall = t - SQ.end; return true; }
       if (name === 'shower') { const n = Math.floor((t + rainAhead + RAIN.cycle - 10) / RAIN.cycle) + 1; rainAhead = n * RAIN.cycle - t - RAIN.cycle + 10; return true; }
       // An avalanche now: on a face still under snow, picked at random (any face, covered again first, if none
       // is), or on the face asked for (ava0 is the westernmost).
@@ -733,22 +1012,26 @@ export function makeWorld() {
         AVA.squall = -1; slide(f, t); return true; }
       // The summit squall now: it puts the snow back on every bare face.
       if (name === 'squall') { if (!AVS.length) return false; startSquall(t); return true; }
-      if (name === 'serac') { if (SER.length < 2) return false; const n = Math.floor((t + serAhead + SLOT - 15) / SLOT) + 1; serAhead = n * SLOT + 10 * hash(n, 3, 4741) - t - SLOT + 15; return true; }
+      if (name === 'serac') { const k = SER.length < 2 ? -1 : serNow(); if (k < 0) return false; const n = Math.floor((t + serAhead + SLOT - 15) / SLOT) + 1; serAhead = n * SLOT + 10 * hash(n, 3, 4741) - t - SLOT + 15; serPick = { n, k }; return true; }
       if (name === 'lens') return startLens(t);
-      return ev.trigger(name, t) || crit.trigger(name, t);
+      return ev.trigger(name, t) || crit.trigger(name, t) || life.trigger(name, t);
     },
-    act(id, env) { if (id === 'pool') { env.found('tidepool'); return false; } if (id.startsWith('dest:')) { const k = W.DEST.indexOf(id.slice(5)); if (lifted[k] > 0.5) return false; tapped = k; tapUntil = env.t + 3; return true; } if (/^(animal|orca|jelly|flock|air):|^whale$/.test(id)) { const snd = crit.click(id, pokeAt[0], pokeAt[1], env.t); if (snd) env.sfx(snd); return true; } return id.startsWith('cat:') ? kit.click(id.slice(4), env) : false; },
-    draw(scr, env, leg, q) {
+    can: name => ev.can(name) && life.can(name),
+    act(id, env) { if (id === 'pool') { env.found('tidepool'); return false; } if (id.startsWith('dest:')) { const k = W.DEST.indexOf(id.slice(5)); if (lifted[k] > 0.5) return false; tapped = k; tapUntil = env.t + 3; return true; } if (/^(animal|orca|jelly|flock|air):|^whale$/.test(id)) { const snd = crit.click(id, pokeAt[0], pokeAt[1], env.t); if (snd) env.sfx(snd); return true; } if (id.startsWith('duck:')) { env.sfx(life.click(env.t)); return true; } return id.startsWith('cat:') ? kit.click(id.slice(4), env) : false; },
+    draw(scr, env, legOn, qOn) {
       const { VW, VH, fb } = scr, { t, tq, dt } = env; nowT = t;
+      // The way in (J13): while he comes up the trail from the foot of the map, that trail is the stretch
+      // he is drawn on. The view is the opening's all the while, since it does not follow him at home.
+      const leg = env.arrive ? env.arrive.leg : legOn, q = env.arrive ? env.arrive.q : qOn;
       regTrip = leg.path === 'register';
-      const here = where(leg, q);
-      if (env.moving) face(leg, q);
-      if (env.home) facing = 'down';
+      const here = where(leg, q); lastHere = here;
+      if (env.moving || env.arrive) face(leg, q);
+      if (env.home && !env.arrive) facing = 'down';
 
       // Camera: the whole view from the Trailhead, then follow him.
       let [tx, ty] = target(scr, here, env);
       env.touring = env.home && env.idle > TOUR && !env.calm && Math.abs(env.look.x) + Math.abs(env.look.y) < 1;
-      if (env.touring) [tx, ty] = lookRound(scr, env.idle - TOUR, tx, ty);
+      restOn = null; if (env.touring) [tx, ty] = lookRound(scr, env.idle - TOUR, tx, ty);
       if (born === null) born = t;
       const size = VW + 'x' + VH + (scr.narrow ? 'n' : ''), jump = env.home && (size !== sized || ((t - born < 3 || (document.fonts && document.fonts.status === 'loading')) && openKey !== seenKey)); sized = size; seenKey = openKey;
       const damp = env.calm || jump ? 1 : 1 - Math.exp(-dt * 3.2);
@@ -759,7 +1042,7 @@ export function makeWorld() {
       // and the last 26 pixels before them push back.
       // The timeline bar covers the bottom of the view, so the view may go that much further down and the
       // bottom of the map (the river's mouth, the dry corner) can be brought up above it (D11).
-      const bar = barCss() / scr.S;
+      const bar = barCss() * (window.devicePixelRatio || 1) / scr.S;
       if (!env.fixed) { const M = 26, b = { x0: Math.min(0, VW / 2 + M - cam.x), x1: Math.max(0, WW - VW / 2 - M - cam.x), y0: Math.min(0, VH / 2 + M - cam.y), y1: Math.max(0, WH - VH / 2 - M + bar - cam.y) }; if (VW >= WW) b.x0 = b.x1 = 0; env.lookBox = b; }
       let cx = cam.x + env.look.x, cy = cam.y + env.look.y;
       cx = VW >= WW ? WW / 2 : clamp(cx, VW / 2, WW - VW / 2);
@@ -769,6 +1052,8 @@ export function makeWorld() {
       cy = clamp(cy, VH / 2, Math.max(VH / 2, WH - VH / 2 + past + bar));
       const ox = env.fixed ? env.fixed.x : Math.round(cx - VW / 2), oy = env.fixed ? env.fixed.y : Math.round(cy - VH / 2);
       last = { ox, oy, VW, VH };
+      if (!env.fixed) aim(env.ptr ? this.pick(env.ptr[0], env.ptr[1]) : null);
+      prep(ox, oy, env.fixed);
       // The night sky is pinned to the world's own sky, laid out over a height that keeps the aurora in its dark upper part.
       scr.sky = { ox, oy, w: WW, h: 330, moon: [1180, 60] };
 
@@ -789,11 +1074,27 @@ export function makeWorld() {
       avalancheStep(t, env, ox, oy, VW, VH);
       avalancheCover(fb, VW, VH, ox, oy, t);
       crit.weather(Math.max(sky.fog, sky.deck * 0.8), (x, y) => fogIn(x, y, sky));
-      if (env.mix > 0.02) for (let n = 0; n < 2; n++) { const top = tipTop[n], H = TIP_H[n], k = 6 + n;
+      // The alpenglow (round 8, E2): for a while at Dusk the last light reaches three times as far down every
+      // summit and turns warm, orange at the tips and rose below, where the usual glow is the snow's cool pink.
+      // On Mount Monolith as on the Spires (TJ, round 8: it is the same sun).
+      const glow = life.alpenglow(t, env.dawn), calm = life.calm(t); if (calm > 0.8 && life.lake && inClear(scr, (life.lake.x0 + life.lake.x1) / 2 - ox, (life.lake.y0 + life.lake.y1) / 2 - oy, 0)) saw('calm');
+      // Seen on any summit in the view: a tower's tip, or the skyline of Mount Monolith and the ranges.
+      if (glow > 0.5 && (tipTop.some(top => top.some((y, x) => y >= 0 && inClear(scr, x - ox, y - oy + 20, 0))) || skyTop.some((y, x) => y >= 0 && x % 8 === 0 && inClear(scr, x - ox, y - oy + 12, 0)))) saw('alpenglow');
+      if (env.mix > 0.02) for (let n = 0; n < 2; n++) { const top = tipTop[n], warm = glow, H = Math.round(TIP_H[n] * (1 + 2.2 * warm)), k = 6 + n;
         for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { const y0 = top[x]; if (y0 < 0) continue;
-          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { if (W.dest[y * WW + x] !== k) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8)) { const i = (y - oy) * VW + (x - ox); fb[i] = GLOW[fb[i]]; } } } }
-      crit.sea(scr, ox, oy, t); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); crit.falls(scr, ox, oy, t);
-      crit.update(dt, t, env.hideMe ? null : here);
+          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { if (W.dest[y * WW + x] !== k) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8)) { const i = (y - oy) * VW + (x - ox); fb[i] = warm > 0 && bayer(x + 2, y + 1) < warm ? ALPEN[d < 0.3 ? 0 : 1][fb[i]] : GLOW[fb[i]]; } } } }
+      // The same light on Mount Monolith and the ranges: a band below the skyline, a quarter of each mountain's
+      // height (never under 84), thinning downward. The Spires and the Peak have had theirs above. It is measured
+      // from half way between the summit nearest the column and the column's own top, so on a broad dome it
+      // follows the slopes; its depth wanders a little along the skyline; and its orange gives way to rose
+      // through a dither (TJ, 25 November: on Mount Monolith it ended on a straight line, too shallow for so
+      // tall a mountain).
+      if (glow > 0.02 && env.mix > 0.02) {
+        for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { if (skyTop[x] < 0) continue; const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow);
+          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { const i = (y - oy) * VW + (x - ox); if (!PEAK[fb[i]] || W.dest[y * WW + x] >= 6) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow) fb[i] = ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][fb[i]]; } } }
+      crit.sea(via('sea', scr), ox, oy, t); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); stillWater(fb, VW, VH, ox, oy, STILL, t, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, t);
+      DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, t);
+      crit.update(dt, t, env.hideMe ? null : here, env.hour);
       if (DEBUG.clouds) for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (WW + 120)) - 60 - ox, c.y - oy);
       if (DEBUG.clouds) lenticular(scr, ox, oy, t);
       seracFall(scr, ox, oy, t, env);
@@ -802,12 +1103,13 @@ export function makeWorld() {
       { const over = env.ptr && !env.fixed ? destUnder(env.ptr[0] + ox, env.ptr[1] + oy) : 0, want = over || (t < tapUntil ? tapped : 0);
         for (let k = 1; k < 4; k++) { lifted[k] += ((k === want ? 1 : 0) - lifted[k]) * Math.min(1, dt * 9); const d = Math.round(2 * lifted[k]); if (d > 0) liftDest(scr, k, d, ox, oy); } }
 
+      DREW.cap = 0; DREW.pool = env.mix > 0.5 && !env.hideMe ? headlamp(scr, here.x, here.y, dt, smooth(0.5, 0.8, env.mix)) : 0;
       // Everything that stands, back to front.
       // The Trees switch hides trees, not the flowers, bushes and sage that sway like them (marked low).
       if (!still) { still = things.filter(th => !th.critter).sort((a, b) => a.y - b.y); moves = things.filter(th => th.critter); }
       mov.length = 0;
       if (!env.hideMe) mov.push({ me: true, x: here.x, y: here.y });
-      { const fh = crit.ferryHull(t, ox, oy, VW, VH); if (fh) mov.push({ ferryHull: true, y: fh.y }); }
+      { const fh = crit.ferryHull(t, ox, oy, VW, VH); if (fh) { mov.push({ ferryHull: true, y: fh.y }); if (inClear(scr, fh.x0 - ox + 12, fh.y - oy)) saw('ferry'); } }
       kit.update(env, here, scr.narrow && !env.fixed, env.home && !env.fixed ? oy + (scr.narrow ? VH * 0.56 : VH - 38) : 0);
       for (const it of kit.items()) mov.push(it);
       // Once he is at the box, its front is down (L2).
@@ -821,34 +1123,35 @@ export function makeWorld() {
       for (const th of list) {
         const dl = liftAt(th.x, th.y), oy = OY + dl;
         if (th.me) {
-          const set = env.moving && !(leg.walkTo && q > leg.walkTo) ? (facing === 'side' ? runner.side : facing === 'up' ? runner.up : runner.down) : (facing === 'side' ? runner.sideIdle : facing === 'up' ? runner.upIdle : runner.downIdle);
+          const set = (env.moving || env.arrive) && !(leg.walkTo && q > leg.walkTo) ? (facing === 'side' ? runner.side : facing === 'up' ? runner.up : runner.down) : (facing === 'side' ? runner.sideIdle : facing === 'up' ? runner.upIdle : runner.downIdle);
           const bm = set[Math.floor(Math.abs(leg.to - leg.from) * q * here.P.len / (facing === 'side' ? 4.2 : 5)) % set.length];
           // Ground nearer the camera than he is stands in front of him: what was there is put back over him.
           const X = Math.round(th.x - ox), Y = Math.round(th.y - oy), vMe = vOn(leg.path, th.x, th.y), x0 = Math.max(0, X - 12), x1 = Math.min(VW - 1, X + 12), y0 = Math.max(0, Y - 30), y1 = Math.min(VH - 1, Y + 3);
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) saved[n++] = fb[y * VW + x]; }
           scr.shadow(X, Y, 5, 2);
           scr.put(bm, th.x - ox, th.y - oy, flip && facing === 'side');
+          if (env.mix > 0.5) DREW.cap = capLamp(scr, bm, X, Y);
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++, n++) if (W.vAt(x + ox, y + OY) < vMe - 3) fb[y * VW + x] = saved[n]; }
           focus = { x: Math.round(th.x - ox), y: Math.round(th.y - oy) - 14 };
         } else if (th.ferryHull) {
           crit.drawHull(scr, ox, oy, t);
         } else if (th.cat) {
-          kit.drawOne(scr, th.cat, ox, oy, t);
+          kit.drawOne(via(th.cat, scr), th.cat, ox, oy, t);
         } else if (th.critter) {
-          crit.draw(scr, th, ox, oy, t);
+          crit.draw(via(th, scr), th, ox, oy, t);
         } else if (th.kind === 'tree') { const T = th.t; drawTree(scr, T.tree.parts, T.x, T.y, !!T.clip, T.v || 0, tq, ox, oy, dl, clipBlit); }
-        else drawStill(scr, th, tq, ox, oy, dl, clipBlit, flags, t);
+        else drawStill(via(th, scr), th, tq, ox, oy, dl, clipBlit, flags, t);
       }
 
       if (crit.sounds.length) { for (const name of crit.sounds) env.sfx(name); crit.sounds.length = 0; }
-      ev.draw(scr, ox, oy, t, env.mix || 0);
+      ev.draw(scr, ox, oy, t, env.mix || 0, env.hour); life.draw(via('life', scr), ox, oy, t, env, DEBUG.clouds ? sky : null);
       if (env.mix > 0.02) duskHills(fb, VW, VH, ox, oy, HLIT, gNow, env.mix, WARM);
       // Cloud shadows cross the meadow: everything under one goes a step darker, with a soft edge. Each is
       // cast by a small fair-weather cloud drifting above it (E5a), drawn after the mist.
       for (let k = 0; DEBUG.clouds && k < 4; k++) {
-        const { cw, chh } = FAIR[k], cxw = fairX(k, t) + 8, cyw = FAIR[k].y;
+        const { cw, chh } = FAIR[k], cxw = fairX(k, t) + 8, cyw = fairY(k, t);
         const y0 = Math.max(0, Math.round(cyw - chh - oy)), y1 = Math.min(VH - 1, Math.round(cyw + chh - oy)), x0 = Math.max(0, Math.round(cxw - cw - ox)), x1 = Math.min(VW - 1, Math.round(cxw + cw - ox));
-        for (let y = y0; y <= y1; y++) { const wy = y + oy; if (wy < 560) continue; for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) { const wy = y + oy; for (let x = x0; x <= x1; x++) {
           const nx = (x + ox - cxw) / cw, ny = (wy - cyw) / chh, d = nx * nx + ny * ny + 0.22 * Math.sin(nx * 7 + k) * Math.sin(ny * 5 + k * 2);
           if (d < 0.82 || (d < 1 && ((x + ox + wy) & 1))) { const i = y * VW + x; fb[i] = SHADE[fb[i]]; }
         } }
@@ -858,9 +1161,14 @@ export function makeWorld() {
       if (DEBUG.mist && sky.fog > 0.01) fogPass(fb, VW, VH, ox, oy, W.fog, gNow, gWet, wetOn, VEIL, sky, env.hideMe ? null : here, sky.fog * 8 / 255, FX0, FX1);
       if (DEBUG.clouds && sky.deck > 0.06) deckPass(fb, VW, VH, ox, oy, W.deck, VEIL, CHURN, sky, t, sky.deck * 7.4 / 255 / 255, DX0, DX1);
       if (DEBUG.mist) crit.mist(scr, ox, oy, t, env.hideMe ? null : here);
+      DREW.bog = DEBUG.mist && env.mix > 0.3 && bogT && spots.bog ? bogMist(fb, VW, VH, ox, oy, spots.bog, bogT, BOGV, smooth(0.3, 0.9, env.mix), t) : 0;
       if (DEBUG.clouds && sky.rain > 0.02) drizzle(scr, ox, oy, t, sky, W.fog, W.deck, frontAt, STREAK);
+      // The conditions board's weather, the tide and the cats, when they are in the view (round 8, F2).
+      if (DEBUG.clouds && frontAt(oy + VH / 2, sky) > ox + 40) { if (sky.deck > 0.5) saw('marine'); if (sky.rain > 0.5) saw('rain'); }
+      { const p = crit.findPool(t); if (p && tideSeen(scr, p, ox, oy)) saw('tide'); }
+      if (kit.items().some(c => inClear(scr, c.x - ox, c.y - oy))) saw('cats');
       if (DEBUG.clouds && sky.drip > 0.02) drip(scr, ox, oy, t, sky, DRIPS, frontAt);
-      if (DEBUG.clouds) { for (let k = 0; k < 4; k++) scr.blit(FAIR[k].bm, Math.round(fairX(k, t)) - FAIR[k].bm.ox - ox, FAIR[k].y - FAIR_ALT - FAIR[k].bm.oy - oy); }
+      if (DEBUG.clouds) { for (let k = 0; k < 4; k++) scr.blit(FAIR[k].bm, Math.round(fairX(k, t)) - FAIR[k].bm.ox - ox, fairY(k, t) - FAIR_ALT - FAIR[k].bm.oy - oy); }
       kit.drawOver(scr, ox, oy, t);
       if (env.mix > 0.5) for (const g of tentGlow) { scr.put(g.b, g.x - ox, g.y - oy, false); for (let dx = -7; dx <= 7; dx++) for (let dy = 1; dy <= 2; dy++) if (bayer(g.x + dx, g.y + dy) < 0.4 * (1 - Math.abs(dx) / 8) * smooth(0.5, 0.8, env.mix)) scr.set(g.x + dx - ox, g.y + dy - oy, R.lamp[0]); }
       headlamps(scr, ox, oy, t, env.mix);
@@ -871,7 +1179,7 @@ export function makeWorld() {
         const c = age < 0.5 ? R.white[1] : R.white[0];
         fb[y * VW + x] = c; if (age > 0.3) fb[y * VW + x + 1] = c;
       }
-      if (DEBUG.animals) crit.over(scr, ox, oy, t, env);
+      if (DEBUG.animals) crit.over(via('over', scr), ox, oy, t, env);
       // Birds cross the sky in a loose V, flapping a few times a second.
       for (let k = 0; DEBUG.animals && k < 4; k++) {
         const bx = ((t * 22 + k * 11) % (WW + 200)) - 100, by = 250 + 8 * Math.sin(t * 0.7) + [0, 5, 9, 4][k];
@@ -896,10 +1204,20 @@ export function makeWorld() {
       for (let y = 0; y < VH; y++) {
         const wy = oy + y; if (wy < 300 || wy >= WH) continue;
         for (let x = (y + oy + ox) & 1; x < VW; x += 2) {
-          const wx = ox + x; if (wx < 0 || wx >= WW || !shaftMask[wy * WW + wx]) continue;
-          const i = y * VW + x; fb[i] = shaftMask[wy * WW + wx] === 2 ? LIGHT[LIGHT[fb[i]]] : LIGHT[fb[i]];
+          const wx = ox + x; if (wx < 0 || wx >= WW || !(shaftMask[wy * WW + wx] & 3)) continue;
+          const i = y * VW + x; fb[i] = (shaftMask[wy * WW + wx] & 3) === 2 ? LIGHT[LIGHT[fb[i]]] : LIGHT[fb[i]];
         }
       }
+      // A dead calm (round 8, E2): Reflection Lake is a mirror. What stands above each stretch of open water
+      // (the far bank and its flowers, the island's tree) stands upside down in it, a step darker, fading with depth.
+      if (calm > 0.05 && life.lake) { const l = life.lake;
+        for (let wx = Math.max(l.x0, ox); wx <= Math.min(l.x1, ox + VW - 1); wx++) { let edge = -1;
+          for (let wy = Math.max(l.y0, oy + 1); wy <= Math.min(l.y1, oy + VH - 1); wy++) { const i = (wy - oy) * VW + wx - ox;
+            if (!l.m[(wy - l.y0) * l.w + wx - l.x0] || !LAKEC[fb[i]]) { edge = -1; continue; }
+            if (edge < 0) edge = wy; const dd = wy - edge, sy = edge - 1 - dd; if (sy < oy) continue;
+            const s = fb[(sy - oy) * VW + wx - ox]; if (!LAKEC[s] && s !== INK && bayer(wx, wy) < calm * 0.6 * smooth(30, 3, dd)) fb[i] = SHADE[s]; } } }
+      // What the pointer is on, outlined over the finished map (L18), so mist and shade never hide it.
+      lightUp(scr, env, t, ox, oy); sentRing(scr, env, ox, oy);
       // The debug panel's outlines, over the finished map.
       // Where the chosen kind of mover may not go (collide.js), tinted, under the outlines.
       if (DEBUG.collide) crit.collide.overlay(scr, DEBUG.collide, ox, oy, t, R.red[1]);
@@ -908,12 +1226,16 @@ export function makeWorld() {
         const X = [], Y = my - 4 - bob; for (let k = -3; k <= 3; k++) for (const d of [0, 1]) X.push([mx + k + d, Y + k], [mx + k + d, Y - k]);
         for (const [x, y] of X) for (const [ax, ay] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) scr.set(x + ax, y + ay, INK);
         for (const [x, y] of X) scr.set(x, y, R.red[1]); scr.set(mx, my, INK); scr.set(mx + 1, my, INK); }
-      if (!env.fixed && (DEBUG.roam || DEBUG.trails || DEBUG.camera)) {
+      if (!env.fixed && (DEBUG.roam || DEBUG.trails || DEBUG.camera || DEBUG.signs || DEBUG.homes)) {
         const dot = (x, y, c) => scr.set(Math.round(x) - ox, Math.round(y) - oy, c);
         const box = (b, c, step) => { for (let x = b.x0; x <= b.x1; x += step) { dot(x, b.y0, c); dot(x, b.y1, c); } for (let y = b.y0; y <= b.y1; y += step) { dot(b.x0, y, c); dot(b.x1, y, c); } };
         // Where each animal wanders and each flock circles (T32): its own bright colour, two pixels wide with a
         // dark inner edge, a light dithered fill and its name. Pink boxes: where the cats keep to.
         if (DEBUG.roam) { for (const a of crit.areas()) roamArea(scr, a, ox, oy); for (const b of kit.areas()) box(b, R.pink[1], 2); }
+        // A ring round every sign with its name over it, and round every animal home with its kind, in the
+        // kind's own colour (round 8, H13). A sign with no name has a ring and nothing over it.
+        if (DEBUG.signs) for (const [x, y, id] of spots.signs) roamArea(scr, { x, y: y - 8, rx: 11, ry: 11, c: R.white[1], label: (SIGNS[id] || '').split(',')[0] }, ox, oy);
+        if (DEBUG.homes) { homeRings = homeRings || crit.homes(); for (const { kind, homes } of homeRings) for (const [x, y] of homes) roamArea(scr, { kind, x, y, rx: 9, ry: 6 }, ox, oy); }
         // Each trail as the line he actually follows, with a knot every twenty pixels, and a white cross
         // where the lake loop goes into the forest and where it comes back out.
         if (DEBUG.trails) {
@@ -946,10 +1268,172 @@ function boldBox(scr, b, c, ox, oy, label) {
   for (let y = ya; y <= yb; y++) for (let k = 0; k < 3; k++) { put(X0 + k, y, k); put(X1 - k, y, k); }
   if (label && X1 > 0 && Y1 > 0 && X0 < VW && Y0 < VH) tinyText(scr, Math.max(X0, 0) + 6 + label.length * 2, Math.max(Y0, 0) + 6, label.toUpperCase(), c);
 }
+// The window round a lit thing (L18), in pixels each way: room for the register's box and the board together,
+// and for a whale's breach.
+const AW = 96;
+// A screen that draws as scr does and also marks, in A's window, every pixel it sets or blits (L18). Made once
+// for a screen, and only what is lit is drawn through it, so nothing else pays for the marks.
+function recorder(scr, A) {
+  const r = Object.create(scr), m = A.m;
+  const mark = (x, y) => { const i = x - A.x0, j = y - A.y0; if (i >= 0 && j >= 0 && i < AW && j < AW && x >= 0 && y >= 0 && x < scr.VW && y < scr.VH) { m[j * AW + i] = 1; A.any = true; } };
+  const bits = (bm, sx, sy, flip) => { sx = Math.round(sx); sy = Math.round(sy); const { w, h, d } = bm; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (d[j * w + (flip ? w - 1 - i : i)]) mark(sx + i, sy + j); };
+  r.set = (x, y, c) => { mark(x, y); scr.set(x, y, c); };
+  r.blit = (bm, sx, sy) => { bits(bm, sx, sy, false); scr.blit(bm, sx, sy); };
+  r.blitFlip = (bm, sx, sy) => { bits(bm, sx, sy, true); scr.blitFlip(bm, sx, sy); };
+  return r;
+}
+// The outline round the marks (L18): each row from its leftmost mark to its rightmost, a pixel out, and over or
+// under wherever the next row does not reach. Unless the thing is whole (the register and the board), only
+// the marks that touch the one nearest the pointer count, so one bird of a flock lights, not its neighbours.
+function outlineMarks(scr, A, c, ptr) {
+  const { VW, VH, fb } = scr, { m, q, lo, hi, x0, y0 } = A;
+  let want = 1;
+  if (!A.whole) {
+    const px = ptr[0] - x0, py = ptr[1] - y0;
+    let best = -1, bd = 1e9; for (let i = 0; i < AW * AW; i++) if (m[i]) { const d = sq(i % AW - px) + sq(((i / AW) | 0) - py); if (d < bd) { bd = d; best = i; } }
+    if (best < 0) return;
+    let n = 0; q[n++] = best; m[best] = 2;
+    for (let k = 0; k < n; k++) { const i = q[k], x = i % AW, y = (i / AW) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy, j = Y * AW + X; if (X >= 0 && Y >= 0 && X < AW && Y < AW && m[j] === 1) { m[j] = 2; q[n++] = j; } } }
+    want = 2;
+    // A bird or a jelly is a few pixels of white or near it, which an outline touching it would swallow, so a
+    // thing under six rows tall keeps a pixel of ground between itself and its outline.
+    let top = AW, bot = -1; for (let k = 0; k < n; k++) { const y = (q[k] / AW) | 0; if (y < top) top = y; if (y > bot) bot = y; }
+    if (bot - top < 5) for (let k = 0; k < n; k++) { const x = q[k] % AW, y = (q[k] / AW) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy, j = Y * AW + X; if (X >= 0 && Y >= 0 && X < AW && Y < AW && m[j] !== 2) m[j] = 2; } }
+  }
+  lo.fill(32767); hi.fill(-32768);
+  for (let y = 0; y < AW; y++) for (let x = 0; x < AW; x++) if (m[y * AW + x] === want) { if (x < lo[y + 1]) lo[y + 1] = x; if (x > hi[y + 1]) hi[y + 1] = x; }
+  const set = (x, y) => { const X = x + x0, Y = y + y0; if (X >= 0 && Y >= 0 && X < VW && Y < VH) fb[Y * VW + X] = c; };
+  for (let r = 1; r <= AW; r++) { if (lo[r] > hi[r]) continue; const y = r - 1; set(lo[r] - 1, y); set(hi[r] + 1, y);
+    for (let x = lo[r]; x <= hi[r]; x++) { if (x < lo[r - 1] || x > hi[r - 1]) set(x, y - 1); if (x < lo[r + 1] || x > hi[r + 1]) set(x, y + 1); } }
+}
+// The columns and rows a drawing's solid pixels span, [x0, y0, x1, y1], kept for each drawing (L19). A walker
+// has a handful of drawings, so this is a few hundred reads the first time each is ringed.
+const BOXES = new WeakMap();
+function solidBox(bm) {
+  let b = BOXES.get(bm); if (b) return b;
+  b = [bm.w, bm.h, -1, -1];
+  for (let j = 0; j < bm.h; j++) for (let i = 0; i < bm.w; i++) if (bm.d[j * bm.w + i]) { if (i < b[0]) b[0] = i; if (j < b[1]) b[1] = j; if (i > b[2]) b[2] = i; if (j > b[3]) b[3] = j; }
+  if (b[2] < 0) b = [0, 0, bm.w - 1, bm.h - 1];
+  BOXES.set(bm, b); return b;
+}
+// A ring round a point of the screen, rx by ry: w pixels of c, with a dark line either side of it when edge is
+// set. The tide pool's while the pointer is on it (L18), and the one that closes on an animal the board sent the view to (L19).
+function ring(scr, cx, cy, rx, ry, c, w, edge) {
+  const { VW, VH, fb } = scr, pad = w + 2, x0 = Math.max(0, Math.floor(cx - rx - pad)), x1 = Math.min(VW - 1, Math.ceil(cx + rx + pad)), y0 = Math.max(0, Math.floor(cy - ry - pad)), y1 = Math.min(VH - 1, Math.ceil(cy + ry + pad));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    // How far outside the ellipse the pixel is, in pixels: its value over how fast that changes there.
+    const u = (x - cx) / rx, v = (y - cy) / ry, k = Math.hypot(u, v); if (k < 1e-6) continue;
+    const d = (k - 1) * k / Math.hypot(u / rx, v / ry);
+    if (d >= 0 && d < w) fb[y * VW + x] = c; else if (edge && ((d >= w && d < w + 1) || (d >= -1 && d < 0))) fb[y * VW + x] = INK;
+  }
+}
 // A 3 by 5 pixel letter set for the debug labels on the map (T32), with a dark box behind for contrast.
 const GLYPHS = { A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111', M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', Q: '010101101110011', R: '110101110101101', S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101', Y: '101101010010010', Z: '111001010100111' };
 function tinyText(scr, cx, y, str, c) {
   const w = str.length * 4 - 1, x0 = cx - (w >> 1);
   for (let j = -1; j <= 5; j++) for (let i = -1; i <= w; i++) scr.set(x0 + i, y + j, INK);
   for (let n = 0; n < str.length; n++) { const g = GLYPHS[str[n]]; if (!g) continue; for (let k = 0; k < 15; k++) if (g[k] === '1') scr.set(x0 + n * 4 + (k % 3), y + ((k / 3) | 0), c); }
+}
+
+// In by headlamp (round 8, L2). At Dusk a pool of warm light lies on the ground ahead of him, walking in,
+// running and standing at the Trailhead, and a dot of the lamp's light shows on the front of his cap.
+// lampLit(a): each colour as the palette's nearest to itself mixed toward the lamp's bright Dusk yellow by a. Nearest is
+// judged in Dusk alone, since the pool shows only then; the colours that cycle or only show in the sky are
+// never picked, nor the lamp's own (blue glass by Day), so the pool keeps the ground's own texture, warmed.
+function lampLit(a) {
+  const out = new Uint8Array(256), L = DUSK[R.lamp[1]], skip = new Set(['glint', 'ink', 'star', 'aurora', 'lamp'].flatMap(k => R[k])), WK = [3, 4, 2];
+  for (let i = 1; i < N; i++) {
+    const want = DUSK[i].map((c, k) => c + (L[k] - c) * a); let best = i, bd = Infinity;
+    for (let j = 1; j < N; j++) { if (skip.has(j)) continue; let d = 0; for (let k = 0; k < 3; k++) { const e = want[k] - DUSK[j][k]; d += e * e * WK[k]; } if (d < bd) { bd = d; best = j; } }
+    out[i] = best;
+  }
+  return out;
+}
+// Where the lamp sits on a drawing of him: just above the middle of the cap's brim seen from the front, just
+// above its peak from the side, and nowhere from behind, where the lamp faces away. The brim is the row with
+// the most of its colour. [i, j] in the drawing, or null.
+function lampSpot(bm, brim, view) {
+  if (view === 'back') return null;
+  let row = -1, most = 0; for (let j = 0; j < bm.h; j++) { let n = 0; for (let i = 0; i < bm.w; i++) if (bm.d[j * bm.w + i] === brim) n++; if (n > most) { most = n; row = j; } }
+  if (row < 1) return null;
+  let a = bm.w, b = -1; for (let i = 0; i < bm.w; i++) if (bm.d[row * bm.w + i] === brim) { a = Math.min(a, i); b = Math.max(b, i); }
+  return [view === 'side' ? b - 3 : (a + b) >> 1, row - 1];
+}
+// The pool: an oval ahead of his feet along the beam (bx, by, eased round as he turns), on ground no farther from
+// him than the pool reaches, so it never spills onto ground far behind a rise or onto the sky. Three strengths,
+// the strongest at its heart, through a dither that thins out to a ragged edge (the oval wobbles by a hash
+// of the ground under it).
+function lampPool(fb, VW, VH, ox, oy, x, y, bx, by, k, LIT, D, WW, WH, v) {
+  const ahead = by < 0 ? 18 - 18 * by : 18 - 8 * by, cx = x + bx * ahead, cy = y + by * ahead + 1, RX = 9 + 3 * Math.abs(bx), RY = 4.5 + 1.5 * Math.abs(by);
+  let n = 0;
+  for (let wy = Math.floor(cy - RY - 1); wy <= cy + RY + 1; wy++) {
+    const sy = wy - oy; if (sy < 0 || sy >= VH || wy < 0 || wy >= WH) continue;
+    for (let wx = Math.floor(cx - RX - 1); wx <= cx + RX + 1; wx++) {
+      const sx = wx - ox; if (sx < 0 || sx >= VW || wx < 0 || wx >= WW) continue;
+      const nx = (wx - cx) / RX, ny = (wy - cy) / RY, e = nx * nx + ny * ny + 0.35 * (hash(wx >> 1, wy >> 1, 4931) - 0.5); if (e >= 1) continue;
+      const d = (1 - e) * k; if (bayer(wx, wy) >= d * 1.3) continue;
+      if (Math.abs(D[wy * WW + wx] - v) > ahead + 16) continue;
+      const i = sy * VW + sx; fb[i] = LIT[d > 0.6 ? 2 : d > 0.3 ? 1 : 0][fb[i]]; n++;
+    }
+  }
+  return n;
+}
+
+// Mist over the bog (round 8, L5): at Dusk a low mist gathers over the rainforest's bog and drifts off east
+// between the trees, reaching well past the clearing, since the bog is small among tall trees and a mist that
+// kept to it would not read. It is the fog's own veils, so the trees show through and it turns lilac with the
+// light as the map's other mist does. Its shape is slow noise worked out once (bogTex, when the page is idle)
+// on a grid that wraps from east to west, read as it drifts, so a frame asks for no noise of its own.
+const BOGW = 128, BOGH = 48;
+function bogTex() {
+  const T = new Float32Array(BOGW * BOGH);
+  for (let y = 0; y < BOGH; y++) for (let x = 0; x < BOGW; x++) { const f = a => fbm(a / 18, y / 5, 991, 3); T[y * BOGW + x] = ((BOGW - x) * f(x) + x * f(x - BOGW)) / BOGW; }
+  return T;
+}
+function bogMist(fb, VW, VH, ox, oy, B, T, V, k, t) {
+  const cx = B[0] + 12, cy = B[1] + 1, RX = B[2] * 2.4 + 30, RY = B[3] + 7, drift = Math.floor(t * 3);
+  const x0 = Math.max(ox, Math.floor(cx - RX * 1.2)), x1 = Math.min(ox + VW, Math.ceil(cx + RX * 1.5)), y0 = Math.max(oy, Math.floor(cy - RY * 1.6)), y1 = Math.min(oy + VH, Math.ceil(cy + RY * 1.3));
+  let n = 0;
+  for (let y = y0; y < y1; y++) {
+    const ny = (y - cy) / RY, row = (((y % BOGH) + BOGH) % BOGH) * BOGW, out = (y - oy) * VW - ox;
+    for (let x = x0; x < x1; x++) {
+      const nx = (x - cx) / RX, r = Math.sqrt(nx * nx + ny * ny), d = ((1 - r) * 1.3 + (T[row + ((((x - drift) % BOGW) + BOGW) % BOGW)] - 0.5) * 1.6) * k;
+      if (d < 0.18 || (d < 0.3 && bayer(x, y) > 0.5)) continue;
+      const i = out + x; fb[i] = V[d > 0.85 ? 3 : d > 0.55 ? 2 : d > 0.3 ? 1 : 0][fb[i]]; n++;
+    }
+  }
+  return n;
+}
+
+// Rivers that run (round 8, L6): pale flecks drift down every river on the map, so it shows which way the water
+// goes. Each river's line, which the bake keeps (land.js), is laid out once a pixel apart (riverPaths). A fleck
+// runs down it at the river's pace, a little faster or slower than the next, from a start of its own, a short
+// streak along the flow off to one side of the middle, and shows for part of a slow cycle of its own, so the
+// flecks come and go and never line up into a dashed line. It is drawn only where the picture shows the river's
+// water, so a tree, a bridge or a bank in front hides it.
+function riverPaths(rivers) {
+  return rivers.map(P => {
+    const X = [], Y = [], Wd = [];
+    for (let n = 1; n < P.length; n++) { const [x0, y0, w0] = P[n - 1], [x1, y1, w1] = P[n], L = Math.hypot(x1 - x0, y1 - y0); for (let s = 0; s < L; s++) { X.push(x0 + (x1 - x0) * s / L); Y.push(y0 + (y1 - y0) * s / L); Wd.push(w0 + (w1 - w0) * s / L); } }
+    const wide = Wd.reduce((a, b) => a + b, 0) / Math.max(1, Wd.length);
+    return { X: Float32Array.from(X), Y: Float32Array.from(Y), W: Float32Array.from(Wd), L: X.length, v: 8 + 4 * wide, box: [Math.min(...X) - 4, Math.min(...Y) - 4, Math.max(...X) + 4, Math.max(...Y) + 4] };
+  }).filter(p => p.L > 8);
+}
+function riverFlecks(fb, VW, VH, ox, oy, P, t) {
+  let drawn = 0;
+  for (let r = 0; r < P.length; r++) {
+    const p = P[r], b = p.box; if (b[2] < ox || b[0] >= ox + VW || b[3] < oy || b[1] >= oy + VH) continue;
+    for (let k = 0, n = (p.L / 8) | 0; k < n; k++) {
+      const h = hash(k, r, 6501), g = hash(k, r, 6502); if (frac(t / (2 + 2 * g) + h) > 0.6) continue;
+      const s = Math.floor((h * p.L + t * p.v * (0.75 + 0.5 * g)) % p.L); if (s < 1) continue;
+      const o = (hash(k, r, 6503) - 0.5) * 1.3 * p.W[s], dx = p.X[s] - p.X[s - 1], dy = p.Y[s] - p.Y[s - 1];
+      for (let e = 0; e < 2; e++) {
+        const x = Math.round(p.X[s - e] - dy * o) - ox, y = Math.round(p.Y[s - e] + dx * o) - oy; if (x < 0 || y < 0 || x >= VW || y >= VH) continue;
+        const i = y * VW + x, rp = RAMP_OF[fb[i]]; if (rp === 'water' || rp === 'glint') { fb[i] = e ? R.water[4] : R.water[5]; drawn++; }
+      }
+    }
+  }
+  return drawn;
 }

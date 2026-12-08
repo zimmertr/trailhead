@@ -25,7 +25,7 @@ Each target is what one CI job runs ([CICD.md](CICD.md)).
 | `make smoke SERVICE=api` | `scripts/smoke/<service>.sh` against the built image |
 | `make scan SERVICE=api` | Trivy over the built image, failing on a fixable Critical or High |
 | `make hadolint` | hadolint over the four Dockerfiles |
-| `make browser` | Builds the web image, then the Playwright suite and axe against it |
+| `make browser` | Builds the web image, then the Playwright suite and axe against it in Chromium, Firefox and WebKit. `PROJECT=firefox` (or `chromium`, `webkit`) runs one, and `PROJECT=lab` the soak and the sound lab (`tools/pixel/lib`). A PR's CI runs Chromium only, in two halves (`SHARD=1/2`); the other two engines and the lab run on demand ([CICD.md](CICD.md), Browsers on demand). A message an engine prints about itself goes in `ENGINE_NOTES` in `e2e/tests/support.ts`, with a comment saying how it was shown not to be the page's |
 | `make lighthouse` | Builds the web image, then Lighthouse's budgets against it |
 | `make compose-smoke` | `docker-compose.yml` up, checked from outside, then down |
 | `make check-unused` | Knip over the workspaces. Not in CI: run it before a refactor lands |
@@ -41,15 +41,19 @@ The game is in `web/www/` and runs in the browser as it is ([`web/CLAUDE.md`](..
 | `frames.sh` | Films anything that moves, frame by frame, on a fixed page clock |
 | `sheet.sh` | Lays pictures side by side |
 | `walk.sh` | Walks routes through every stop at 8x and reports what went wrong |
+| `sweep.sh` | A still at every step along each route, on a fixed page clock, for comparing two builds; notes a side scene that ends in a band of one flat colour |
 | `refs.sh` | The standard set of views, for comparing two builds |
 | `bake.sh` | Writes `web/www/ground.png`, the baked map. Run it after any change to `land.js` or the palette |
-| `check.sh` | One item's check: every module parses, `make browser`, frame time, and what moved on the map |
+| `slow.sh` | How long a frame takes on a slow phone: every scene, by Day and at Dusk, in a phone's window with the processor slowed four times, and where any slow frame fell. `PROFILE=1` names the functions the time went to |
+| `soak.sh` | Leaves the map and every scene running at eight times speed for an hour of game time each, and fails on animals stuck, on top of each other or where they may not stand, console errors, a scene that broke, or a growing heap. `crowd` puts every animal on every home first. Each case prints how many animals it saw at most and how many checks asked the map's rules, and the browser suite's soak fails when the map or the crowded map saw none |
+| `sound.sh` | The audio lab: how loud every tune through every set, every effect and every bed is, and whether anything clips. It runs `audio.js` itself into a buffer, about a minute for all of it |
+| `check.sh` | One item's check: every module parses, `make browser` in Chromium (the other two engines run on demand), frame time, what moved on the map, and the sound's balance |
 
 ### How the code is laid out
 
 Plain ES modules with no dependencies:
 
-- `core.js`: the indexed-colour renderer. `ramp(name, [day...], [dusk...])` adds palette entries (`R.<name>[i]`), beside `BM` bitmaps, `pick()` with dither, `Screen` (`put`, `blit`, `iris`, `night`, `present`), the `DEBUG` flags, `breeze()`, `windAt()` and `veilTable`. New ramps go just before `const INK`.
+- `core.js`: the indexed-colour renderer. `ramp(name, [day...], [dusk...])` adds palette entries (`R.<name>[i]`), beside `BM` bitmaps, `pick()` with dither, `Screen` (`put`, `blit`, `iris`, `night`, `present`), the `DEBUG` flags, `breeze()`, `windAt()`, `litBack(b)`, and `mixTable(to, amount, only)` with `veilTable`, which is `mixTable` toward the fog's colour. New ramps go just before `const INK`.
 - `land.js`: the map. Heights and materials, rivers and lakes, the trails (routed by least cost from the Trailhead), footbridges, the coast, the dry edge, the glacier, every planted thing, the fire lookout, the flower drifts, the animals' homes (`habitat()`) and `buildTerrain()`. `bake.sh` keeps its slow work in `ground.png`.
 - `world.js`: the map scene: drawing order, taps (`pick`), name tags, the camera and the opening, the night sky and Dusk. `monolith.js` paints Mount Monolith.
 - `critters.js`: everything on the map that moves. `mapfauna.js` and `scenery.js` hold map drawings, `events.js` the timed map events, `collide.js` the ground each mover may cross ([`web/ENGINE.md`](../web/ENGINE.md)).
@@ -60,7 +64,9 @@ Plain ES modules with no dependencies:
 ### Looking at it
 
 - Queries: `route=lake|stack|spires|spire:<id>`, `p=0..1`, `dusk=1`, `time=<s>`, `debug=roam,-trees,-mist`, `done=lake,stack,spires`, `speed=0|0.5|1|2|4|8`, `start=<event,...>` and `break=<scene>|load:<scene>|renderer|mount`.
-- `window.__api` drives the page from a test or a tool (`trigger`, `hitAt`, `trailAt`, `walkTo`, `scrub`, `jumpTo`, `running`, `clock` and more), and `window.__info` says where it is (`{p, route, running, scene, VW, VH, S, o}`).
+- `window.__api` drives the page from a test or a tool (`trigger`, `hitAt`, `trailAt`, `walkTo`, `scrub`, `jumpTo`, `running`, `clock` and more), and `window.__info` says where it is (`{p, route, running, scene, VW, VH, S, o}`). For round 8's part L: `__lit()` (what is outlined and how far, and where the signs, the lookout and the tide pool are on screen), `__sent()` (the board's ring), `__towers()` (the tower names on the walk to camp), `__api.walked()` (the trails walked this visit), `__api.resting()` (the place the look round rests on), `__light` and `__sea` (how many pixels the headlamp, the bog's mist, the rivers' flecks and the sea's sparkle drew in the last frame). `__api.pickAt(x, y)` says what answers a click at a point of the window in CSS pixels, `__api.view()` gives the view's size in the canvas's pixels, `__lit().lifted` how far each destination is raised, and `__events` how far into the tumbleweed, the dust devil and the shooting star the last frame was (-1 when none). `window.__sfx` holds the last 50 effects asked for, with the sound on or off, and `audio.sfx()` warns of a name `FX` does not have, so every browser test fails on an effect gone silent. `window.__weather` counts what the weather helpers drew in the last frame (rain, fog, snow, banner, shade), `__crit.weights(i)` gives an animal's chance of each act and its range by the hour, and `__set().lowAt` is the music's gain when the tune last changed.
+- `debug=-mist,-clouds` hides the weather, for a render that must not change with the sky.
+- `speed=0` stops the scenes' clock, so two builds draw the same frame of a scene for a pixel diff. Leave out `time=` for Day (`time=300` is already night). The fair-weather clouds, the spindrift and the aurora still move with the real clock, so a diff shows them.
 - Steps for `shot.sh` and `frames.sh` are separated by semicolons (`wait=600;key=Space;wheel=x,y,dy;click=<css>;eval=<js>`), so an `eval` step can't contain one.
 - `WWW=<folder>` points any tool at another build. To compare with what is merged, export it into its own folder (`git archive origin/main web/www | tar -x -C <folder>`) and render the same views from both.
 
@@ -68,8 +74,13 @@ Plain ES modules with no dependencies:
 
 - Every change is compared with the last merged build, side by side (`sheet.sh`), by Day and at Dusk, at 1440 wide and on a phone (390). Anything that moves is filmed (`frames.sh`). Nothing ships worse than what it replaces.
 - Every view draws in under 16.7 ms a frame. A new loop over pixels goes in its own small function outside the map's `draw()`, which is too big for the browser to optimise.
+- Frame times drift by up to a millisecond between sittings, so a before and an after are measured back to back in one sitting, twice over, and a difference smaller than the gap between the two rounds is not one.
 - The palette holds 254 colours at most. New art reuses the existing ramps; a new ramp needs its Dusk colours.
 - After a change to `land.js`, `core.js` or anything `land.js` imports, run `bake.sh` and commit `ground.png`. On localhost the page warns when the bake is stale, and the browser suite fails on that warning.
+- Every module `land.js` imports, directly or through another, counts toward the bake's signature. A drawing that scenes share and `land.js` does not need lives outside those imports (`calls.js`), or a change to it makes `ground.png` stale.
+- A browser test that imports one of the page's own modules inside `page.evaluate` passes the path in as an argument: the type check cannot resolve a literal `/land.js`.
+- `make typecheck` and the browser suite both run `npm ci` in the clone, so they are run one after the other, never at once.
+- Lighthouse measures the stylesheet as nginx serves it: gzipped at level 1, plus about 744 B of headers. Comments count.
 - New things are placed by rule (forest, height, water, trails), never at written positions, so they move with the land.
 - Every new timed event gets a start button in the debug menu, and every placed animal appears in its spawn menu.
 - Finds are TJ's to choose, and an existing feature stays unless TJ asks for it to go.
@@ -87,6 +98,14 @@ TypeScript runs as written: Node strips the types of `.ts` files, so scripts run
 - Each suite builds its fakes in its own `test/fixtures.ts`: content files in `content/test/fixtures.ts`, store rows in `api/test/fixtures.ts`, every GitHub answer (and failure) in `fetcher/test/fixtures.ts`. Tests compose them and never spell a fake inline.
 - No test touches the network. GitHub is always the fake fetch from the fixtures; the database suite gets a fresh database per file from `common/test/database.ts`.
 - Time is fixed: every suite runs in UTC, and dates come from `START` and `daysAfterStart` in `common/test/fixtures.ts`.
+- The browser tests are a file for each part of the game in `e2e/tests/`, on two workers that share them out one test at a time. So a browser test opens its own page (`open()` or `fresh()`) and leans on no other test. A new one goes in the file for its part of the game, or a new `e2e/tests/<part>.spec.ts`, and anything two files share goes in `support.ts`.
+- A browser test clicks what a scene draws where a visitor would: `spotOf(page, act)` in `support.ts` answers a point that picks `act` and where the canvas itself takes the click (not a panel, a tag or the sign over it). Something that moves or hides (a cat, the marmot) is clicked again until it answers, with `expect(...).toPass()`.
+- A browser test that reads the canvas reads only the view (`__api.view()`): the canvas stays as large as the largest view so far. It reads a copy made with `willReadFrequently`, since Chromium warns when the game's own canvas is read many times, and that warning fails the test.
+- A drag in a browser test is pressed and let go inside the window: Firefox sends nothing for a pointer outside it.
+- A browser test that opens straight into a route may pass over Firefox's note that the junction sign's preloaded fonts went unused, with `unfonted(problems)` from `support.ts`, and over nothing else.
+- At `speed=8` the clock reaches Dusk within seconds, and the Dusk sky's find takes the toast. A test that waits on a toast holds the clock at Day first.
+- A new browser test is shown to fail before it is kept: break what it holds for one run and see it go red. One that still passes holds nothing.
+- A browser test is given a minute. One whose own waits add up to more sets `test.setTimeout` to cover them.
 - Coverage has no floor. A file left out of it carries its reason beside the exclusion in `vitest.config.ts`.
 
 ## Content
