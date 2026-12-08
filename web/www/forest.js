@@ -8,7 +8,6 @@ import { makeMaple, makeSpruce, makeFir, makeConifer, makeBoulder } from './spri
 import { elk, sasquatch, jay, slug, owl } from './fauna.js';
 import { makeRunner, sideFig } from './tj.js';
 import { NAMES } from './content.js';
-import { BOW } from './life.js';
 import { DREW } from './weather.js';
 import { paintMonolith, faceSnow, MW as PMW, MH as PMH, TOPY as PTOPY } from './monolith.js';
 
@@ -155,14 +154,26 @@ function fallWater(scr, camX, base, t, F) {
   for (const [x, y, r] of F.foam) for (let n = 0; n < r * 5; n++) { const a = hash(n, beat, 4031) * Math.PI, d = Math.sqrt(hash(n, beat, 4032)) * r, px = Math.round(x + Math.cos(a) * d * 1.3) - camX, py = Math.round(y - Math.sin(a) * d * 0.8) + base;
     if (px >= 0 && px < VW && py >= 0 && py < VH) fb[py * VW + px] = hash(n, 3, 4033) < 0.6 ? W1 : R.pool[6]; }
 }
-// A faint bow in the spray where the fall lands (round 8, L10): the map's rainbow's six bands round the pool, two
-// pixels each, strongest at its top and thinning to nothing before its feet reach the water, as the map's does.
-// a: how much of it shows.
-function sprayBow(scr, camX, base, a) {
-  const { VW, VH } = scr, cx = FALL + 5, cy = -6, r = 22, W = BOW.length * 2;
+// A faint bow in the spray where the fall lands (round 8, L10), redrawn after a picture in round 8 (M5): a spray
+// bow is only part of an arc, thin and pale, seen where the mist is. So its five colours are a pixel each and the
+// palest of their ramps, it is strongest on its west side down by the pool and gone before its east foot, and
+// the spray it shows in drifts east and thins with height, breaking it where the mist is thin. Its outer edge is
+// where the old six bands of two pixels ended (22 + 12), so it stands as big as it did.
+// a: how much of it shows. t: the clock, for the drifting spray.
+const SPRAY_BOW = [R.lupine[2], R.glac[3], R.moss[6], R.sun[2], R.red[2]];
+// The fall's own colours, as fallWater draws them.
+const FALLC = [R.white[1], R.water[4], R.water[3]];
+function sprayBow(scr, camX, base, a, t) {
+  const { VW, VH } = scr, cx = FALL + 5, cy = -6, r = 29, W = SPRAY_BOW.length;
   for (let y = Math.max(0, base + cy - r - W); y <= Math.min(VH - 1, base + cy); y++) for (let x = Math.max(0, cx - r - W - camX); x <= Math.min(VW - 1, cx + r + W - camX); x++) {
-    const wx = x + camX, wy = y - base, d = Math.hypot(wx - cx, (wy - cy) * 1.15) - r; if (d < 0 || d >= W) continue;
-    if (bayer(wx, wy) < a * 0.42 * smooth(0.1, 0.55, (cy - wy) / r)) scr.set(x, y, BOW[BOW.length - 1 - (d >> 1)]);
+    const wx = x + camX, wy = y - base, dx = wx - cx, dy = (cy - wy) * 1.15, d = Math.hypot(dx, dy) - r; if (d < 0 || d >= W) continue;
+    // s: 0 at the west foot, 0.5 at the top, 1 at the east foot. h: how high up the bow, 0 to 1.
+    const s = Math.atan2(dy, -dx) / Math.PI, h = dy / (r + W);
+    const side = 1 - smooth(0.55, 0.9, s), feet = smooth(0, 0.12, h);
+    const mist = 0.2 + 0.8 * smooth(0.3, 0.6, fbm((wx - t * 4) / 9, wy / 6 + t * 0.3, 4060, 2) + 0.05 - 0.2 * h);
+    // Against the fall's white water its colours all but go, as a real bow's do against a bright sky.
+    const v = a * 1.3 * side * feet * mist * (FALLC.includes(scr.fb[y * VW + x]) ? 0.15 : 1);
+    if (bayer(wx, wy) < v) scr.set(x, y, SPRAY_BOW[d | 0]);
   }
 }
 // The outflow's last few yards: how far (x, r rows below the trail's line) lies outside the channel that runs
@@ -882,7 +893,7 @@ function buildForest() {
       drawCrag(scr, crag.S, camX, base);
       fallWater(scr, camX, base, t, crag.F);
       // The bow in the spray (round 8, L10): by Day whenever the sun is out over the forest, going at sunset.
-      { const bow = (1 - smooth(0.1, 0.5, env.mix)) * (1 - smooth(0.02, 0.15, Math.max(fogK, rainK))); if (bow > 0.02 && Math.abs(FALL - camX - VW / 2) < VW) sprayBow(scr, camX, base, bow); }
+      { const bow = (1 - smooth(0.1, 0.5, env.mix)) * (1 - smooth(0.02, 0.15, Math.max(fogK, rainK))); if (bow > 0.02 && Math.abs(FALL - camX - VW / 2) < VW) sprayBow(scr, camX, base, bow, t); }
       // What stands on the bench is drawn with it, before the bank, so the fog veils them alike.
       for (const th of bench) { const w = th.tree ? 30 : th.bm.w; if (th.x + w > camX && th.x - w < camX + VW) drawThing(scr, th, camX, base, tq); }
       fogVeil(scr, fogK * 0.5, FOGV);
