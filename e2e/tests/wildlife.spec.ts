@@ -152,3 +152,35 @@ test('the hour leans on what an animal does and how far it strays', async ({ pag
   expect(evening.bear.range).toBeGreaterThan(morning.bear.range * 1.3)
   expect(problems).toEqual([])
 })
+
+// After round 8: CI's soak found two elk bedded down on top of each other a minute apart. A walk can end short of
+// where it was going (a bugle stops the herd to listen, a step it may not take, a click), and one that ended on top of
+// another stayed there: its acts and its grazing begin in place. Now it steps aside before it does anything in place.
+// A cow is left where such a walk leaves one, on top of another as she beds at midday, three times over; each time the
+// two are apart by the soak's own rule (half the narrower one's width across, or two pixels deep) within a few seconds.
+test('a walker left on top of another steps aside before it does anything in place', async ({ page }) => {
+  type Elk = { critter: string; walker?: boolean; does?: string[]; x: number; y: number; fx: number; fy: number; tx: number; ty: number; st: string; act?: string; until: number; goal: unknown; path: unknown; homing: boolean; bm?: { w: number } }
+  type Herd = { __crit: { items: Elk[]; doAct: (i: number, name: string, t: number) => boolean; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __api: { now: () => number } }
+  const problems = await open(page, '/?homes=0&time=120')
+  const cows = await page.evaluate(() => (window as unknown as Herd).__crit.items.flatMap((a, i) => (a.critter === 'elk' && a.walker && !(a.does ?? []).includes('bugle') ? [i] : [])))
+  expect(cows.length, 'two cows').toBeGreaterThan(1)
+  const [lying, left] = cows as [number, number]
+  const apart = () => page.evaluate(([i, j]) => { const c = (window as unknown as Herd).__crit, a = c.items[i as number] as Elk, b = c.items[j as number] as Elk
+    return Math.abs(a.x - b.x) >= Math.min(a.bm?.w ?? 0, b.bm?.w ?? 0) / 2 || Math.abs(a.y - b.y) >= 2 }, [lying, left])
+  for (let round = 0; round < 3; round++) {
+    const put = await page.evaluate(([i, j]) => {
+      const w = window as unknown as Herd, c = w.__crit, t = w.__api.now(), a = c.items[i as number] as Elk, b = c.items[j as number] as Elk
+      if (!c.doAct(i as number, 'bed', t)) return false
+      // Four pixels to one side of her, on ground a land animal may stand on, looking about as the bugle left it.
+      const x = [a.fx + 4, a.fx - 4].find((v) => c.collide.canBe('land', Math.round(v), Math.round(a.fy), 0))
+      if (x == null) return false
+      Object.assign(b, { fx: x, x: Math.round(x), tx: x, fy: a.fy, y: Math.round(a.fy), ty: a.fy, st: 'look', until: t + 0.5, goal: null, path: null, homing: false })
+      return true
+    }, [lying, left])
+    expect(put, `round ${round + 1}: one bedded and the other on top of her`).toBe(true)
+    expect(await apart()).toBe(false)
+    await expect.poll(apart, { timeout: 8_000, message: `round ${round + 1}: the two are apart` }).toBe(true)
+    expect(await page.evaluate((i) => (window as unknown as Herd).__crit.items[i]?.st, lying), 'she is still bedded').toBe('act')
+  }
+  expect(problems).toEqual([])
+})
