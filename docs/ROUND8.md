@@ -84,4 +84,4 @@ One line for each call, newest last.
 
 ## 5. For TJ
 
-- The review page of every remade drawing, with its before, the picked picture and its after: not published yet.
+- The review page of every remade drawing, with its before, the picked picture and its after: https://claude.ai/artifact/RrQ7qpwnovqM4U6hgffzi1 (its source is the scratchpad folder `r8-review`; the sheets are kept in `~/Documents/trailhead-art/reviews/R8-remake/`).
