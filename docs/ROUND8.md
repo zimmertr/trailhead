@@ -47,7 +47,7 @@ Ranked as ART-PASS.md ranks a pass: what is seen most and falls furthest short c
 
 ### M. Remake From Pictures
 
-- [ ] **M1** The air under the knife-edge of the trailhead summit's climb (`climb.js`, `hazeAt`), about 440 by 120.
+- [x] **M1** The air under the knife-edge of the trailhead summit's climb (`climb.js`, `hazeAt`), about 440 by 120.
 - [ ] **M2** The mist over the bog (`world.js`, `bogMist`, `bogTex`), about 186 by 46.
 - [ ] **M3** The dust devil's column and its debris (`events.js`, `devil`, `debris`), up to 21 by 42.
 - [ ] **M4** The firs along the far shore under Mount Monolith (`forest.js`, `shoreFir`), 1 to 8 tall.
@@ -77,6 +77,7 @@ Ranked as ART-PASS.md ranks a pass: what is seen most and falls furthest short c
 One line for each call, newest last.
 
 - 2026-12-07: before part M, one fault left from round 8's last CI run. "A far bull answers the bugle and the orca behind follows a spyhop" found no elk looking up, once. The game was wrong: the herd's look of four seconds could end before an answer that comes up to 4.6 seconds after the bugle. The herd and the bull now look until the answer has come (`begun()`, `endAct()`), and the test also holds that those who looked up are still looking then: 18 and 19 failures in 40 runs on the old code, none on the new. The walker fixes of 7 December did not bring it (the same pattern shows before them).
+- 2026-12-08, M1: remade. Before, a deep step of the sky lay across the middle of a tall phone (purple at Dusk) and its edges dithered in ordered rows. The pick is a Qwen edit of the game's own phone view (`e2day-s13`, `e2dusk-s13`): it grades the air down to a pale band of haze lying low and breaks each step's edge into long thin streaks. Drawn that way in `hazeAt()`, in the sky's paler steps only, with no clouds or ridges added (TJ's pick stands). Rows above the far ridge are unchanged. The agent stopped before it reported its checks, so CI is the check: the Chromium suite on the PR and the other engines run on demand.
 
 <hr>
 
