@@ -17,6 +17,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - The shorebirds of the low-tide flats are drawn with the sea in `critters.js` and are not map items, so they take no click and have no line on the board. They are the kind `wader` in `collide.js`: only wet sand the tide has bared, off the stacks. They come while the water is out past four fifths of low water, and leave the pools as the water reaches the rims.
 - A call that is drawn, on the map or in a scene, is drawn by `callMarks()` with a length from `CALL` in `calls.js`, and shows only while the call lasts, with the sound on or off.
 - A young animal that keeps beside its mother and is not an item of its own (the orca's calf, the hen's ducklings) answers a click as its mother does.
+- A press on something that answers a click does not count as moving until it turns out not to be a click on it (`lastStir` in `pixel.js`). A held click on the jay, which is only there while he has stood still, used to send it off before the release could land on it.
 - The places for the hour are found ahead, in idle time, in the order the change of hour uses (`placeAhead()` in `critters.js`). A mother the hour places at once takes her young along (`youngWith()`), and `rules.js` fails young more than 120 pixels from a mother the hour has moved.
 
 ## Weather
@@ -79,7 +80,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - Nothing that moves passes through anything solid. One shared module, `collide.js`, decides this for every mover.
 - A solid thing is registered with `collide.js`. On land, these are the rocks, snags and logs that `land.js` tags as solid, the signs, the journal's post, the tents, and the clearance round the kiosk, the register and the lookout. At sea, they are the sea stacks (a distance field) and the tide's bared flats.
 - Two land animals never stand on top of each other. A spot a walker picks for itself, and a place it is given for the hour, keeps clear of the others where they stand and where they are going (`free()` in `critters.js`). A new way of moving an animal asks `free()` too. `tools/pixel/soak.sh` checks it over game hours.
-- A walk can end short of where it was going (a bugle, a step it may not take, a meeting, a click). Before a walker does anything in place it asks `free()` where it stands, passing over its mother, its young and its twin, and steps aside if it must (`aside()` in `critters.js`, which `arrive()` uses too). An act or grazing never begins on top of another.
+- A walk can end short of where it was going (a bugle, a step it may not take, a meeting, a click). Before a walker does anything in place, and when a walk arrives, it asks `free()` where it stands, passing over its mother, its young and its twin, and steps aside if it must (`crowded()` and `aside()` in `critters.js`). It never steps back to a spot it has stepped aside from since it last stood clear, and after four steps aside it stays where it is. An act or grazing never begins on top of another.
 - A land animal also keeps off water and off ground too steep to stand on (`W.open`). Trees are part of its own rule in `critters.js`: a walker goes round their trunks, and a cub may climb one.
 
 ## The Land and Its Trails
