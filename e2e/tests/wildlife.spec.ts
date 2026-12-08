@@ -109,9 +109,17 @@ test('a far bull answers the bugle and the orca behind follows a spyhop', async 
   const problems = await open(page, '/?homes=0')
   type Elk = { critter: string; walker?: boolean; does?: string[]; st: string; far?: number; flip?: boolean; faces?: number }
   type Sea = { __crit: { items: Elk[]; doAct: (i: number, name: string, t: number) => boolean; click: (id: string, x: number, y: number, t: number) => unknown; podDoes: () => (string | null)[] }; __api: { now: () => number; showEvent: (id: string) => number; trigger: (id: string) => boolean } }
-  expect(await page.evaluate(() => { const w = window as unknown as Sea, i = w.__crit.items.findIndex((a) => a.critter === 'elk' && (a.does ?? []).includes('bugle')); return i >= 0 && w.__crit.doAct(i, 'bugle', w.__api.now()) })).toBe(true)
+  // He bugles, and the elk that are free look up (they are the ones looking once he has begun).
+  const up = await page.evaluate(() => { const w = window as unknown as Sea, i = w.__crit.items.findIndex((a) => a.critter === 'elk' && (a.does ?? []).includes('bugle')); if (i < 0 || !w.__crit.doAct(i, 'bugle', w.__api.now())) return null
+    return { bull: i, cows: w.__crit.items.flatMap((a, k) => (a.critter === 'elk' && k !== i && a.st === 'look' ? [k] : [])) } })
+  expect(up, 'he bugles').not.toBeNull()
   // The answer comes three to five seconds after he starts, and the cows that are free look up, all turned one way.
   await expect.poll(() => page.evaluate(() => (window as unknown as Sea).__crit.items.some((a) => a.critter === 'elk' && a.far != null)), { timeout: 12_000 }).toBe(true)
+  // He and those that looked up at his bugle are still listening when it comes. Their look at the bugle was four
+  // seconds and the answer can come later, by which time all of them could be bedded down or walking off with none to
+  // hear it (after round 8, CI).
+  const listening = await page.evaluate(({ bull, cows }) => [bull, ...cows].map((k) => { const a = (window as unknown as Sea).__crit.items[k]; return a ? a.st : 'none' }), up as { bull: number; cows: number[] })
+  expect(listening, 'the bull and the cows that looked up at the bugle, when the answer comes').toEqual(listening.map(() => 'look'))
   const heads = await page.evaluate(() => (window as unknown as Sea).__crit.items.filter((a) => a.critter === 'elk' && a.st === 'look').map((a) => (a.faces ?? 1) * (a.flip ? -1 : 1)))
   expect(heads.length).toBeGreaterThan(0)
   expect(new Set(heads).size).toBe(1)

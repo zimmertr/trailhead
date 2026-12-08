@@ -528,9 +528,12 @@ export function makeCritters(W, opts = {}) {
     if (name === 'rub') return toTrunk(a);
     if (name === 'dip') return toWater(a);
     if (ACTS[name].pair) return meet(a, name, t);
-    if (name === 'bugle') { for (const b of items) if (b.critter === 'elk' && b !== a && b.st !== 'act') lookUp(b, t, 4); a.bugle = t;
+    if (name === 'bugle') { a.bugle = t;
       // A second bull answers from off the map, a moment after he has done (round 8, H4).
-      a.answerAt = t + 3.2 + rand() * 1.4; }
+      a.answerAt = t + 3.2 + rand() * 1.4;
+      // The herd looks up and listens until it comes. A look of four seconds ended before an answer that came later,
+      // and by then every one of them could be bedded down or walking off, with none to hear it (after round 8, CI).
+      for (const b of items) if (b.critter === 'elk' && b !== a && b.st !== 'act') lookUp(b, t, Math.max(4, a.answerAt - t + 0.5)); }
     if (name === 'upright') for (const c of items.filter(c => c.mum === a && c.cub && c.st !== 'climb')) { const T = trunkFor(c, 44); if (T) { c.trunk = T; c.tx = T.x; c.ty = T.y + 1; c.goal = 'trunk'; c.st = 'walk'; c.hop = c.lift = 0; } }
     act(a, name, t); return true; };
   // A few steps to the nearest spot clear of the others, by a straight way it may walk: a step forward or back in
@@ -572,6 +575,8 @@ export function makeCritters(W, opts = {}) {
     // Where she rubbed, for her cubs to try after her (H2): the trunk, and which side of it she stood.
     if (a.sow && a.st === 'act' && a.act === 'rub' && a.lean) a.rubbed = { x: a.lean[0] + a.lean[2] * (a.lean[3] + 8), y: a.lean[1] - 1, s: -a.lean[2], t };
     const b = a.with; a.with = null; a.lead = false; if (b) { b.with = null; b.lead = false; } a.push = 0; a.hop = 0; a.st = 'look'; a.until = t + 1 + rand() * 2; a.bm = a.f.look;
+    // A bull that has bugled listens for the answer before he does anything else (after round 8, CI).
+    if (a.answerAt != null) a.until = Math.max(a.until, a.answerAt + 0.5);
     // Two that have butted heads back off from each other once it is over, so they do not graze and lie down
     // head to head for minutes after (round 8, I6).
     if (b && b.walker) for (const [p, q] of [[a, b], [b, a]]) { const s = p.fx >= q.fx ? 1 : -1, w = p.bm ? p.bm.w : 10; for (const d of [0.6, 0.9, 1.2]) { const x = p.fx + s * w * d, y = p.fy; if (land(x, y) && free(p, x, y) && landWay(p.fx, p.fy, x, y)) { p.tx = x; p.ty = y; p.st = 'walk'; p.goal = null; break; } } } };
