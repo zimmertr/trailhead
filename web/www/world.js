@@ -1416,14 +1416,15 @@ function bogMist(fb, VW, VH, ox, oy, B, T, V, k, t) {
   return n;
 }
 
-// Rivers that run (round 8, L6; redrawn in M12): pale flecks drift down every river on the map, so it shows which way
-// the water goes. Each river's line, which the bake keeps (land.js), is laid out once a pixel apart (riverPaths). A
+// Rivers that run (round 8, L6; redrawn in M12 after pictures): pale flecks drift down every river on the map, so it
+// shows which way the water goes. Each river's line, which the bake keeps (land.js), is laid out once a pixel apart (riverPaths). A
 // fleck rides the current from a start of its own, a short streak along the flow off to one side of the middle: the
 // nearer the bank, the slower it goes, as the water there does. It shows for part of a slow cycle of its own, more
 // of the time where the river runs narrow and fast, so they bunch there and thin out where it widens and slows; it
-// comes and goes as a dim tail before and after its bright head, and they never line up into a dashed line. At Dusk,
-// with no sun on the water, half as many show. It is drawn only where the picture shows the river's water, so a
-// tree, a bridge or a bank in front hides it.
+// comes and goes as a dim tail before and after its bright head, and they never line up into a dashed line. By Day a
+// river has one for every four pixels of its length, a lively scatter of sun as the pictures had it. At Dusk, with no
+// sun on the water, a quarter as many show, spaced well apart. It is drawn only where the picture shows the river's
+// water, so a tree, a bridge or a bank in front hides it.
 function riverPaths(rivers) {
   return rivers.map(P => {
     const X = [], Y = [], Wd = [];
@@ -1433,10 +1434,10 @@ function riverPaths(rivers) {
   }).filter(p => p.L > 8);
 }
 function riverFlecks(fb, VW, VH, ox, oy, P, t, mix) {
-  let drawn = 0; const few = 1 - 0.5 * mix;
+  let drawn = 0; const few = 1 - 0.75 * mix;
   for (let r = 0; r < P.length; r++) {
     const p = P[r], b = p.box; if (b[2] < ox || b[0] >= ox + VW || b[3] < oy || b[1] >= oy + VH) continue;
-    for (let k = 0, n = (p.L / 8) | 0; k < n; k++) {
+    for (let k = 0, n = (p.L / 4) | 0; k < n; k++) {
       const h = hash(k, r, 6501), g = hash(k, r, 6502), side = 2 * hash(k, r, 6503) - 1, c = frac(t / (2 + 2 * g) + h);
       if (c > 0.75) continue;
       const s = Math.floor((h * p.L + t * p.v * (0.75 + 0.5 * g) * (1 - 0.55 * side * side)) % p.L); if (s < 1) continue;
