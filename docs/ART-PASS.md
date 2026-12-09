@@ -37,6 +37,7 @@ When there is more to redraw than time, rank each piece by what it gives for wha
 - **For a thin far line of small things, edit the game's own view.** From a prompt both models drew the far shore's firs one by one at even spacing, which is the comb the game already had. The edit gave the rhythm of the line: clumps, gaps and many heights. Judge such a line at the game's scale first, and take only its rhythm, since the edit's trees were soft, too tall and dropped the sand.
 - **For light (a bow, a glow, a sheen), Qwen from a prompt draws the effect truer.** It got the scene wrong (a lone pool in the dark) and the spray bow right: a thin part of an arc, faint, brightest low in the spray. The style model fell back on a cartoon rainbow on half its seeds. The edit of the game's own view gave the size and the place.
 - **For small gear, the style model's sprite sheet gives the clearest silhouettes.** Its gear in a scene comes out far too big, so take the shapes from the sheet and the scale from the game.
+- **Ask both models for a sprite sheet every time.** Qwen's sheet of the shorebirds came out at the game's own size, the first picture to manage that, and the style model's did for the gear. The style model's sheet of a bird in flight drew gulls with a second bird stuck to each.
 - **A sprite sheet near the game's size** checks a silhouette quickly: the bear's hump, the ram's curl and the squirrel's tail all came from one.
 - **Take each feature from the picture that has it best.** The trees' leaves came from three pictures (maples, ponderosas and aspens each from their own), and a runner-up often had the one thing the pick lacked. When a repaint comes out washed out, use the composition itself as the reference.
 
@@ -91,6 +92,9 @@ Measured on the sprites the pass drew, so the next drawing starts from what is k
 | Drawing | Size (pixels) | What fits, and what did not |
 |---|---|---|
 | Bird (`speck`) | 7 by 4 | Dark wing strokes only; they read as distant birds |
+| Sandpiper (`WADERS.sand`) | 6 by 4 | A grey-brown back over a white belly, a dark two-pixel bill angled down, legs. A white face made it a speck |
+| Oystercatcher (`WADERS.oyster`) | 10 by 5 | Black above, a white belly, a long orange bill and two-pixel pink legs. All black it read as a blob |
+| Shorebird in the air (`waderFlying`) | 7 by 4 | Spread wings, a white belly, and the bill pointing the way it flies. Side-on with one wing over the back it read as a dart |
 | Far climber (`climber` in `camp.js`) | 5 by 6 | A helmet, a jacket and limbs in a lopsided pose (one arm up, one knee up, swapped between frames). Without limbs, at 3 by 4, it read as a dot; four limbs spread evenly read as an x |
 | Coiled rope (`ropeCoil`) | 13 by 5 | A ring of loops with a groove and a tie. Flat lobes either side of a tie, the textbook coil, read as a duffel bag |
 | Sage (`sageBush`) | 11 by 7 | Four lobes and a broken rim; trimming more of each lobe shrank it to a lump |
