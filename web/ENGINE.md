@@ -110,7 +110,6 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - Whatever moves him to a milestone (`goto()`, `scrub()`, `key()` in `pixel.js`) first checks that the milestone's scene has arrived (`leg.scene.later`), fetches it if not (`wake()`), and lands when it has.
 - Two browser tests hold this: the checker and the Tab key over every card, sheet and menu by Day and at Dusk, and a whole visit by keyboard with reduced motion on. A new card, sheet or menu is added to the first.
 - F is photo mode (`photoKey()` in `app.js`) in every scene, so a scene's `key()` never takes F. Photo mode hides every panel through `.photo body > :not(...)` in `style.css`; anything new that must stay in view in photo mode is named there.
-
 - Nothing the build writes into `index.html` may depend on the day it is built: the page is served until the next build. A release is given there by its date and counted only in the browser, by the visitor's clock (`when` in `page.js`).
 
 ## Phones
