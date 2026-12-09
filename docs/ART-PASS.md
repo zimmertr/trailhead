@@ -36,6 +36,7 @@ When there is more to redraw than time, rank each piece by what it gives for wha
 - **For a small thing that moves, read the silhouette from the style model's scene.** From a prompt it gave the dust devil its offset puffs, its seams and its skirt. However, its sprite sheets turned the thing into an object (a spinning top, an ice-cream cone), and Qwen's sheet, near the game's size, repeated one frame. So a sheet only checks the size.
 - **For a thin far line of small things, edit the game's own view.** From a prompt both models drew the far shore's firs one by one at even spacing, which is the comb the game already had. The edit gave the rhythm of the line: clumps, gaps and many heights. Judge such a line at the game's scale first, and take only its rhythm, since the edit's trees were soft, too tall and dropped the sand.
 - **For light (a bow, a glow, a sheen), Qwen from a prompt draws the effect truer.** It got the scene wrong (a lone pool in the dark) and the spray bow right: a thin part of an arc, faint, brightest low in the spray. The style model fell back on a cartoon rainbow on half its seeds. The edit of the game's own view gave the size and the place.
+- **For small gear, the style model's sprite sheet gives the clearest silhouettes.** Its gear in a scene comes out far too big, so take the shapes from the sheet and the scale from the game.
 - **A sprite sheet near the game's size** checks a silhouette quickly: the bear's hump, the ram's curl and the squirrel's tail all came from one.
 - **Take each feature from the picture that has it best.** The trees' leaves came from three pictures (maples, ponderosas and aspens each from their own), and a runner-up often had the one thing the pick lacked. When a repaint comes out washed out, use the composition itself as the reference.
 
@@ -48,6 +49,7 @@ When there is more to redraw than time, rank each piece by what it gives for wha
 - **Each form is lit on its own west edge** and darkens toward its east seam: basalt columns, moraine gullies, granite buttresses, slabs, trunks, puffs of cloud. Light the form, not only the whole object, or it reads flat.
 - **The dark edge goes only on the shaded side and underneath, never along the top.** Outlined all round, a fir's layers stood apart as pills, close snags ran together like barbed wire, and a leaf clump wore a dark ring. Drawn on the shaded side only, each trunk reads on its own and a lit side stays soft against the grass. Clouds take no outline at all, since the sky behind them has none.
 - **An outline fills a narrow gap in a silhouette as a black block.** A squirrel's tail curled over with a gap above its head turned into one; close the gap and tell the parts apart by colour.
+- **A hole the ground should show through is cut after the outline.** The coiled rope's hole, cut before it, was filled with ink and the coil read as a sleeping bag.
 - **One mountain lit as one dome.** Lit glacier by glacier, or with a shadow cast down every cleaver, each glacier read as a pleat.
 
 ### Anything Even Reads as Built
@@ -89,6 +91,8 @@ Measured on the sprites the pass drew, so the next drawing starts from what is k
 | Drawing | Size (pixels) | What fits, and what did not |
 |---|---|---|
 | Bird (`speck`) | 7 by 4 | Dark wing strokes only; they read as distant birds |
+| Far climber (`climber` in `camp.js`) | 5 by 6 | A helmet, a jacket and limbs in a lopsided pose (one arm up, one knee up, swapped between frames). Without limbs, at 3 by 4, it read as a dot; four limbs spread evenly read as an x |
+| Coiled rope (`ropeCoil`) | 13 by 5 | A ring of loops with a groove and a tie. Flat lobes either side of a tie, the textbook coil, read as a duffel bag |
 | Sage (`sageBush`) | 11 by 7 | Four lobes and a broken rim; trimming more of each lobe shrank it to a lump |
 | Bush, shrub | 14 by 10 | Not two leaf clumps: they came out squat and flat-topped |
 | Tumbleweed (`weed`) | 15 by 15 | Six great circles and nine twigs past the rim; eleven filled the ball solid |
