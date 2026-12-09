@@ -639,16 +639,19 @@ export function makeWorld() {
   const birds = [speck(0), speck(1)];
   const clouds = [0, 1, 2, 3, 4, 5].map(i => ({ bm: makeCloud(600 + i), x: i * 330 + 40, y: 50 + (i & 1) * 70 + i * 18, v: 3 + (i % 4) }));
   const runner = makeRunner('trail');
-  // In by headlamp (round 8, L2): the pool's three strengths, where the lamp sits on each drawing of him, and the
+  // In by headlamp (round 8, L2; M11): the pool's four strengths, where the lamp sits on each drawing of him, and the
   // way the beam points, which swings round as he turns rather than jumping (lampPool, below makeWorld).
-  const LIT = [0.2, 0.36, 0.52].map(lampLit), LAMP = new Map(), beam = { x: 0, y: 1 };
+  const LIT = [0.16, 0.3, 0.46, 0.64].map(lampLit), LAMP = new Map(), beam = { x: 0, y: 1 };
   for (const [set, view] of [['side', 'side'], ['sideIdle', 'side'], ['down', 'front'], ['downIdle', 'front'], ['up', 'back'], ['upIdle', 'back']]) for (const bm of runner[set]) LAMP.set(bm, lampSpot(bm, R.blaze[0], view));
   function headlamp(scr, x, y, dt, k) {
     const [tx, ty] = facing === 'side' ? [flip ? -1 : 1, 0] : [0, facing === 'up' ? -1 : 1], e = Math.min(1, dt * 6);
     beam.x += (tx - beam.x) * e; beam.y += (ty - beam.y) * e; const n = Math.hypot(beam.x, beam.y) || 1;
     return lampPool(scr.fb, scr.VW, scr.VH, last.ox, last.oy, x, y, beam.x / n, beam.y / n, k, LIT, W.depth, WW, WH, W.depth[Math.round(y) * WW + Math.round(x)]);
   }
-  const capLamp = (scr, bm, X, Y) => { const s = LAMP.get(bm), f = flip && facing === 'side'; if (!s) return 0; scr.set(f ? X + bm.ox - s[0] : X - bm.ox + s[0], Y - bm.oy + s[1], R.lamp[1]); return 1; };
+  // The lamp on his cap: its bright dot, and once the light is well down (mix over 0.8, where the lamp's colours are
+  // near their Dusk ones) a pixel of its warm glow on each side of it seen from the front, or ahead of it from the side.
+  const capLamp = (scr, bm, X, Y, mix) => { const s = LAMP.get(bm), f = flip && facing === 'side'; if (!s) return 0; const lx = f ? X + bm.ox - s[0] : X - bm.ox + s[0], ly = Y - bm.oy + s[1];
+    scr.set(lx, ly, R.lamp[1]); if (mix > 0.8) { if (facing === 'side') scr.set(lx + (f ? -1 : 1), ly, R.lamp[0]); else { scr.set(lx - 1, ly, R.lamp[0]); scr.set(lx + 1, ly, R.lamp[0]); } } return 1; };
   const kit = makeCats(); window.__cats = kit;
   const flags = [makeFlag(0), makeFlag(1)];
   const FLAGS = spots.flags;
@@ -1130,7 +1133,7 @@ export function makeWorld() {
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) saved[n++] = fb[y * VW + x]; }
           scr.shadow(X, Y, 5, 2);
           scr.put(bm, th.x - ox, th.y - oy, flip && facing === 'side');
-          if (env.mix > 0.5) DREW.cap = capLamp(scr, bm, X, Y);
+          if (env.mix > 0.5) DREW.cap = capLamp(scr, bm, X, Y, env.mix);
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++, n++) if (W.vAt(x + ox, y + OY) < vMe - 3) fb[y * VW + x] = saved[n]; }
           focus = { x: Math.round(th.x - ox), y: Math.round(th.y - oy) - 14 };
         } else if (th.ferryHull) {
@@ -1361,21 +1364,27 @@ function lampSpot(bm, brim, view) {
   let a = bm.w, b = -1; for (let i = 0; i < bm.w; i++) if (bm.d[row * bm.w + i] === brim) { a = Math.min(a, i); b = Math.max(b, i); }
   return [view === 'side' ? b - 3 : (a + b) >> 1, row - 1];
 }
-// The pool: an oval ahead of his feet along the beam (bx, by, eased round as he turns), on ground no farther from
-// him than the pool reaches, so it never spills onto ground far behind a rise or onto the sky. Three strengths,
-// the strongest at its heart, through a dither that thins out to a ragged edge (the oval wobbles by a hash
-// of the ground under it).
+// The pool (round 8, L2; redrawn after pictures in M11, design/art/R8-M11/): the lamp's light on the ground, from
+// his feet out along the beam (bx, by, eased round as he turns). It is worked out on the ground, where a row of the
+// map is two of its columns deep, so it is long and narrow seen from the side and short and wide head on. It
+// widens as it goes, like the beam, is brightest a few steps ahead of him and fades out toward its far end and
+// its sides, in four strengths with the steps between them dithered and its edge broken by a hash of the ground
+// under it, so it reads as light and not a painted disc. Walking away up the map it starts past his head, where
+// it can be seen. It lies only on ground no farther from him than it reaches, so it never spills onto ground far
+// behind a rise or onto the sky.
 function lampPool(fb, VW, VH, ox, oy, x, y, bx, by, k, LIT, D, WW, WH, v) {
-  const ahead = by < 0 ? 18 - 18 * by : 18 - 8 * by, cx = x + bx * ahead, cy = y + by * ahead + 1, RX = 9 + 3 * Math.abs(bx), RY = 4.5 + 1.5 * Math.abs(by);
+  const L = 26, back = Math.max(0, -by) * 22, reach = back + L, fx = x + bx * reach, fy = y + by * reach / 2;
   let n = 0;
-  for (let wy = Math.floor(cy - RY - 1); wy <= cy + RY + 1; wy++) {
+  for (let wy = Math.floor(Math.min(y, fy) - 8); wy <= Math.max(y, fy) + 8; wy++) {
     const sy = wy - oy; if (sy < 0 || sy >= VH || wy < 0 || wy >= WH) continue;
-    for (let wx = Math.floor(cx - RX - 1); wx <= cx + RX + 1; wx++) {
+    for (let wx = Math.floor(Math.min(x, fx) - 15); wx <= Math.max(x, fx) + 15; wx++) {
       const sx = wx - ox; if (sx < 0 || sx >= VW || wx < 0 || wx >= WW) continue;
-      const nx = (wx - cx) / RX, ny = (wy - cy) / RY, e = nx * nx + ny * ny + 0.35 * (hash(wx >> 1, wy >> 1, 4931) - 0.5); if (e >= 1) continue;
-      const d = (1 - e) * k; if (bayer(wx, wy) >= d * 1.3) continue;
-      if (Math.abs(D[wy * WW + wx] - v) > ahead + 16) continue;
-      const i = sy * VW + sx; fb[i] = LIT[d > 0.6 ? 2 : d > 0.3 ? 1 : 0][fb[i]]; n++;
+      const gx = wx - x, gy = (wy - y - 1) * 2, u = gx * bx + gy * by - back; if (u < -1 || u > L) continue;
+      const a = Math.abs(gy * bx - gx * by) / (5 + 0.5 * Math.max(0, u)); if (a >= 1) continue;
+      const along = u < 6 ? 0.6 + 0.4 * Math.max(0, u) / 6 : 1 - ((u - 6) / (L - 6)) ** 2;
+      const d = k * along * (1 - a * a * a) + 0.2 * (hash(wx >> 1, wy >> 1, 4931) - 0.5) + 0.2 * (bayer(wx, wy) - 0.5);
+      if (d < 0.1 || Math.abs(D[wy * WW + wx] - v) > reach + 16) continue;
+      const i = sy * VW + sx; fb[i] = LIT[d > 0.7 ? 3 : d > 0.48 ? 2 : d > 0.27 ? 1 : 0][fb[i]]; n++;
     }
   }
   return n;
