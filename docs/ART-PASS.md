@@ -39,6 +39,7 @@ When there is more to redraw than time, rank each piece by what it gives for wha
 - **For small gear, the style model's sprite sheet gives the clearest silhouettes.** Its gear in a scene comes out far too big, so take the shapes from the sheet and the scale from the game.
 - **Ask both models for a sprite sheet every time.** Qwen's sheet of the shorebirds came out at the game's own size, the first picture to manage that, and the style model's did for the gear. The style model's sheet of a bird in flight drew gulls with a second bird stuck to each.
 - **The style model draws a young animal as a toy.** Asked for a mallard duckling, brown and yellow, it drew yellow bath-toy chicks every time. Qwen drew a wild one, and the dabbling pose.
+- **The style model draws a named wildflower as a garden one.** Asked for a glacier lily it drew tulips and bells. Qwen drew the swept-back petals.
 - **A sprite sheet near the game's size** checks a silhouette quickly: the bear's hump, the ram's curl and the squirrel's tail all came from one.
 - **Take each feature from the picture that has it best.** The trees' leaves came from three pictures (maples, ponderosas and aspens each from their own), and a runner-up often had the one thing the pick lacked. When a repaint comes out washed out, use the composition itself as the reference.
 
@@ -66,6 +67,7 @@ The art rules warn against evenly spaced patterns. At this pixel size, any regul
 - Puffs of a column that jump sideways at each boundary read as stacked plates, so the offset is blended from one puff to the next and the column bends. A lit edge drawn on every row reads as a post's edge, so it is broken into grains.
 - A row of small things placed by one rule at a fixed period reads as a comb or a fence (the far shore's firs, one spike every 4 pixels). Place each by its own dice in a cell, weight the dice with a slow noise so they clump, tie the height to the same noise so the clumped ones stand taller, and keep a low unbroken base under them.
 - Four of a kind in a row read as one stamp (the brood behind the hen). Each gets a small mark of its own and its own beat, made once as bitmaps for each animal.
+- A ring of one flower all round a patch reads as a stamped border (the lilies round the snow). A slow noise cuts gaps so they clump, and each is drawn one of several ways picked by a hash of its spot.
 
 The fix each time: vary every form's width and height from its own dice, keep a feature to fields and places instead of everywhere, break long lines into segments, step most towers down to a shoulder on one side, and alternate short and tall.
 
@@ -80,6 +82,7 @@ The fix each time: vary every form's width and height from its own dice, keep a 
 - **An object keeps its ramp everywhere.** The Spires are drawn on the grey `rock` ramp on the map, at camp, on the walk in and on every climb; the brown `granite` ramp read as mud beside them. Matching a picture to its material's ramps is in TRAILHEAD-ART.md (Colours).
 - **Dust thrown afresh every frame reads as static.** The dust devil's grains changed twelve times a second and it flickered. As a few lit forms whose grains change five times a second it reads as dust. Dust in the ground's own tan disappears, so the lit side stays white and the shade tan.
 - **Light drawn over the game loses most of its strength over the brightest things under it.** The bow at full strength across the fall's white water read as a striped plank laid in front of it; at 15 percent there it reads as light. A thin band of even width reads as drawn even in pale colours, so a slow noise breaks it into solid, dithered and missing stretches, and drifts if what it stands for moves.
+- **Light thrown on the ground starts at its source and falls off.** The headlamp's pool set ten pixels ahead of his feet read as a painted disc however it was dithered. Worked out on the ground (a map row is two columns deep), starting at his feet and stretched along the beam, it reads as light.
 
 ### The Map's Angle
 
@@ -94,6 +97,7 @@ Measured on the sprites the pass drew, so the next drawing starts from what is k
 | Drawing | Size (pixels) | What fits, and what did not |
 |---|---|---|
 | Bird (`speck`) | 7 by 4 | Dark wing strokes only; they read as distant birds |
+| Glacier lily (`LILY` in `approach.js`) | 5 by 5 | A bare arched stalk, a hanging bloom with two petals rising either side of it (a small Y), anthers below, two leaves at the foot. A bloom of scattered dots read as nothing |
 | Duckling (`CHICK` in `life.js`) | 8 by 4 | A brown cap, a darker eye line, a yellow face and breast, a brown back. The cap must be a step lighter than the eye line, or the two run together |
 | Orca calf (`calfBack`) | 11 wide | Its mother's own marks made smaller: a hooked fin two pixels wide at the root, lit on its west edge, and a pale saddle behind it. A one-pixel stick of a fin read as a simpler animal, not her young |
 | Sandpiper (`WADERS.sand`) | 6 by 4 | A grey-brown back over a white belly, a dark two-pixel bill angled down, legs. A white face made it a speck |
