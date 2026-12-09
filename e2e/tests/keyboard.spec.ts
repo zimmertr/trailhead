@@ -145,6 +145,91 @@ test('a whole visit by keyboard with reduced motion on: a route, a milestone, th
   await page.close()
 })
 
+// Round 8, N4: a panel that hides with the focus on one of its buttons must take the focus off it at once. The
+// browser moves it only when it next draws, and a Space pressed before that went to the hidden button, which the
+// key handler leaves to the button, so it neither stopped nor started him; the visit above fell into that gap 1 time
+// in 5.
+// Here the Space is typed into the gap on purpose: an observer sees the panel hide, which is before the browser
+// draws again, and presses Space down and up on whatever has the focus then. `took` is whether the game took the
+// key (its handler cancels a Space it takes).
+type Gap = { __gap?: Promise<{ took: boolean, on: string }> }
+const spaceAsItHides = (page: Page, panel: string) => page.evaluate((panel) => {
+  const n = document.querySelector(panel) as HTMLElement
+  ;(window as Gap).__gap = new Promise((done) => {
+    const seen = new MutationObserver(() => {
+      if (!n.hidden) return
+      seen.disconnect()
+      const a = (document.activeElement ?? document.body) as HTMLElement
+      const key = (type: string) => a.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true, cancelable: true }))
+      const took = !key('keydown'); key('keyup')
+      done({ took, on: a === document.body ? 'body' : a.id || a.className })
+    })
+    seen.observe(n, { attributes: true, attributeFilter: ['hidden'] })
+  })
+}, panel)
+const gap = (page: Page) => page.evaluate(() => (window as Gap).__gap)
+
+test('a Space pressed the moment the junction sign or a card hides goes to the game, not to the hidden button', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/')
+  const running = async () => (await info(page))?.running
+  const soft = expect.configure({ soft: true })
+  // The junction sign, shut by the square in its corner. Its tab opens it again, and a plank sets him off (a plank
+  // takes its own focus off as it is pressed, so the sign going as he leaves has nothing to take off).
+  await page.locator('#fork-x').focus()
+  await spaceAsItHides(page, '#fork')
+  await page.keyboard.press('Enter')
+  expect.soft(await gap(page), 'the junction sign').toEqual({ took: true, on: 'body' })
+  await page.locator('#tab').click()
+  await page.locator('#signs [data-route="lake"]').focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await info(page))?.route, { timeout: 10_000 }).toBe('lake')
+  // At a milestone the card's own button takes him on, and the card goes as he leaves: Space stops him.
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
+  await page.locator('#card-go').focus()
+  await spaceAsItHides(page, '#card')
+  await page.keyboard.press('Enter')
+  expect.soft(await gap(page), 'the card, as he leaves').toEqual({ took: true, on: 'body' })
+  await soft.poll(running, { timeout: 10_000 }).toBe(false)
+  // At the next one the card's close button shuts it while he stands there: Space sets him off.
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(running, { timeout: 10_000 }).toBe(false)
+  await page.locator('#card-x').focus()
+  await spaceAsItHides(page, '#card')
+  await page.keyboard.press('Enter')
+  expect.soft(await gap(page), 'the card, by its close button').toEqual({ took: true, on: 'body' })
+  await soft.poll(running, { timeout: 10_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
+test('a Space pressed the moment the trail map, the debug panel or the register closes goes to the game', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?route=lake&p=0.1')
+  // The trail map opened with M has nothing to give the focus back to; Escape closes it from its Close button.
+  await page.keyboard.press('KeyM')
+  await expect(page.locator('#close')).toBeFocused()
+  await spaceAsItHides(page, '#sheet')
+  await page.keyboard.press('Escape')
+  expect.soft(await gap(page), 'the trail map').toEqual({ took: true, on: 'body' })
+  // The debug panel, closed by its own Close button.
+  await page.keyboard.press('Backquote')
+  await expect(page.locator('#debug')).toBeVisible()
+  await page.locator('#debug h2 button').focus()
+  await spaceAsItHides(page, '#debug')
+  await page.keyboard.press('Enter')
+  expect.soft(await gap(page), 'the debug panel').toEqual({ took: true, on: 'body' })
+  // The register's book, closed with Escape from the book itself.
+  await page.keyboard.press('KeyR')
+  await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 20_000 })
+  await page.locator('#book .spot.open').focus()
+  await spaceAsItHides(page, '#book')
+  await page.keyboard.press('Escape')
+  expect.soft(await gap(page), 'the register').toEqual({ took: true, on: 'body' })
+  expect(problems).toEqual([])
+})
+
 // Round 8, K5: a visitor who asked for reduced motion gets no look round the map when they leave it alone (tour=1
 // starts it after a second for everyone else), and a change of scene is a cut: the scene is the new one by the next
 // frame or the one after, where the round window would take a quarter of a second to close and open.

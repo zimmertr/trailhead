@@ -12,6 +12,11 @@ import { plainPage } from './page.js';
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]); else if (k === 'style') n.style.cssText = attrs[k]; else n.setAttribute(k, attrs[k]); } n.append(...kids.filter(k => k != null)); return n; };
 const status = $('status'), fork = $('fork'), card = $('card'), line = $('line'), sheet = $('sheet'), plain = $('plain'), tip = $('tip'), toast = $('toast'), tab = $('tab');
+// Hides a panel, and if the focus is on something in it, takes it off at once (round 8, N4). The browser moves it only
+// when it next draws, and a key pressed before then went to the hidden button, which the key handler leaves to the
+// button, so Space did nothing: after a card went, he walked on. The focus goes nowhere, as after a click
+// (ENGINE.md, Keyboard); a closer that gives it back somewhere does so after this.
+const hide = n => { if (n.contains(document.activeElement)) document.activeElement.blur(); n.hidden = true; };
 const audio = makeAudio();
 let api, shown = null, profile = [], toastT = 0;
 // A scene may hold him at a spot with no card (a stop whose id starts with 'wait:'), until Space or Start: one line says so.
@@ -73,7 +78,7 @@ function showCard(id) {
   setAddress(slugOf(id));
   audio.sfx(id === 'summit' ? 'summit' : pr ? 'flag' : 'stop');
 }
-function hideCard() { shown = null; cardShut = false; card.hidden = true; audio.focus(0); }
+function hideCard() { shown = null; cardShut = false; hide(card); audio.focus(0); }
 // Leaving the off-route page, he walks back in up the trail from the foot of the map (round 8, J13).
 async function home() { const lost = api.route() === 'off-route'; inBook(false); hideCard(); await api.setRoute('lake'); if (lost) api.arrive('walk'); audio.place('world'); lastScene = 'world'; buildMarks(); setAddress(''); checkRegister(); }
 async function travel(route) { audio.start(); audio.sfx('select'); await api.setRoute(route); buildMarks(); api.start(); }
@@ -88,7 +93,7 @@ async function openBook() { audio.start(); audio.sfx('select'); hideCard(); clos
 async function closeBook() { inBook(false); audio.sfx('close'); setAddress(''); await api.setRoute('register-back'); buildMarks(); api.start(); }
 // The book's way out shows once it is open; the map's tags and the route bar go as he sets off for it.
 let pageOpen = false;
-function inBook(on) { if (!on) pageOpen = false; document.documentElement.classList.toggle('in-book', on); $('book-x').hidden = !on; book.hidden = !on; if (on) { fillBook(); handsReady().then(() => { if (!book.hidden) fillBook(); }); } }
+function inBook(on) { if (!on) pageOpen = false; document.documentElement.classList.toggle('in-book', on); for (const n of [$('book-x'), book]) if (on) n.hidden = false; else hide(n); if (on) { fillBook(); handsReady().then(() => { if (!book.hidden) fillBook(); }); } }
 // The book's pages (L3): the words laid over the pages the close-up draws, on its printed rules. Every
 // entry is written in its own hand and ink (blue pen, black pen, pencil), taken in turn down the page so
 // no two neighbours match; its slight tilt comes from its name. The rules are about 24 CSS pixels apart on any screen.
@@ -291,7 +296,7 @@ function openSheet(name, from = null) {
 }
 function closeSheet() {
   if (sheet.hidden) return;
-  sheet.hidden = true; for (const e of document.body.children) e.inert = false;
+  hide(sheet); for (const e of document.body.children) e.inert = false;
   audio.sfx('close'); audio.focus(shown ? 1 : 0);
   const back = sheetFrom; sheetFrom = null;
   if (back && back.isConnected && back !== document.body && (!back.checkVisibility || back.checkVisibility())) back.focus({ preventScroll: true });
@@ -314,9 +319,8 @@ function photo(on, keys = false, back = null) {
     snap = el('div', { id: 'snap', hidden: '' }, el('button', { class: 'plank', onclick: savePhoto }, el('span', { text: UI.photo.save })), el('button', { class: 'plank', onclick: e => { e.currentTarget.blur(); photo(false); } }, el('span', { text: UI.photo.done })));
     document.body.append(snap);
   }
-  root.classList.toggle('photo', on); snap.hidden = !on; audio.sfx(on ? 'open' : 'close');
+  root.classList.toggle('photo', on); if (on) snap.hidden = false; else hide(snap); audio.sfx(on ? 'open' : 'close');
   if (on) { photoBack = keys ? back : null; if (keys) snap.lastChild.focus({ preventScroll: true }); return; }
-  if (snap.contains(document.activeElement)) document.activeElement.blur();
   const to = photoBack; photoBack = null;
   if (to && to.isConnected && to !== document.body && (!to.checkVisibility || to.checkVisibility())) to.focus({ preventScroll: true });
 }
@@ -355,7 +359,7 @@ let timeSlider = null, skyLine = null;
 let eventButtons = [];
 function syncEvents() { for (const [b, id] of eventButtons) { const off = !api.can(id); if ((b.getAttribute('aria-disabled') === 'true') !== off) { if (off) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); b.style.opacity = off ? '.45' : ''; } } }
 function openDebug(on) {
-  if (!on) { debug.hidden = true; return; }
+  if (!on) { hide(debug); return; }
   const D = UI.debug, onOff = k => UI.map.onOff[DEBUG[k] ? 0 : 1];
   const toggle = k => el('button', { class: 'plank', 'aria-pressed': String(DEBUG[k]), onclick: e => { DEBUG[k] = !DEBUG[k]; e.currentTarget.setAttribute('aria-pressed', String(DEBUG[k])); e.currentTarget.querySelector('small').textContent = onOff(k); document.body.classList.toggle('no-labels', !DEBUG.labels); audio.sfx('step'); } }, el('span', { text: D.toggles[k] }), el('small', { text: onOff(k) }));
   const cat = el('select', { 'aria-label': D.cats }, ...Object.keys(NAMES.cats).map(id => el('option', { value: id, text: NAMES.cats[id] })));
@@ -729,7 +733,7 @@ addEventListener('blur', () => { if (press.down) { press.down = false; clearTime
   run.addEventListener('contextmenu', e => e.preventDefault()); }
 $('book-x').addEventListener('click', () => (pageOpen ? closePage() : closeBook()));
 $('fork-x').addEventListener('click', () => { forkShut = true; audio.sfx('close'); });
-$('card-x').addEventListener('click', () => { cardShut = true; card.hidden = true; audio.focus(0); audio.sfx('close'); });
+$('card-x').addEventListener('click', () => { cardShut = true; hide(card); audio.focus(0); audio.sfx('close'); });
 tab.addEventListener('click', e => { e.currentTarget.blur(); if (shown && cardShut) { cardShut = false; card.hidden = false; audio.focus(1); } else forkShut = false; audio.sfx('open'); });
 $('home').addEventListener('click', e => { e.currentTarget.blur(); if (api.route().startsWith('spire:')) toCamp(); else home(); audio.sfx('select'); });
 $('card-go').addEventListener('click', () => { const c = CARDS[shown]; audio.sfx('select'); if (c && c.home) home(); else api.start(); });
@@ -801,10 +805,10 @@ addEventListener('resize', () => { nameBox = null; });
   audio.rain(api.scene() === 'lakeside' ? api.rainNow() : 0);
   if (skyLine && !debug.hidden) { const s = UI.debug.skyLine(api.skyNow()); if (skyLine.textContent !== s) skyLine.textContent = s; }
   if (!debug.hidden) syncEvents();
-  fork.hidden = !atFork || forkShut;
+  if (!atFork || forkShut) hide(fork); else fork.hidden = false;
   lightPlank(fork.hidden ? null : api.resting());
   { const text = shown && cardShut ? LABELS[shown] || (PROJECTS[shown] ? PROJECTS[shown].name : CARDS[shown].title) : atFork && forkShut ? DEST_NAMES.trailhead : '';
-    tab.hidden = !text || !sheet.hidden || !plain.hidden; if (text && text !== tabText) { tabText = text; tab.querySelector('span').textContent = text; } }
+    if (!text || !sheet.hidden || !plain.hidden) hide(tab); else tab.hidden = false; if (text && text !== tabText) { tabText = text; tab.querySelector('span').textContent = text; } }
   // The six summits carry their names at base camp, and the four places carry theirs on the map. The tags
   // are made once and then only moved, so a press that starts on one still lands on it while the view pans.
   // On the walk to camp a tower tapped from afar carries its name for a moment (round 8, L21): the same tag,
