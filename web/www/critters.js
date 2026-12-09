@@ -1228,18 +1228,21 @@ export function makeCritters(W, opts = {}) {
     // A small blow, now and then, as it comes up.
     if (q < 0.4 && hash(Math.floor(s / 2.3), 5, 6302) < 0.3) for (let j = 0; j < Math.round(2 + 3 * q / 0.4); j++) if (q < 0.25 || (j + Math.floor(t * 8)) % 2) scr.set(x + 2, y - 2 - j, R.white[1]);
   }
-  // Its back (drawn without a picture): as a grown one's (orcaBack) at about three fifths the length and two
-  // thirds the height, with a small curved fin. A young orca's white is peach, so the eye patch at the head and
+  // Its back, redrawn after pictures (round 8, M9; design/art/R8-M9/): as a grown one's (orcaBack) at about three
+  // fifths the length and two thirds the height. Its fin is half the height of a cow's and more hooked: two wide at
+  // the root, lit on its west edge, its tip swept back over the saddle. The saddle just behind the fin is paler
+  // than a grown one's, all in its lightest grey. A young orca's white is peach, so the eye patch at the head and
   // the flank patch low behind the fin are the skin ramp's palest steps.
   function calfBack(scr, x, y, h, t) {
     const N = R.navy, top = dx => Math.round(h * 2.4 * (1 - (dx / 5.6) ** 2));
     for (let dx = -5; dx <= 5; dx++) { const tp = top(dx); for (let j = 1; j <= tp; j++) {
       let c = j === tp ? (dx < 1 ? N[2] : INK) : N[0];
+      if (h > 0.55 && (dx === -1 || dx === -2) && j === tp && tp > 1) c = R.rock[4];
       if (h > 0.6 && (dx === 3 || dx === 4) && j === 1) c = R.skin[2];
       if (h > 0.7 && (dx === -2 || dx === -3) && j === 1) c = R.skin[1];
       scr.set(x + dx, y - j, c); } }
     const fh = Math.round(3 * h), base = y - top(0);
-    for (let j = 1; j <= fh; j++) scr.set(x - (j === fh && fh > 2 ? 1 : 0), base - j, j === fh ? INK : N[1]);
+    for (let j = 1; j <= fh; j++) { const lean = j === 3 ? -1 : 0; scr.set(x + lean, base - j, j === 1 && fh > 1 ? N[2] : INK); if (j === 1 && fh > 1) scr.set(x + 1, base - j, INK); }
     const beat = Math.floor(t * 6);
     for (let dx = -7; dx <= 7; dx++) if (Math.abs(dx) > 4 - h * 2 && hash(dx, beat + 41, 6303) < 0.5) scr.set(x + dx, y, R.white[1]);
   }
