@@ -66,7 +66,7 @@ Ranked as ART-PASS.md ranks a pass: what is seen most and falls furthest short c
 
 - [ ] **N1** Twelve hour-long traces of the crowded map by the soak's own rules (the tracer the walker fixes were shown with), and four crowded-map soaks.
 - [x] **N2** Dropped by TJ on 2026-12-08: the whole suite five times in Firefox and five in WebKit.
-- [ ] **N3** A quarter of an hour's soak of each side scene, three times over.
+- [x] **N3** A quarter of an hour's soak of each side scene, three times over.
 - [ ] **N4** The whole suite in Chromium with every test repeated five times (`--repeat-each 5`), to find the tests that pass by luck.
 - [ ] **N5** Closing: `check.sh`, the numbers against the last measurement, the PR's description, this file deleted.
 
@@ -100,6 +100,7 @@ One line for each call, newest last.
 - 2026-12-08, M12: held, not merged. From about 20:40 PST the cluster could not be reached from the workstation (`kubectl` times out on its API address), so the `generate-image` skill could not find llama-swap and no picture could be made. The agent drew M12 without pictures all the same: the plankton glow in the wash and the wake as short dashes that live half a second and come back near where they were, the rivers' flecks slower at the banks and bunched in fast water, the channel's flecks kept. That is what part M exists to undo, so the commit (`3a02d3c` on `r8m-work`) stays off this branch until pictures can be made and it is judged against them. Its prompts and the game's crops wait in the scratchpad folder `images/R8-M12`. One thing it found: `sparkle` is the plankton glow at Dusk, not sun glitter by Day (that is `seaRow`'s glints, which no item names).
 - 2026-12-08: M13 and M14 need pictures too, so part M waits for the cluster. The call, since nobody is here to ask and TJ put the drawings before the hunt only so the hunt would not crowd them out: part N starts now, in Chromium, with a builder of its own, and M12 to M14 are taken up again the moment `kubectl` answers. It is TJ's server, so its being out of reach is his to look at; nothing was tried against it but `kubectl` reads.
 - 2026-12-08, N1: run by this session itself, since it is sixteen Docker runs and no code. Twelve hour-long traces of the crowded map: nothing by the soak's rule, no pair on top of each other for a game minute, no walk of two game minutes on end, in any of the twelve. Four crowded soaks: clean (82 animals at most, heap 15 to 18 MB). One thing the rules do not catch: in the second trace one elk stood at about 560, 724 for the whole hour, and 210 walks it tried ended in the frame they began, because the land a pixel ahead would not hold it though the way finder had a way out. The same spot and three others show up with a few such tries in other runs. Given to the builder to read to its cause and fix with a test, on the branch `r8n-work`; N1 is ticked when that is in.
+- 2026-12-08, N3: every side scene soaked for a quarter of an hour, three times over, 24 soaks: all clean, heaps flat (14 to 17 MB). Nothing found.
 
 <hr>
 
