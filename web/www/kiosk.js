@@ -284,8 +284,15 @@ const TRAIL_C = { lake: R.red[1], stack: R.yellow[0], spires: R.pink[1] };
 // shows on the ice and in the trees alike. Nothing until a trail has been walked.
 function walkedOn(set, ix, iy, iw, mh, walked) {
   const { top, cx0, f, fy } = thumbFrame(iw, mh), on = (x, y) => x >= 0 && y >= 0 && x < iw && y < mh;
+  // Edged in white a pixel either side, as a printed map draws a route (round 8, M13, after the pictures), so it
+  // stands out on the dark forest and the grey rock as well as on the snow: every trail's edge first, then the
+  // trails over them, so where two cross neither cuts the other.
+  const lines = new Map();
   for (const k of ['stack', 'spires', 'lake']) { const pts = walked[k]; if (!pts) continue;
-    for (const [wx, wy] of pts) { const x = Math.round((wx - cx0) / f), y = Math.round((wy - top) / fy); for (const dx of [0, 1]) if (on(x + dx, y)) set(ix + x + dx, iy + y, TRAIL_C[k]); } }
+    for (const [wx, wy] of pts) { const x = Math.round((wx - cx0) / f), y = Math.round((wy - top) / fy); for (const dx of [0, 1]) if (on(x + dx, y)) lines.set((y * iw) + x + dx, TRAIL_C[k]); } }
+  for (const p of lines.keys()) { const x = p % iw, y = (p - x) / iw;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (on(x + dx, y + dy) && !lines.has(p + dy * iw + dx)) set(ix + x + dx, iy + y + dy, R.white[1]); }
+  for (const [p, c] of lines) { const x = p % iw; set(ix + x, iy + (p - x) / iw, c); }
   if (!walked.at) return;
   const hx = Math.round((walked.at[0] - cx0) / f), hy = Math.round((walked.at[1] - top) / fy);
   for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const r = Math.abs(dx) + Math.abs(dy); if (r <= 3 && on(hx + dx, hy + dy)) set(ix + hx + dx, iy + hy + dy, r === 3 ? INK : r === 2 ? R.white[1] : R.red[1]); }

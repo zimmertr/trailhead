@@ -16,14 +16,14 @@ const mouthOf = bm => { if (bm.mouth) return bm.mouth; let mx = 0, my = 0;
 // Each line is white, and dark where what is behind it is pale (snow, a sign's board, sand), so it reads on both.
 const PALE = DAY.map(([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b > 185);
 const dot = (scr, x, y) => { if (x < 0 || y < 0 || x >= scr.VW || y >= scr.VH) return; scr.set(x, y, PALE[scr.fb[y * scr.VW + x]] ? R.fur[1] : R.white[1]); };
-// Two arcs, the small one first and the larger one farther out from halfway through the call. As [across, down].
-const NEAR = [[2, -1], [3, 0], [2, 1]], FAR = [[4, -2], [5, -1], [5, 0], [5, 1], [4, 2]];
+// Three arcs, as the pictures had them (round 8, M13): the small one from the start, each larger one farther out a third
+// of the call later, so the call spreads out from the mouth. As [across, down].
+const ARCS = [[[2, -1], [3, 0], [2, 1]], [[4, -2], [5, -1], [5, 0], [5, 1], [4, 2]], [[6, -3], [7, -2], [7, -1], [7, 0], [7, 1], [7, 2], [6, 3]]];
 
 // bm, x, y and flip as the animal is drawn (scr.put), age: seconds since the call began, len: how long it lasts.
 // x, y are in the scene's own pixels, so a scene that draws its strip mirrored passes the drawn spot and flip.
 export function callMarks(scr, bm, x, y, flip, age, len) {
   if (!(age >= 0 && age < len)) return;
   const [mx, my] = mouthOf(bm), d = flip ? -1 : 1, X = Math.round(flip ? x + bm.ox - mx : x - bm.ox + mx), Y = Math.round(y - bm.oy + my);
-  for (const [a, b] of NEAR) dot(scr, X + d * a, Y + b);
-  if (age > len * 0.45) for (const [a, b] of FAR) dot(scr, X + d * a, Y + b);
+  ARCS.forEach((arc, k) => { if (age >= len * k / 3) for (const [a, b] of arc) dot(scr, X + d * a, Y + b); });
 }
