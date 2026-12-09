@@ -55,12 +55,13 @@ test('with script the page of text waits until it is asked for, and then says wh
   // The HTML is built once and served until the next build, so it gives each release by its date, and the browser
   // says how long ago that was by its own clock (round 8, N4). This test once failed when its run crossed midnight
   // UTC, with the build's count a day behind the browser's; now the clock is set on purpose to two seconds before a
-  // midnight ten days after the newest release, and moved across it.
+  // midnight ten days after the newest release, and moved across it. The clock is held there, not left to run: on a
+  // slow runner the page took more than two seconds to open, and a running clock had crossed midnight by the first read.
   const words = await (await page.request.get(`${origin}/words.js`)).text()
   const newest = [...words.matchAll(/"released": "(\d{4}-\d\d-\d\d)"/g)].map((m) => m[1]).sort().at(-1)
   expect(newest, 'a project with a release').toBeTruthy()
   const midnight = Date.parse(`${newest}T00:00:00Z`) + 11 * 86_400_000
-  await page.clock.install({ time: midnight - 2000 })
+  await page.clock.setFixedTime(midnight - 2000)
   const problems = await open(page, '/')
   await expect(page.locator('#plain')).toBeHidden()
   await expect(page.locator('canvas#c')).toBeVisible()
@@ -85,7 +86,7 @@ test('with script the page of text waits until it is asked for, and then says wh
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const counted = (n: number) => new RegExp(`^${built.split(/released (\d{4}-\d\d-\d\d)/).map((part, i) => (i % 2 === 0 ? esc(part) : part === newest ? `released ${n} days ago` : 'released (?:today|yesterday|[^,<]+ ago)')).join('')}$`)
   expect(before).toMatch(counted(10))
-  await page.clock.setSystemTime(midnight + 2000)
+  await page.clock.setFixedTime(midnight + 2000)
   const { shown: after } = await read()
   expect(after).toMatch(counted(11))
   expect(built).not.toMatch(/released (today|yesterday|\d+ \w+ ago)/)
