@@ -76,13 +76,14 @@ export function ropeCoil() {
   return b;
 }
 
-// A climber on a far wall (round 8, L13), seen from behind. Redrawn after a picture in round 8 (M6): at three pixels
-// wide a figure holds a helmet, a jacket either side of a dark pack and its legs, and no arms; it moves by drawing
-// one knee up. Its foot is the harness, where the rope ties in.
-const CLIMBER = [['.H.', 'JpJ', 'JpJ', 'l.l'], ['.H.', 'JpJ', 'Jp.', '.ll']];
+// A climber on a far wall (round 8, L13), seen from behind at a few pixels tall: a helmet, a jacket, and arms and
+// legs on the rock. Since round 8 (M6) the pose is lopsided, as the even spread read as a red x: one arm reaches up
+// while the other is bent out at the shoulder, one leg hangs straight and the other knee is up, and the two frames
+// swap sides, so it climbs hand over hand. Its waist is the harness, where the rope ties in.
+const CLIMBER = [['...h.', '..Hh.', '.hJJ.', 'h.JJ.', '..l.l', '..l..'], ['.h...', '.hH..', '.JJh.', '.JJ.h', 'l.l..', '..l..']];
 function climber(helmet, jacket) {
-  const C = { H: helmet, J: jacket, p: R.navy[0], l: R.navy[1] };
-  return CLIMBER.map(rows => { const b = new BM(3, 4); b.ox = 1; b.oy = 3; rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') b.set(x, y, C[ch]); })); return b; });
+  const C = { H: helmet, J: jacket, h: jacket, l: R.navy[1] };
+  return CLIMBER.map(rows => { const b = new BM(5, 6); b.ox = 2; b.oy = 3; rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') b.set(x, y, C[ch]); })); return b; });
 }
 // The roped pair (round 8, L13): on some visits a party is on one of the towers, any of the six. They climb it in
 // pitches, slowly: the leader goes up a pitch while the second holds the rope, then the second follows to just
