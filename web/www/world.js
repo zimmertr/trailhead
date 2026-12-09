@@ -1096,7 +1096,7 @@ export function makeWorld() {
         for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { if (skyTop[x] < 0) continue; const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow);
           for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { const i = (y - oy) * VW + (x - ox); if (!PEAK[fb[i]] || W.dest[y * WW + x] >= 6) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow) fb[i] = ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][fb[i]]; } } }
       crit.sea(via('sea', scr), ox, oy, t); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); stillWater(fb, VW, VH, ox, oy, STILL, t, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, t);
-      DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, t);
+      DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, t, env.mix);
       crit.update(dt, t, env.hideMe ? null : here, env.hour);
       if (DEBUG.clouds) for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (WW + 120)) - 60 - ox, c.y - oy);
       if (DEBUG.clouds) lenticular(scr, ox, oy, t);
@@ -1416,29 +1416,34 @@ function bogMist(fb, VW, VH, ox, oy, B, T, V, k, t) {
   return n;
 }
 
-// Rivers that run (round 8, L6): pale flecks drift down every river on the map, so it shows which way the water
-// goes. Each river's line, which the bake keeps (land.js), is laid out once a pixel apart (riverPaths). A fleck
-// runs down it at the river's pace, a little faster or slower than the next, from a start of its own, a short
-// streak along the flow off to one side of the middle, and shows for part of a slow cycle of its own, so the
-// flecks come and go and never line up into a dashed line. It is drawn only where the picture shows the river's
-// water, so a tree, a bridge or a bank in front hides it.
+// Rivers that run (round 8, L6; redrawn in M12): pale flecks drift down every river on the map, so it shows which way
+// the water goes. Each river's line, which the bake keeps (land.js), is laid out once a pixel apart (riverPaths). A
+// fleck rides the current from a start of its own, a short streak along the flow off to one side of the middle: the
+// nearer the bank, the slower it goes, as the water there does. It shows for part of a slow cycle of its own, more
+// of the time where the river runs narrow and fast, so they bunch there and thin out where it widens and slows; it
+// comes and goes as a dim tail before and after its bright head, and they never line up into a dashed line. At Dusk,
+// with no sun on the water, half as many show. It is drawn only where the picture shows the river's water, so a
+// tree, a bridge or a bank in front hides it.
 function riverPaths(rivers) {
   return rivers.map(P => {
     const X = [], Y = [], Wd = [];
     for (let n = 1; n < P.length; n++) { const [x0, y0, w0] = P[n - 1], [x1, y1, w1] = P[n], L = Math.hypot(x1 - x0, y1 - y0); for (let s = 0; s < L; s++) { X.push(x0 + (x1 - x0) * s / L); Y.push(y0 + (y1 - y0) * s / L); Wd.push(w0 + (w1 - w0) * s / L); } }
     const wide = Wd.reduce((a, b) => a + b, 0) / Math.max(1, Wd.length);
-    return { X: Float32Array.from(X), Y: Float32Array.from(Y), W: Float32Array.from(Wd), L: X.length, v: 8 + 4 * wide, box: [Math.min(...X) - 4, Math.min(...Y) - 4, Math.max(...X) + 4, Math.max(...Y) + 4] };
+    return { X: Float32Array.from(X), Y: Float32Array.from(Y), W: Float32Array.from(Wd), L: X.length, v: 8 + 4 * wide, wide, box: [Math.min(...X) - 4, Math.min(...Y) - 4, Math.max(...X) + 4, Math.max(...Y) + 4] };
   }).filter(p => p.L > 8);
 }
-function riverFlecks(fb, VW, VH, ox, oy, P, t) {
-  let drawn = 0;
+function riverFlecks(fb, VW, VH, ox, oy, P, t, mix) {
+  let drawn = 0; const few = 1 - 0.5 * mix;
   for (let r = 0; r < P.length; r++) {
     const p = P[r], b = p.box; if (b[2] < ox || b[0] >= ox + VW || b[3] < oy || b[1] >= oy + VH) continue;
     for (let k = 0, n = (p.L / 8) | 0; k < n; k++) {
-      const h = hash(k, r, 6501), g = hash(k, r, 6502); if (frac(t / (2 + 2 * g) + h) > 0.6) continue;
-      const s = Math.floor((h * p.L + t * p.v * (0.75 + 0.5 * g)) % p.L); if (s < 1) continue;
-      const o = (hash(k, r, 6503) - 0.5) * 1.3 * p.W[s], dx = p.X[s] - p.X[s - 1], dy = p.Y[s] - p.Y[s - 1];
+      const h = hash(k, r, 6501), g = hash(k, r, 6502), side = 2 * hash(k, r, 6503) - 1, c = frac(t / (2 + 2 * g) + h);
+      if (c > 0.75) continue;
+      const s = Math.floor((h * p.L + t * p.v * (0.75 + 0.5 * g) * (1 - 0.55 * side * side)) % p.L); if (s < 1) continue;
+      const show = 0.6 * few * Math.min(1.25, Math.max(0.5, p.wide / p.W[s])); if (c > show) continue;
+      const o = side * 0.65 * p.W[s], dx = p.X[s] - p.X[s - 1], dy = p.Y[s] - p.Y[s - 1], dim = c < 0.12 * show || c > 0.88 * show;
       for (let e = 0; e < 2; e++) {
+        if (dim && !e) continue;
         const x = Math.round(p.X[s - e] - dy * o) - ox, y = Math.round(p.Y[s - e] + dx * o) - oy; if (x < 0 || y < 0 || x >= VW || y >= VH) continue;
         const i = y * VW + x, rp = RAMP_OF[fb[i]]; if (rp === 'water' || rp === 'glint') { fb[i] = e ? R.water[4] : R.water[5]; drawn++; }
       }
