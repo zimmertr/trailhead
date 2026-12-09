@@ -1382,13 +1382,17 @@ export function makeCritters(W, opts = {}) {
     for (const h of out) [h.sIn, h.sOut] = when(h.pool ? Math.max(WADE, h.cs + 11) : WADE);
     for (const h of out) { h.x = Math.round(h.spots.reduce((a, p) => a + p[0], 0) / h.spots.length); h.y = Math.round(h.spots.reduce((a, p) => a + p[1], 0) / h.spots.length); h.birds = []; }
     return out; })();
-  // Drawn without pictures, lit from the upper left. A sandpiper, 6 by 4: a grey-brown back, a white breast, a short
-  // black bill and dark legs; and pecking, its head down to the sand. An oystercatcher, 10 by 5: black, a long
-  // orange bill, a red eye and pink legs; and probing, its bill in the sand. Each faces east and is turned to go west.
+  // Lit from the upper left, and redrawn after pictures in round 8 (M7): each bird is made by the parts that make it
+  // that bird. A sandpiper, 6 by 4: low and level, a grey-brown back over a white belly, and a long thin dark bill
+  // angled down; pecking, its head down and the bill's tip on the sand. An oystercatcher, 10 by 5: black head, breast
+  // and back over a white belly, a red eye, a long straight orange bill and long pink legs; probing, the bill down into
+  // the sand. Each has a running frame with its legs apart, so it steps as it goes. Each faces east and is turned
+  // to go west.
   const WADERS = (() => { const P = { g: R.ash[2], G: R.ash[1], w: R.white[1], b: INK, l: R.fur[1], K: R.fur[0], k: R.fur[2], e: R.red[1], O: R.blaze[2], o: R.blaze[1], p: R.pink[1] };
     const bm = (rows, oy) => { const b = new BM(rows[0].length, rows.length); b.ox = rows[0].length >> 1; b.oy = oy; rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P[ch]) b.set(x, y, P[ch]); })); return b; };
-    return { sand: { stand: bm(['...gg.', 'gGGgwb', '.Gwww.', '..l.l.'], 3), peck: bm(['......', 'gGgg..', '.GwwGg', '..l..b'], 3) },
-      oyster: { stand: bm(['.....kk...', '.....KeOOo', 'kkKKKKK...', '.KKKKK....', '..p.p.....'], 4), peck: bm(['..........', 'kkkkK.....', '.KKKKKKk..', '.KKKKKKKeO', '..p.p....o'], 4) } }; })();
+    return { sand: { stand: bm(['..gg..', 'GGggb.', '.www.b', '..l.l.'], 3), peck: bm(['......', 'Gggg..', '.wwwg.', '..l.lb'], 3), run: bm(['..gg..', 'GGggb.', '.www.b', '.l..l.'], 3) },
+      oyster: { stand: bm(['......kk..', 'kkkkkKKeOO', '.KwwwwwK..', '..p..p....', '..p..p....'], 4), peck: bm(['..........', 'kkkkkk....', '.KwwwwKKe.', '..p..p..O.', '..p..p...o'], 4),
+        run: bm(['......kk..', 'kkkkkKKeOO', '.KwwwwwK..', '..p..p....', '.p....p...'], 4) } }; })();
   // Who lives where this visit: each home has its birds on some visits, by the visit's dice, and always at least one
   // home; homes=0 puts them on every home.
   const flock = h => { if (h.birds.length) return; const n = h.pool ? 2 : Math.min(h.spots.length - 2, 5 + Math.floor(hash(h.x, h.y, 6401) * 3));
@@ -1411,7 +1415,7 @@ export function makeCritters(W, opts = {}) {
         const qi = (s - h.sIn - b.late) / WING, qo = (s - h.sOut - b.late) / WING, F = b.f;
         if (qi < 0 || qo >= 1) continue;
         // In from the sea and down onto its spot, or up and away to the west.
-        if (qi < 1 || qo >= 0) { const q = qi < 1 ? 1 - qi : qo, e = q * q, x = Math.round(b.x - 56 * e) - ox, y = Math.round(b.y - 6 * e - 30 * e) - oy; waderFlying(scr, x, y, b.kind, t + b.k * 0.3); continue; }
+        if (qi < 1 || qo >= 0) { const q = qi < 1 ? 1 - qi : qo, e = q * q, x = Math.round(b.x - 56 * e) - ox, y = Math.round(b.y - 6 * e - 30 * e) - oy; waderFlying(scr, x, y, b.kind, t + b.k * 0.3, qi < 1 ? 1 : -1); continue; }
         if (b.st === 'run') { const dx = b.tx - b.x, dy = b.ty - b.y, far = Math.hypot(dx, dy), v = Math.min(far, (b.kind === 'sand' ? 14 : 4) * dt), nx = b.x + dx / (far || 1) * v, ny = b.y + dy / (far || 1) * v;
           if (far < 0.5) { b.st = 'peck'; b.until = t + (b.kind === 'sand' ? 0.5 + wrand() : 1 + 2 * wrand()); }
           else if (col.canBe('wader', nx, ny, t, 1) && clearOf(h, b, nx, ny)) { b.x = nx; b.y = ny; if (Math.abs(dx) > 0.3) b.dir = dx < 0 ? -1 : 1; } else { b.st = 'peck'; b.until = t + 0.3; } }
@@ -1419,16 +1423,19 @@ export function makeCritters(W, opts = {}) {
         // A sandpiper's bill goes down and up as it feeds; an oystercatcher's stays in the sand a while.
         const down = b.st !== 'run' && (b.kind === 'sand' ? frac(t * 2.2 + b.k * 0.37) < 0.5 : frac(t * 0.6 + b.k * 0.5) < 0.6);
         const walk = b.st === 'run' && (Math.floor(t * (b.kind === 'sand' ? 14 : 6)) & 1);
-        scr.put(down ? F.peck : F.stand, Math.round(b.x) - ox, Math.round(b.y) - oy - (walk ? 1 : 0), b.dir < 0);
+        scr.put(down ? F.peck : walk ? F.run : F.stand, Math.round(b.x) - ox, Math.round(b.y) - oy, b.dir < 0);
       }
     }
   }
   // In the air: wings out to each side, up on one beat and down on the next. A sandpiper's grey with the white bar
-  // along them, an oystercatcher's black with its white bar.
-  function waderFlying(scr, x, y, kind, t) {
-    const up = Math.floor(t * 9) & 1, span = kind === 'sand' ? 3 : 5, dark = kind === 'sand' ? R.ash[2] : R.fur[0];
+  // along them, an oystercatcher's black with its white bar. Since round 8 (M7) both show a white belly and their
+  // bill ahead in the way they fly (dir 1 east, -1 west): the sandpiper's dark, the oystercatcher's long and orange.
+  // A side view with one wing over the back read as a dart at this size, so the wings stay spread.
+  function waderFlying(scr, x, y, kind, t, dir = 1) {
+    const up = Math.floor(t * 9) & 1, sand = kind === 'sand', span = sand ? 3 : 5, dark = sand ? R.ash[2] : R.fur[0];
     for (let i = -span; i <= span; i++) { const d = Math.abs(i), wy = y + (d < 2 ? 0 : up ? -1 - (d > span - 1 ? 1 : 0) : 1); scr.set(x + i, wy, d === 2 || d === 3 ? R.white[1] : dark); }
-    scr.set(x, y + 1, kind === 'sand' ? R.white[1] : dark); scr.set(x + 1, y, dark);
+    scr.set(x, y + 1, R.white[1]);
+    if (sand) scr.set(x + 2 * dir, y, INK); else { scr.set(x + 2 * dir, y, R.blaze[2]); scr.set(x + 3 * dir, y, R.blaze[2]); }
   }
   // Spawn (the debug panel): birds on that home, or on every home that has none, and if the water is in, the tide
   // moved on to just after they have come down on the channels (at the pools of the farther stack a little later).
