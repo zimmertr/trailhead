@@ -71,6 +71,7 @@ Plain ES modules with no dependencies:
 - An event that picks one of several spots by the clock (the dust devil) lands at a different spot from one render to the next. Pair a before and an after only at the same spot.
 - Photo mode stops a side scene's clock, so a film of anything that moves in a scene is made without `key=KeyF`.
 - The map keeps its clock in photo mode. For the shorebirds, `tide=55` brings the take-off before the squall that comes about 22 s into `tide=40`.
+- The orca pod comes in from the map's west edge, off a desktop view, for its first 45 s. Film it 50 to 60 s after `trigger('orcas')`, with `rain=` set so no squall covers it; `__crit.calf(t)` says where the calf and its mother are. The view after `showEvent` lands in a different place from run to run, so cut sheets by map position.
 - Steps for `shot.sh` and `frames.sh` are separated by semicolons (`wait=600;key=Space;wheel=x,y,dy;click=<css>;eval=<js>`), so an `eval` step can't contain one.
 - `WWW=<folder>` points any tool at another build. To compare with what is merged, export it into its own folder (`git archive origin/main web/www | tar -x -C <folder>`) and render the same views from both.
 
