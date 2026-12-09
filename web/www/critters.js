@@ -232,6 +232,10 @@ export function makeCritters(W, opts = {}) {
   // of a pixel between two samples, so now and then one was drawn for a frame on a cliff's edge or a bank.
   // False means it did not move, and the caller stops it where it is.
   const step = (a, nx, ny) => { const X = Math.round(nx), Y = Math.round(ny); if ((X !== a.x || Y !== a.y) && !col.canBe('land', X, Y, 0) && col.canBe('land', a.x, a.y, 0)) return false; a.fx = nx; a.fy = ny; a.x = X; a.y = Y; return true; };
+  // How often its walks have been stopped by a step at one pixel, none stopped anywhere else between (balks), for the
+  // soak (after round 8, N1: an elk that set off for a point it could not reach stopped in the frame it set off, over
+  // two hundred times on one spot).
+  const balked = a => { const at = a.x + ',' + a.y; a.balks = a.balkAt === at ? a.balks + 1 : 1; a.balkAt = at; };
 
   // ---- the animals that graze and wander ----------------------------------------------------
   // Round 8, D2: each also has the drawings of its acts (ACTS, below), a list to each act.
@@ -427,6 +431,23 @@ export function makeCritters(W, opts = {}) {
       const at = goal(cx, cy); if (at) { const pts = []; for (let k = c; k !== -1; k = prev.get(k)) pts.push(mid(k)); pts.reverse(); pts.push(at); return pts; }
       for (const [dx, dy] of N8) { const nx = cx + dx * CELL, ny = cy + dy * CELL, n = c + dx + dy * GW; if (nx < 8 || ny < 8 || nx >= NW - 8 || ny >= NH - 8 || prev.has(n) || Math.hypot(nx - x0, (ny - y0) / 0.6) > reach || !pass(nx, ny) || !way(pass, cx, cy, nx, ny)) continue; prev.set(n, c); q.push(n); } }
     return null; };
+  // The way starts at the middle of the cell its home is in, but the animal stands anywhere about its home when the hour
+  // sends it off, and a walk can end short of the way (a step it may not take, a bugle, another in the way). So when it
+  // can walk straight to none of the next points of its way, it works back onto it pixel by pixel: the nearest ground
+  // it can stand on, a few steps round whatever is between, from which one of them can be walked to, and the straight
+  // legs there go in front of the way. False when there is none near (after round 8, N1: an elk headed for a point of
+  // its way behind a rock or a bank it could not see past, was stopped at the edge at once, and did the same at every
+  // change of the hour for a whole game hour). It looks only at points within 48 pixels, and asks the ground at most
+  // 8,000 times (about four milliseconds): an animal with nothing in reach works round as one that lags does.
+  const wayOn = a => { const P = a.path.slice(0, 9), X = Math.round(a.fx), Y = Math.round(a.fy), prev = new Map([[Y * NW + X, -1]]), q = [Y * NW + X];
+    let left = 8000; const ok = (x, y) => left-- > 0 && pass(x, y), near = P.map(p => Math.hypot(p[0] - X, p[1] - Y) < 48);
+    for (let h = 0; h < q.length && h < 400 && left > 0; h++) { const c = q[h], x = c % NW, y = (c - x) / NW;
+      let j = P.length - 1; while (j >= 0 && !(near[j] && way(ok, x, y, P[j][0], P[j][1]))) j--;
+      if (j >= 0) { const pts = []; for (let k = c; k !== -1; k = prev.get(k)) pts.push([k % NW, Math.floor(k / NW)]); pts.reverse();
+        const legs = []; let lx = a.fx, ly = a.fy; for (let i = 0; i < pts.length;) { let m = pts.length - 1; while (m > i && !way(pass, lx, ly, pts[m][0], pts[m][1])) m--; legs.push(pts[m]); [lx, ly] = pts[m]; i = m + 1; }
+        a.path = [...legs, ...a.path.slice(j)]; return true; }
+      for (const [dx, dy] of N8) { const nx = x + dx, ny = y + dy, n = ny * NW + nx; if (prev.has(n) || Math.abs(nx - X) > 24 || Math.abs(ny - Y) > 16 || !ok(nx, ny)) continue; prev.set(n, c); q.push(n); } }
+    return false; };
   const nearWater = (x, y) => { for (let j = 0; j < 8; j++) if (wetG(x + Math.cos(j / 8 * TAU) * 13, y + Math.sin(j / 8 * TAU) * 8)) return true; return false; };
   // Ground of its own in a cell: its country is asked pixel by pixel (a flower in the turf is not grass), so
   // a few spots of the cell are tried. The spot, or null.
@@ -593,7 +614,7 @@ export function makeCritters(W, opts = {}) {
       // It walks the straight line it looked along before it set off (way), slower up and down the
       // picture than across it. Until round 8 (D1) only its speed up and down was cut, which bent the line,
       // and a bent line could cross ground the straight one did not: a sheep stepped off its bench's edge.
-      else { const fast = a.fast > t, s = Math.min(d, a.v * (fast ? (a.bound ? 4 : 2.6) : 1) * dt / Math.hypot(dx / d, dy / d / 0.7)); if (!step(a, a.fx + dx / d * s, a.fy + dy / d * s)) { endAct(a, t); a.goal = null; return; } if (Math.abs(dx) > 0.5) a.flip = (dx > 0 ? 1 : -1) !== a.faces; if (fast && a.bound) a.hop = Math.round(4 * Math.abs(Math.sin(t * 9))); }
+      else { const fast = a.fast > t, s = Math.min(d, a.v * (fast ? (a.bound ? 4 : 2.6) : 1) * dt / Math.hypot(dx / d, dy / d / 0.7)); if (!step(a, a.fx + dx / d * s, a.fy + dy / d * s)) { balked(a); endAct(a, t); a.goal = null; return; } if (Math.abs(dx) > 0.5) a.flip = (dx > 0 ? 1 : -1) !== a.faces; if (fast && a.bound) a.hop = Math.round(4 * Math.abs(Math.sin(t * 9))); }
       a.bm = a.f.walk[Math.floor(t * (a.fast > t ? 9 : 4.5) + a.hx) & 1];
       if (Math.abs(a.ty - a.fy) < 0.6 && Math.abs(dx) < 0.6) arrive(a, t);
       return;
@@ -618,9 +639,13 @@ export function makeCritters(W, opts = {}) {
     if (roll < (a.roam || 0.25)) {
       // A kid keeps near its mother, or near where she is walking to; everyone else keeps near home.
       const far = a.mum && a.mum.st === 'walk', cx = a.mum ? (far ? a.mum.tx : a.mum.x) : a.hx, cy = a.mum ? (far ? a.mum.ty : a.mum.y) + 5 : a.hy;
-      // On its way to a home that moved with the hour (H1): the next point of the way it was given, or one
-      // further along that it can walk straight to, so it does not turn at every cell.
-      if (a.homing && a.path && a.path.length) { let k = 0; while (k + 1 < a.path.length && k < 8 && way(pass, a.fx, a.fy, a.path[k + 1][0], a.path[k + 1][1])) k++; [a.tx, a.ty] = a.path[k]; a.path.splice(0, k + 1); a.st = 'walk'; return; }
+      // On its way to a home that moved with the hour (H1): the furthest of the next nine points of the way it was
+      // given that it can walk straight to, so it does not turn at every cell. Never one it cannot (after round 8,
+      // N1: the next point was taken unlooked, and it walked into whatever stood between); for none, it works back
+      // onto its way (wayOn), and failing that it works round as one that lags does, below.
+      if (a.homing && a.path && a.path.length) { const seen = () => { let k = Math.min(8, a.path.length - 1); while (k >= 0 && !way(pass, a.fx, a.fy, a.path[k][0], a.path[k][1])) k--; return k; };
+        let k = seen(); if (k < 0 && wayOn(a)) k = seen();
+        if (k >= 0) { [a.tx, a.ty] = a.path[k]; a.path.splice(0, k + 1); a.st = 'walk'; return; } }
       for (let k = 0; k < 10; k++) {
         const [tx, ty] = spotNear(a, cx, cy);
         if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return; }

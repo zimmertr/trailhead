@@ -442,3 +442,36 @@ test('monkeyflower, marsh marigold and devil\'s club stand on the stream banks',
   expect(Math.max(...of('club').map((p) => p[1]))).toBeLessThan(900)
   expect(problems).toEqual([])
 })
+
+// After round 8, N1 (the fault hunt): an animal the hour sends off heads only for a point of its way it can walk
+// straight to. The way starts at the middle of the cell its home is in, and the next point was taken without a look:
+// an elk that stood behind a rock, or at the end of a neck of meadow a pixel wide, walked into what stood between,
+// was stopped at once, and stood on that spot for a game hour. Here an elk is put on each of two such spots on the
+// map, with the points of the way it was given there, at midday, when the hour sends no herd anywhere: it gets off
+// the spot and walks its way to the end.
+test('an elk sent along its way from behind a rock or a bank works round onto it', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Elk = { critter: string; walker?: boolean; mum?: unknown; fx: number; fy: number; x: number; y: number; tx: number; ty: number; hx: number; hy: number; st: string; until: number; homing?: boolean; path?: number[][] | null; tries?: number; wait?: number; away?: unknown }
+  type Crit = { __crit: { items: Elk[]; collide: { canBe: (kind: string, x: number, y: number, t: number) => boolean } } }
+  const problems = await open(page, '/?homes=0&speed=8&arrive=0&time=100')
+  const spots: [number, number, number[][]][] = [
+    [680.1, 750.4, [[684, 756], [692, 764], [700, 772]]],
+    [560.2, 723.2, [[580, 724], [572, 732], [564, 732], [556, 724], [548, 716], [540, 708], [532, 700], [524, 692], [524, 684], [516, 676], [508, 676], [500, 676]]],
+  ]
+  for (const [x, y, path] of spots) {
+    const [n, blocked] = await page.evaluate(([x, y, path]) => {
+      const C = (window as unknown as Crit).__crit, n = C.items.findIndex((a) => a.critter === 'elk' && !!a.walker && !a.mum), a = C.items[n] as Elk
+      const [px, py] = path[0] as number[], land = (u: number, v: number) => C.collide.canBe('land', Math.round(u), Math.round(v), 0)
+      // What stands between: the straight line to the way's first point crosses ground it may not stand on.
+      const blocked = land(x, y) && Array.from({ length: 40 }, (_, k) => land(x + ((px as number) - x) * (k + 1) / 40, y + ((py as number) - y) * (k + 1) / 40)).some((ok) => !ok)
+      const [hx, hy] = path[path.length - 1] as number[]
+      Object.assign(a, { fx: x, fy: y, tx: x, ty: y, x: Math.round(x), y: Math.round(y), hx, hy, st: 'look', until: 0, away: null, homing: true, path: path.map((p) => [...p]), tries: 0, wait: 0 })
+      return [n, blocked]
+    }, [x, y, path] as [number, number, number[][]])
+    expect(n, 'an elk on the map').toBeGreaterThanOrEqual(0)
+    expect(blocked, `a rock or a bank between ${x}, ${y} and the way`).toBe(true)
+    const [ex, ey] = path[path.length - 1] as [number, number]
+    await expect.poll(() => page.evaluate(([n, ex, ey]) => { const a = (window as unknown as Crit).__crit.items[n] as Elk; return Math.round(Math.hypot(a.fx - ex, a.fy - ey)) }, [n, ex, ey] as [number, number, number]), { message: `the elk put at ${x}, ${y} at the end of its way`, timeout: 40_000 }).toBeLessThan(30)
+  }
+  expect(problems).toEqual([])
+})
