@@ -21,7 +21,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## The Trailhead, the Register and the Cats
 
-- **Cats That Follow** (pixel MVP). One of them could trot a little way down whichever trail he takes, then give up and sit.
 - **Sasquatch in the Register** (pixel MVP). Sasquatch could turn up in the register.
 - **Seen the Avalanche** (round 4). A visitor who watched Mount Monolith's avalanche could find it noted in the trail register, as climbers note what they saw on the mountain that day.
 - **A Pencil That Wears Down** (round 4). The register's pencil on its string could get a little shorter each time someone signs, and a new one tied on when it is a stub.
@@ -58,12 +57,10 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Board Says When** (round 8, H9). For a thing that keeps hours (the herd at water at Dusk, the alpenglow), the reported line could say when to look. The words would be TJ's.
 - **Mostly Clear Counts** (round 8, H10). A thing counts by one spot, its middle. A whale half under the route bar counts while a marmot one pixel under it does not. The test could ask for most of the thing's own outline to be clear.
 - **Seen for a Moment** (round 8, H10). A thing counts on the first frame it is clear. It could have to stay clear for half a second, so a fast pan across the map does not fill the board.
-- **A Glint When Something Is First Observed** (round 8, H10). The first time a thing counts, a small mark could flash beside it, so a visitor learns that looking is what fills the board.
 - **A Line for the Meadow's Ravens** (round 8, H11). The game reports the ravens over the meadow, and the board has no line for them. A line would make the count honest about everything that can be observed. The words would be TJ's.
 - **The Count on the Board Too** (round 8, H11). The board's Observed heading could carry the same count, so the number is in view while the two lists are read.
 - **A Note When the Count Is Full** (round 8, H11). When every thing has been observed, the notice could say so in a different hand, as the register opens when all three routes are done. The words would be TJ's.
 - **Tally Marks on the Card** (round 8, H11). The drawn card under the words could carry pencil tally marks, one for every five observed, so the picture itself shows progress.
-- **Climbers on the Board** (round 8, L13). The roped pair on a tower could count on the conditions board and get a line of its own there. It needs TJ's words.
 - **Plankton on the Conditions Board** (round 8, L4). The sea's sparkle in the wash at Dusk could be a line on the board, so a visitor knows to look for it.
 - **Rings for the Sea and the Sky** (round 8, L19). The board's ring could close on the whale, an orca or the osprey too, from the points the map already keeps for their clicks.
 
@@ -99,8 +96,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## The Map's Trails, Signs and Buildings
 
-- **Lights in the Lookout** (round 5 planning). At Dusk a warm window glows in the fire lookout on Off By One Peak, and a tiny figure looks out.
-- **Someone Keeps the Lookout** (round 5, D7). A keeper could stand on the lookout's catwalk with binoculars by day and go in at Dusk when the window lights, and wave if TJ is in sight.
 - **A Trail to the Lookout** (round 5, D7). A side trail could climb Off By One Peak to the tower, as a fourth short walk with the widest view on the map and a logbook in the cab.
 - **Wands Across the Ice** (round 5, D14). The boot track from the moraine to the island could be marked with a few bamboo wands with small flags, as a real glacier crossing is, so the way reads at a glance.
 - **A Camp Light You Can See From the Trailhead** (round 5, D14). At Dusk the tent's glow could be the one warm light on the whole glacier, bright enough to pick out from the opening view.
@@ -154,7 +149,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Larch Needles on the Map** (round 4). On a gust, gold needles blow off the larches.
 - **Flowers Follow the Season of the Walk** (round 5, D8). The one density field could take a season: avalanche lilies at the snow's edge early, lupine and paintbrush at the peak, and seed heads and red huckleberry leaves late, picked by the date or by a switch.
 - **Larch Needles on the Tarns** (round 5, D9). The tarns beside a larch group could carry a scatter of gold needles on the water, drifting to the outflow.
-- **Cottonwoods on the Dry Side's Rivers** (round 5, D9). With the aspens gone from the dry side, a few cottonwoods or willows could line the rivers where they cross the sage, as they do in the real Palouse and the coulees.
 - **Huckleberry on the Map** (round 5, I2). The plateau on the map gets the same red shrubs in clumps, so the map and the larch basin agree.
 - **Larches on the Slabs' Edges** (art pass, A05). The basin's larches could grow along the slabs' cracks and the tarns' shores, as in the picture, instead of anywhere on the bench, so the groves follow the rock.
 - **Trees Along the Hollows** (art pass, A07). The Palouse's few trees could stand in its hollows in short dark lines, as in the picture, rather than wherever the dry side's placement puts them, so they draw the swells' folds.
@@ -245,7 +239,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Weather, Light and Timed Events
 
-- **Seasons** (pixel MVP). The palette is one table. A second table for larch season (gold needles, first snow) and a third for winter would change every scene at once, picked by the month.
 - **Weather That Matches Seattle** (pixel MVP). Rain on the forest scene when it is raining at home, clear skies when it is not. The data is already in Bluebird Forecast.
 - **A Drawn Night** (pixel MVP). Dusk stops at twilight. A full night with headlamps, a lit tent at base camp and the Milky Way over the Spires would be a third theme.
 - **Sunset Alpenglow on Monolith and the Spires** (round 5 planning). As the Auto clock passes through sunset, the high snow goes pink for those 30 seconds. It brings back the round 3 Dusk TJ liked without a sky to light.
@@ -319,7 +312,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Marmot Across the Lake** (pixel MVP). A marmot could answer the first marmot from across the lake.
 - **A Second Lake Scene at Dusk** (round 4). Alpenglow on the mountain and its mirror, the one postcard view of the site.
 - **Morning Mist That Burns Off** (round 4). On the lake's wooded shore the mist could be thick on the first visit of the day and thinner on each later one, the way valley mist lifts as the sun gets onto the water.
-- **Flowers That Follow the Season** (round 4). The lake's drifts could change with the visit's date: lupine and paintbrush in July, bistort and fading heather in August, red huckleberry and bare stalks by late September.
 - **Name the Features on the Mountain** (round 4). Tapping Monolith from the lake could put small labels on Liberty Cap, the crater and Little Tahoma, each with a line on what it is, the way a summit panorama board does.
 - **A Still Morning** (round 4). On a calm visit (no wind in the debug weather) the cat's paws could stop and the mirror go glassy, the way Reflection Lakes is only perfect before the breeze gets up.
 - **A Longer Swim** (round 5, D2). The lake is bigger now, so the swim to the island could pass a loon or a floating log on the way.
@@ -343,9 +335,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Fall, Driven** (pixel MVP). The lead fall on pitch two always happens. Letting the visitor pick a hold (one solid, one that breaks) would make the catch land harder, and the reliability card with it.
 - **Taking Turns on the West Ridge** (round 4). Who leads each pitch, and which follower climbs second, drawn at random per visit. TJ's first wish; set aside in round 4 so only the black-haired man needs the leading and falling drawings.
 - **A Shivering Belayer** (round 4, TJ, 2026-11-15). On the West Ridge, when the scene looks windy and cold, whoever is belaying visibly shivers while waiting for the climber.
-- **Name the Gear** (round 4). Hovering or tapping a piece on the West Ridge could name it in a small label (a cam, the old piton, the bolt at the lip of the off-width), so a visitor who has never climbed learns what holds a fall and why the slab is scary with only one piece under it.
 - **Lean Back on the Anchor** (round 4). At a hanging belay the three could lean out on their tethers, feet on the rock, the way people really wait on a big face, instead of standing; it shows the anchor holding them.
-- **Name the Holds** (round 4). Tapping a chalked hold on the West Ridge could name it (a jug, a crimp, a pocket, the mercy hold) and the move that uses it, so a visitor learns a little of how climbing works while they wait for the followers.
 - **Shout Over the Wind** (round 4). At the windiest belays a short speech bubble could be torn away downwind mid-word ("OFF BEL..."), the way calls really get lost up high, and it teaches the calls climbers use.
 - **Point Out the Camp** (round 4). From the summit a tiny tent and a wisp of stove steam could show on a bench by a tarn far below, the camp they walked out of that morning, tying the climb back to the larch basin scene.
 - **The Brocken Spectre** (round 4). At the summit, with the sun behind them, their three shadows could fall on the cloud sea below, each ringed by a small rainbow glory, the way climbers sometimes see themselves above an inversion.
@@ -410,7 +400,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Pot Boils** (round 5, G2). The stove's smoke turns to puffs of steam and the lid rattles now and then, with a small sound.
 - **Snow That Melts With the Season** (round 5, G3). The patches a little smaller each time the visitor comes back, gone by the tenth visit, with flowers where they lay.
 - **Footprints Kept in the Snow** (round 5, G3). His own prints stay in a patch after he has crossed it, until he leaves the scene.
-- **Watermelon Snow** (round 5, G3). A faint pink stain on the oldest patch, the algae that grow on summer snow.
 - **Pika Answer Each Other** (round 5, G4). When one calls, the next one along the moraine answers a second later, further off and quieter.
 - **The Marmot Hides Too** (round 5, G4). The marmots drop behind their rocks after whistling, the way the pika bolt, and come back up when he has gone.
 - **A Weasel on the Moraine** (round 5, G4). Now and then a short-tailed weasel runs the crest ahead of him and every pika is out of sight before he gets there.
@@ -463,7 +452,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **One Lanyard at a Time Shown Large** (round 5, H8). The first clip-in is shown close up once, like the phone and the watch, so the two-lanyard rule is understood and later ones can pass quickly.
 - **Glissade Into the Cloud** (round 5, H9). On Kubernetes-Manifests the slide down starts above the sea of cloud and drops into it, and he comes out underneath near the tent.
 - **The Other Summits by Name** (round 5, H9). The peaks that stand out of the cloud are the other five climbs, each with its own shape and the thing on its top, so the view from one summit shows the rest.
-- **A Brocken Spectre** (round 5, H9). At the cloud's top, with the sun behind him, his shadow falls on the cloud below inside a ring of colour.
 - **A Cairn Everyone Builds** (round 5, H10). The count lives on the server and not in one browser, so every visitor's stone is on the same pile and the card says how many people have been up.
 - **A Cairn That Widens** (round 5, H10). Past six stones the pile grows at its foot as well as its top, so a full cairn is a broad cone and not a thin stack.
 - **The Cairn on the Map** (round 5, H10). The spire's summit on the map and on camp's backdrop shows the cairn at the height this visitor has built it.
@@ -672,8 +660,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Real Addresses** (pixel MVP). The `#name` addresses work, but real paths (`/proficiency-peak/summit`) are better for sharing and for search engines. The server needs one rule to send every path to the same page.
 - **A Link Preview per Card** (pixel MVP). A picture and a sentence for each address, so a shared link to a project shows that project.
 - **Translations** (pixel MVP). All copy lives in `content.js`, so a second language is one more file.
-- **A Link Preview** (round 4; round 5 planning). A page title, description and a preview image, so a link shared on LinkedIn or Slack looks like the site. The opening view's wide skyline frame, or a good render of the map at golden hour, is the natural picture.
-- **The Page Written Out at Build Time** (round 5, J2). The release writes the page of text into `index.html` as plain HTML, so search engines and link previews read it without running the script.
 - **Fonts From the Lockfile** (round 5, J3). Now that `web` serves the game, take the eight `@fontsource` packages as `web` dependencies copied in by `build.mjs`, so Renovate keeps them current and `tests/notices.test.ts` checks their licences.
 - **Only the Letters Used** (round 5, J3). Subset Jersey 10, Tiny5 and Silkscreen to the characters the site's own words use, which could halve the 40 KB the first screen waits for.
 
