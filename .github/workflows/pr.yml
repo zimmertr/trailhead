@@ -75,7 +75,7 @@ jobs:
       # goes on the PR and in the run's summary, so a gap is seen.
       - run: bash scripts/coverage-table.sh coverage/unit/coverage-summary.json "Unit test coverage" | tee coverage.md >> "$GITHUB_STEP_SUMMARY"
       - if: github.event.pull_request.user.login != 'dependabot[bot]'
-        uses: zimmertr/yggdrasil/actions/sticky-comment@7965387d85559934e1f73c00ad6490f501d8972a # v3.2.2
+        uses: zimmertr/yggdrasil/actions/sticky-comment@f205f69d20ab15d715c38d6ed7afba6e15bc5d2a # v3.2.3
         with:
           header: coverage-unit
           path: coverage.md
@@ -95,7 +95,7 @@ jobs:
       - run: make test-db
       - run: bash scripts/coverage-table.sh coverage/db/coverage-summary.json "Database test coverage" | tee coverage.md >> "$GITHUB_STEP_SUMMARY"
       - if: github.event.pull_request.user.login != 'dependabot[bot]'
-        uses: zimmertr/yggdrasil/actions/sticky-comment@7965387d85559934e1f73c00ad6490f501d8972a # v3.2.2
+        uses: zimmertr/yggdrasil/actions/sticky-comment@f205f69d20ab15d715c38d6ed7afba6e15bc5d2a # v3.2.3
         with:
           header: coverage-db
           path: coverage.md
@@ -107,7 +107,7 @@ jobs:
   # as the artifact `trailhead-<service>-image` for the jobs below.
   docker-build:
     name: Docker Build
-    uses: zimmertr/yggdrasil/.github/workflows/docker-build.yml@7965387d85559934e1f73c00ad6490f501d8972a # v3.2.2
+    uses: zimmertr/yggdrasil/.github/workflows/docker-build.yml@f205f69d20ab15d715c38d6ed7afba6e15bc5d2a # v3.2.3
     permissions:
       contents: read
       pull-requests: write # the sticky scan comments
@@ -156,7 +156,7 @@ jobs:
   # version with a known High or Critical vulnerability.
   dependency-review:
     name: Dependency Review
-    uses: zimmertr/yggdrasil/.github/workflows/dependency-review.yml@7965387d85559934e1f73c00ad6490f501d8972a # v3.2.2
+    uses: zimmertr/yggdrasil/.github/workflows/dependency-review.yml@f205f69d20ab15d715c38d6ed7afba6e15bc5d2a # v3.2.3
     permissions:
       contents: read
 
@@ -222,7 +222,7 @@ jobs:
   lighthouse:
     name: Lighthouse
     needs: docker-build
-    uses: zimmertr/yggdrasil/.github/workflows/lighthouse.yml@7965387d85559934e1f73c00ad6490f501d8972a # v3.2.2
+    uses: zimmertr/yggdrasil/.github/workflows/lighthouse.yml@f205f69d20ab15d715c38d6ed7afba6e15bc5d2a # v3.2.3
     permissions:
       contents: read
     with:
