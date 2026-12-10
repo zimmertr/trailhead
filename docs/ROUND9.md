@@ -1,0 +1,137 @@
+# Round 9 of the Pixel World
+
+The 35 ideas TJ picked on 2026-12-10 from a top 50 of `docs/IDEAS.md`, and the checklist a loop works through. This file stands alone: an agent with no memory of the conversation reads it on every firing. It lives until round 9 merges; its lasting rules then move to the permanent docs and it is deleted.
+
+## 1. Why This Round Exists
+
+Round 8 and its two follow-up parts are released (`v0.8.0`; main is at `v0.8.3`). The ideas list was then ranked (https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw) and TJ answered Yes or No to each of the top 50. The 35 Yeses are this round. The 15 Nos, and the ideas still open on the Round 9 Proposals page, left `docs/IDEAS.md` in https://github.com/zimmertr/trailhead/pull/105 and are never proposed again.
+
+The site is not ready to go live (TJ, 2026-12-10). Nothing in this round deploys anything, and nothing in it needs a service that is not already running in the tests.
+
+## 2. Ground Rules
+
+**Where Things Are**
+
+- Repo: https://github.com/zimmertr/trailhead. Work only in a clone in the session's scratchpad (under `~/.claude/tmp`), never in `~/git`, never in `/tmp`.
+- Branch `round9`, cut from `main` at `f66dae2` (`v0.8.3`). One draft PR for the whole round. Never merge it and never push to `main`: TJ reviews and merges.
+- Read CI after every push (`gh pr checks <n>`) and fix a failure before the next item.
+- The floor to compare with is release `v0.8.3`. Render it from `git archive v0.8.3 web/www` in its own folder (`WWW=<folder>` for the tools).
+- One game artifact for the round, created at the first publish and linked in section 6. Never publish over round 8's.
+- The repo's rules are in `CLAUDE.md`; the tools and the bar in `docs/DEVELOPMENT.md`; the engine rules in `web/ENGINE.md`; how generated pictures are used in `design/TRAILHEAD-ART.md` and `docs/ART-PASS.md`.
+
+**How One Item Goes**
+
+1. Read the item and the code it names. Render the "before" from `v0.8.3`: Day, Dusk and phone; film anything that moves (`frames.sh`).
+2. **A new or changed drawing starts from pictures.** Generate on the R9700 first (the `generate-image` skill; both `z-image-turbo-trailhead` and `qwen-image-2.1`), review every picture up close, and draw in code after the best one. Generated PNGs go to `~/Documents/trailhead-art/generated/R9-<item>/`, never into Git. `design/art/R9-<item>/log.jsonl` keeps only the lines of the pictures a drawing was made after. An item marked (pictures) below needs this step; if the cluster cannot be reached, do the items that need no pictures first and leave these for when it can.
+3. Build it. Place things by rule (`habitat()` in `land.js`), never by written positions. Behaviour every animal should share goes into the shared system in `critters.js`, as data.
+4. Give it a browser test where it has behaviour a test can read. Chromium only: Firefox, WebKit and the lab run only when TJ asks.
+5. Compare with the before, side by side, up close, Day, Dusk and phone. Anything worse than `v0.8.3` is fixed before the item is ticked, and is never described as "rough". Round 3's look is still the bar.
+6. `tools/pixel/bake.sh` after any change to `land.js`, `core.js` or what `land.js` imports, and commit `ground.png` when the bake rewrites it. Then `tools/pixel/check.sh`: every browser test, frame time under 16.7 ms, nothing moved that should not have. `soak.sh` after any change to how an animal moves or where it lives. Lint in Docker.
+7. Tick the item, log every call in section 7 in one line, delete the built idea from `docs/IDEAS.md`, move it to the Built list of the ranked page, add new ideas to `docs/IDEAS.md`, commit, push, read CI, republish the game artifact with a short label.
+
+**Rules That Must Not Be Broken**
+
+- Everything builds, runs and tests in Docker. Nothing is attributed to an AI. No em dash or en dash in anything committed or published.
+- Never widen a budget. Script sent: 520,000 B (479,100 B at the start of the round). Stylesheet: 12,850 B (12,844 B, so 6 B are left: see item A1). Document: 5,500 B (4,927 B). Frame time: under 16.7 ms.
+- Colours come from the palette in `core.js` (254 at most).
+- New user-facing words are drafts for TJ. They live in `content/game/*.yaml` and are listed in section 5. Never put a word in a `.js` file.
+- Finds are TJ's choice: never invent one. Clicking an animal is not a find.
+- Never switch off or remove a feature. Never build an idea that is not on this checklist: ideas that come up go into `docs/IDEAS.md`.
+- Every new timed event gets a start button in the debug panel.
+- Every animal lives in `critters.js`, moves and asks `collide.js`; every plant sways; every solid thing is known to `collide.js`.
+- One stream of work, in order, by one agent on Opus, its work reviewed before it reaches `round9`. No forks, no parallel subagents.
+- Never name a mechanism or a bug with a coined name. Use the world's names, never real place names.
+- An item marked (waits for TJ) is not started until section 5 holds his answer. For anything else that cannot wait, make the call, log it and carry on. When he gives feedback, report findings and ask before changing anything.
+
+## 3. Decisions TJ Has Made
+
+- **2026-12-10, the picks.** Yes to the 35 ideas below; no to 15 others of the top 50; the ideas still open on the Round 9 Proposals page are dropped. A dropped idea is never built under another name.
+- **2026-12-10, not live yet.** "The website is not ready to go live yet." No item deploys, changes a hostname or needs the fetcher.
+- **2026-12-07, still in force.** Chromium only on a PR; the stylesheet's limit stays 12,850 B; a visit starts in the afternoon; the dust devil comes at midday (item D5 lets one more through, which TJ picked knowing this).
+
+## 4. The Checklist
+
+The name in bold is the idea's name in `docs/IDEAS.md`. Each item is done as section 2 says.
+
+### A. Ground Work
+
+Done first, because later items lean on them.
+
+- [ ] **A1. Free Bytes in the Stylesheet.** Not an idea: `style.css` has 6 B left and items F1 and F2 need room. Find rules that say the same thing twice or style things that are gone, and free at least 300 B without changing how anything looks (compare every sheet, card and menu before and after). If 300 B cannot be freed, stop and ask TJ.
+- [ ] **A2. The Page Says When the View Is at Rest.** A flag on `window` set when the camera has stopped, and every test that waits a fixed time for the view (the tide pool's 2.5 s first) moved to it.
+
+### B. Faults a Visitor Can Hit
+
+Each gets a test that fails on `v0.8.3`.
+
+- [ ] **B1. A Hold's Line Outlives a Find's Toast.** A find found while a scene holds him replaces "Press Space or Start to climb." and the line never comes back. Say it again when the find's toast is gone.
+- [ ] **B2. The Name Tag Follows the Pointer.** Place the hover tag from what is under the mouse each frame, as the outline does, so it stays on its thing after a zoom and while the view follows him.
+- [ ] **B3. Photo Mode Focus From F.** Photo mode started with F moves the focus to Show the panels. Add it to the test of focus on hidden buttons.
+- [ ] **B4. Blows Clear of the Panels.** A whale's blow keeps clear of the junction sign and the cards as well as the bars, so a blow a visitor asked for always counts as observed.
+- [ ] **B5. A Photo Without the Map's Edge.** On a phone, photo mode eases the view up so the map's dark edge is not in the picture.
+- [ ] **B6. Young That Find Their Way.** A kid or a cub far from its mother gets a way to her from `wayOn()`, capped as the elk's is. The soak gains a check on that distance (it found a kid 100 to 280 pixels from its nanny for 40 minutes).
+- [ ] **B7. The Hour's Place Keeps Off Another Herd's Home.** `placeOf()` keeps a place for the hour clear of other groups' homes. Run the crowded soak.
+
+### C. Finding Things
+
+- [ ] **C1. Weather on the Conditions Board.** One line at the board's top from `skyNow()`, in words a ranger would chalk up. The words are drafts for TJ, listed in section 5.
+- [ ] **C2. The Legend Finds the Place.** A tap on a sign's name in the trail map's list closes the map and moves the view to that sign, through `showPlace`.
+- [ ] **C3. A Walked Trail on the Trail Map.** The trail map's sheet shows this visit's walked trails, from the record and the drawing the register's map already uses.
+- [ ] **C4. Rings for the Sea and the Sky.** The ring that closes on an animal after a tap on a line of the board closes on the whale, an orca and the osprey too, and follows them.
+- [ ] **C5. Follow the Event.** After the view moves to a moving thing (the ferry, the orcas, a tumbleweed) it follows it until it ends, then eases back to him.
+- [ ] **C6. Hear It Before You See It.** An event just past the view's edge sounds, quieter by its distance. Listen for noise on the crowded map; the sound lab is not part of the checks.
+
+### D. The Sea and the Animals
+
+- [ ] **D1. Bring the Pod Inshore.** Move the orcas' lanes nearer the stacks, where the sea stays deep at every tide, so the pod and its calf pass in full view. Soak it, and keep the orca pod's test passing with a margin.
+- [ ] **D2. Calf Breaches Late.** Once a pass, after the grown orcas have finished, the calf tries a small leap (pictures).
+- [ ] **D3. Flock Lifts for the Ferry.** The sandpipers go up together when the ferry sounds its horn and settle further along the channel.
+- [ ] **D4. He Looks Down.** The goat on its ledge stops and watches the runner pass on the trail below.
+- [ ] **D5. A Dust Devil Before the First Sunset.** One dust devil is let through in the first minute of a visit's afternoon.
+- [ ] **D6. The Osprey Takes the Trout.** Now and then the osprey comes to Reflection Lake and takes the trout that has just jumped (pictures, for the stoop).
+
+### E. Light at Dusk
+
+- [ ] **E1. A Second Lake Scene at Dusk.** The lakeside scene takes the map's alpenglow on the mountain and carries it in the lake's reflection, through `alpenglow()` in `weather.js` as base camp, the walk to camp and the larch basin do (pictures).
+- [ ] **E2. Alpenglow That Moves.** On the map the pink light climbs the snow over about a minute and goes out summit by summit. The side scenes follow, since they read the map's glow.
+- [ ] **E3. The Sky Turns With the Glow.** While the peaks are lit, the band of sky behind them warms, and the lakes carry the lit summits (pictures).
+- [ ] **E4. Headlamps on the Wall at Dusk.** The roped pair on the tower show two dots of lamp light at Dusk, in the colour the glacier's party uses.
+- [ ] **E5. The Mirror Stays Sharp.** During the dead calm, Reflection Lake's reflection is drawn from the mountain's own picture so it sharpens. Measure the frame time.
+
+### F. People, Phones and Access
+
+- [ ] **F1. A Volume Slider.** Two sliders in the music menu, music and effects, kept between visits. Their labels are drafts for TJ. Needs A1.
+- [ ] **F2. Forty-Four Pixel Targets.** The route's slider, the register's Close and the links on a card become 44 pixel targets. Needs A1.
+- [ ] **F3. Stiller Water for Reduced Motion.** With reduced motion set, the lakes, the falls and the sea step a few times a second.
+- [ ] **F4. The World in a Landmark.** A screen reader can jump to the world. The page of text is already a `main`, so give the canvas a landmark that does not make two of them, and run axe.
+- [ ] **F5. Big Pixel Words on Small Screens.** Where a scene pixel is one screen pixel (a phone on its side), words drawn in a scene are drawn at twice the size. First check which scenes still do this.
+- [ ] **F6. Camera Keeps TJ in the Picture.** First check every pitch of the West Ridge on a phone: the scene already treats a narrow screen in part. Widen the view only where he is cut off at a belay. If he never is, tick it, say so in the log, and delete the idea.
+- [ ] **F7. A Lighter Ground.** Pack `ground.png` smaller without losing what the page reads from it. Try a stronger PNG pass first, then lossless WebP; ship one only if the page's first view comes no later.
+- [ ] **F8. TJ and Kayti at the Tent on the Map.** Once the Spires walk is finished, two tiny figures sit by the tent on the map (pictures).
+- [ ] **F9. Smoother Walking.** Eight run frames and six walk frames in place of six and four, in every kit and from every side the run is drawn (pictures). Film it against `v0.8.3` in every scene that uses the run.
+
+### G. The Work History
+
+- [ ] **G1. The Work History as the Larch Approach** (waits for TJ). Cairns or small signs along the larch basin scene name the places TJ has worked, oldest first, so the walk to the West Ridge is his career (pictures). It needs his list of employers and years, and his word on what each sign says.
+
+### H. Closing
+
+- [ ] **H1.** The whole suite five times over, and a soak of the map and the crowded map. Fix what turns up.
+- [ ] **H2.** The lasting rules move to `web/ENGINE.md` and `docs/DEVELOPMENT.md`; `docs/IDEAS.md` and the ranked page agree; the PR's description says what was built, what was not and why, and what waits for TJ. Delete this file and mark the PR ready.
+
+## 5. Waiting on TJ
+
+- **G1.** The employers and years to show, oldest first, and whether a sign carries the name alone or a line with it.
+- **C1.** The board's weather words (drafts are written when the item is built).
+- **F1.** The two sliders' labels (drafts are written when the item is built).
+
+## 6. Links
+
+- The ranked ideas, with the 35 on top: https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw
+- The game artifact for the round: not published yet.
+
+## 7. Log
+
+One line per call, newest last.
+
+- 2026-12-10. The plan written from TJ's answers. Two items are not ideas (A1, and the closing pair). The 35 ideas are B1 to G1 and A2.
