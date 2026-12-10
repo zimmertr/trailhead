@@ -49,30 +49,38 @@ export function stove() {
 // An ice axe stood on its spike in the snow (round 8, L12), in metal: a steel head across the top, the adze's flat
 // blade to one side and the long pick curving down to its point on the other, over a steel shaft. Lit from the
 // upper left, and outlined as the tent and the stove are, so it stands clear of the snow and the rock alike.
-const AXE = ['..llm.....', 'lllmmmmm..', 'dd.m...mm.', '...m....md', '...m.....d', '...l......', '...m......', '...m......', '...m......', '...m......', '...m......', '...d......'];
+// Redrawn after a picture in round 8 (M6): the head narrower, with the pick curving down four rows to its point,
+// so the pick's droop and the short adze read as an axe's head and not as the bar of a T.
+const AXE = ['..lm....', 'llmmmm..', '..m..mm.', '..m...m.', '..l...md', '..m....d', '..m.....', '..m.....', '..m.....', '..m.....', '..m.....', '..d.....'];
 export function iceAxe() {
-  const b = new BM(12, 14), C = { l: R.rock[4], m: R.rock[3], d: R.rock[2] }; b.ox = 4; b.oy = 12;
+  const b = new BM(10, 14), C = { l: R.rock[4], m: R.rock[3], d: R.rock[2] }; b.ox = 3; b.oy = 12;
   AXE.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') b.set(x + 1, y + 1, C[ch]); }));
   outline(b, INK);
   return b;
 }
-// A climbing rope, coiled and dropped by the stove (round 8, L12): two loops seen a little from above, lit on their
-// upper left, with the free end trailing off to the east.
+// A climbing rope, coiled and dropped by the stove (round 8, L12): its loops seen a little from above, lit on their
+// upper left, with the free end trailing off to the east. Redrawn after a picture in round 8 (M6): a groove between
+// the loops shows there are several, a tie is wrapped round them on the east side, and the hole in the middle is
+// cut after the outline, so the ground shows through it where a dark slot made it read as a sleeping bag.
 export function ropeCoil() {
-  const b = new BM(14, 8), J = R.jay; b.ox = 7; b.oy = 7;
-  for (const [cy, top] of [[3.4, false], [2.6, true]]) for (let y = 0; y < 7; y++) for (let x = 0; x < 12; x++) {
-    const nx = (x - 5.5) / 5.4, ny = (y - cy) / 2.5, d = nx * nx + ny * ny;
-    if (d > 0.42 && d < 1.12) b.set(x + 1, y, ny < -0.2 && nx < 0.3 ? J[3] : ny > 0.35 ? (top ? J[2] : J[1]) : J[2]);
+  const b = new BM(16, 8), J = R.jay, hole = []; b.ox = 7; b.oy = 7;
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 13; x++) {
+    const nx = (x - 6) / 6.2, ny = (y - 3) / 3.1, d = nx * nx + ny * ny; if (d > 1.1) continue;
+    if (d < 0.2) { hole.push([x + 1, y]); b.set(x + 1, y, J[1]); continue; }
+    const c = x === 9 ? J[1] : x === 10 ? J[3] : d > 0.42 && d < 0.58 ? J[1] : ny < -0.2 && nx < 0.4 ? J[3] : ny > 0.4 ? J[1] : J[2];
+    b.set(x + 1, y, c);
   }
-  b.set(12, 5, J[2]); b.set(13, 6, J[1]);
+  b.set(14, 5, J[2]); b.set(15, 6, J[1]);
   outline(b, INK);
+  for (const [x, y] of hole) b.d[y * b.w + x] = 0;
   return b;
 }
 
-// A climber on a far wall (round 8, L13), seen from behind at a few pixels tall: a helmet, a jacket with a pack, arms
-// and legs spread on the rock in the two holds a climber moves between, the hand that goes up next changing
-// sides. Its foot is the harness, where the rope ties in.
-const CLIMBER = [['h...h', '.hH..', '..JJ.', '..JJ.', '.l.l.', 'l...l'], ['....h', 'h.Hh.', '.hJJ.', '..JJ.', '.l.l.', '.l..l']];
+// A climber on a far wall (round 8, L13), seen from behind at a few pixels tall: a helmet, a jacket, and arms and
+// legs on the rock. Since round 8 (M6) the pose is lopsided, as the even spread read as a red x: one arm reaches up
+// while the other is bent out at the shoulder, one leg hangs straight and the other knee is up, and the two frames
+// swap sides, so it climbs hand over hand. Its waist is the harness, where the rope ties in.
+const CLIMBER = [['...h.', '..Hh.', '.hJJ.', 'h.JJ.', '..l.l', '..l..'], ['.h...', '.hH..', '.JJh.', '.JJ.h', 'l.l..', '..l..']];
 function climber(helmet, jacket) {
   const C = { H: helmet, J: jacket, h: jacket, l: R.navy[1] };
   return CLIMBER.map(rows => { const b = new BM(5, 6); b.ox = 2; b.oy = 3; rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') b.set(x, y, C[ch]); })); return b; });
@@ -81,13 +89,16 @@ function climber(helmet, jacket) {
 // pitches, slowly: the leader goes up a pitch while the second holds the rope, then the second follows to just
 // below the leader, and once at the top they stay there. The rope hangs between them in a slack curve. u: seconds
 // since they were first seen. Answers where the leader is, for the conditions board.
+// The rope is drawn whole, a pixel a row (round 8, M6), and bows out to the east further the slacker it hangs, so
+// its line swings across the rock and never runs straight down it as a crack or a snow runnel does.
 const PITCH = 22, LEAD = 13;
 function party(scr, g, u, who) {
   const foot = g.by - g.h * 0.3, end = g.top + g.h * 0.2, len = (foot - end) / 4, n = Math.floor(u / PITCH), f = u / PITCH - n;
   const lead = Math.min(foot - end, len * (n + smooth(0, LEAD / PITCH, f))), second = Math.min(foot - end - 8, Math.max(0, len * (n - 1 + smooth(LEAD / PITCH, 1, f)) + len - 8));
   const at = d => [Math.round(g.x - g.w * 0.13 + 3 * Math.sin((foot - d) / 17)), Math.round(foot - d)];
   const [lx, ly] = at(lead), [sx, sy] = at(Math.min(second, lead - 8)), moving = f < LEAD / PITCH ? 0 : 1, beat = Math.floor(u * 1.6) & 1;
-  for (let k = 1; k < 12; k++) { const q = k / 12, x = Math.round(lx + (sx - lx) * q + 2 * Math.sin(Math.PI * q)), y = Math.round(ly + (sy - ly) * q); scr.set(x, y, R.blaze[2]); }
+  const rows = Math.max(1, sy - ly), sag = 2 + 3 * (1 - clamp((rows - 8) / Math.max(1, len), 0, 1));
+  for (let k = 1; k < rows; k++) { const q = k / rows; scr.set(Math.round(lx + (sx - lx) * q + sag * Math.sin(Math.PI * q)), ly + k, R.blaze[2]); }
   scr.put(who[0][lead < foot - end && !moving ? beat : 0], lx, ly, false); scr.put(who[1][lead < foot - end && moving ? beat : 1], sx, sy, false);
   return [lx, ly];
 }

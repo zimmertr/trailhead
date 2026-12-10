@@ -8,6 +8,9 @@
 //   rules    on the map, every engine rule the map's animals break (rules.js), such as standing in water
 //   stuck    an animal that has been walking for two checks running without moving a pixel, on the map and in
 //            every scene (each says where its animals are through window.__animals, round 8, K3)
+//   balked   a walker on the map whose walks were stopped by a step at the pixel it stands on five times, none stopped
+//            anywhere else between (balks: after round 8, N1, an elk set off for a point of its way it could not reach,
+//            stopped in the frame it set off, and did so over two hundred times on one spot, never walking at a check)
 //   overlap  two land animals drawn on top of each other (closer than half the narrower one's
 //            width across and two pixels deep) for two checks running, mother and young, twins, and a pair
 //            met head to head, and two that have just butted heads, excepted
@@ -28,6 +31,7 @@ export const CASES = ['map', 'crowd', 'forest', 'lakeside', 'larches', 'wall', '
 // is 469 frames, 7.5 s on the page's clock.
 export const MINUTE = 7500;
 const FRAMES = 469;
+const BALKS = 5;
 
 // page: a fresh Chromium page (the heap is read through its DevTools protocol), 960 by 600. origin: where the
 // game is served. ignore: messages an engine prints about itself, which are not the page's. Answers
@@ -61,7 +65,7 @@ export async function soak(page, origin, name, mins = 60, { ignore = [] } = {}) 
   await page.evaluate(() => { window.__frames = 0; const raf = window.requestAnimationFrame; window.requestAnimationFrame = cb => raf(t => { window.__frames++; cb(t); }); });
   await page.clock.runFor(500);
   const h0 = await heap(), sim0 = await page.evaluate(() => window.__api.now()), f0 = await page.evaluate(() => window.__frames);
-  let before = null, stuckOnce = new Set(), overOnce = new Set(), offOnce = new Set(), minutes = 0, most = 0, rules = 0;
+  let before = null, stuckOnce = new Set(), balked = new Set(), overOnce = new Set(), offOnce = new Set(), minutes = 0, most = 0, rules = 0;
   const note = (m, what) => { if (found.length < 40) found.push('minute ' + m + ': ' + what); };
   for (let m = 1; m <= +mins; m++) {
     await page.clock.runFor(MINUTE); minutes = m;
@@ -74,6 +78,7 @@ export async function soak(page, origin, name, mins = 60, { ignore = [] } = {}) 
     if (!same) { stuckOnce.clear(); overOnce.clear(); offOnce.clear(); }
     if (same) A.forEach((a, i) => { const b = before[i]; if (a.walker && a.st === 'walk' && b.st === 'walk' && a.x === b.x && a.y === b.y) stuck.add(i); });
     for (const i of stuck) if (stuckOnce.has(i)) note(m, A[i].k + ' walking without moving at ' + Math.round(A[i].x) + ', ' + Math.round(A[i].y));
+    A.forEach((a, i) => { const at = i + ':' + a.x + ',' + a.y; if (a.walker && a.balks >= BALKS && !balked.has(at)) { balked.add(at); note(m, a.k + ' stopped by a step ' + a.balks + ' times at ' + Math.round(a.x) + ', ' + Math.round(a.y)); } });
     A.forEach((a, i) => { if (a.col !== 'land') return; A.forEach((b, j) => { if (j <= i || b.col !== 'land' || a.mum === j || b.mum === i || (a.mum >= 0 && a.mum === b.mum) || a.with === j || (/:butt/.test(a.st) && /:butt/.test(b.st))) return;
       if (Math.abs(a.x - b.x) < Math.min(a.w, b.w) / 2 && Math.abs(a.y - b.y) < 2) over.add(i + ':' + j); }); });
     for (const k of over) if (overOnce.has(k)) { const [i, j] = k.split(':').map(Number); note(m, A[i].k + ' and ' + A[j].k + ' on top of each other at ' + Math.round(A[i].x) + ', ' + Math.round(A[i].y) + ' (' + (A[i].st || 'still') + ', ' + (A[j].st || 'still') + ')'); }

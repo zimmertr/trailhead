@@ -286,18 +286,23 @@ export function makeLife(W, STILL) {
   // The hen's four ducklings (round 8, L14; TJ: on every visit). Each paddles after the one in front of it, the
   // first after her, to a spot just behind whichever way that one faces, so they keep a line in her wake. They
   // cannot fly: while she is up they bunch on the water where they were and wait, and once she is down they
-  // paddle over and fall in behind her again. Drawn without a picture, a dark brown back and crown over a
-  // yellow face and breast, the dark edge only on the east side, as two poses: head up, and dabbling at the
-  // surface. Each is made for both ways it can face, so the shade stays on the east.
+  // paddle over and fall in behind her again. Redrawn after pictures (round 8, M8; design/art/R8-M8/): a mallard's
+  // young, not a yellow chick. The round head is nearly the size of the body, under a dark cap, with a yellow face
+  // and a dark line through the eye; the back is dark brown down to a stub of a tail, the breast yellow. Three
+  // poses: head up; head stretched forward as it paddles hard; and dabbling, head under and tail tipped up. Each of
+  // the four has the yellow spots on its back in its own places, so the brood is four birds and not one stamp. The
+  // dark edge is on the east side only; each is made for both ways it can face, so the shade stays on the east.
   const CHICK = (() => {
-    const A = { swim: ['....DD.', '...kYeB', '.DSdYY.', 'DddSyY.'], dab: ['.......', 'D......', 'DSdDd..', 'dddSYeB'] };
-    const P = { D: R.wood[1], d: R.wood[2], S: R.yellow[0], Y: R.yellow[1], y: R.yellow[0], k: R.wood[1], e: INK, B: R.fur[1] };
-    const make = (rows, west) => { const w = rows[0].length, h = rows.length, bm = new BM(w + 1, h); bm.ox = 3; bm.oy = h - 1;
-      rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P[ch]) bm.set(west ? w - 1 - x : x, y, P[ch]); }));
-      // The shaded side: the pixel east of each row's last.
-      for (let y = 0; y < h; y++) for (let x = w - 1; x >= 0; x--) if (bm.get(x, y)) { bm.set(x + 1, y, INK); break; }
+    const A = { swim: ['...KKK.', '..dkeYB', 'DdDdYY.', '.DDDSy.'], low: ['.......', '..dKKK.', 'DdDkeYB', '.DDDSY.'], dab: ['.k.....', '.KdDd..', '..DDDd.', '...DDSy'] };
+    const P = { K: R.wood[1], k: R.wood[0], D: R.wood[1], d: R.wood[2], S: R.yellow[0], Y: R.yellow[1], y: R.yellow[0], e: INK, B: R.fur[1] };
+    // Where each one's back spots are (x, row), on the back's brown in every pose.
+    const SPOT = [[[1, 3]], [[2, 2]], [[1, 2], [3, 3]], []];
+    const make = (rows, west, k) => { const w = rows[0].length, h = rows.length, bm = new BM(w + 1, h); bm.ox = 3; bm.oy = h - 1;
+      rows.forEach((r, y) => [...r].forEach((ch, x) => { const c = SPOT[k].some(s => s[0] === x && s[1] === y) && (ch === 'D' || ch === 'd') ? R.yellow[0] : P[ch]; if (c) bm.set(west ? w - 1 - x : x, y, c); }));
+      // The shaded side: the pixel east of each row's last, but not past the bill, which would make it twice as long.
+      for (let y = 0; y < h; y++) for (let x = w - 1; x >= 0; x--) if (bm.get(x, y)) { if (bm.get(x, y) !== P.B) bm.set(x + 1, y, INK); break; }
       return bm; };
-    return { swim: [make(A.swim, true), make(A.swim, false)], dab: [make(A.dab, true), make(A.dab, false)] };
+    return [0, 1, 2, 3].map(k => ({ swim: [make(A.swim, true, k), make(A.swim, false, k)], low: [make(A.low, true, k), make(A.low, false, k)], dab: [make(A.dab, true, k), make(A.dab, false, k)] }));
   })();
   // How far behind her each one's place is, along the way she faces: the first clears her tail, and the spacing
   // is not even. NUDGE: a row up or down, so the line is not ruled. Where the line meets the shore it coils (BEND):
@@ -365,8 +370,8 @@ export function makeLife(W, STILL) {
       // Its reflection, and a wake when it paddles: a short V behind it that flickers.
       for (let i = -3; i <= 3; i++) wetSet(scr, ox, oy, X + i, Y + 1, R.water[1]);
       if (c.moving) { const b = -c.dir, f = (Math.floor(t * 4) + c.k) & 1; wetSet(scr, ox, oy, X + b * (5 + f), Y + 1, f ? Wc : R.water[4]); wetSet(scr, ox, oy, X + b * (6 - f), Y - 1, f ? R.water[4] : Wc); wetSet(scr, ox, oy, X + b * 7, Y + 2, R.water[4]); }
-      // Stopped, it dabbles at the surface now and then, each in its own time.
-      const dab = !c.moving && frac(t * 0.37 + c.k * 0.29) < 0.3, P = dab ? CHICK.dab : CHICK.swim;
+      // Stopped, it dabbles now and then, each in its own time; paddling, its head goes forward with the strokes.
+      const dab = !c.moving && frac(t * 0.37 + c.k * 0.29) < 0.3, low = c.moving && frac(t * 1.7 + c.k * 0.41) < 0.4, F = CHICK[c.k], P = dab ? F.dab : low ? F.low : F.swim;
       scr.put(P[c.dir < 0 ? 0 : 1], sx, sy, false);
     }
   }

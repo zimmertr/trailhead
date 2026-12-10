@@ -64,6 +64,7 @@ const top = page.slice(0, body).replace(/<title>[^<]*<\/title>/, `<title>${title
 // hidden while the game runs, which builds it afresh when it opens; noscript.css shows it when there is no script.
 const empty = '<main id="plain" tabindex="-1" hidden></main>'
 if (!page.includes(empty)) throw new Error(`www/index.html has no ${empty} to write the page of text into`)
-const text = plainPage(html, { draft: grab(/<p class="draft" id="card-draft">([^<]*)<\/p>/, 'draft mark on its card') }).join('')
+// A release is given by its date, not by how long ago it was: this page is served until the next build (page.js).
+const text = plainPage(html, { draft: grab(/<p class="draft" id="card-draft">([^<]*)<\/p>/, 'draft mark on its card'), when: day => day }).join('')
 writeFileSync(join(dist, 'index.html'), `${head}\n${top}</head>\n<body>\n${page.slice(body).replace(empty, () => empty.replace('></main>', `>${text}</main>`))}</body>\n</html>\n`)
 writeFileSync(join(dist, 'third-party-licenses.txt'), readFileSync(join(www, 'fonts', 'LICENSE.txt')))

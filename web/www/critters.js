@@ -232,6 +232,10 @@ export function makeCritters(W, opts = {}) {
   // of a pixel between two samples, so now and then one was drawn for a frame on a cliff's edge or a bank.
   // False means it did not move, and the caller stops it where it is.
   const step = (a, nx, ny) => { const X = Math.round(nx), Y = Math.round(ny); if ((X !== a.x || Y !== a.y) && !col.canBe('land', X, Y, 0) && col.canBe('land', a.x, a.y, 0)) return false; a.fx = nx; a.fy = ny; a.x = X; a.y = Y; return true; };
+  // How often its walks have been stopped by a step at one pixel, none stopped anywhere else between (balks), for the
+  // soak (after round 8, N1: an elk that set off for a point it could not reach stopped in the frame it set off, over
+  // two hundred times on one spot).
+  const balked = a => { const at = a.x + ',' + a.y; a.balks = a.balkAt === at ? a.balks + 1 : 1; a.balkAt = at; };
 
   // ---- the animals that graze and wander ----------------------------------------------------
   // Round 8, D2: each also has the drawings of its acts (ACTS, below), a list to each act.
@@ -427,6 +431,23 @@ export function makeCritters(W, opts = {}) {
       const at = goal(cx, cy); if (at) { const pts = []; for (let k = c; k !== -1; k = prev.get(k)) pts.push(mid(k)); pts.reverse(); pts.push(at); return pts; }
       for (const [dx, dy] of N8) { const nx = cx + dx * CELL, ny = cy + dy * CELL, n = c + dx + dy * GW; if (nx < 8 || ny < 8 || nx >= NW - 8 || ny >= NH - 8 || prev.has(n) || Math.hypot(nx - x0, (ny - y0) / 0.6) > reach || !pass(nx, ny) || !way(pass, cx, cy, nx, ny)) continue; prev.set(n, c); q.push(n); } }
     return null; };
+  // The way starts at the middle of the cell its home is in, but the animal stands anywhere about its home when the hour
+  // sends it off, and a walk can end short of the way (a step it may not take, a bugle, another in the way). So when it
+  // can walk straight to none of the next points of its way, it works back onto it pixel by pixel: the nearest ground
+  // it can stand on, a few steps round whatever is between, from which one of them can be walked to, and the straight
+  // legs there go in front of the way. False when there is none near (after round 8, N1: an elk headed for a point of
+  // its way behind a rock or a bank it could not see past, was stopped at the edge at once, and did the same at every
+  // change of the hour for a whole game hour). It looks only at points within 48 pixels, and asks the ground at most
+  // 8,000 times (about four milliseconds): an animal with nothing in reach works round as one that lags does.
+  const wayOn = a => { const P = a.path.slice(0, 9), X = Math.round(a.fx), Y = Math.round(a.fy), prev = new Map([[Y * NW + X, -1]]), q = [Y * NW + X];
+    let left = 8000; const ok = (x, y) => left-- > 0 && pass(x, y), near = P.map(p => Math.hypot(p[0] - X, p[1] - Y) < 48);
+    for (let h = 0; h < q.length && h < 400 && left > 0; h++) { const c = q[h], x = c % NW, y = (c - x) / NW;
+      let j = P.length - 1; while (j >= 0 && !(near[j] && way(ok, x, y, P[j][0], P[j][1]))) j--;
+      if (j >= 0) { const pts = []; for (let k = c; k !== -1; k = prev.get(k)) pts.push([k % NW, Math.floor(k / NW)]); pts.reverse();
+        const legs = []; let lx = a.fx, ly = a.fy; for (let i = 0; i < pts.length;) { let m = pts.length - 1; while (m > i && !way(pass, lx, ly, pts[m][0], pts[m][1])) m--; legs.push(pts[m]); [lx, ly] = pts[m]; i = m + 1; }
+        a.path = [...legs, ...a.path.slice(j)]; return true; }
+      for (const [dx, dy] of N8) { const nx = x + dx, ny = y + dy, n = ny * NW + nx; if (prev.has(n) || Math.abs(nx - X) > 24 || Math.abs(ny - Y) > 16 || !ok(nx, ny)) continue; prev.set(n, c); q.push(n); } }
+    return false; };
   const nearWater = (x, y) => { for (let j = 0; j < 8; j++) if (wetG(x + Math.cos(j / 8 * TAU) * 13, y + Math.sin(j / 8 * TAU) * 8)) return true; return false; };
   // Ground of its own in a cell: its country is asked pixel by pixel (a flower in the turf is not grass), so
   // a few spots of the cell are tried. The spot, or null.
@@ -524,13 +545,16 @@ export function makeCritters(W, opts = {}) {
     if (name === 'graze') { a.st = 'graze'; a.until = t + 5 + rand() * 6; return true; }
     if (name === 'look' || name === 'bark') { lookUp(a, t, 3.5); return true; }
     if (name === 'hop') { a.spring = t; lookUp(a, t, 2); return true; }
-    if (name === 'trot') { a.fast = t + 3; a.bound = a.critter === 'goat' || a.critter === 'sheep'; return (from && flee(a, from[0], from[1], 14, 28)) || stroll(a); }
+    if (name === 'trot') { a.fast = t + 3; a.bound = a.critter === 'goat' || a.critter === 'sheep'; return (from && flee(a, from[0], from[1], 14, 28)) || stroll(a) || (!!from && ringWay(a)); }
     if (name === 'rub') return toTrunk(a);
     if (name === 'dip') return toWater(a);
     if (ACTS[name].pair) return meet(a, name, t);
-    if (name === 'bugle') { for (const b of items) if (b.critter === 'elk' && b !== a && b.st !== 'act') lookUp(b, t, 4); a.bugle = t;
+    if (name === 'bugle') { a.bugle = t;
       // A second bull answers from off the map, a moment after he has done (round 8, H4).
-      a.answerAt = t + 3.2 + rand() * 1.4; }
+      a.answerAt = t + 3.2 + rand() * 1.4;
+      // The herd looks up and listens until it comes. A look of four seconds ended before an answer that came later,
+      // and by then every one of them could be bedded down or walking off, with none to hear it (after round 8, CI).
+      for (const b of items) if (b.critter === 'elk' && b !== a && b.st !== 'act') lookUp(b, t, Math.max(4, a.answerAt - t + 0.5)); }
     if (name === 'upright') for (const c of items.filter(c => c.mum === a && c.cub && c.st !== 'climb')) { const T = trunkFor(c, 44); if (T) { c.trunk = T; c.tx = T.x; c.ty = T.y + 1; c.goal = 'trunk'; c.st = 'walk'; c.hop = c.lift = 0; } }
     act(a, name, t); return true; };
   // A few steps to the nearest spot clear of the others, by a straight way it may walk: a step forward or back in
@@ -572,6 +596,8 @@ export function makeCritters(W, opts = {}) {
     // Where she rubbed, for her cubs to try after her (H2): the trunk, and which side of it she stood.
     if (a.sow && a.st === 'act' && a.act === 'rub' && a.lean) a.rubbed = { x: a.lean[0] + a.lean[2] * (a.lean[3] + 8), y: a.lean[1] - 1, s: -a.lean[2], t };
     const b = a.with; a.with = null; a.lead = false; if (b) { b.with = null; b.lead = false; } a.push = 0; a.hop = 0; a.st = 'look'; a.until = t + 1 + rand() * 2; a.bm = a.f.look;
+    // A bull that has bugled listens for the answer before he does anything else (after round 8, CI).
+    if (a.answerAt != null) a.until = Math.max(a.until, a.answerAt + 0.5);
     // Two that have butted heads back off from each other once it is over, so they do not graze and lie down
     // head to head for minutes after (round 8, I6).
     if (b && b.walker) for (const [p, q] of [[a, b], [b, a]]) { const s = p.fx >= q.fx ? 1 : -1, w = p.bm ? p.bm.w : 10; for (const d of [0.6, 0.9, 1.2]) { const x = p.fx + s * w * d, y = p.fy; if (land(x, y) && free(p, x, y) && landWay(p.fx, p.fy, x, y)) { p.tx = x; p.ty = y; p.st = 'walk'; p.goal = null; break; } } } };
@@ -588,7 +614,7 @@ export function makeCritters(W, opts = {}) {
       // It walks the straight line it looked along before it set off (way), slower up and down the
       // picture than across it. Until round 8 (D1) only its speed up and down was cut, which bent the line,
       // and a bent line could cross ground the straight one did not: a sheep stepped off its bench's edge.
-      else { const fast = a.fast > t, s = Math.min(d, a.v * (fast ? (a.bound ? 4 : 2.6) : 1) * dt / Math.hypot(dx / d, dy / d / 0.7)); if (!step(a, a.fx + dx / d * s, a.fy + dy / d * s)) { endAct(a, t); a.goal = null; return; } if (Math.abs(dx) > 0.5) a.flip = (dx > 0 ? 1 : -1) !== a.faces; if (fast && a.bound) a.hop = Math.round(4 * Math.abs(Math.sin(t * 9))); }
+      else { const fast = a.fast > t, s = Math.min(d, a.v * (fast ? (a.bound ? 4 : 2.6) : 1) * dt / Math.hypot(dx / d, dy / d / 0.7)); if (!step(a, a.fx + dx / d * s, a.fy + dy / d * s)) { balked(a); endAct(a, t); a.goal = null; return; } if (Math.abs(dx) > 0.5) a.flip = (dx > 0 ? 1 : -1) !== a.faces; if (fast && a.bound) a.hop = Math.round(4 * Math.abs(Math.sin(t * 9))); }
       a.bm = a.f.walk[Math.floor(t * (a.fast > t ? 9 : 4.5) + a.hx) & 1];
       if (Math.abs(a.ty - a.fy) < 0.6 && Math.abs(dx) < 0.6) arrive(a, t);
       return;
@@ -613,9 +639,13 @@ export function makeCritters(W, opts = {}) {
     if (roll < (a.roam || 0.25)) {
       // A kid keeps near its mother, or near where she is walking to; everyone else keeps near home.
       const far = a.mum && a.mum.st === 'walk', cx = a.mum ? (far ? a.mum.tx : a.mum.x) : a.hx, cy = a.mum ? (far ? a.mum.ty : a.mum.y) + 5 : a.hy;
-      // On its way to a home that moved with the hour (H1): the next point of the way it was given, or one
-      // further along that it can walk straight to, so it does not turn at every cell.
-      if (a.homing && a.path && a.path.length) { let k = 0; while (k + 1 < a.path.length && k < 8 && way(pass, a.fx, a.fy, a.path[k + 1][0], a.path[k + 1][1])) k++; [a.tx, a.ty] = a.path[k]; a.path.splice(0, k + 1); a.st = 'walk'; return; }
+      // On its way to a home that moved with the hour (H1): the furthest of the next nine points of the way it was
+      // given that it can walk straight to, so it does not turn at every cell. Never one it cannot (after round 8,
+      // N1: the next point was taken unlooked, and it walked into whatever stood between); for none, it works back
+      // onto its way (wayOn), and failing that it works round as one that lags does, below.
+      if (a.homing && a.path && a.path.length) { const seen = () => { let k = Math.min(8, a.path.length - 1); while (k >= 0 && !way(pass, a.fx, a.fy, a.path[k][0], a.path[k][1])) k--; return k; };
+        let k = seen(); if (k < 0 && wayOn(a)) k = seen();
+        if (k >= 0) { [a.tx, a.ty] = a.path[k]; a.path.splice(0, k + 1); a.st = 'walk'; return; } }
       for (let k = 0; k < 10; k++) {
         const [tx, ty] = spotNear(a, cx, cy);
         if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return; }
@@ -1223,18 +1253,21 @@ export function makeCritters(W, opts = {}) {
     // A small blow, now and then, as it comes up.
     if (q < 0.4 && hash(Math.floor(s / 2.3), 5, 6302) < 0.3) for (let j = 0; j < Math.round(2 + 3 * q / 0.4); j++) if (q < 0.25 || (j + Math.floor(t * 8)) % 2) scr.set(x + 2, y - 2 - j, R.white[1]);
   }
-  // Its back (drawn without a picture): as a grown one's (orcaBack) at about three fifths the length and two
-  // thirds the height, with a small curved fin. A young orca's white is peach, so the eye patch at the head and
+  // Its back, redrawn after pictures (round 8, M9; design/art/R8-M9/): as a grown one's (orcaBack) at about three
+  // fifths the length and two thirds the height. Its fin is half the height of a cow's and more hooked: two wide at
+  // the root, lit on its west edge, its tip swept back over the saddle. The saddle just behind the fin is paler
+  // than a grown one's, all in its lightest grey. A young orca's white is peach, so the eye patch at the head and
   // the flank patch low behind the fin are the skin ramp's palest steps.
   function calfBack(scr, x, y, h, t) {
     const N = R.navy, top = dx => Math.round(h * 2.4 * (1 - (dx / 5.6) ** 2));
     for (let dx = -5; dx <= 5; dx++) { const tp = top(dx); for (let j = 1; j <= tp; j++) {
       let c = j === tp ? (dx < 1 ? N[2] : INK) : N[0];
+      if (h > 0.55 && (dx === -1 || dx === -2) && j === tp && tp > 1) c = R.rock[4];
       if (h > 0.6 && (dx === 3 || dx === 4) && j === 1) c = R.skin[2];
       if (h > 0.7 && (dx === -2 || dx === -3) && j === 1) c = R.skin[1];
       scr.set(x + dx, y - j, c); } }
     const fh = Math.round(3 * h), base = y - top(0);
-    for (let j = 1; j <= fh; j++) scr.set(x - (j === fh && fh > 2 ? 1 : 0), base - j, j === fh ? INK : N[1]);
+    for (let j = 1; j <= fh; j++) { const lean = j === 3 ? -1 : 0; scr.set(x + lean, base - j, j === 1 && fh > 1 ? N[2] : INK); if (j === 1 && fh > 1) scr.set(x + 1, base - j, INK); }
     const beat = Math.floor(t * 6);
     for (let dx = -7; dx <= 7; dx++) if (Math.abs(dx) > 4 - h * 2 && hash(dx, beat + 41, 6303) < 0.5) scr.set(x + dx, y, R.white[1]);
   }
@@ -1377,13 +1410,17 @@ export function makeCritters(W, opts = {}) {
     for (const h of out) [h.sIn, h.sOut] = when(h.pool ? Math.max(WADE, h.cs + 11) : WADE);
     for (const h of out) { h.x = Math.round(h.spots.reduce((a, p) => a + p[0], 0) / h.spots.length); h.y = Math.round(h.spots.reduce((a, p) => a + p[1], 0) / h.spots.length); h.birds = []; }
     return out; })();
-  // Drawn without pictures, lit from the upper left. A sandpiper, 6 by 4: a grey-brown back, a white breast, a short
-  // black bill and dark legs; and pecking, its head down to the sand. An oystercatcher, 10 by 5: black, a long
-  // orange bill, a red eye and pink legs; and probing, its bill in the sand. Each faces east and is turned to go west.
+  // Lit from the upper left, and redrawn after pictures in round 8 (M7): each bird is made by the parts that make it
+  // that bird. A sandpiper, 6 by 4: low and level, a grey-brown back over a white belly, and a long thin dark bill
+  // angled down; pecking, its head down and the bill's tip on the sand. An oystercatcher, 10 by 5: black head, breast
+  // and back over a white belly, a red eye, a long straight orange bill and long pink legs; probing, the bill down into
+  // the sand. Each has a running frame with its legs apart, so it steps as it goes. Each faces east and is turned
+  // to go west.
   const WADERS = (() => { const P = { g: R.ash[2], G: R.ash[1], w: R.white[1], b: INK, l: R.fur[1], K: R.fur[0], k: R.fur[2], e: R.red[1], O: R.blaze[2], o: R.blaze[1], p: R.pink[1] };
     const bm = (rows, oy) => { const b = new BM(rows[0].length, rows.length); b.ox = rows[0].length >> 1; b.oy = oy; rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P[ch]) b.set(x, y, P[ch]); })); return b; };
-    return { sand: { stand: bm(['...gg.', 'gGGgwb', '.Gwww.', '..l.l.'], 3), peck: bm(['......', 'gGgg..', '.GwwGg', '..l..b'], 3) },
-      oyster: { stand: bm(['.....kk...', '.....KeOOo', 'kkKKKKK...', '.KKKKK....', '..p.p.....'], 4), peck: bm(['..........', 'kkkkK.....', '.KKKKKKk..', '.KKKKKKKeO', '..p.p....o'], 4) } }; })();
+    return { sand: { stand: bm(['..gg..', 'GGggb.', '.www.b', '..l.l.'], 3), peck: bm(['......', 'Gggg..', '.wwwg.', '..l.lb'], 3), run: bm(['..gg..', 'GGggb.', '.www.b', '.l..l.'], 3) },
+      oyster: { stand: bm(['......kk..', 'kkkkkKKeOO', '.KwwwwwK..', '..p..p....', '..p..p....'], 4), peck: bm(['..........', 'kkkkkk....', '.KwwwwKKe.', '..p..p..O.', '..p..p...o'], 4),
+        run: bm(['......kk..', 'kkkkkKKeOO', '.KwwwwwK..', '..p..p....', '.p....p...'], 4) } }; })();
   // Who lives where this visit: each home has its birds on some visits, by the visit's dice, and always at least one
   // home; homes=0 puts them on every home.
   const flock = h => { if (h.birds.length) return; const n = h.pool ? 2 : Math.min(h.spots.length - 2, 5 + Math.floor(hash(h.x, h.y, 6401) * 3));
@@ -1406,7 +1443,7 @@ export function makeCritters(W, opts = {}) {
         const qi = (s - h.sIn - b.late) / WING, qo = (s - h.sOut - b.late) / WING, F = b.f;
         if (qi < 0 || qo >= 1) continue;
         // In from the sea and down onto its spot, or up and away to the west.
-        if (qi < 1 || qo >= 0) { const q = qi < 1 ? 1 - qi : qo, e = q * q, x = Math.round(b.x - 56 * e) - ox, y = Math.round(b.y - 6 * e - 30 * e) - oy; waderFlying(scr, x, y, b.kind, t + b.k * 0.3); continue; }
+        if (qi < 1 || qo >= 0) { const q = qi < 1 ? 1 - qi : qo, e = q * q, x = Math.round(b.x - 56 * e) - ox, y = Math.round(b.y - 6 * e - 30 * e) - oy; waderFlying(scr, x, y, b.kind, t + b.k * 0.3, qi < 1 ? 1 : -1); continue; }
         if (b.st === 'run') { const dx = b.tx - b.x, dy = b.ty - b.y, far = Math.hypot(dx, dy), v = Math.min(far, (b.kind === 'sand' ? 14 : 4) * dt), nx = b.x + dx / (far || 1) * v, ny = b.y + dy / (far || 1) * v;
           if (far < 0.5) { b.st = 'peck'; b.until = t + (b.kind === 'sand' ? 0.5 + wrand() : 1 + 2 * wrand()); }
           else if (col.canBe('wader', nx, ny, t, 1) && clearOf(h, b, nx, ny)) { b.x = nx; b.y = ny; if (Math.abs(dx) > 0.3) b.dir = dx < 0 ? -1 : 1; } else { b.st = 'peck'; b.until = t + 0.3; } }
@@ -1414,16 +1451,19 @@ export function makeCritters(W, opts = {}) {
         // A sandpiper's bill goes down and up as it feeds; an oystercatcher's stays in the sand a while.
         const down = b.st !== 'run' && (b.kind === 'sand' ? frac(t * 2.2 + b.k * 0.37) < 0.5 : frac(t * 0.6 + b.k * 0.5) < 0.6);
         const walk = b.st === 'run' && (Math.floor(t * (b.kind === 'sand' ? 14 : 6)) & 1);
-        scr.put(down ? F.peck : F.stand, Math.round(b.x) - ox, Math.round(b.y) - oy - (walk ? 1 : 0), b.dir < 0);
+        scr.put(down ? F.peck : walk ? F.run : F.stand, Math.round(b.x) - ox, Math.round(b.y) - oy, b.dir < 0);
       }
     }
   }
   // In the air: wings out to each side, up on one beat and down on the next. A sandpiper's grey with the white bar
-  // along them, an oystercatcher's black with its white bar.
-  function waderFlying(scr, x, y, kind, t) {
-    const up = Math.floor(t * 9) & 1, span = kind === 'sand' ? 3 : 5, dark = kind === 'sand' ? R.ash[2] : R.fur[0];
+  // along them, an oystercatcher's black with its white bar. Since round 8 (M7) both show a white belly and their
+  // bill ahead in the way they fly (dir 1 east, -1 west): the sandpiper's dark, the oystercatcher's long and orange.
+  // A side view with one wing over the back read as a dart at this size, so the wings stay spread.
+  function waderFlying(scr, x, y, kind, t, dir = 1) {
+    const up = Math.floor(t * 9) & 1, sand = kind === 'sand', span = sand ? 3 : 5, dark = sand ? R.ash[2] : R.fur[0];
     for (let i = -span; i <= span; i++) { const d = Math.abs(i), wy = y + (d < 2 ? 0 : up ? -1 - (d > span - 1 ? 1 : 0) : 1); scr.set(x + i, wy, d === 2 || d === 3 ? R.white[1] : dark); }
-    scr.set(x, y + 1, kind === 'sand' ? R.white[1] : dark); scr.set(x + 1, y, dark);
+    scr.set(x, y + 1, R.white[1]);
+    if (sand) scr.set(x + 2 * dir, y, INK); else { scr.set(x + 2 * dir, y, R.blaze[2]); scr.set(x + 3 * dir, y, R.blaze[2]); }
   }
   // Spawn (the debug panel): birds on that home, or on every home that has none, and if the water is in, the tide
   // moved on to just after they have come down on the channels (at the pools of the farther stack a little later).
@@ -1458,13 +1498,20 @@ export function makeCritters(W, opts = {}) {
   const FLANE = [ferryLane(0), ferryLane(EBB)];
   const shipPt = (s, t) => { const p = coursePt(s), k = clamp(s, 0, 1) * NF, k0 = Math.min(NF - 1, Math.floor(k)), f = k - k0, e = ebbAt(t) / EBB;
     const d = lerp(lerp(FLANE[0][k0], FLANE[0][k0 + 1], f), lerp(FLANE[1][k0], FLANE[1][k0 + 1], f), e); return [p[0] + OUT[0] * d, p[1] + OUT[1] * d]; };
-  // Plankton sparkle (round 8, L4): at Dusk the sea gives off its own light where it is stirred, as it does on
-  // summer nights. Now and then a pixel of the wash on the beach or of the ferry's wake lights blue-green in the
-  // foxfire's colours and goes out a fifth of a second later, the wake's churn more often than the wash. By Day,
-  // and until the light has turned, it is null and nothing changes. The jellies stay as they are.
+  // Plankton sparkle (round 8, L4; redrawn in M12 after pictures): at Dusk the sea gives off its own light where it is
+  // stirred, as it does on summer nights. The edge of the wash, where it runs up the sand, is one line of the foxfire's
+  // pale light, and behind it short dashes of its blue-green light up the water, many near the line and fewer out to
+  // a few pixels past the wash (the wash, below). In the ferry's wake they light most often just astern and fade
+  // behind (drawWake). Each row of the water is cut into cells four pixels long; a cell glows now and then (rate, the
+  // share of cells), as a dash two or three pixels long at a place of its own in it, for about half a second, bright
+  // in the middle of that and dim at its start and end, then goes out, and when it comes back it is a pixel or so from
+  // where it was. By Day, and until the light has turned, it is null and nothing changes. The jellies stay as they are.
   // SEAFX counts what each drew in the last frame, for the browser suite.
   const SEAFX = { sparks: 0, chan: 0 }; if (typeof window !== 'undefined') window.__sea = SEAFX;
-  const sparkle = rate => part === 'dusk' ? (wx, wy, t) => { const h = hash(wx, wy, Math.floor(t * 5 + 7 * hash(wx, wy, 6301))); if (h >= rate) return 0; SEAFX.sparks++; return R.foxfire[h < rate * 0.25 ? 1 : 0]; } : null;
+  const sparkle = () => part === 'dusk' ? (wx, wy, t, rate) => {
+    const cx = wx >> 2, p = t * 1.8 + 3 * hash(cx, wy, 6301), n = Math.floor(p), f = p - n; if (hash(cx, wy, n) >= rate * 1.6) return 0;
+    const at = Math.floor(3 * hash(cx, wy, 6304) + hash(cx, wy, n + 7) * 1.6), len = 2 + (hash(cx, n, 6305) < 0.4 ? 1 : 0), i = (wx & 3) - at; if (i < 0 || i >= len) return 0;
+    SEAFX.sparks++; return R.foxfire[f > 0.25 && f < 0.75 && i < 2 ? 1 : 0]; } : null;
   // The rivers run on across the bared sand (round 8, L6): flecks go down the channel toward the sea, along the
   // tide's own measure of how far out a spot lies (k), each band of it lit at a few spots that change from band
   // to band, so they never line up across the channel.
@@ -1477,14 +1524,17 @@ export function makeCritters(W, opts = {}) {
     const dot = (wx, wy, c) => { if (wx >= 0 && wy < NH) scr.set(wx - ox, wy - oy, c); };
     // The wake. Each bit of foam stays where the boat left it and only fades: two lines open out from
     // the bow and break into dashes, and the water churned up astern trails off between them.
-    const here = s * FLEN, white = R.white[1], sp = sparkle(0.08);
+    const here = s * FLEN, white = R.white[1], sp = sparkle();
+    // A bit of the wake that glows lights the water a pixel on along the row as well, so it shows as a short dash as in the wash.
+    // The younger the foam (age, 0 at the stern), the more of it glows.
+    const glow = (x, y, age) => { const g = sp && sp(x, y, t, 0.2 * (1 - age)); if (!g) return false; dot(x, y, g); dot(x + 1, y, R.foxfire[0]); return true; };
     for (let n = 0; n < 240; n++) {
       const k = n / 2, c = here + dir * (19 - k), [qx, qy] = shipPt(c / FLEN, t);   // k: how far astern of the bow's tip
       if (k >= 5) {
         const age = (k - 5) / 115, wide = 5.6 + (k - 5) * 0.24, cell = Math.floor(c / 5);
         if (frac(c / 5) < 1 - age * 0.75) for (const side of [-1, 1]) {
           if (hash(cell, side, 71) < age * 1.15 - 0.2) continue;
-          { const x = Math.round(qx + side * 0.56 * wide), y = Math.round(qy - side * 0.83 * wide); dot(x, y, (sp && sp(x, y, t)) || (age < 0.3 ? white : age < 0.65 ? R.sea[5] : R.sea[4])); }
+          { const x = Math.round(qx + side * 0.56 * wide), y = Math.round(qy - side * 0.83 * wide); glow(x, y, age) || dot(x, y, age < 0.3 ? white : age < 0.65 ? R.sea[5] : R.sea[4]); }
         }
       }
       if (k > 36 && k < 104) {
@@ -1492,7 +1542,7 @@ export function makeCritters(W, opts = {}) {
         for (let off = -half; off <= half; off += 0.5) {
           if (age > 0.18 && hash(Math.floor(c / 3), Math.round(off), 72) < age * 1.2 - 0.1) continue;
           const x = Math.round(qx + 0.56 * off), y = Math.round(qy - 0.83 * off);
-          dot(x, y, (sp && sp(x, y, t)) || (age < 0.3 ? ((x + y) & 1 ? white : R.sea[5]) : age < 0.62 ? R.sea[5] : R.sea[4]));
+          glow(x, y, age) || dot(x, y, age < 0.3 ? ((x + y) & 1 ? white : R.sea[5]) : age < 0.62 ? R.sea[5] : R.sea[4]);
         }
       }
     }
@@ -1620,6 +1670,10 @@ export function makeCritters(W, opts = {}) {
     if (a.critter === 'squirrel') return a.f === sq[1] ? N.chipmunk : N.squirrel;
     return N[a.critter] || a.critter; };
   // A walker heads off away from the click, on ground it may cross, to a spot in its own country.
+  // A clicked walker whose dice found it no way (the 22 tries of flee and stroll can all miss where its country is
+  // tight: one click in fifty for an elk cow under the firs) tries the spots on three rings round it in turn, so a
+  // trot is passed over only where there is nowhere to go.
+  const ringWay = a => { for (let k = 0; k < 36; k++) { const n = (k / 12) | 0, an = k * 0.5236 + n * 0.26, rr = [14, 22, 8][n], tx = a.fx + Math.cos(an) * rr, ty = a.fy + Math.sin(an) * rr * 0.6; if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return true; } } return false; };
   const flee = (a, px, py, d0, d1) => { for (let k = 0; k < 12; k++) { const an = Math.atan2(a.fy - py, a.fx - px) + (rand() - 0.5) * 1.6, rr = d0 + rand() * (d1 - d0), tx = a.fx + Math.cos(an) * rr, ty = a.fy + Math.sin(an) * rr * 0.6; if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return true; } } return false; };
   const lookUp = (a, t, s) => { a.st = 'look'; a.until = t + s; a.bm = a.f.look; };
   // What each kind says when a click sets it to something that has no sound of its own: grown, and young.
@@ -1833,7 +1887,7 @@ export function makeCritters(W, opts = {}) {
       if (xa >= xb || ya >= yb) return;
       const shift = Math.floor(t * 46) % 240, far = R.sea[4], nearC = R.sea[5], white = R.white[1], tw = t * 4.6, ebb = ebbAt(t), CS = SEA.cs, sea4 = R.sea[4], sand0 = R.sand[0], sand1 = R.sand[1], wat3 = R.water[3], wat4 = R.water[4];
       const PH = SEA.ph, GATE = SEA.gate;
-      const sp = sparkle(0.03);
+      const sp = sparkle(), line = R.foxfire[1], near = d => 0.32 * Math.max(0, 1 - d / 10);
       const flow = t * 6, wat5 = R.water[5]; SEAFX.sparks = SEAFX.chan = 0;
       for (let wy = ya; wy < yb; wy++) {
         const r = wy - SEA.y0, row = r * SEA.w, irow = (wy - oy) * VW - ox, { runs, glints } = seaRow(r);
@@ -1845,14 +1899,17 @@ export function makeCritters(W, opts = {}) {
         for (let wx = x0; wx < x1; wx++, j++, i++) {
           const k = CS[j], cs = k ? k - 4 - ebb : 99;
           // Bared by the tide: wet sand, shining just above the water, ripple-marked higher up.
-          if (k >= 4 && cs < 0) { const f = FILM[j], c = CHAN[j]; fb[i] = c === 2 ? (chanFleck(k, wx, wy, flow) ? wat5 : (wx + 2 * wy) % 5 < 2 ? wat4 : wat3) : c === 1 || cs > -3 || (f & 15) > ((wx * 3 + wy * 5) & 7) ? ((wx + wy) & 1 ? sea4 : sand0) : f & 16 ? sand1 : sand0; if (cs > -4) { const w = up0(wx, wy, tw); if (cs > -w && (cs < -w + 1.3 || ((wx + wy) & 1))) fb[i] = (sp && sp(wx, wy, t)) || white; } continue; }
+          if (k >= 4 && cs < 0) { const f = FILM[j], c = CHAN[j]; fb[i] = c === 2 ? (chanFleck(k, wx, wy, flow) ? wat5 : (wx + 2 * wy) % 5 < 2 ? wat4 : wat3) : c === 1 || cs > -3 || (f & 15) > ((wx * 3 + wy * 5) & 7) ? ((wx + wy) & 1 ? sea4 : sand0) : f & 16 ? sand1 : sand0; if (cs > -4) { const w = up0(wx, wy, tw); if (cs > -w) { const d = cs + w, g = sp && (d < 1 ? line : sp(wx, wy, t, near(d))); if (g) { fb[i] = g; if (d < 1) SEAFX.sparks++; } else if (cs < -w + 1.3 || ((wx + wy) & 1)) fb[i] = white; } } continue; }
           const gt = SEA.gate[j];
           if (gt && cs >= 8) { let p = SEA.ph[j] + shift; if (p >= 240) p -= 240; if (p < 22) fb[i] = gt === 2 ? nearC : far; continue; }
           if (!k || cs >= 8) continue;
           // A swell that reaches the beach runs up it and drains back, so the wash keeps time with the waves.
           const u = frac((7 * Math.sin(wx / 37 + wy / 61) + tw) / 24), surge = u < 0.2 ? u / 0.2 : 1 - (u - 0.2) / 0.8;
           const lace = 1.4 * Math.sin(wx / 7 + wy / 9), up = 0.4 + 3.2 * surge + lace * 0.5, out = 1.6 + 2.4 * surge + lace;
-          if (cs > -up && cs < out && (cs < -up + 1.3 || cs > out - 1.2 || ((wx + wy) & 1))) fb[i] = (sp && sp(wx, wy, t)) || white;
+          // At Dusk its edge on the sand is the glow's line, and the glow's dashes go on a few pixels out past it.
+          const d = cs + up;
+          if (cs > -up && cs < out) { const g = sp && (d < 1 ? line : sp(wx, wy, t, near(d))); if (g) { fb[i] = g; if (d < 1) SEAFX.sparks++; } else if (cs < -up + 1.3 || cs > out - 1.2 || ((wx + wy) & 1)) fb[i] = white; }
+          else if (sp && cs >= out && cs < out + 6) { const g = sp(wx, wy, t, near(d)); if (g) fb[i] = g; }
         }
         }
       }

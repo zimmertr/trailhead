@@ -51,22 +51,46 @@ test('without script the page of text is the page', async ({ browser }) => {
   await context.close()
 })
 
-test('with script the page of text waits until it is asked for, and then says what the HTML says', async ({ page }) => {
+test('with script the page of text waits until it is asked for, and then says what the HTML says, each release counted by the visitor\'s clock', async ({ page }) => {
+  // The HTML is built once and served until the next build, so it gives each release by its date, and the browser
+  // says how long ago that was by its own clock (round 8, N4). This test once failed when its run crossed midnight
+  // UTC, with the build's count a day behind the browser's; now the clock is set on purpose to two seconds before a
+  // midnight ten days after the newest release, and moved across it. The clock is held there, not left to run: on a
+  // slow runner the page took more than two seconds to open, and a running clock had crossed midnight by the first read.
+  const words = await (await page.request.get(`${origin}/words.js`)).text()
+  const newest = [...words.matchAll(/"released": "(\d{4}-\d\d-\d\d)"/g)].map((m) => m[1]).sort().at(-1)
+  expect(newest, 'a project with a release').toBeTruthy()
+  const midnight = Date.parse(`${newest}T00:00:00Z`) + 11 * 86_400_000
+  await page.clock.setFixedTime(midnight - 2000)
   const problems = await open(page, '/')
   await expect(page.locator('#plain')).toBeHidden()
   await expect(page.locator('canvas#c')).toBeVisible()
-  await page.locator('#b-page').click()
-  await expect(page.locator('#plain')).toBeVisible()
-  await expect(page.locator('#plain .band button')).toBeFocused()
   // The build and the browser write it with the same code, so the two match but for what only the browser has:
-  // the way back to the world and the picture of the map.
-  const [built, shown] = await page.evaluate(async () => {
-    const doc = new DOMParser().parseFromString(await (await fetch('/')).text(), 'text/html')
-    const strip = (from: Element | null) => { const copy = from?.cloneNode(true) as Element; copy.querySelectorAll('.band button, canvas').forEach((n) => n.remove()); return copy.innerHTML }
-    return [strip(doc.getElementById('plain')), strip(document.getElementById('plain'))]
-  })
+  // the way back to the world, the picture of the map, and how long ago each release was, where the HTML has its date.
+  const read = async () => {
+    await page.locator('#b-page').click()
+    await expect(page.locator('#plain')).toBeVisible()
+    await expect(page.locator('#plain .band button')).toBeFocused()
+    const seen = await page.evaluate(async () => {
+      const doc = new DOMParser().parseFromString(await (await fetch('/')).text(), 'text/html')
+      const strip = (from: Element | null) => { const copy = from?.cloneNode(true) as Element; copy.querySelectorAll('.band button, canvas').forEach((n) => n.remove()); return copy.innerHTML }
+      return { built: strip(doc.getElementById('plain')), shown: strip(document.getElementById('plain')) }
+    })
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#plain')).toBeHidden()
+    return seen
+  }
+  const { built, shown: before } = await read()
   expect(built.length).toBeGreaterThan(5000)
-  expect(shown).toBe(built)
+  // The newest release counted to the day; any older one only said as a count, which is ago()'s own test to hold.
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const counted = (n: number) => new RegExp(`^${built.split(/released (\d{4}-\d\d-\d\d)/).map((part, i) => (i % 2 === 0 ? esc(part) : part === newest ? `released ${n} days ago` : 'released (?:today|yesterday|[^,<]+ ago)')).join('')}$`)
+  expect(before).toMatch(counted(10))
+  await page.clock.setFixedTime(midnight + 2000)
+  const { shown: after } = await read()
+  expect(after).toMatch(counted(11))
+  expect(built).not.toMatch(/released (today|yesterday|\d+ \w+ ago)/)
+  expect(built).toContain(`released ${newest}`)
   expect(problems).toEqual([])
 })
 

@@ -231,19 +231,23 @@ function paintMain(S) {
   for (const dx of [-2, 2]) { S.set(RUNNEL + dx, g(RUNNEL) + 1, R.rock[3]); S.set(RUNNEL + dx + 1, g(RUNNEL) + 1, R.rock[2]); }
 }
 
-// Glacier lilies (round 8, L11): a ring of them in the wet ground just clear of each snow patch, where the snow
-// has only lately gone, on the meadow and the verge but not the trail, the stream or the drop. Each nods: a
-// stalk that arches over and a yellow bloom hanging from it, its petals swept back up, lit from the upper left,
-// so it reads apart from the upright spikes and dots of the meadow's other flowers. From dice of their own.
-const LILY = ['.gg..', 'g.ysy', 'g..Y.', 'g..o.', 'g....'];
+// Glacier lilies (round 8, L11; redrawn after pictures in M10, design/art/R8-M10/): a scatter of them in the wet
+// ground just clear of each snow patch, where the snow has only lately gone, on the meadow and the verge but not
+// the trail, the stream or the drop. Each is one nodding flower on a bare stalk that arches over, between two
+// broad leaves at its foot: the bloom hangs from the arch with its petals swept back up on both sides of where it
+// hangs and the anthers below, in the sun's pale yellow, which no other flower there has. They come in loose
+// clumps with gaps between (a slow noise), and four ways (full, lower, a bud, and newly open), each also the other
+// way round, so the ring is not one flower stamped over and over. From dice of their own.
+const LILY = [['.gg..', '.gYcY', '.g.Y.', 'LgLo.', 'lgl..'], ['.....', '.gg..', '.gYcY', 'Lg.Y.', 'lgLo.'], ['.gg..', '.g.c.', '.g.Y.', 'LgLS.', 'lgl..'], ['.gg..', '.g.c.', '.gYSY', 'Lg.o.', 'lgL..']];
 function paintLilies(S) {
-  const C = { g: R.grass[0], s: R.grass[1], y: R.sun[2], Y: R.yellow[1], o: R.yellow[0] };
+  const C = { g: R.grass[0], c: R.grass[0], L: R.grass[1], l: R.grass[0], Y: R.sun[2], S: R.sun[1], o: R.sun[0] };
   for (const p of PATCHES) for (let x = Math.round(p.x - p.w * 1.5); x <= p.x + p.w * 1.5; x += 3) for (let r = Math.round(p.r - p.back * 1.6); r <= p.r + p.front * 1.6; r += 3) {
     const jx = x + Math.floor(3 * hash(x, r, 4301)), jr = r + Math.floor(3 * hash(x, r, 4302)), k = snowIn(jx, jr);
     if (k > -0.04 || k < -0.32 - 0.12 * hash(jx, jr, 4303) || hash(jx, jr, 4304) > 0.55) continue;
     if ((jr >= -1 && jr <= 3) || Math.abs(jx - STREAM) < 5 || mor(jx) > 0.05 || (jr < 0 && jr < lipAt(jx) + 2)) continue;
-    const flip = hash(jx, jr, 4305) < 0.5, y0 = g(jx) + jr - LILY.length + 1;
-    LILY.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') S.set(jx + (flip ? 2 - i : i - 2), y0 + j, C[ch]); }));
+    if (vnoise(jx / 9, jr / 4, 4306) < 0.3) continue;
+    const flip = hash(jx, jr, 4305) < 0.5, L = LILY[Math.floor(4 * hash(jx, jr, 4307))], y0 = g(jx) + jr - L.length + 1;
+    L.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') S.set(jx + (flip ? 2 - i : i - 2), y0 + j, C[ch]); }));
   }
 }
 // A crevasse at this spot of the ice, or 0: its blue depth, or the white lip beside it. rl: rows in

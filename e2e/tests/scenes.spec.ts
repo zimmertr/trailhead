@@ -106,9 +106,10 @@ test('Mount Monolith does not show in the thick of the forest', async ({ page })
   expect(problems).toEqual([])
 })
 
-// Round 8, L10: a bow in the fall's spray by Day while the sun is out over the forest, in the map's rainbow's
-// colours, and none under the marine layer or at Dusk.
-const BOW = [[255, 138, 72], [92, 188, 104], [92, 156, 232], [133, 102, 224]]
+// Round 8, L10: a bow in the fall's spray by Day while the sun is out over the forest, and none under the marine
+// layer or at Dusk. Since M5 it is drawn in the palest steps of the rainbow's ramps; these are its red, yellow and
+// violet, the three that are scarce elsewhere in the forest.
+const BOW = [[248, 130, 84], [251, 224, 112], [196, 176, 246]]
 test('a rainbow stands in the spray while the sun is out', async ({ page }) => {
   test.setTimeout(90_000)
   const problems = await openAt(page, 'lake', 0.5, 'forest')

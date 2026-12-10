@@ -95,7 +95,7 @@ A side-on scene's far layer is a wide strip that wraps round as it scrolls.
 - **Keep margins.** Generate with sky on both sides and fit the whole subject inside its frame. A crop through a flank leaves a hard vertical edge.
 - **Fit the footprint.** Scale to the ground it stands on, not past it.
 - **Fade the foot** into the game's trees, never a straight cut.
-- **Keep the source.** When a picture's pixels go into the game, its chosen source PNG, its `log.jsonl` and the step that builds the game data from it go in Git beside the art. A picture used only as a reference to draw from keeps just its `log.jsonl` in Git, which is enough to make it again; the PNG stays out of the repo. Candidates stay in the scratchpad. Move PNGs to Git LFS once the art passes about 50 to 100 MB.
+- **Keep the source.** When a picture's pixels go into the game, its chosen source PNG, its `log.jsonl` and the step that builds the game data from it go in Git beside the art. A picture used only as a reference to draw from keeps just its line of the job's `log.jsonl` in Git (its model, seed, size and prompt, which make it again while the same model is served); the PNG stays out of the repo. The log in Git keeps a line for each picture a drawing was made after (the pick, or one per feature) and for any picture an edit of it started from, and nothing else: the runners-up and the rest of the job stay with its pictures, out of Git. A job drawn after each prompt's whole sheet of seeds, with no single pick, keeps its whole log. An edit of the game's own screenshot can only be made again from that screenshot, which is not kept. Candidates stay in the scratchpad. Move PNGs to Git LFS once the art passes about 50 to 100 MB.
 
 ## Reviewing a picture
 
