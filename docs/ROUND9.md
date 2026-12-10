@@ -39,7 +39,7 @@ The site is not ready to go live (TJ, 2026-12-10). Nothing in this round deploys
 - Never switch off or remove a feature. Never build an idea that is not on this checklist: ideas that come up go into `docs/IDEAS.md`.
 - Every new timed event gets a start button in the debug panel.
 - Every animal lives in `critters.js`, moves and asks `collide.js`; every plant sways; every solid thing is known to `collide.js`.
-- One stream of work, in order, by one agent on Opus, its work reviewed before it reaches `round9`. No forks, no parallel subagents.
+- One stream of work, in order, done by the loop itself. No subagents, no forks (TJ, 2026-12-10: "After this subagent completes, lets avoid using subagents for the rest of this round. You can do the work yourself."). Item A1 was the only one given to a builder agent.
 - Never name a mechanism or a bug with a coined name. Use the world's names, never real place names.
 - For anything that cannot wait, make the call, log it and carry on. When he gives feedback, report findings and ask before changing anything.
 
@@ -163,6 +163,7 @@ Each of these is partly in the game already. Build only what is left, and match 
 
 One line per call, newest last.
 
+- 2026-12-10. TJ: no subagents after A1's builder; the loop does every other item itself.
 - 2026-12-10. TJ added nine half-built ideas as part G and dropped Projects That Stay Current. The work history and the closing became parts H and I.
 - 2026-12-10. TJ's answers to four questions: an unattended loop; the work history from his resume, four employers; issue 87 and `issue-assets` stay; the built leftovers and two twins leave `docs/IDEAS.md` in the other PR.
 - 2026-12-10. The plan written from TJ's answers. Two items are not ideas (A1, and the closing pair). The 35 ideas were A2 and B1 to H1 (then G1).
