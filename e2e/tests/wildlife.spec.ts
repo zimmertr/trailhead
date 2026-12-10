@@ -124,7 +124,11 @@ test('a far bull answers the bugle and the orca behind follows a spyhop', async 
   expect(heads.length).toBeGreaterThan(0)
   expect(new Set(heads).size).toBe(1)
   // The pod comes through. The first orca is clicked until it spyhops, and the second is up a second after it.
-  await page.evaluate(() => { const w = window as unknown as Sea; w.__api.showEvent('orcas'); w.__api.trigger('orcas') })
+  // How long the second takes to swim into the view the orcas button gives depends on the tide when the pass
+  // begins: 15 to 18 seconds near high water, up to 25.5 as it goes out, when the pod keeps west of the view
+  // longer (round 8, N5). The elk above take a different time each run, so the tide is set going out as the pass
+  // begins, the same every run: the second is in view 18 seconds on.
+  await page.evaluate(() => { const w = window as unknown as Sea; w.__api.showEvent('orcas'); w.__api.trigger('tide'); w.__api.trigger('orcas') })
   await expect.poll(() => page.evaluate(() => (window as unknown as Sea).__crit.podDoes().length), { timeout: 30_000 }).toBeGreaterThan(1)
   await expect.poll(async () => page.evaluate(() => { const w = window as unknown as Sea; if (w.__crit.podDoes()[0] === 'spyhop') return true; w.__crit.click('orca:0', 0, 0, w.__api.now()); return w.__crit.podDoes()[0] === 'spyhop' }), { timeout: 20_000, intervals: [400] }).toBe(true)
   await expect.poll(() => page.evaluate(() => (window as unknown as Sea).__crit.podDoes()[1]), { timeout: 4_000, intervals: [100] }).toBe('spyhop')
