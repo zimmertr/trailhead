@@ -7,7 +7,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 ## Says More About TJ
 
 - **Certifications as Gear** (pixel MVP). The wilderness first aid card and any cloud or Kubernetes certificates could hang on the pack at base camp, each one clickable.
-- **Projects That Stay Current** (pixel MVP). The stars and releases are read live now. A new repository could also get a seventh summit without anyone drawing one by hand.
 - **The Lookout Watches the Site** (pixel MVP, E5j). Observability Lookout only names itself on hover today. A click could open a card on TJ's observability work, with the site's own live dashboards behind it (request rate, error budget, the last deploy), so the joke name leads somewhere real.
 - **A One-Page Resume From the Same Content** (pixel MVP). The plain page already holds every card as text. A print stylesheet would make it a resume that prints on one sheet, always in step with the site.
 - **A Photo of the Real Cats** (pixel MVP). A photo of the real Doot Doot and Peevers could go on the personal note.
