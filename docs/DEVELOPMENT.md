@@ -109,6 +109,8 @@ TypeScript runs as written: Node strips the types of `.ts` files, so scripts run
 - A drag in a browser test is pressed and let go inside the window: Firefox sends nothing for a pointer outside it.
 - A browser test that opens straight into a route may pass over Firefox's note that the junction sign's preloaded fonts went unused, with `unfonted(problems)` from `support.ts`, and over nothing else.
 - At `speed=8` the clock reaches Dusk within seconds, and the Dusk sky's find takes the toast. A test that waits on a toast holds the clock at Day first.
+- A browser test that waits on something timed sets the clocks it depends on itself (the tide with the `tide` event, the hour, the page's own clock) and does not inherit them from how long its earlier steps took. One that sets the page's clock near a boundary holds it still (`page.clock.setFixedTime`): a slow runner takes seconds to open the page, and a running clock has crossed the boundary by then.
+- A test that passes by luck shows when every test is run five times over: `make browser PROJECT="chromium --repeat-each 5"`, about an hour. A failure there is read to its cause before anything is changed, and no wait is made longer as a fix.
 - A new browser test is shown to fail before it is kept: break what it holds for one run and see it go red. One that still passes holds nothing.
 - A browser test is given a minute. One whose own waits add up to more sets `test.setTimeout` to cover them.
 - Coverage has no floor. A file left out of it carries its reason beside the exclusion in `vitest.config.ts`.
