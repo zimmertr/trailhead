@@ -41,12 +41,15 @@ The site is not ready to go live (TJ, 2026-12-10). Nothing in this round deploys
 - Every animal lives in `critters.js`, moves and asks `collide.js`; every plant sways; every solid thing is known to `collide.js`.
 - One stream of work, in order, by one agent on Opus, its work reviewed before it reaches `round9`. No forks, no parallel subagents.
 - Never name a mechanism or a bug with a coined name. Use the world's names, never real place names.
-- An item marked (waits for TJ) is not started until section 5 holds his answer. For anything else that cannot wait, make the call, log it and carry on. When he gives feedback, report findings and ask before changing anything.
+- For anything that cannot wait, make the call, log it and carry on. When he gives feedback, report findings and ask before changing anything.
 
 ## 3. Decisions TJ Has Made
 
 - **2026-12-10, the picks.** Yes to the 35 ideas below; no to 15 others of the top 50; the ideas still open on the Round 9 Proposals page are dropped. A dropped idea is never built under another name.
 - **2026-12-10, not live yet.** "The website is not ready to go live yet." No item deploys, changes a hostname or needs the fetcher.
+- **2026-12-10, how it runs.** An unattended loop, as round 8 ran.
+- **2026-12-10, the work history.** The places and years come from TJ's resume (the private repo `zimmertr/Resume`, folder `job_history`), and he named the four to show: Blue Medora, Movere, BrainGu, and Empower (formerly Personal Capital). Section 5 has them. Only the names, titles and years are taken from that repo: nothing else in it is copied here.
+- **2026-12-10, seasons.** Dropped as an idea, but https://github.com/zimmertr/trailhead/issues/87 and the `issue-assets` branch stay as they are. Do not close or delete either.
 - **2026-12-07, still in force.** Chromium only on a PR; the stylesheet's limit stays 12,850 B; a visit starts in the afternoon; the dust devil comes at midday (item D5 lets one more through, which TJ picked knowing this).
 
 ## 4. The Checklist
@@ -112,18 +115,29 @@ Each gets a test that fails on `v0.8.3`.
 
 ### G. The Work History
 
-- [ ] **G1. The Work History as the Larch Approach** (waits for TJ). Cairns or small signs along the larch basin scene name the places TJ has worked, oldest first, so the walk to the West Ridge is his career (pictures). It needs his list of employers and years, and his word on what each sign says.
+- [ ] **G1. The Work History as the Larch Approach.** Four cairns or small signs along the larch basin scene name the places TJ has worked, oldest first, so the walk to the West Ridge is his career (pictures). The four stops are in section 5. What each sign says is a draft for TJ: keep it to the name, the title and the years, in `content/game/proficiency-peak.yaml`. They are things to read, not finds, and they must not slow the walk.
 
 ### H. Closing
 
 - [ ] **H1.** The whole suite five times over, and a soak of the map and the crowded map. Fix what turns up.
 - [ ] **H2.** The lasting rules move to `web/ENGINE.md` and `docs/DEVELOPMENT.md`; `docs/IDEAS.md` and the ranked page agree; the PR's description says what was built, what was not and why, and what waits for TJ. Delete this file and mark the PR ready.
 
-## 5. Waiting on TJ
+## 5. What TJ Gave, and the Drafts That Wait for Him
 
-- **G1.** The employers and years to show, oldest first, and whether a sign carries the name alone or a line with it.
-- **C1.** The board's weather words (drafts are written when the item is built).
-- **F1.** The two sliders' labels (drafts are written when the item is built).
+**The work history (G1), oldest first:**
+
+| Stop | Place | Titles | Years |
+|---|---|---|---|
+| 1 | Blue Medora | Engineering Operations Intern, then Engineering Operations Engineer | 2016 to 2017 |
+| 2 | Movere | DevOps Engineer | 2017 to 2018 |
+| 3 | BrainGu | DevOps Engineer, then Senior DevSecOps Engineer | 2018 to 2022 |
+| 4 | Empower (formerly Personal Capital) | Principal DevOps Engineer, then Principal Platform Engineer | 2022 to now |
+
+**Drafts for TJ to approve before the merge** (each is added here when its item is built):
+
+- **G1.** The words on the four signs.
+- **C1.** The board's weather words.
+- **F1.** The two sliders' labels.
 
 ## 6. Links
 
@@ -134,4 +148,5 @@ Each gets a test that fails on `v0.8.3`.
 
 One line per call, newest last.
 
+- 2026-12-10. TJ's answers to four questions: an unattended loop; the work history from his resume, four employers; issue 87 and `issue-assets` stay; the built leftovers and two twins leave `docs/IDEAS.md` in the other PR.
 - 2026-12-10. The plan written from TJ's answers. Two items are not ideas (A1, and the closing pair). The 35 ideas are B1 to G1 and A2.
