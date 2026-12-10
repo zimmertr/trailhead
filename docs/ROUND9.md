@@ -1,10 +1,10 @@
 # Round 9 of the Pixel World
 
-The 35 ideas TJ picked on 2026-12-10 from a top 50 of `docs/IDEAS.md`, and the checklist a loop works through. This file stands alone: an agent with no memory of the conversation reads it on every firing. It lives until round 9 merges; its lasting rules then move to the permanent docs and it is deleted.
+The 44 ideas TJ picked on 2026-12-10 (35 from a top 50 of `docs/IDEAS.md`, and 9 that were built only in part or not as written), and the checklist a loop works through. This file stands alone: an agent with no memory of the conversation reads it on every firing. It lives until round 9 merges; its lasting rules then move to the permanent docs and it is deleted.
 
 ## 1. Why This Round Exists
 
-Round 8 and its two follow-up parts are released (`v0.8.0`; main is at `v0.8.3`). The ideas list was then ranked (https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw) and TJ answered Yes or No to each of the top 50. The 35 Yeses are this round. The 15 Nos, and the ideas still open on the Round 9 Proposals page, left `docs/IDEAS.md` in https://github.com/zimmertr/trailhead/pull/105 and are never proposed again.
+Round 8 and its two follow-up parts are released (`v0.8.0`; main is at `v0.8.3`). The ideas list was then ranked (https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw) and TJ answered Yes or No to each of the top 50. The 35 Yeses are this round, with 9 more he added the same day from ideas the ranked page had counted as built that were built only in part or not as written (part G). The 15 Nos, and the ideas still open on the Round 9 Proposals page, left `docs/IDEAS.md` in https://github.com/zimmertr/trailhead/pull/105 and are never proposed again.
 
 The site is not ready to go live (TJ, 2026-12-10). Nothing in this round deploys anything, and nothing in it needs a service that is not already running in the tests.
 
@@ -49,6 +49,7 @@ The site is not ready to go live (TJ, 2026-12-10). Nothing in this round deploys
 - **2026-12-10, not live yet.** "The website is not ready to go live yet." No item deploys, changes a hostname or needs the fetcher.
 - **2026-12-10, how it runs.** An unattended loop, as round 8 ran.
 - **2026-12-10, the work history.** The places and years come from TJ's resume (the private repo `zimmertr/Resume`, folder `job_history`), and he named the four to show: Blue Medora, Movere, BrainGu, and Empower (formerly Personal Capital). Section 5 has them. Only the names, titles and years are taken from that repo: nothing else in it is copied here.
+- **2026-12-10, the half-built ideas.** Of ten ideas built only in part or not as written, TJ added nine to the round (part G). The tenth, a summit drawn by itself for a new repository, is dropped: "When I want to add another project I will tell you to... That's overengineering."
 - **2026-12-10, seasons.** Dropped as an idea, but https://github.com/zimmertr/trailhead/issues/87 and the `issue-assets` branch stay as they are. Do not close or delete either.
 - **2026-12-07, still in force.** Chromium only on a PR; the stylesheet's limit stays 12,850 B; a visit starts in the afternoon; the dust devil comes at midday (item D5 lets one more through, which TJ picked knowing this).
 
@@ -113,18 +114,32 @@ Each gets a test that fails on `v0.8.3`.
 - [ ] **F8. TJ and Kayti at the Tent on the Map.** Once the Spires walk is finished, two tiny figures sit by the tent on the map (pictures).
 - [ ] **F9. Smoother Walking.** Eight run frames and six walk frames in place of six and four, in every kit and from every side the run is drawn (pictures). Film it against `v0.8.3` in every scene that uses the run.
 
-### G. The Work History
+### G. Finishing What Is Half Built
 
-- [ ] **G1. The Work History as the Larch Approach.** Four cairns or small signs along the larch basin scene name the places TJ has worked, oldest first, so the walk to the West Ridge is his career (pictures). The four stops are in section 5. What each sign says is a draft for TJ: keep it to the name, the title and the years, in `content/game/proficiency-peak.yaml`. They are things to read, not finds, and they must not slow the walk.
+Each of these is partly in the game already. Build only what is left, and match what is there.
 
-### H. Closing
+- [ ] **G1. Ice in the Tarns.** The tarns have their drifting floes. Add a wall of blue ice where the glacier meets each tarn's water (pictures). Bake after.
+- [ ] **G2. The Owl Answers.** At Dusk the forest owl's eyes catch the light, as the deer's do.
+- [ ] **G3. The Tent Glows at Camp.** The tent in the walk to camp glows from inside at Dusk, as the tent at base camp and the map's tents do.
+- [ ] **G4. The Pika's Haystack.** The larch basin's pika's pile grows by a stem each time he passes and answers a click, and a pika on the moraine gets a haystack too (pictures).
+- [ ] **G5. Footprints That Stay.** His prints show on the bared sand at low tide, fade after a while, and are washed out when the tide comes in.
+- [ ] **G6. The Raven Rolls.** Now and then the West Ridge's raven flips onto its back for a beat and rolls upright again, while it hangs on the updraft (pictures).
+- [ ] **G7. Ice Calving into the Moraine Lakes.** Below Mount Monolith's glaciers, now and then a block drops into a moraine lake with a splash, a ring and a small floe, from the same code as the Spires' calving. It gets a start button in the debug panel.
+- [ ] **G8. A Rainbow as It Lifts.** In the lakeside scene, a faint bow over the far shore for a few seconds when the marine layer thins with the sun out, or after a shower, in the colours and dither of the map's rainbow.
+- [ ] **G9. A Slow-Phone Check.** When frames run long on a slow machine, the game drops its costliest layers by itself (the mist's detail, the zoomed-out redraw) and brings them back when there is room. Nothing changes on a machine that keeps up: prove it with `slow.sh` and `check.sh` before and after. Dropping a layer is not removing a feature, because TJ asked for it.
 
-- [ ] **H1.** The whole suite five times over, and a soak of the map and the crowded map. Fix what turns up.
-- [ ] **H2.** The lasting rules move to `web/ENGINE.md` and `docs/DEVELOPMENT.md`; `docs/IDEAS.md` and the ranked page agree; the PR's description says what was built, what was not and why, and what waits for TJ. Delete this file and mark the PR ready.
+### H. The Work History
+
+- [ ] **H1. The Work History as the Larch Approach.** Four cairns or small signs along the larch basin scene name the places TJ has worked, oldest first, so the walk to the West Ridge is his career (pictures). The four stops are in section 5. What each sign says is a draft for TJ: keep it to the name, the title and the years, in `content/game/proficiency-peak.yaml`. They are things to read, not finds, and they must not slow the walk.
+
+### I. Closing
+
+- [ ] **I1.** The whole suite five times over, and a soak of the map and the crowded map. Fix what turns up.
+- [ ] **I2.** The lasting rules move to `web/ENGINE.md` and `docs/DEVELOPMENT.md`; `docs/IDEAS.md` and the ranked page agree; the PR's description says what was built, what was not and why, and what waits for TJ. Delete this file and mark the PR ready.
 
 ## 5. What TJ Gave, and the Drafts That Wait for Him
 
-**The work history (G1), oldest first:**
+**The work history (H1), oldest first:**
 
 | Stop | Place | Titles | Years |
 |---|---|---|---|
@@ -135,18 +150,19 @@ Each gets a test that fails on `v0.8.3`.
 
 **Drafts for TJ to approve before the merge** (each is added here when its item is built):
 
-- **G1.** The words on the four signs.
+- **H1.** The words on the four signs.
 - **C1.** The board's weather words.
 - **F1.** The two sliders' labels.
 
 ## 6. Links
 
-- The ranked ideas, with the 35 on top: https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw
+- The ranked ideas, with the 44 on top: https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw
 - The game artifact for the round: not published yet.
 
 ## 7. Log
 
 One line per call, newest last.
 
+- 2026-12-10. TJ added nine half-built ideas as part G and dropped Projects That Stay Current. The work history and the closing became parts H and I.
 - 2026-12-10. TJ's answers to four questions: an unattended loop; the work history from his resume, four employers; issue 87 and `issue-assets` stay; the built leftovers and two twins leave `docs/IDEAS.md` in the other PR.
-- 2026-12-10. The plan written from TJ's answers. Two items are not ideas (A1, and the closing pair). The 35 ideas are B1 to G1 and A2.
+- 2026-12-10. The plan written from TJ's answers. Two items are not ideas (A1, and the closing pair). The 35 ideas were A2 and B1 to H1 (then G1).
