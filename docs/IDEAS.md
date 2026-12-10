@@ -6,9 +6,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Says More About TJ
 
-- **Real Numbers on the Lake Cards** (pixel MVP). "In the mountains" could show this year's totals from Strava and Peakbagger (kilometres run, metres climbed, summits) the way the project cards show stars. A scheduled job writes them into a content file, so the page never calls those services.
-- **A Summit Log** (pixel MVP). A short list of recent peaks on the map card, each one a link to its Peakbagger page. It would turn "peakbagger" from a claim into evidence.
-- **A Fourth Pitch for Leadership** (pixel MVP). Proficiency Peak covers platform, reliability and software. Mentoring, hiring and running a team have no card. A belay ledge where he brings up a second climber would show it without a paragraph.
 - **Certifications as Gear** (pixel MVP). The wilderness first aid card and any cloud or Kubernetes certificates could hang on the pack at base camp, each one clickable.
 - **Projects That Stay Current** (pixel MVP). The project numbers were typed in on 2026-11-14. A nightly job that rewrites `content.js` from the GitHub API keeps stars and releases honest, and a new repository gets a seventh summit without anyone drawing one by hand.
 - **The Lookout Watches the Site** (pixel MVP, E5j). Observability Lookout only names itself on hover today. A click could open a card on TJ's observability work, with the site's own live dashboards behind it (request rate, error budget, the last deploy), so the joke name leads somewhere real.
@@ -37,7 +34,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Roof Over Both** (round 8, F1). The two could be drawn as one small kiosk: the board under the roof and the register's box on the same posts, as trailheads often build them. A redraw, so pictures first, and TJ's call.
 - **The Outline on a Tap** (round 8, H12). On a phone the pair could light for the moment between the tap and the run to the register, as a place lifts when it is tapped.
 - **The Board's Papers Flutter** (round 8, H12). While the pair is lit, the papers pinned on the board could lift at a corner in the wind, a second cue that there is something to read.
-- **The Cats Go to Meet Him** (round 8, J13). As he comes up the trail the cats could trot down it and walk the last stretch at his heels.
 - **Leave the Register by Any Address** (round 8, K5). Opening a card or a place while the register is up now closes the book. The same may be wanted for the sheets opened over it.
 
 ## The Conditions Board
@@ -47,21 +43,15 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Weather on the Conditions Board** (round 8, E1). The board could say what the sky is doing now, in the words a ranger would chalk up: marine layer in, clearing by noon, gusty on the ridge.
 - **The Board Says What Is New** (round 8, F1). The board on the map could show a small pinned note in a brighter colour when the conditions inside have changed since the last look: a new find, a new event seen.
 - **Clear of the Panels** (round 8, F2). The board counts a thing as observed once it is inside the view, even behind the junction's card or an open sheet. The page could tell the game which part of the view its panels leave open, and only that part would count.
-- **More on the Board** (round 8, F2). The board lists what round 6 listed. The world also has ravens, moon jellies, the summit squall, deer eyeshine at Dusk, gusts and cloud shadows, each of which could be a line. The words are TJ's.
 - **Tap a Reported Line** (round 8, F2). A tap on a line under Reported could close the board and move the view to where that thing lives, as the debug panel's start buttons do, without starting it.
 - **How Many of How Many** (round 8, F2). The notice in the register's scene could say how much has been observed ("12 of 31 observed") beside the checklist's count.
 - **The Board Remembers** (round 8, F2). Observed is this visit only, as TJ asked. A third mark could show what an earlier visit saw, kept as the finds are.
-- **The Board Knows the Hour** (round 8, H1). The conditions board could say when to look: "elk at the stream at Dusk", "marmots up by Day".
-- **A Cue That Reported Lines Can Be Tapped** (round 8, H9). At rest a reported line looks like plain text. A small arrow at the end of the line, or one line of words under the heading, would say it can be tapped. The words would be TJ's.
 - **Tap an Observed Line Too** (round 8, H9). A line under Observed could take the view back to where the thing was last seen.
-- **The Board Says When** (round 8, H9). For a thing that keeps hours (the herd at water at Dusk, the alpenglow), the reported line could say when to look. The words would be TJ's.
 - **Mostly Clear Counts** (round 8, H10). A thing counts by one spot, its middle. A whale half under the route bar counts while a marmot one pixel under it does not. The test could ask for most of the thing's own outline to be clear.
 - **Seen for a Moment** (round 8, H10). A thing counts on the first frame it is clear. It could have to stay clear for half a second, so a fast pan across the map does not fill the board.
-- **A Line for the Meadow's Ravens** (round 8, H11). The game reports the ravens over the meadow, and the board has no line for them. A line would make the count honest about everything that can be observed. The words would be TJ's.
 - **The Count on the Board Too** (round 8, H11). The board's Observed heading could carry the same count, so the number is in view while the two lists are read.
 - **A Note When the Count Is Full** (round 8, H11). When every thing has been observed, the notice could say so in a different hand, as the register opens when all three routes are done. The words would be TJ's.
 - **Tally Marks on the Card** (round 8, H11). The drawn card under the words could carry pencil tally marks, one for every five observed, so the picture itself shows progress.
-- **Plankton on the Conditions Board** (round 8, L4). The sea's sparkle in the wash at Dusk could be a line on the board, so a visitor knows to look for it.
 - **Rings for the Sea and the Sky** (round 8, L19). The board's ring could close on the whale, an orca or the osprey too, from the points the map already keeps for their clicks.
 
 ## The Map's Land, Water and Ice
@@ -139,7 +129,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Animals Use the Jams** (round 8, H7). An otter could den under a heap at a creek mouth and the eagle could perch on the top log, by the rule that finds a home.
 - **Wrack on the Sand** (round 8, H7). The clean sand between the jams could carry a thin line of kelp and shells at the high-water mark, which moves with the tide.
 - **Logs Afloat at High Tide** (round 8, H7). The lowest log of a creek-mouth heap could lift and rock when the tide is full, and settle back as it falls.
-- **The Whale's First Breach** (round 8, J7). The first breach now comes about two and a half minutes in. A visitor's first minute could be given one, and the rare ones kept for after.
 - **Flock Lifts for the Ferry** (round 8, L16). The sandpipers go up together when the ferry sounds its horn, and settle again further along the channel.
 - **Calf Breaches Late** (round 8, L15). Once a pass, after the grown orcas have finished, the calf tries a small leap of its own.
 - **Blows Clear of the Panels** (round 8, K5). The spot a whale's blow picks could keep clear of the sign and the cards as well as the bars, so a blow a visitor asked for is never under a panel and always observed.
@@ -239,7 +228,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Weather, Light and Timed Events
 
-- **Weather That Matches Seattle** (pixel MVP). Rain on the forest scene when it is raining at home, clear skies when it is not. The data is already in Bluebird Forecast.
 - **A Drawn Night** (pixel MVP). Dusk stops at twilight. A full night with headlamps, a lit tent at base camp and the Milky Way over the Spires would be a third theme.
 - **Sunset Alpenglow on Monolith and the Spires** (round 5 planning). As the Auto clock passes through sunset, the high snow goes pink for those 30 seconds. It brings back the round 3 Dusk TJ liked without a sky to light.
 - **Cloud Shadows** (round 5 planning). Cloud shadows could drift across the map on the wind, slow and soft, darker over the meadow, so the land never sits completely still.
@@ -277,7 +265,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Drizzle Past the Deck's Edge** (round 8, H6). The map's lake shows rings while no streak of rain falls over it. A few thin streaks could carry past the deck's edge as far as the lake.
 - **The Sky Turns With the Glow** (round 8, J14). While the peaks are lit the band of sky behind them could warm for the same seconds, and the lakes could carry the lit summits in their reflections.
 - **A Dust Devil Before the First Sunset** (round 8, L1 and L7). A visit now starts in the afternoon and the dust devil comes only at midday, so a first visit sees none for about five minutes. The first one could be let through in the afternoon's first minute, or a visit could start late in the midday hour.
-- **The First Breach by Day** (round 8, L1). With the afternoon start the first whale breach falls at Dusk and the first duck flight in the sunset. Their first slots could move a little earlier, so a first visit sees each by Day once.
 
 ## The Rainforest
 
@@ -355,7 +342,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Kit Change at the Packs** (round 5, I5). TJ arrives in his trail clothes and cap, and swaps the cap for his helmet at the packs, so his kit does not change between scenes.
 - **Rope Flaked Out** (round 5, I5). The woman flakes the rope into a pile at the foot of the climb before anyone ties in, and the pile shrinks as the leader climbs.
 - **Rope Stacked at the Belay** (round 5, I6). The rope taken in piles up in coils over the belayer's tether, and the pile runs out again as the next one climbs.
-- **Belay Calls** (round 5, I6). A small word bubble at each handover: "On belay", "Climbing", "Off belay", gone in a second.
 - **The Trailed Rope Snags** (round 5, I6). Once on the crest the orange rope catches behind a horn, and the woman flicks it free before TJ can follow.
 - **Camera Keeps TJ in the Picture** (round 5, I6). On a narrow screen the view pulls back while someone else climbs, so TJ at the belay is never off the edge.
 - **A Speed Control for the Climb** (round 5, I7). The boost key cycles the climb through 1, 2 and 4 times its pace, with the number shown beside the timeline.
@@ -410,12 +396,10 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Flowers That Nod as He Passes** (art pass, E02). The flower spikes on the slope are painted into the strip. The few nearest the trail could be drawn as things instead, so the paintbrush and lupine bend aside for a moment where his legs brush them.
 - **Fresh Snow on the Tent** (round 8, H15). After a squall at camp the tent and the boulders could keep a dusting that melts over a minute, as the lakeside boulders dry after rain.
 - **Headlamps on the Wall at Dusk** (round 8, L13). A party still on a tower at Dusk could show two dots of lamp light, as the glacier's party does on the map.
-- **The Roped Pair Answer a Click** (round 8, L13 follow-up). A click on the climbers at camp could get a wave from the leader and a call down the rope, as Kayti waves, since they are the only people in the world who do not answer one.
 
 ## The Spires Climbs
 
 - **A Glissade You Steer** (pixel MVP). Left and right during the slide down from each summit, with nothing to win or lose.
-- **Doot Doot on the Keyboard** (pixel MVP). Doot Doot could be asleep on the keyboard of the hut on TJs-Kubernetes-Service.
 - **Carry On Along the Ridge** (round 4). After a Spires summit, offer the ridge to the next summit as well as the glissade to camp, so a keen visitor can link all six as one traverse.
 - **Read the Forecast** (round 4). On Bluebird Forecast's summit a tap on the weather station could show the real forecast card the app would have given for that window (wind dropping, cloud base below the summit), so a visitor sees what the app does before reading about it.
 - **Drop Something In** (round 4). On TJs-Kubernetes-Service a tap on a crevasse could have him drop a chip of ice, and the sound of it hitting comes a long second later.
@@ -509,12 +493,10 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 - **The Summit Register on Proficiency Peak** (round 4). A small tin box under the top boulder that he signs, as a thing to find, with earlier names as a place for credits or thanks (the trail register at the Trailhead is built; this would be its summit twin).
 - **The Eyes in the Fog as a Thing to Find** (round 4). Tapping a pair of eyes at Dusk before they blink out could count as a find, with a short line in the voice of the rainforest. The owl could hoot (a soft `audio.js` call) when tapped.
-- **Kayti's Painting at Camp** (round 4, L11). Tapping her easel shows what she is painting that day: one of the six summits.
 - **A Cairn on the Moraine Crest** (round 4, L11). Tapping it adds a stone, the way every party does on the way to camp (J6).
 - **The Ferry's Horn** (round 4, L11). Tapping the ferry when it is in view sounds its horn, for the Seattle commute.
 - **A Shooting Star at Dusk** (round 4, L11). Tapping one before it fades counts, and shows the one place TJ would go to watch them.
 - **The Elk in the Meadow** (round 4, L11). Tapping the bull at the right moment makes him bugle, as they do in the Olympics each fall.
-- **His Real Summit List** (round 4, L11). A small summit log on Proficiency Peak's top that opens to the peaks TJ has stood on (with the register idea above).
 - **A Field Checklist Find** (round 5, E9). "A sow and two cubs" could be a find, ticked by clicking the family. Held for TJ: finds are his to choose.
 - **A Clue That Changes Once Found** (round 5, H11). After the find, the card's last line says what happened ("You left a stone. 4 on the pile.") where it gave the clue.
 - **The Clue in the World** (round 5, H11). TJ's other option for T54: the hint drawn at the summit itself, such as a red light blinking on the rack or a coin slot glinting on the binoculars.
@@ -598,7 +580,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 ## Tools, Tests and CI
 
 - **Tests That Look** (pixel MVP). One screenshot per scene compared with a stored one in CI would catch the kind of slow decline the 3D prototype suffered.
-- **A Copy Review Page** (round 5 planning). Generated from `content.js`: every line a visitor can read, grouped by place, so TJ can review all the draft copy in one sitting.
 - **A Film That Repeats Exactly** (round 5, S1a). `frames.sh` would pause the page's clock, hold it still while the page loads, and seed the last few real-time choices, so two runs of the same code give the same pixels and "this change moved nothing" becomes a check a script can make.
 - **Types Without a Port** (round 5, S1a). `// @ts-check` and a few JSDoc types on the modules the page talks to (`api` in `pixel.js`, `window.__info`) would have caught the plain page reading an undefined `MAP` at edit time.
 - **The Water Audit as a Check** (round 5, D4). `check.sh` could walk every stream's line and fail when a point of it is not water in the picture, so a change to the land can never again leave a stream cut in two without anyone looking.
@@ -614,7 +595,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **One Cat Drawer** (art pass, A18). `makeCat` in `sprites.js` is an older cat that nothing draws any more; it could be deleted so the cats live only in `cats.js`.
 - **One Table for Every Scene** (round 8, A6). The signs' route times (`SECS`) and the lake's stand-ins (`LATER`) are two tables in `pixel.js`, each held to the scenes by a browser test. `make words` already writes a file from the content; a like step could write one table of every scene's length, stops and heights from the scenes themselves, so no number is typed by hand.
 - **Axe on Every Scene** (round 6, A2). The browser suite runs axe on the world and the page of text; it could also run it on an open card, the trail map, the register and the debug menu.
-- **Drafts Marked Line by Line** (round 6, A4). A card is a draft or not as a whole today, so a card with one line of TJ's and three of the planner's says "draft" over all of it. Now that the words are YAML, a `draft: true` beside one line (or a list of approved lines) could let the page of text and the card mark exactly the words TJ has not approved yet.
 - **Words That Fit** (round 6, A4). A test could set every card's words in the card's own width and font (the browser suite already opens each one) and fail when a line TJ writes runs past the placard or wraps a plank, so an edit in `content/game/` can't break the layout unseen.
 - **Their Own Dice** (round 6, C1). Each placement in `habitat()` could draw from dice of its own, seeded by its name, so growing a lake no longer moves the whale out at sea.
 - **A Place Check in CI** (round 6, C7). `check.sh`'s list of where everything stands could be kept in the repo, so a pull request that moves a sign or an animal's home shows the move in its diff.
