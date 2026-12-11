@@ -9,7 +9,7 @@ export type AdminDeps = {
 }
 
 // The page TJ will approve summit register entries on
-// (https://github.com/zimmertr/trailhead/issues/3). Until then it only
+// (https://github.com/zimmertr/trailhead/issues/56). Until then it only
 // proves the panel is up. No script, no stylesheet, so its policy can stay
 // at loading nothing.
 export const PLACEHOLDER_PAGE = `<!doctype html>
