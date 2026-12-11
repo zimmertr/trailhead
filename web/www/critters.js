@@ -465,7 +465,11 @@ export function makeCritters(W, opts = {}) {
     const L = leadOf(a), [hx, hy] = dayHome(a), [lx, ly] = dayHome(L); let route = null;
     // Every place found for another animal is kept clear by most of the two widths across (round 8, I6: a herd
     // put on another home by the debug panel went to water where the first herd stood).
-    const aw = a.bm ? a.bm.w : 10, taken = items.filter(b => b !== a && b.places && b.places[name]).map(b => [...b.places[name].to, ((b.bm ? b.bm.w : 10) + aw) * 0.35]), clear = s => s && taken.every(([qx, qy, gap]) => Math.abs(qx - s[0]) >= gap || Math.abs(qy - s[1]) >= 4) ? s : null;
+    // And it keeps off where another group lives, by that group's range and a little more (round 9, B7: on the
+    // crowded map one herd's water was another's day home, and the two mingled there at Dusk).
+    const aw = a.bm ? a.bm.w : 10, taken = items.filter(b => b !== a && b.places && b.places[name]).map(b => [...b.places[name].to, ((b.bm ? b.bm.w : 10) + aw) * 0.35]),
+      homes = items.filter(b => b.walker && !b.mum && leadOf(b) !== L).map(b => [...dayHome(b), (b.r0 != null ? b.r0 : b.r) + 12]),
+      clear = s => s && taken.every(([qx, qy, gap]) => Math.abs(qx - s[0]) >= gap || Math.abs(qy - s[1]) >= 4) && homes.every(([qx, qy, r]) => Math.hypot(qx - s[0], (qy - s[1]) / 0.6) > r) ? s : null;
     if (L === a) route = routeFind(hx, hy, (x, y) => Math.hypot(x - hx, y - hy) > 24 ? clear(PLACES[name](a, x, y)) : null);
     else { const P = placeOf(L, name); if (P) { const sx = P.to[0] + hx - lx, sy = P.to[1] + hy - ly;
       route = routeFind(hx, hy, (x, y) => Math.hypot(x - sx, y - sy) < 24 ? clear(okIn(a, x, y)) : null); } }

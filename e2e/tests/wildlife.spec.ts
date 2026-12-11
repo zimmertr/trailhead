@@ -34,6 +34,38 @@ test('the animals live by the hour: the herd goes to water at Dusk and the marmo
   expect(problems).toEqual([])
 })
 
+// Round 9, B7: on the crowded map (every animal put on every home it has, as the debug panel does) each group's
+// place for Dusk keeps off where another group lives, so two herds do not mingle at one's home. A group is the
+// animals of one kind living within 90 pixels of each other.
+test('on the crowded map a place for the hour keeps off another group\'s home', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Beast = { critter: string; walker?: boolean; mum?: unknown; hx: number; hy: number; r: number; r0?: number | null; away?: { home: number[] } | null }
+  type Crowd = { __crit: { items: Beast[] }; __api: { clock: () => { hour: string }; setClock: (c: { t: number }) => void; spawnList: () => { kind: string }[]; spawn: (kind: string, i: number | 'all') => boolean } }
+  const problems = await open(page, '/?time=2&arrive=0')
+  await page.evaluate(() => { const a = (window as unknown as Crowd).__api; for (const k of new Set(a.spawnList().map((s) => s.kind))) a.spawn(k, 'all') })
+  await page.evaluate(() => (window as unknown as Crowd).__api.setClock({ t: 312 }))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Crowd).__api.clock().hour), { timeout: 10_000 }).toBe('dusk')
+  const clash = () => page.evaluate(() => {
+    const all = (window as unknown as Crowd).__crit.items.filter((a) => a.walker && !a.mum), home = (a: Beast) => (a.away ? a.away.home : [a.hx, a.hy]) as [number, number]
+    const out: string[] = []
+    let moved = 0
+    for (const a of all) {
+      if (!a.away) continue
+      moved++
+      const [ax, ay] = home(a)
+      for (const b of all) {
+        const [bx, by] = home(b)
+        if (b === a || (b.critter === a.critter && Math.hypot(bx - ax, by - ay) < 90)) continue
+        if (Math.hypot(a.hx - bx, (a.hy - by) / 0.6) <= (b.r0 ?? b.r)) out.push(`${a.critter} at ${Math.round(a.hx)}, ${Math.round(a.hy)} in the home of ${b.critter} at ${Math.round(bx)}, ${Math.round(by)}`)
+      }
+    }
+    return { moved, out: [...new Set(out)] }
+  })
+  await expect.poll(async () => (await clash()).moved, { timeout: 20_000 }).toBeGreaterThan(2)
+  expect((await clash()).out).toEqual([])
+  expect(problems).toEqual([])
+})
+
 // TJ's notes of 25 November: the mallards live on Reflection Lake, apart from each other and on open water,
 // and a click on one sends both up, round the lake and down again.
 test('the mallards live on Reflection Lake, and a click sends both round the lake and back', async ({ page }) => {

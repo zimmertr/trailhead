@@ -193,7 +193,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Herd That Spreads Out to Drink** (round 8, I6). At the water each animal now keeps its own spot. They could also face the water and lower their heads in turn, one always looking up.
 - **Ducklings Hide in the Reeds** (round 8, L14). On a rainy visit the brood tucks in at the shore by the hen instead of trailing her.
 - **Young That Find Their Way** (round 8, K2). A kid or a cub that falls far behind its mother could be given a way to her round the trees and the water, as a herd is given one to its place for the hour. The soak found a goat's kid 100 to 280 pixels from its nanny for 40 minutes.
-- **The Hour's Place Keeps Off Another Herd's Home** (round 8 follow-up). `placeOf()` keeps a place for the hour clear of other places for that hour, but not of where another herd lives. On the crowded map, one herd's water place is another's day home, so the two herds mingle there at Dusk. Keeping a place clear of other groups' homes would end that.
 
 ## Weather, Light and Timed Events
 
