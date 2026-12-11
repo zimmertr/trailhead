@@ -506,7 +506,7 @@ function kiosk() {
   // goes there. Nothing is started. The view is asked again until the map has come in.
   const lookFor = async keys => { closeSheet(); if (api.scene() !== 'world') await home(); let n = 0; const go = () => { if (!api.showPlace(keys) && n++ < 50) setTimeout(go, 100); }; go(); };
   const [seen, told, names] = UI.kiosk.sightings(api.saw()), list = (cls, [head, none], lines, keys) => el('div', { class: 'wide ' + cls }, el('dt', { text: head }), el('dd', {}, lines.length ? el('ul', {}, ...lines.map((s, i) => keys && api.hasPlace(keys[i]) ? el('li', {}, el('button', { text: s, onclick: () => lookFor(keys[i]) })) : el('li', { text: s }))) : el('span', { text: none })));
-  return [el('div', { class: 'band' }, el('h2', { text: UI.kiosk.title }), el('p', { text: UI.kiosk.sub })),
+  return [el('div', { class: 'band' }, el('h2', { text: UI.kiosk.title }), el('p', { text: UI.kiosk.sub }), el('p', { class: 'weather', text: UI.kiosk.weather(api.skyNow()) })),
     el('dl', { class: 'board' }, cell(UI.kiosk.version, running), cell(UI.kiosk.deployed, deployed), cell(UI.kiosk.uptime, up), cell(UI.kiosk.status[0], UI.kiosk.status[1], 'open'),
       cell(UI.map.lake[0], done.lake ? UI.kiosk.lakeDone : UI.kiosk.open), cell(UI.map.stack[0], done.stack ? UI.kiosk.stackDone : UI.kiosk.open), cell(UI.map.spires[0], UI.kiosk.summits(SPIRE_ORDER.filter(s => done['spire:' + s]).length)), list('seen', UI.kiosk.observed, seen), list('told', UI.kiosk.reported, told, names)),
     el('h3', { text: UI.kiosk.checklist(ids.filter(k => found[k]).length, ids.length) }),

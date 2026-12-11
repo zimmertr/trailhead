@@ -40,6 +40,8 @@ export const UI = {
     // The running version and its commit's first seven letters; a local build's two are both dev, said once.
     release: (version, commit) => commit === version ? version : fill(K.release, { version, commit: commit.slice(0, 7) }),
     summits: n => fill(K.summits, { n }),
+    // The sky now (round 9, C1), by the names world.js's skyNow() gives.
+    weather: keys => fill(K.weather.line, { what: keys.map(k => K.weather[k]).join(K.weather.join) }),
     // The board's two lists (round 8, F2): what has been on the screen this visit, and the rest. Each place
     // gives a line to either list, made of those of its own that belong there: "A, b and c where".
     // Also answers, for each line of the second list, which things it names (round 8, H9: a tap on the line looks for them).

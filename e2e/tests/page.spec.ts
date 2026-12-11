@@ -337,6 +337,27 @@ test('the conditions board shows the version alone when version.json has no comm
   expect(unfonted(problems)).toEqual([])
 })
 
+// Round 9, C1: the board's top says what the sky is doing, from the same reading as the debug panel's Sky line.
+// Opened in clear weather it says so; opened again once a shower has brought the marine layer in, it says that.
+test('the conditions board says what the weather is doing', async ({ page }) => {
+  type Sky = { __api: { skyNow: () => string[]; trigger: (id: string) => boolean } }
+  const problems = await open(page, '/?arrive=0')
+  const weather = page.locator('#sheet .band .weather')
+  const sky = () => page.evaluate(() => (window as unknown as Sky).__api.skyNow()[0])
+  await expect.poll(sky, { timeout: 5_000 }).toBe('clear')
+  await page.keyboard.press('KeyC')
+  await expect(weather).toHaveText('Weather: Clear skies')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeHidden()
+  await expect.poll(() => page.evaluate(() => (window as unknown as Sky).__api.trigger('shower')), { timeout: 5_000 }).toBe(true)
+  await expect.poll(sky, { timeout: 30_000 }).not.toBe('clear')
+  const now = await sky()
+  await page.keyboard.press('KeyC')
+  await expect(weather).toHaveText(/^Weather: (Marine layer|Drizzle)/)
+  expect(['rolling', 'drizzle']).toContain(now)
+  expect(unfonted(problems)).toEqual([])
+})
+
 // Round 8, K5: the junction sign and a card each close with the square in their corner, and leave a small tab
 // above the route bar to bring them back; without it a closed card was lost until the next stop. The tab names
 // what it brings back, and keeps out of the way while a sheet is open.

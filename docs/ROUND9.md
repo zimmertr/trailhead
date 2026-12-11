@@ -78,7 +78,7 @@ Each gets a test that fails on `v0.8.3`.
 
 ### C. Finding Things
 
-- [ ] **C1. Weather on the Conditions Board.** One line at the board's top from `skyNow()`, in words a ranger would chalk up. The words are drafts for TJ, listed in section 5.
+- [x] **C1. Weather on the Conditions Board.** One line at the board's top from `skyNow()`, in words a ranger would chalk up. The words are drafts for TJ, listed in section 5.
 - [ ] **C2. The Legend Finds the Place.** A tap on a sign's name in the trail map's list closes the map and moves the view to that sign, through `showPlace`.
 - [ ] **C3. A Walked Trail on the Trail Map.** The trail map's sheet shows this visit's walked trails, from the record and the drawing the register's map already uses.
 - [ ] **C4. Rings for the Sea and the Sky.** The ring that closes on an animal after a tap on a line of the board closes on the whale, an orca and the osprey too, and follows them.
@@ -151,7 +151,7 @@ Each of these is partly in the game already. Build only what is left, and match 
 **Drafts for TJ to approve before the merge** (each is added here when its item is built):
 
 - **H1.** The words on the four signs.
-- **C1.** The board's weather words.
+- **C1.** The board's weather words, in `kiosk.weather` in `content/game/interface.yaml`: "Weather: {what}", where what is one of Clear skies, Marine layer moving in, Drizzle, trails slick, Marine layer lifting, Fog in the timber, Trails drying out, then Squall on the summit or High winds on the summit when the summit has one, joined with ". ".
 - **F1.** The two sliders' labels.
 
 ## 6. Links
@@ -177,3 +177,4 @@ One line per call, newest last.
 - B5. In photo mode `barCss()` in `world.js` says nothing covers the foot of the view, and the phone's allowance for the sign goes too; both ease, so the view glides up until the map fills the picture. The bar's allowance starts at its full height, so a map opened another way does not drift on its first frames. A new test in `page.spec.ts` holds a phone's view at the foot, starts photo mode and waits for rest: on `v0.8.3` 32 view pixels of dark edge stay, now none, three runs of three. A desktop window gets the same by the bar's height. Day and Dusk on a phone are on the round's review page, the first entry there.
 - B6, held. A goat kid put 100 to 200 pixels from its nanny with ground between them, at eight spots round her on the larch basin wall, ends 65 to 120 pixels from her on `v0.8.3`. A way to her over the land animals' grid (`routeFind()`, capped, with the elk's goal) finds none from any of the eight, even uncapped: the wall's ledges are goat ground, not land, so the spots are cut off on that grid. Giving goats their own ground means changing `routeFind()`, the way-follower's `seen()` and `wayOn()`, which all look along land ground, and so how goats move on the wall, which needs a soak and TJ's eye. Nothing shipped; the soak's new distance check was written and taken out again, since it would fail on this fault. Left for TJ to choose: goats routed on their own ground, or the check only.
 - B7. `placeOf()` in `critters.js` keeps a place for the hour off every other group's day home, by that group's range and 12 pixels, as well as off the other places for that hour. A new test in `wildlife.spec.ts` puts every animal on every home it has, turns the clock to Dusk and checks no group's place is in another's home: it fails on `v0.8.3` (a place in another group's home) and passes now, two runs of two. The crowded map and the map soaked clean for a simulated hour each (82 and 30 animals). Nothing is drawn differently, so there is no picture to compare.
+- C1. The board's top band has a line from `skyNow()` through `UI.kiosk.weather` in `content.js`, read when the board opens; the words are drafts in section 5. The first try had the weather alone, and on a desktop "Clear skies" sat by itself next to Close, so it says "Weather:" first. A new test in `page.spec.ts` opens the board in clear weather, then again after a shower brings the marine layer in; `v0.8.3` has no such line. No style was added. The board by Day on a desktop and at Dusk on a phone is on the review page.
