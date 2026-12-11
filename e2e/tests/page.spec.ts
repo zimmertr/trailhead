@@ -243,7 +243,8 @@ test('on a phone photo mode starts from the Keys sheet and its planks fit', asyn
 // Round 8, K6: started from the Keys sheet with the keyboard, photo mode puts the focus on "Show the panels", as a
 // dialog would (it was left on the Keys button the panels' going hid, and the next Space started him walking). When
 // the panels come back, by that plank or by Escape, the focus goes back to the Keys button that opened the sheet.
-test('photo mode started from the Keys sheet by keyboard takes the focus and gives it back', async ({ page }) => {
+// Round 9, B3: F does the same, and gives the focus back to the button it was on.
+test('photo mode started from the keyboard takes the focus and gives it back', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
   type Run = { __api: { running: () => boolean } }
   for (const end of ['Space', 'Escape']) {
@@ -258,6 +259,16 @@ test('photo mode started from the Keys sheet by keyboard takes the focus and giv
     await page.keyboard.press(end)
     expect(await photoOn(page), `${end} brings the panels back`).toBe(false)
     await expect(page.locator('#b-help')).toBeFocused()
+    expect(await page.evaluate(() => (window as unknown as Run).__api.running()), `${end} does not start him walking`).toBe(false)
+  }
+  for (const end of ['KeyF', 'Escape', 'Space']) {
+    await page.locator('#b-map').focus()
+    await page.keyboard.press('KeyF')
+    expect(await photoOn(page)).toBe(true)
+    await expect(page.locator('#snap .plank', { hasText: 'Show the panels' }), `F then ${end}`).toBeFocused()
+    await page.keyboard.press(end)
+    expect(await photoOn(page), `${end} brings the panels back`).toBe(false)
+    await expect(page.locator('#b-map')).toBeFocused()
     expect(await page.evaluate(() => (window as unknown as Run).__api.running()), `${end} does not start him walking`).toBe(false)
   }
   expect(unfonted(problems)).toEqual([])

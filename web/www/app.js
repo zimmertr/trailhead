@@ -309,8 +309,8 @@ function closeSheet() {
 // planks in the corner save it or bring them back; F or Escape does too. The picture is the view, each of its pixels
 // a square as big as the window shows it, with no smoothing, and it is saved from a blob address, since the site's
 // policy allows no data: address. The canvas keeps its words for a screen reader all the while.
-// Started from the keyboard (keys: the Keys sheet's plank, pressed with Enter or Space), the focus goes to "Show the
-// panels", as it would in a dialog: it was left on a button the panels' going hid, and the next Space started him
+// Started from the keyboard (keys: F, or the Keys sheet's plank pressed with Enter or Space), the focus goes to "Show
+// the panels", as it would in a dialog: it was left on a button the panels' going hid, and the next Space started him
 // walking (round 8, K6). When the panels come back it returns to where the keyboard was before the sheet (back), as
 // closeSheet() does, and it never stays on a plank that is hidden again.
 let snap = null, photoBack = null;
@@ -347,7 +347,7 @@ function photoKey(e) {
   const on = document.documentElement.classList.contains('photo');
   if (e.repeat && (e.code === 'KeyF' || e.code === photoHeld)) { e.preventDefault(); return true; }
   if (e.code !== 'KeyF' && !(on && e.code === 'Escape')) return false;
-  photo(!on); photoHeld = e.code; e.preventDefault(); return true;
+  photo(!on, !on, document.activeElement); photoHeld = e.code; e.preventDefault(); return true;
 }
 
 // ------------------------------------------------------------------ the debug panel
