@@ -1,7 +1,7 @@
 // The animals of the world map and the water that moves: herds that graze and wander, a moose and its calf, bears with cubs, squirrels
 // and chipmunks that dart, marmots that sit up and whistle, birds that circle, a whale, jellyfish, the
 // ferry, the mist, and the swells and the wash on the beach. The world scene draws them; so does the block-in page, at time 0.
-import { TAU, clamp, lerp, smooth, frac, hash, vnoise, bayer, rng, R, INK, SHADE, KIND, RAMP_OF, BM, outline, litBack, thick, pick, veilTable, DEBUG, saw, whenIdle } from './core.js';
+import { TAU, clamp, lerp, smooth, frac, hash, vnoise, bayer, rng, R, INK, SHADE, KIND, RAMP_OF, BM, outline, litBack, thick, pick, veilTable, DEBUG, saw, covered, whenIdle } from './core.js';
 import { makeElk, makeMoose } from './sprites.js';
 import { ell, goat, marmot, speck } from './fauna.js';
 import { NW, NH } from './land.js';
@@ -796,12 +796,15 @@ export function makeCritters(W, opts = {}) {
   }
   // Where it comes up (E6a): a different spot for each breach and each blow, picked by rule from open
   // water in view (clear of the page's buttons along the top and the timeline along the bottom): well out
-  // past the low-water line, clear of the stacks, with room for the spray.
+  // past the low-water line, clear of the stacks, with room for the spray. Of those, one whose spray box is clear
+  // of the page's other panels too, the junction's sign and a card (round 9, B4): only what is clear of them is
+  // observed, so a breach or a blow started from the board came up under the sign and never counted.
   // LOW: the lowest tide, so a spot picked is deep enough whenever the whale comes up.
   let OPEN = null; const LOW = { ebb: EBB };
   const openWater = () => OPEN || (OPEN = (() => { const out = []; for (let y = SEA.y0 + 30; y < SEA.y0 + SEA.h - 12; y += 6) for (let x = 60; x < SEA.w - 16; x += 6) {
     if (!col.canBe('whale', x, y, LOW, 8) || [-56, -28, 12].some(d => !col.canBe('whale', x + d, y, LOW)) || stacks.some(s => Math.abs(s.x - x) < 70 && Math.abs(s.y - y) < 26)) continue; out.push([x, y]); } return out; })());
-  const pickOpen = (key, ox, oy, VW, VH) => { const all = openWater(); if (!all.length) return spots.whale; const seen = all.filter(([x, y]) => x - 60 > ox && x + 16 < ox + VW && y - 46 > oy + 40 && y + 10 < oy + VH - 130), from = seen.length ? seen : all; return from[Math.floor(hash(key, 7, 6201) * from.length)]; };
+  const bare = (x, y) => [[-60, -46], [16, -46], [-60, 10], [16, 10], [-22, -18]].every(([dx, dy]) => !covered(x + dx, y + dy));
+  const pickOpen = (key, ox, oy, VW, VH) => { const all = openWater(); if (!all.length) return spots.whale; const seen = all.filter(([x, y]) => x - 60 > ox && x + 16 < ox + VW && y - 46 > oy + 40 && y + 10 < oy + VH - 130), clear = seen.filter(([x, y]) => bare(x - ox, y - oy)), from = clear.length ? clear : seen.length ? seen : all; return from[Math.floor(hash(key, 7, 6201) * from.length)]; };
   function drawWhale(scr, a, ox, oy, t) {
     const T = t + whaleAhead + T0, n = Math.floor(T / SLOT), u = T - n * SLOT - starts(n);
     // ub: seconds into the breach, or long before one in a slot that has none, so that nothing of it is drawn.
@@ -887,7 +890,7 @@ export function makeCritters(W, opts = {}) {
       const P = a.blows[b] || (a.blows[b] = pickOpen(n * 3 + b + 1, ox, oy, scr.VW, scr.VH)); minor(kind, v, P[0], P[1], n * 10 + b * 4); if (inClear(scr, P[0] - ox, P[1] - oy)) saw('whale');
     }
     // One asked for by a click, where the whale was last seen.
-    if (a.ask && t - a.ask[1] < WHALE_DOES[a.ask[0]]) minor(a.ask[0], t - a.ask[1], a.x - 10, a.y, 1e6 + a.ask[1]);
+    if (a.ask && t - a.ask[1] < WHALE_DOES[a.ask[0]]) { minor(a.ask[0], t - a.ask[1], a.x - 10, a.y, 1e6 + a.ask[1]); if (inClear(scr, a.x - 10 - ox, a.y - oy)) saw('whale'); }
   }
 
   // Where water lies on in films on the bared flat, shining, 0 to 8 (most where the flat lies lowest).
