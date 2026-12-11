@@ -2,7 +2,7 @@
 // basin, Mount Monolith over the forest's rim, the rainbow in the fall's spray, the glacier lilies, the ice
 // axes and rope at camp, and the climbers on the wall.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info } from './support.ts'
+import { open, info, atRest } from './support.ts'
 
 type Scenes = { __api: { scene: () => string; jumpTo: (n: string) => Promise<boolean>; saw: () => Set<string>; setTheme: (t: string) => void } }
 const goTo = async (page: Page, scene: string) => {
@@ -45,7 +45,7 @@ for (const scene of ['camp', 'approach', 'larches']) {
     test.setTimeout(90_000)
     const problems = await open(page, '/?arrive=0')
     await goTo(page, scene)
-    await page.waitForTimeout(1500)
+    await atRest(page)
     expect(await sawGlow(page)).toBe(false)
     expect(await mixNow(page)).toBe(0)
     expect(await glowPixels(page, scene), 'pixels in the glow\'s colours by Day').toBe(0)
@@ -86,7 +86,7 @@ const openAt = async (page: Page, route: string, p: number, scene: string) => {
   await clear(page)
   await page.evaluate(async ([r, q]) => { const a = (window as unknown as Go).__api; await a.setRoute(r as string); await a.scrub(q as number) }, [route, p])
   await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe(scene)
-  await page.waitForTimeout(2500)
+  await atRest(page)
   return problems
 }
 

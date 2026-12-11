@@ -62,7 +62,7 @@ The name in bold is the idea's name in `docs/IDEAS.md`. Each item is done as sec
 Done first, because later items lean on them.
 
 - [x] **A1. Free Bytes in the Stylesheet.** Not an idea: `style.css` has 6 B left and items F1 and F2 need room. Find rules that say the same thing twice or style things that are gone, and free at least 300 B without changing how anything looks (compare every sheet, card and menu before and after). If 300 B cannot be freed, stop and ask TJ.
-- [ ] **A2. The Page Says When the View Is at Rest.** A flag on `window` set when the camera has stopped, and every test that waits a fixed time for the view (the tide pool's 2.5 s first) moved to it.
+- [x] **A2. The Page Says When the View Is at Rest.** A flag on `window` set when the camera has stopped, and every test that waits a fixed time for the view (the tide pool's 2.5 s first) moved to it.
 
 ### B. Faults a Visitor Can Hit
 
@@ -168,3 +168,4 @@ One line per call, newest last.
 - 2026-12-10. TJ's answers to four questions: an unattended loop; the work history from his resume, four employers; issue 87 and `issue-assets` stay; the built leftovers and two twins leave `docs/IDEAS.md` in the other PR.
 - 2026-12-10. The plan written from TJ's answers. Two items are not ideas (A1, and the closing pair). The 35 ideas were A2 and B1 to H1 (then G1).
 - A1. Done by the one builder agent, reviewed and squashed onto `round9`. The stylesheet's sent size went from 12,844 B to 12,497 B (353 B under the budget). 156 states (every card, sheet, menu, the bars, the register and the page of text, by Day and at Dusk, desktop and phone) compared pixel for pixel against `round9` before it: all identical. `check.sh` passed (205 browser tests, 11.3 ms a frame). Its first try lost a pixel of the moon's top row, which the comparison caught and it fixed. No look changed, so the game artifact and the review page were not touched.
+- A2. `window.__atRest()` in `pixel.js` answers, two frames on, whether the view has been the same for a third of a second with no hand-off, glide, pan or drag and him still; `atRest()` in `e2e/tests/support.ts` waits for it. Eight fixed waits for the view moved to it (the tide pool's 2.5 s, the scenes' 2.5 s and 1.5 s, three on phones, two round a zoom). A new test in `map.spec.ts` found two faults, both fixed: the answer was stale for a frame after a move was asked for, and the map's camera and the dragged view eased for ever, so a pixel could still change after a rest; each now closes its last twentieth of a pixel at once. It also showed the bar test had read the view on its way back from the hard limit; that test now holds the view down. `check.sh` passed (206 tests, 10.2 ms a frame). Nothing a visitor sees changed.

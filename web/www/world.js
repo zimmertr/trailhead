@@ -920,6 +920,8 @@ export function makeWorld() {
     resting: () => restOn,
     // The spot of the map under a point of the screen.
     at: (sx, sy) => ({ x: sx + last.ox, y: sy + last.oy }),
+    // Where the camera is, to a hundredth of a pixel, for the page's word on whether the view is at rest.
+    camKey: () => cam.x.toFixed(2) + ',' + cam.y.toFixed(2),
     // Which way he faces, for the test scripts (B8): 'side-l', 'side-r', 'up' or 'down'.
     pose: () => facing === 'side' ? (flip ? 'side-l' : 'side-r') : facing,
     // The four places he can be sent to, for the page to pin a name on. The page keeps a name on screen
@@ -1039,6 +1041,8 @@ export function makeWorld() {
       const size = VW + 'x' + VH + (scr.narrow ? 'n' : ''), jump = env.home && (size !== sized || ((t - born < 3 || (document.fonts && document.fonts.status === 'loading')) && openKey !== seenKey)); sized = size; seenKey = openKey;
       const damp = env.calm || jump ? 1 : 1 - Math.exp(-dt * 3.2);
       cam.x += (tx - cam.x) * damp; cam.y += (ty - cam.y) * damp;
+      // The ease ends: the last twentieth of a pixel is closed at once, so the view comes to rest (round 9, A2).
+      if (Math.abs(tx - cam.x) < 0.05) cam.x = tx; if (Math.abs(ty - cam.y) < 0.05) cam.y = ty;
       // A zoom step keeps one spot of the map under the pointer: the camera goes straight to its new rest and the dragged view makes up the difference.
       if (env.anchor && !env.fixed) { const a = env.anchor; cam.x = tx; cam.y = ty; env.look.x = a.wx - a.sx + VW / 2 - cam.x; env.look.y = a.wy - a.sy + VH / 2 - cam.y; env.anchor = null; }
       // How far a drag may take the view: the hard limits below keep the edge of the world out of sight,

@@ -309,6 +309,12 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   const SPEEDS = [0, 0.5, 1, 2, 4, 8];
   let simT = performance.now() / 1000, speed = (() => { const k = typeof location !== 'undefined' ? +(/[?&]speed=([\d.]+)/.exec(location.search) || [])[1] : NaN; return SPEEDS.includes(k) ? k : 1; })();
   let last = performance.now(), alive = true, lastAct = simT, dragging = null;
+  // Whether the view has come to rest (round 9, A2), for the browser suite, which waits for this rather than for
+  // a fixed time a busy machine can miss: no hand-off, glide, pan or drag under way, him not moving, and the same view
+  // (scene, size, where he stands in it and, on the map, where it is looked at) for a third of a second. It answers
+  // after two more frames, so a move asked for just before is seen first.
+  let restKey = '', restAt = 0;
+  window.__atRest = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(performance.now() - restAt > 330))));
   // lastStir: when the visitor last stirred him, for how long he has been still (env.still). A press on the view over
   // something that answers a click (pressHit) does not stir him until its release shows it was not a click on it
   // (endLook). The jay that shares his snack flies off once he is stirred, and a frame drawn between press and release
@@ -354,7 +360,10 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const b = env.lookBox, k = calm.matches ? 1 : 1 - Math.exp(-dt * 7), r = calm.matches ? 0 : Math.exp(-dt * 4);
       if (panTo) { look.x += (panTo.x - look.x) * k; look.y += (panTo.y - look.y) * k; if (Math.abs(panTo.x - look.x) + Math.abs(panTo.y - look.y) < 1) panTo = null; }
       else if (recentre) { look.x *= r; look.y *= r; if (Math.abs(look.x) + Math.abs(look.y) < 0.5) { look.x = look.y = 0; recentre = false; } }
-      else { look.x += (clamp(look.x, b.x0, b.x1) - look.x) * k; look.y += (clamp(look.y, b.y0, b.y1) - look.y) * k; }
+      else {
+        const gx = clamp(look.x, b.x0, b.x1), gy = clamp(look.y, b.y0, b.y1); look.x += (gx - look.x) * k; look.y += (gy - look.y) * k;
+        if (Math.abs(gx - look.x) < 0.05) look.x = gx; if (Math.abs(gy - look.y) < 0.05) look.y = gy;
+      }
     }
     env.lookBox = FREE;
     if (scrubbing > 0) scrubbing -= dt;
@@ -454,8 +463,10 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     }
     scr.present(t, mix);
     if (gliding && !calm.matches) startGlide(gliding);
-    const f = drawn.scene.focus();
-    window.__info = { p, route, running, baked: BAKE.used, bakeNote: BAKE.note, scene: drawn.s, VW: scr.VW, VH: scr.VH, S: scr.S, fx: f.x, fy: f.y, o: drawn.s === 'world' ? world.at(0, 0) : null, pose: drawn.s === 'world' ? world.pose() : null };
+    const f = drawn.scene.focus(), o = drawn.s === 'world' ? world.at(0, 0) : null;
+    const key = [drawn.s, scr.S, scr.VW, scr.VH, Math.round(f.x), Math.round(f.y), o ? o.x : '', o ? o.y : '', o ? world.camKey() : '', look.x.toFixed(2), look.y.toFixed(2)].join();
+    if (key !== restKey || tr || glide || panTo || dragging || env.moving) { restKey = key; restAt = now; }
+    window.__info = { p, route, running, baked: BAKE.used, bakeNote: BAKE.note, scene: drawn.s, VW: scr.VW, VH: scr.VH, S: scr.S, fx: f.x, fy: f.y, o, pose: drawn.s === 'world' ? world.pose() : null };
   }
   drawn.scene.enter(scr, drawn.arg, 0);
   requestAnimationFrame(draw);

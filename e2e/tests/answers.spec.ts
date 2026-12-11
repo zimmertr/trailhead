@@ -2,7 +2,7 @@
 // line of the board sends the view, the walk on the register's map, the towers named from afar, and the
 // junction's plank lit by the look round.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, unfonted } from './support.ts'
+import { open, info, unfonted, atRest } from './support.ts'
 
 type Lit = { __lit: () => { key: string; lit: number; drawn: boolean; lifted: number[]; signs: [number, number][]; lookout: [number, number] | null; pool: [number, number] | null } }
 type Herd = { __crit: { items: { x: number; y: number; walker?: boolean; gone?: boolean }[] } }
@@ -60,7 +60,7 @@ test('the pointer on the tide pool at low water lights a ring round it', async (
   await expect.poll(async () => (await lit(page)).pool, { timeout: 40_000 }).not.toBeNull()
   // The clock held at low water, and the view come to rest on the pool.
   await speed(page, 0)
-  await page.waitForTimeout(2500)
+  await atRest(page)
   const k = await scale(page), pool = (await lit(page)).pool as [number, number]
   await page.mouse.move(pool[0] * k, pool[1] * k)
   await expect.poll(async () => { const l = await lit(page); return l.key === 'pool' && l.lit > 0.9 }, { timeout: 10_000 }).toBe(true)

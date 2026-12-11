@@ -23,6 +23,10 @@ declare global {
   }
 }
 
+// Waits until the page says the view has come to rest (round 9, A2): no hand-off, glide, pan or drag under way, him
+// still, and the same view for a third of a second. A fixed wait for the view was missed on a busy machine.
+export const atRest = (page: Page, timeout = 15_000) => expect.poll(() => page.evaluate(() => (window as unknown as { __atRest?: () => Promise<boolean> }).__atRest?.() ?? false), { timeout }).toBe(true)
+
 // What an engine says about itself rather than about the page, passed over by name (round 8, I7).
 export const ENGINE_NOTES = [
   // Firefox says this whenever a DecompressionStream is read, as land.js reads ground.png, and the bytes
