@@ -20,7 +20,8 @@ const hide = n => { if (n.contains(document.activeElement)) document.activeEleme
 const audio = makeAudio();
 let api, shown = null, profile = [], toastT = 0;
 // A scene may hold him at a spot with no card (a stop whose id starts with 'wait:'), until Space or Start: one line says so.
-let waiting = false;
+// Another line that takes the toast while he is held (a find) gives it back when it goes (round 9, B1).
+let waiting = false, waitLine = '';
 const isWait = id => String(id).startsWith('wait:');
 // The junction sign and a card can each be closed with the square in their corner. A small tab is left to open them again.
 let forkShut = false, cardShut = false, tabText = '';
@@ -188,7 +189,7 @@ async function walkOut() { audio.sfx('select'); hideCard(); await api.setRoute('
 // A name on the map sends him there from wherever he is on it.
 async function send(dest) { audio.start(); const how = await api.go(dest); if (how === 'start') return travel(dest); if (how === 'home') forkShut = false; if (how) { audio.sfx('select'); if (how === 'turn') buildMarks(); } }
 async function toCamp() { await api.setRoute('spires'); buildMarks(); api.goto('base-camp'); }
-function say(text, ms = 4200) { toast.textContent = text; toast.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { toast.hidden = true; }, ms); }
+function say(text, ms = 4200) { toast.textContent = text; toast.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { if (waiting && text !== waitLine) say(waitLine, 600000); else toast.hidden = true; }, ms); }
 
 // ------------------------------------------------------------------ the route along the bottom
 
@@ -645,7 +646,7 @@ try {
     theme: 'light', breakAt, arrive: fork.hidden === false && !/[?&](arrive=0|p=|stop=|sheet=)/.test(location.search),
     onEvent(e) {
       if (e.type === 'broken') washedOut(e);
-      else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; say(UI.wait[e.id.slice(5)] || UI.wait.go, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } showCard(e.id); } }
+      else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; waitLine = UI.wait[e.id.slice(5)] || UI.wait.go; say(waitLine, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } showCard(e.id); } }
       else if (e.type === 'leave') { hideCard(); if (waiting) { waiting = false; toast.hidden = true; } }
       else if (e.type === 'end') { if (e.route === 'walk') { /* he stays where the click sent him */ } else if (e.route === 'register') inBook(true); else if (e.route.startsWith('spire:')) toCamp().then(checkRegister); else home().then(() => { if (e.next) travel(e.next); }); }
       else if (e.type === 'sfx') audio.sfx(e.name);

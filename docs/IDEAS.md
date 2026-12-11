@@ -479,7 +479,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Walked Trail on the Trail Map** (round 8, L20). The trail map's sheet could show this visit's walked trails as the register's map does, from the same record.
 - **Photo Mode Focus From F** (round 8, K6). Photo mode started with F leaves the focus where it was, which can be a top-bar button the panels' going hides. It could move the focus to Show the panels, as the Keys sheet's plank now does.
 - **The Name Tag Follows the Pointer** (round 8, K6). The hover tag is placed once per mouse move, so after a zoom or while the view follows him it stays where it was. Asking what is under the mouse each frame, as the outline does, would keep it on the thing.
-- **A Hold's Line Outlives a Find's Toast** (round 8, K5). A find found while a scene holds him (the belay) replaces "Press Space or Start to climb." in the one toast, and the line does not come back. The hold could say it again once the find's toast is gone.
 - **One Address for the Page** (round 8, K5). `#/page` opens the page of text, but its Back leaves the address at `#/page`, where `#page` goes back to where he was.
 
 ## Sound and Music
