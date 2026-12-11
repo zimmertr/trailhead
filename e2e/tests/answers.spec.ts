@@ -288,3 +288,37 @@ test('the look round lights the plank of the place it rests on, and moves no foc
   await expect(page.locator('#signs .plank.on')).toHaveCount(0)
   expect(problems).toEqual([])
 })
+
+// Round 9, B2: the name tag is placed from what is under the mouse every frame, as the outline is. A zoom about the
+// pointer keeps the lookout under it while the spot its name hangs from moves, and the tag goes with it. It used to
+// stay where it was put until the mouse moved.
+test('the name tag stays on its thing through a zoom', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  await atRest(page)
+  // The view brought round to the lookout, wherever it stands from the opening view.
+  const far = (await lit(page)).lookout as [number, number], { VW, VH } = (await info(page)) as unknown as { VW: number; VH: number }
+  await page.evaluate(([dx, dy]) => (window.__api as unknown as Api).look(dx as number, dy as number), [far[0] - VW / 2, far[1] - VH / 2])
+  await atRest(page)
+  const k0 = await scale(page), [lx, ly] = (await lit(page)).lookout as [number, number]
+  expect(lx > 30 && lx < VW - 30 && ly > 50 && ly < VH - 70, `the lookout in view at ${lx}, ${ly}`).toBe(true)
+  await page.mouse.move(lx * k0, (ly + 8) * k0)
+  const tip = page.locator('#tip')
+  await expect(tip).toBeVisible()
+  const label = await tip.textContent()
+  // The tag hangs from the spot pick gives for the lookout's name, 17 pixels above the point __lit reports for it.
+  const foot = async () => { const b = await tip.boundingBox(); return b ? b.y + b.height : NaN }
+  const before = await foot()
+  await page.mouse.wheel(0, -240)
+  await atRest(page)
+  const k1 = await scale(page)
+  expect(k1, 'zoomed in').toBeGreaterThan(k0 * 1.1)
+  await expect(tip).toBeVisible()
+  await expect(tip).toHaveText(label as string)
+  const ny = (((await lit(page)).lookout as [number, number])[1] - 17) * k1 - 4, after = await foot()
+  expect(Math.abs(after - before), 'the tag moved with the zoom').toBeGreaterThan(4)
+  expect(Math.abs(after - ny), 'the tag on the lookout\'s name').toBeLessThan(6)
+  expect(problems).toEqual([])
+})
+

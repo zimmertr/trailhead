@@ -454,6 +454,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       drawn.scene.draw(scr, env, drawn.arg, q);
       if (drawn.s === 'world') pastFoot();
     } catch (err) { fail(drawn, err); return; }
+    if (env.ptr && !dragging && !tr && !tipQuiet) hoverAt(env.ptr[0], env.ptr[1]);
     // The debug panel's tap targets: every other pixel that answers a tap or a hover, in any scene, goes pink.
     if (DEBUG.taps && !tr && drawn.scene.pick) { const { VW, VH, fb } = scr; for (let y = 0; y < VH; y++) for (let x = y & 1; x < VW; x += 2) if (drawn.scene.pick(x, y)) fb[y * VW + x] = R.pink[1]; }
     scr.night(t, mix);
@@ -477,6 +478,17 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // Drag to look around. The view pushes back as it nears a scene's limit. A press that does not move is a click on
   // whatever is under it.
   let lastPt = null, moved = 0, hover = null;
+  // What is under the mouse, told to the page when the thing or the spot of its name changes. The frame asks it
+  // again every frame, as the outline does, so the tag stays on its thing after a zoom and while the view follows
+  // him (round 9, B2). After a click that sends the thing off, it stays quiet until the mouse moves.
+  let tipAt = '', tipQuiet = false;
+  function hoverAt(x, y) {
+    const h = drawn.scene.pick ? drawn.scene.pick(x, y) : null, k = scr.S / (window.devicePixelRatio || 1), tipped = h && !h.named;
+    if ((h && h.label) !== (hover && hover.label)) canvas.style.cursor = h ? 'pointer' : '';
+    hover = h;
+    const at = tipped ? h.label + '@' + Math.round(h.x * k) + ',' + Math.round(h.y * k) : '';
+    if (at !== tipAt) { tipAt = at; emit({ type: 'hover', label: tipped ? h.label : null, x: tipped ? h.x * k : 0, y: tipped ? h.y * k : 0 }); }
+  }
   // The mouse's spot in CSS pixels, which a zoom does not change (null when it is off the world or not a mouse);
   // each frame turns it into env.ptr.
   let ptrCss = null; const ptrV = [0, 0];
@@ -507,8 +519,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       lastPt = [e.clientX, e.clientY];
       return;
     }
-    const [x, y] = toView(e), h = drawn.scene.pick ? drawn.scene.pick(x, y) : null;
-    if ((h && h.label) !== (hover && hover.label)) { hover = h; canvas.style.cursor = h ? 'pointer' : ''; const k = scr.S / (window.devicePixelRatio || 1), tipped = h && !h.named; emit({ type: 'hover', label: tipped ? h.label : null, x: tipped ? h.x * k : 0, y: tipped ? h.y * k : 0 }); }
+    tipQuiet = false; hoverAt(...toView(e));
   });
   const endLook = e => {
     touches.delete(e.pointerId);
@@ -521,13 +532,13 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const [x, y] = toView(e), h = probe(x, y, e.pointerType !== 'mouse');
       if (!h || !h.act) lastStir = simT;
       if (!h) walkTo(x, y);
-      if (h) { const k = scr.S / (window.devicePixelRatio || 1); if (h.label && !h.named) emit({ type: 'hover', label: h.label, x: h.x * k, y: h.y * k, tap: true }); if (h.act) { if (!drawn.scene.act || !drawn.scene.act(h.act, env)) emit({ type: 'act', id: h.act }); else { hover = null; emit({ type: 'hover', label: null, x: 0, y: 0 }); } } }
+      if (h) { const k = scr.S / (window.devicePixelRatio || 1); if (h.label && !h.named) emit({ type: 'hover', label: h.label, x: h.x * k, y: h.y * k, tap: true }); if (h.act) { if (!drawn.scene.act || !drawn.scene.act(h.act, env)) emit({ type: 'act', id: h.act }); else { hover = null; tipAt = ''; tipQuiet = true; emit({ type: 'hover', label: null, x: 0, y: 0 }); } } }
     }
     if (dragging === 'look') dragging = null; lastPt = null;
   };
   canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
   // The pointer has left the world (onto a sign or a name tag, or off the page): drop the hover label.
-  canvas.addEventListener('pointerleave', () => { ptrCss = env.ptr = null; if (hover) { hover = null; canvas.style.cursor = ''; emit({ type: 'hover', label: null, x: 0, y: 0 }); } });
+  canvas.addEventListener('pointerleave', () => { ptrCss = env.ptr = null; tipAt = ''; if (hover) { hover = null; canvas.style.cursor = ''; emit({ type: 'hover', label: null, x: 0, y: 0 }); } });
 
   const stopNear = q => stops.find(s => Math.abs(s.at - q) < 0.006);
   const api = {
