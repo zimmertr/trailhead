@@ -17,8 +17,10 @@ import { faceSnow } from './monolith.js';
 // How much of the bottom of the window the timeline bar covers, in page pixels: from its top edge down, measured
 // from its layout once it shows (F9; 32 of its own pixels, the old guess, was a third too tall on a big window and
 // let rows past the map's foot show above it). Read again only when the page is resized or the bar comes or goes.
+// Photo mode hides the bar, and then nothing covers the foot of the view (round 9, B5): none.
 let barAt = -1, barH = 0;
-const barCss = () => { const el = document.getElementById('bar'), up = !!el && !el.hidden && el.offsetHeight > 0, key = (innerWidth * 1e4 + innerHeight) * 2 + (up ? 1 : 0); if (barAt !== key) { barAt = key; barH = up ? innerHeight - el.offsetTop : 32 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 2); } return barH; };
+const photoOn = () => document.documentElement.classList.contains('photo');
+const barCss = () => { if (photoOn()) return 0; const el = document.getElementById('bar'), up = !!el && !el.hidden && el.offsetHeight > 0, key = (innerWidth * 1e4 + innerHeight) * 2 + (up ? 1 : 0); if (barAt !== key) { barAt = key; barH = up ? innerHeight - el.offsetTop : 32 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 2); } return barH; };
 // The opening frame (F5a). He stands a little below and right of the middle of what shows above the timeline
 // bar (or above the junction sign on an upright phone), so the eye finds him at once (round 6, note 7). Within
 // that, the frame is the one that shows the most destination names, then the largest share of each
@@ -830,7 +832,7 @@ export function makeWorld() {
   // are in, a turned phone) puts the camera straight at its rest, and so does the sign settling in during the
   // first 3 seconds or while the web fonts are still loading (it is taller until its font loads). Later changes,
   // such as closing the sign, still ease. sized, seenKey: what the camera last settled for; born: its first frame.
-  let past = 0, nowT = 0, sized = '', seenKey = null, born = null;
+  let past = 0, low = -1, nowT = 0, sized = '', seenKey = null, born = null;
   // walkTo: a leg that is walked over that part of its time and then stood still (the register, L2).
   const where = (leg, q) => { if (leg.walkTo) q = Math.min(1, q / leg.walkTo); const P = paths[leg.path], a = P.at(lerp(leg.from, leg.to, q)), s = leg.to < leg.from ? -1 : 1; return { x: a.x, y: a.y, dx: a.dx * s, dy: a.dy * s, P }; };
   // Which way he faces (T37): from where the trail takes him over the next 32 pixels (and the 8 behind), not
@@ -1053,10 +1055,12 @@ export function makeWorld() {
       if (!env.fixed) { const M = 26, b = { x0: Math.min(0, VW / 2 + M - cam.x), x1: Math.max(0, WW - VW / 2 - M - cam.x), y0: Math.min(0, VH / 2 + M - cam.y), y1: Math.max(0, WH - VH / 2 - M + bar - cam.y) }; if (VW >= WW) b.x0 = b.x1 = 0; env.lookBox = b; }
       let cx = cam.x + env.look.x, cy = cam.y + env.look.y;
       cx = VW >= WW ? WW / 2 : clamp(cx, VW / 2, WW - VW / 2);
-      past += ((scr.narrow && env.home ? VH * 0.34 : 0) - past) * (env.fixed ? 0 : jump ? 1 : Math.min(1, dt * 4));
+      // Both ease, so when photo mode takes the panels away the view glides up off the map's dark edge (round 9, B5).
+      const ease = env.fixed ? 0 : jump ? 1 : Math.min(1, dt * 4);
+      past += ((scr.narrow && env.home && !photoOn() ? VH * 0.34 : 0) - past) * ease; low = low < 0 ? bar : low + (bar - low) * ease;
       // Down, the view may go past the map's foot by what the bar (and on a phone the panels) cover. The
       // limit closes smoothly as the view grows to the map's height, so a zoom out never jumps at the end (F4).
-      cy = clamp(cy, VH / 2, Math.max(VH / 2, WH - VH / 2 + past + bar));
+      cy = clamp(cy, VH / 2, Math.max(VH / 2, WH - VH / 2 + past + low));
       const ox = env.fixed ? env.fixed.x : Math.round(cx - VW / 2), oy = env.fixed ? env.fixed.y : Math.round(cy - VH / 2);
       last = { ox, oy, VW, VH };
       if (!env.fixed) aim(env.ptr ? this.pick(env.ptr[0], env.ptr[1]) : null);

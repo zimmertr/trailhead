@@ -1,7 +1,7 @@
 // The page round the canvas (round 8, L23 to L27): the card's button, the stop labels on a phone, the clock's
 // button, photo mode and the release on the conditions board.
 import { type Page, expect, test } from '@playwright/test'
-import { info, open, origin, unfonted } from './support.ts'
+import { atRest, info, open, origin, unfonted } from './support.ts'
 
 type Clock = { mode: string; t: number; speed: number }
 const setClock = (page: Page, c: Partial<Clock>) => page.evaluate((c) => (window as unknown as { __api: { setClock: (c: Partial<Clock>) => void } }).__api.setClock(c), c)
@@ -237,6 +237,24 @@ test('on a phone photo mode starts from the Keys sheet and its planks fit', asyn
   await page.locator('#snap .plank').last().click()
   expect(await photoOn(page)).toBe(false)
   await expect(page.locator('#top')).toBeVisible()
+  expect(unfonted(problems)).toEqual([])
+})
+
+// Round 9, B5: the view may go past the map's foot by what the panels cover, and on a phone at the junction that is
+// a third of the view. Photo mode takes the panels away, so the view eases up until the map's dark edge is out of it.
+test('on a phone photo mode eases the view up off the map\'s edge', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const problems = await open(page, '/?arrive=0')
+  type View = { o: { x: number; y: number }; VH: number }
+  const WH = await page.evaluate(async (path) => ((await import(path)) as { NH: number }).NH, `${new URL('/land.js', page.url()).href}`)
+  const past = async () => { const v = (await page.evaluate(() => window.__info)) as unknown as View; return v.o.y + v.VH - WH }
+  await page.evaluate(() => (window.__api as unknown as { look: (x: number, y: number) => void }).look(0, 1e5))
+  await atRest(page)
+  expect(await past(), 'with the panels up the view goes past the foot').toBeGreaterThan(20)
+  await page.keyboard.press('KeyF')
+  expect(await photoOn(page)).toBe(true)
+  await atRest(page)
+  expect(await past(), 'in photo mode the view stops at the foot').toBeLessThanOrEqual(0.5)
   expect(unfonted(problems)).toEqual([])
 })
 

@@ -72,7 +72,7 @@ Each gets a test that fails on `v0.8.3`.
 - [x] **B2. The Name Tag Follows the Pointer.** Place the hover tag from what is under the mouse each frame, as the outline does, so it stays on its thing after a zoom and while the view follows him.
 - [x] **B3. Photo Mode Focus From F.** Photo mode started with F moves the focus to Show the panels. Add it to the test of focus on hidden buttons.
 - [x] **B4. Blows Clear of the Panels.** A whale's blow keeps clear of the junction sign and the cards as well as the bars, so a blow a visitor asked for always counts as observed.
-- [ ] **B5. A Photo Without the Map's Edge.** On a phone, photo mode eases the view up so the map's dark edge is not in the picture.
+- [x] **B5. A Photo Without the Map's Edge.** On a phone, photo mode eases the view up so the map's dark edge is not in the picture.
 - [ ] **B6. Young That Find Their Way.** A kid or a cub far from its mother gets a way to her from `wayOn()`, capped as the elk's is. The soak gains a check on that distance (it found a kid 100 to 280 pixels from its nanny for 40 minutes).
 - [ ] **B7. The Hour's Place Keeps Off Another Herd's Home.** `placeOf()` keeps a place for the hour clear of other groups' homes. Run the crowded soak.
 
@@ -158,6 +158,7 @@ Each of these is partly in the game already. Build only what is left, and match 
 
 - The ranked ideas, with the 44 on top: https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw
 - The game artifact for the round: not published yet.
+- Every change of look, before and after: https://claude.ai/artifact/BHbWurMmLWUbkd1ojcMwJK
 
 ## 7. Log
 
@@ -173,3 +174,4 @@ One line per call, newest last.
 - B2. `hoverAt()` in `pixel.js` asks what is under the mouse every frame, as the outline does, and tells the page when the thing or the spot of its name changes; after a click that sends a thing off it waits for the mouse to move. A new test in `answers.spec.ts` zooms about the pointer on the lookout: the tag moves with its name on this build (four runs of four) and stays put on `v0.8.3`. `check.sh` passed (208 tests, 10.9 ms a frame, nothing moved).
 - B3. `photoKey()` in `app.js` starts photo mode as the Keys sheet's plank does: the focus goes to Show the panels and comes back to the button it was on. The test of photo mode's focus in `page.spec.ts` now also starts it with F from the Trail map button and ends it with F, Escape and Space; it fails on `v0.8.3` (the focus stays on the hidden button) and passes now, three runs of three. Nothing on screen changes, so there is no picture to compare.
 - B4. `pickOpen()` in `critters.js` picks the humpback's spot clear of every panel the page reports (`covered()`), not only the bars, and a blow asked for by a click counts as seen when it is clear. A new test in `events.spec.ts` starts the breach and the blow four times each with the junction's sign up, at the game's speed, once the view is at rest: four runs of four fail on `v0.8.3` and pass now. In the first full `check.sh` it failed once with the view at the map's west edge: the board aims the view from where the camera is when asked, so the test now waits for the opening view to rest first, and passed six of six run side by side. It runs in a window 1280 wide. In one 1440 wide the board's view stops at the map's west edge and the sign covers all the open water in it, so no pick can help there; that would need the view or the sign to move, and is left for TJ. TJ stopped one long chained command of mine while I worked this out; I now make each change with an edit and run one plain step per command. Nothing on screen changes, so there is no picture to compare.
+- B5. In photo mode `barCss()` in `world.js` says nothing covers the foot of the view, and the phone's allowance for the sign goes too; both ease, so the view glides up until the map fills the picture. The bar's allowance starts at its full height, so a map opened another way does not drift on its first frames. A new test in `page.spec.ts` holds a phone's view at the foot, starts photo mode and waits for rest: on `v0.8.3` 32 view pixels of dark edge stay, now none, three runs of three. A desktop window gets the same by the bar's height. Day and Dusk on a phone are on the round's review page, the first entry there.
