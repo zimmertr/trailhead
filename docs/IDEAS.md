@@ -44,7 +44,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Count on the Board Too** (round 8, H11). The board's Observed heading could carry the same count, so the number is in view while the two lists are read.
 - **A Note When the Count Is Full** (round 8, H11). When every thing has been observed, the notice could say so in a different hand, as the register opens when all three routes are done. The words would be TJ's.
 - **Tally Marks on the Card** (round 8, H11). The drawn card under the words could carry pencil tally marks, one for every five observed, so the picture itself shows progress.
-- **Rings for the Sea and the Sky** (round 8, L19). The board's ring could close on the whale, an orca or the osprey too, from the points the map already keeps for their clicks.
 
 ## The Map's Land, Water and Ice
 

@@ -196,6 +196,29 @@ for (const calm of [false, true]) {
   })
 }
 
+// Round 9, C4: the whale, the orcas and the osprey are drawn each frame rather than kept as animals of the map, so a
+// tap on their lines sent the view and rang nothing, or the whale where the orcas' line sent it to the whale's water.
+// Each is started from the debug panel's clock and its line tapped again whenever the last ring gave up (the pod may
+// still be coming onto the map, the osprey flying in), until a click in the ring's middle finds that animal.
+type Ring = { trigger: (id: string) => boolean; showPlace: (keys: string[]) => boolean }
+type At = { __sent: () => { state: string; at: [number, number] | null } }
+for (const [key, event, act] of [['whale', 'blow', /^whale$/], ['orca', 'orcas', /^orca:/], ['osprey', 'osprey', /^air:osprey$/]] as const) {
+  test(`a line of the board rings the ${key} too`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const problems = await open(page, '/?arrive=0')
+    await page.locator('#fork-x').click()
+    await expect.poll(() => page.evaluate((e) => (window.__api as unknown as Ring).trigger(e), event), { timeout: 5_000 }).toBe(true)
+    await expect.poll(async () => {
+      const s = await page.evaluate(() => (window as unknown as At).__sent())
+      if (s.state === 'none') await page.evaluate((k) => (window.__api as unknown as Ring).showPlace([k]), key)
+      if (s.state !== 'ringing' || !s.at) return null
+      const k = await scale(page)
+      return pickAt(page, s.at[0] * k, s.at[1] * k)
+    }, { timeout: 60_000, intervals: [250] }).toMatch(act)
+    expect(problems).toEqual([])
+  })
+}
+
 // Round 9, C3: the trail map's sheet shows the trails walked this visit too, drawn as the register's map draws them.
 // Its picture is counted for the Spires trail's own colour, held at Day so the colour is exact, before and after
 // that trail is walked (the map has pink flowers of its own, so the count goes up rather than from nothing).

@@ -816,8 +816,8 @@ export function makeCritters(W, opts = {}) {
     const ub = breaches(n) ? u : -99;
     if (a.slot !== n) { a.slot = n; [a.x, a.y] = n ? pickOpen(n, ox, oy, scr.VW, scr.VH) : spots.whale; a.blows = [null, null, null]; }
     const wx = a.x - ox, wy = a.y - oy;
-    seen.whale = wx > -30 && wx < scr.VW + 30 && wy > -30 && wy < scr.VH + 10 ? [wx - 10, wy] : null;
-    if (ub >= 0.3 && ub < IMPACT + 2.9 && inClear(scr, wx - 10, wy)) saw('whale');
+    seen.whale = wx > -30 && wx < scr.VW + 30 && wy > -30 && wy < scr.VH + 10 ? [wx - 10, wy] : null; seenO.whale = [ox, oy];
+    whaleUp = ub >= 0.3 && ub < IMPACT + 2.9; if (whaleUp && inClear(scr, wx - 10, wy)) saw('whale');
     const white = R.white[1], pale = R.sea[5], ease = v => v * v * (3 - 2 * v);
     // The foam it leaves lies on the water, so it goes down first: a patch where it landed that thins
     // out, and a ring that spreads from it and breaks up. A small ring marks where it came out.
@@ -893,9 +893,11 @@ export function makeCritters(W, opts = {}) {
     for (const [b, at] of breaches(n) ? [[0, 17], [1, 31]] : [[2, 3], [0, 17], [1, 31]]) {
       const kind = b ? ['slap', 'pec', 'fluke'][Math.floor(hash(n, 5 + b * 2, 63) * 3)] : 'blow', v = u - at; if (v <= 0 || v >= WHALE_DOES[kind]) { if (v > 0) a.blows[b] = null; continue; }
       const P = a.blows[b] || (a.blows[b] = pickOpen(n * 3 + b + 1, ox, oy, scr.VW, scr.VH)); minor(kind, v, P[0], P[1], n * 10 + b * 4); if (inClear(scr, P[0] - ox, P[1] - oy)) saw('whale');
+      // It is where it came up now (round 9, C4): a click, the board's ring and a later asked act find it there.
+      a.x = P[0] + 10; a.y = P[1]; whaleUp = true;
     }
     // One asked for by a click, where the whale was last seen.
-    if (a.ask && t - a.ask[1] < WHALE_DOES[a.ask[0]]) { minor(a.ask[0], t - a.ask[1], a.x - 10, a.y, 1e6 + a.ask[1]); if (inClear(scr, a.x - 10 - ox, a.y - oy)) saw('whale'); }
+    if (a.ask && t - a.ask[1] < WHALE_DOES[a.ask[0]]) { minor(a.ask[0], t - a.ask[1], a.x - 10, a.y, 1e6 + a.ask[1]); if (inClear(scr, a.x - 10 - ox, a.y - oy)) saw('whale'); whaleUp = true; }
   }
 
   // Where water lies on in films on the bared flat, shining, 0 to 8 (most where the flat lies lowest).
@@ -1168,7 +1170,7 @@ export function makeCritters(W, opts = {}) {
   const ospKind = n => ospWant[0] === n ? ospWant[1] : OSP_KINDS[Math.floor(hash(n, 9, OSP.seed) * 3)];
   const ospNow = (kind, t) => { ospWant = [Math.floor((t + ospAhead) / OSP.slot) + 1, kind]; ospAhead += startNow(OSP, t + ospAhead); };
   function ospreyFlies(scr, ox, oy, t) {
-    seen.osprey = null;
+    seen.osprey = null; seenO.osprey = [ox, oy];
     const O = OSPREY; if (!O) return; const [n, s] = slotOf(OSP, t, ospAhead); if (s < 0) return;
     const K = BIRD.osprey, dx = Math.round(O.dive[0]) - ox, dy = Math.round(O.dive[1]) - oy, a = s - O.inn.len, kind = ospKind(n) === 'eat' && !O.perch ? 'fish' : ospKind(n), stick = kind === 'stick' ? 'stick' : null;
     // In from the forest and round over the lake, mostly on set wings.
@@ -1212,8 +1214,12 @@ export function makeCritters(W, opts = {}) {
     const f = (d - len[a]) / Math.max(1e-6, len[b] - len[a]), e = ebbAt(t) / EBB, at = r => lerp(hi[r], lo[r] == null ? -12 : lo[r], e), x = lerp(at(a), at(b), f), y = SEA.y0 + a + f;
     return col.canBe('swimmer', x, y, t, 4) ? [x, y] : null; };
   const podNow = [];   // what each orca in the view is at, for the checks
+  // Where the first of the pod on the map is at time t, or null when the pod is not out (round 9, C4: a tap on the
+  // board's line for it sends the view to the pod, not to the whale's water).
+  const podLead = t => { const T = t + orcaAhead - ORCA.first, n = Math.floor(T / ORCA.slot), s = T - n * ORCA.slot; if (T < 0 || s > ORCA.dur) return null;
+    for (let i = 0; i < POD.length; i++) { const at = orcaAt(i, s, t); if (at) return [Math.round(at[0]), Math.round(at[1])]; } return null; };
   function orcas(scr, ox, oy, t) {
-    seen.orca.length = 0; podNow.length = 0; calfSeen = null;
+    seen.orca.length = 0; podNow.length = 0; calfSeen = null; seenO.orca = [ox, oy];
     const T = t + orcaAhead - ORCA.first, n = Math.floor(T / ORCA.slot), s = T - n * ORCA.slot; if (T < 0 || s > ORCA.dur) return;
     // As the tide goes out the pod keeps the same depth under it, so its lanes move out with the water (T15).
     POD.forEach((o, i) => {
@@ -1665,6 +1671,10 @@ export function makeCritters(W, opts = {}) {
   // sound, and for the bull elk his breath as he bugles.
   // Where each animal of the sea and the air was drawn this frame, in view pixels, for a click to find it.
   const seen = { orca: [], jelly: [], flock: [], whale: null, eagle: null, osprey: null }, orcaAsk = [], orcaTurn = [], orcaSlapped = [], jellyKick = [];
+  // Where the view was when the whale, the pod and the osprey were last drawn, so that what seen holds of them can
+  // be put back on the map for the ring that follows them (round 9, C4); tNow is the page's time at the last frame.
+  // whaleUp: something of the whale shows this frame (a breach, a blow, a slap, a flipper or its flukes).
+  const seenO = { whale: [0, 0], orca: [0, 0], osprey: [0, 0] }; let tNow = 0, whaleUp = false;
   // An orca's five things, in the order a click steps through them, and the seconds each lasts: it comes up and blows, spyhops, breaches, slaps its tail, porpoises.
   const ORCA_DOES = { blow: 2.3, spyhop: 3.2, breach: 1.7, slap: 3.3, porpoise: 4.4 }, ORCA_TURN = Object.keys(ORCA_DOES);
   // The name the conditions board knows an animal by (round 8, F2): the clearing's bears and the family that
@@ -1972,10 +1982,19 @@ export function makeCritters(W, opts = {}) {
     lives(key) { const a = items.find(q => q.critter && sawAs(q) === key); if (a) return a.gone ? [a.hx, a.hy] : [Math.round(a.x), Math.round(a.y)];
       if (key === 'bear2' && spots.bear) return [spots.bear[0], spots.bear[1]];
       const F = FLOCKS.find(q => (q.gull ? 'gull' : 'raven') === key); return F ? [F.cx, F.cy] : null; },
+    // Where the whale, an orca (the i-th, or the first in sight) or the osprey was drawn last, in map pixels, round
+    // what shows of it: [x, y of the middle, half the width, half the height, which orca], or null while it is not
+    // in sight. They are drawn each frame, not kept as items, so the board's ring follows these (round 9, C4).
+    now(key, i) {
+      const k = key === 'orca' ? (i != null ? i : seen.orca.findIndex(Boolean)) : -1, p = key === 'orca' ? seen.orca[k] : key === 'whale' ? whaleUp && seen.whale : key === 'osprey' ? seen.osprey : null;
+      if (!p) return null; const [ox, oy] = seenO[key];
+      return key === 'whale' ? [p[0] + ox, p[1] + oy - 4, 22, 9, k] : key === 'orca' ? [p[0] + ox, p[1] + oy - 3, 10, 7, k] : [p[0] + ox, p[1] + oy - 1, 12, 7, k];
+    },
     // Where each of its events happens, in map pixels, for the debug panel to look there first (round 6, note 26).
     where(name) {
       const sow = items.find(a => a.sow), mar = spots.marmots && spots.marmots[0];
-      if (name === 'breach' || name === 'blow' || name === 'orcas') return spots.whale;
+      if (name === 'orcas') return podLead(tNow) || spots.whale;
+      if (name === 'breach' || name === 'blow') return spots.whale;
       if (name === 'tide') { const p = FIND && FIND.p; return p ? [p.x, p.y] : spots.whale; }
       // The middle of its crossing: its west end is against the map's edge, past where the view can centre.
       if (name === 'ferry') { const [A, B] = spots.ferry; return [(A[0] + B[0]) >> 1, (A[1] + B[1]) >> 1]; }
@@ -2067,7 +2086,7 @@ export function makeCritters(W, opts = {}) {
       ...(eagle() ? [{ kind: 'eagle', x: eagle().C[0], y: eagle().C[1], rx: eagle().RX, ry: eagle().RY }] : []), ...(OSPREY ? [{ kind: 'osprey', x: OSPREY.lake[0], y: OSPREY.lake[1], rx: OSPREY.lake[2] * 0.55, ry: OSPREY.lake[3] * 0.5 }] : [])],
     // What flies over everything else.
     over(scr, ox, oy, t) {
-      const { VW, VH, fb } = scr;
+      const { VW, VH, fb } = scr; tNow = t;
       eagleFlies(scr, ox, oy, t); ospreyFlies(scr, ox, oy, t);
       FLOCKS.forEach((F, i) => { seen.flock[i] = []; }); let fi = -1;
       for (const F of FLOCKS) for (let k = 0; k < F.n; k++) {

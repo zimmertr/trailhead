@@ -631,7 +631,7 @@ export function makeWorld() {
   // Where the beach's driftwood gathers and where its logs lie (H7), for the checks.
   window.__pair = () => ANS.key === 'register' ? ANS.lit : 0;
   // For the checks (L19): whether a ring is waiting for the view to arrive, closing on its animal, or not there.
-  window.__sent = () => ({ state: SENT.who ? (SENT.t0 < 0 ? 'waiting' : 'ringing') : 'none', rung: SENT.n, widest: SENT.k });
+  window.__sent = () => ({ state: SENT.who ? (SENT.t0 < 0 ? 'waiting' : 'ringing') : 'none', rung: SENT.n, widest: SENT.k, at: SENT.at2 });
   // For the checks (L18): what is lit and how far, whether its drawing was marked, how far each destination is
   // lifted (K6), and where on the screen (in the map's own pixels) the signs, the lookout and the tide pool are,
   // which hitAt cannot find by an act.
@@ -730,13 +730,18 @@ export function makeWorld() {
   // A tap on a line of the conditions board sends the view to an animal (H9), and a white ring closes on it as
   // the view arrives and follows it for a second (round 8, L19; TJ: only after a tap, never on a first
   // sighting). who: where the animal is now, as [x, y of its middle, half its width, half its height], or
-  // null once it has gone; it is a map animal where whereIs found it, or one of the cats or the mallards.
+  // null once it has gone; it is a map animal where whereIs found it, one of the cats or the mallards, or the
+  // whale, an orca or the osprey.
   // The ring waits for the view to stop moving with the animal in it, and gives up after 6 seconds.
   // With reduced motion it does not close: it stands round the animal for the second. Page time throughout.
-  const SENT = { who: null, at: 0, t0: -1, ox: 0, oy: 0, still: 0, n: 0, k: 0 };
+  // at2: the ring's middle in view pixels at the last frame, for the checks to ask what is under it (round 9, C4).
+  const SENT = { who: null, at: 0, t0: -1, ox: 0, oy: 0, still: 0, n: 0, k: 0, at2: null };
   function sentTo(key, p) {
     if (key === 'cats') { const c = kit.items().map(it => it.cat)[0]; return c && (() => { const it = kit.items().find(q => q.cat === c); return it ? [it.x, it.y - 5, 8, 7] : null; }); }
     if (key === 'ducks') return () => { const d = life.ducks()[0]; return d ? [d.x, d.y - 3, 8, 5] : null; };
+    // The whale, an orca and the osprey (round 9, C4): where crit.now last saw it, one orca throughout, held where it
+    // was while it is under the water or hidden, so the ring does not jump or blink as it dives.
+    if (key === 'whale' || key === 'orca' || key === 'osprey') { let last = null; return () => { const q = crit.now(key, last ? last[4] : undefined); if (q) last = q; return last; }; }
     const a = p && crit.items.find(q => q.critter && !q.gone && q.bm && Math.round(q.x) === p[0] && Math.round(q.y) === p[1]);
     // Round what is drawn of the animal, not its whole picture, which has room above for a raised head, and
     // where crit.draw puts it: an act shoves it along (push, ofx), lifts it (hop, perch) or sinks it (drop).
@@ -746,8 +751,9 @@ export function makeWorld() {
   }
   function sentRing(scr, env, ox, oy) {
     if (!SENT.who || env.fixed) return;
-    const now = performance.now() / 1000, p = SENT.who(); if (!p) { SENT.who = null; return; }
-    const sx = p[0] - ox, sy = p[1] - oy;
+    // Not seen yet (the whale under the water as the view comes): wait for it, as for the view, up to 6 seconds.
+    const now = performance.now() / 1000, p = SENT.who(); if (!p) { if (SENT.t0 >= 0 || now - SENT.at > 6) SENT.who = null; return; }
+    const sx = p[0] - ox, sy = p[1] - oy; SENT.at2 = [sx, sy];
     if (SENT.t0 < 0) {
       SENT.still = ox === SENT.ox && oy === SENT.oy ? SENT.still + 1 : 0; SENT.ox = ox; SENT.oy = oy;
       if (sx > 0 && sy > 0 && sx < scr.VW && sy < scr.VH && SENT.still > 2) { SENT.t0 = now; SENT.n++; SENT.k = 0; }
