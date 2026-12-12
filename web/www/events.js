@@ -83,7 +83,8 @@ export function makeClock(EV) {
       if (manual[k] !== undefined) { const s = t - manual[k]; if (s >= 0 && s < e.dur) return [manual[k] * 7 | 0, s, true]; if (s >= e.dur) delete manual[k]; }
       const T = t - e.first + e.slot, n = Math.floor(T / e.slot), s = T - n * e.slot - (e.slot - e.dur) * 0.6 * hash(n, 1, 7110);
       if (!(n > 0 && s >= 0 && s < e.dur)) return null;
-      if (metN[k] !== n) { metN[k] = n; metOk[k] = e.ok(); }
+      // An event may have a rule of its own for its clock (clock), wider than the one its start button keeps to (ok).
+      if (metN[k] !== n) { metN[k] = n; metOk[k] = (e.clock || e.ok)(); }
       return metOk[k] ? [n, s] : null;
     }
   };
@@ -96,12 +97,17 @@ export function makeEvents(W, col) {
   // button sets a start time of its own instead, which runs once and then gives way to the clock again.
   const EV = {
     tumble: { slot: 32, first: 12, dur: 8, ok: () => spots.tumbles.length > 0 },
-    // A dust devil spins up only in the heat of midday (round 8, L7), by the hour of the world's clock.
-    devil: { slot: 55, first: 30, dur: 12, ok: () => spots.devils.length > 0 && hour === 'midday' },
+    // A dust devil spins up only in the heat of midday (round 8, L7), by the hour of the world's clock. A visit starts
+    // in the afternoon (the clock's evening), so a first visit saw none for about five minutes; one is let through if
+    // it starts in the first minute of a visit's first evening (round 9, D5), once a visit. Its start button still
+    // keeps to midday.
+    devil: { slot: 55, first: 30, dur: 12, ok: () => spots.devils.length > 0 && hour === 'midday', clock: () => EV.devil.ok() || (spots.devils.length > 0 && hour === 'evening' && !eve.used && eve.from != null && eve.t - eve.from < 60) },
     star: { slot: 50, first: 20, dur: 1.1, ok: () => lastMix > 0.5 }
   };
   const { now, start } = makeClock(EV);
   let lastMix = 0, hour = null;
+  // The visit's first evening: when it began (from), the time now (t), and whether its devil has come (used).
+  const eve = { from: null, t: 0, used: false };
   // For the checks (round 8, K6): how many seconds into each the frame last drawn was, or -1 when none was on.
   const shown = { tumble: -1, devil: -1, star: -1 };
 
@@ -178,10 +184,10 @@ export function makeEvents(W, col) {
   }
   return {
     draw(scr, ox, oy, t, mix, part) {
-      lastMix = mix; hour = part;
+      lastMix = mix; hour = part; eve.t = t; if (part === 'evening' && eve.from == null) eve.from = t;
       let e;
       if ((e = now('tumble', t))) tumble(scr, ox, oy, e[0], e[1]); shown.tumble = e ? e[1] : -1;
-      if ((e = now('devil', t))) devil(scr, ox, oy, e[0], e[1], t); shown.devil = e ? e[1] : -1;
+      if ((e = now('devil', t))) { devil(scr, ox, oy, e[0], e[1], t); if (!e[2] && part !== 'midday') eve.used = true; } shown.devil = e ? e[1] : -1;
       if ((e = now('star', t))) star(scr, ox, oy, e[0], e[1]); shown.star = e ? e[1] : -1;
     },
     // Where a tumbleweed or a dust devil starts, for the debug panel to look there first. A shooting star

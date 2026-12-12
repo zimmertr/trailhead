@@ -204,3 +204,16 @@ test('a dust devil started late in midday plays out whole after midday ends', as
   expect(last).toBeGreaterThan(10)
   expect(problems).toEqual([])
 })
+
+// Round 9, D5: a visit starts in the afternoon (the clock's evening), and one dust devil is let through in its first
+// minute, so a first visit sees one before the sun goes down. The start button still keeps to midday.
+test('one dust devil comes in the first minute of a visit\'s afternoon', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?arrive=0')
+  expect((await clockNow(page)).hour).toBe('evening')
+  expect(await page.evaluate(() => (window as unknown as { __api: { can: (n: string) => boolean } }).__api.can('devil'))).toBe(false)
+  const devil = () => page.evaluate(() => (window as unknown as { __events: { devil: number } }).__events.devil)
+  await expect.poll(devil, { timeout: 70_000, intervals: [250] }).toBeGreaterThan(0)
+  expect((await clockNow(page)).hour).toBe('evening')
+  expect(problems).toEqual([])
+})
