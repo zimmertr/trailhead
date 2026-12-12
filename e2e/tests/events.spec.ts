@@ -256,3 +256,39 @@ test('the side scenes\' start buttons start their events, and every debug button
   await page.waitForTimeout(1500)
   expect(problems).toEqual([])
 })
+
+// Round 9, C5: the view sent to a thing that moves follows it until it ends, then eases back to him. On v0.8.3 it
+// stayed where it was sent: the middle of the ferry's crossing, or where a tumbleweed's roll began.
+type Roll = { __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+const where = async (page: Page) => { const i = await info(page); if (!i) throw new Error('the game gave no view'); return i.o }
+test('the view sent to the ferry keeps to it as it sails', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  await page.waitForTimeout(1500)
+  // The ferry is out from the start, a little way in from the west end, at 7 map pixels a second.
+  await page.evaluate(() => (window as unknown as Roll).__api.showEvent('ferry'))
+  await page.waitForTimeout(3000)
+  const a = await where(page)
+  await page.waitForTimeout(6000)
+  const b = await where(page)
+  expect(Math.hypot(b.x - a.x, b.y - a.y), 'the view moves on with the ferry').toBeGreaterThan(20)
+  expect(problems).toEqual([])
+})
+// A tumbleweed rolls for 8 seconds, toward the map's east edge, where the view is as far east as it goes.
+test('the view sent to a tumbleweed comes back to him once it has gone', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  await page.waitForTimeout(1500)
+  const rest = await where(page)
+  // As the debug panel's start button does: the view goes first, and the event starts once it is there.
+  const wait = await page.evaluate(() => (window as unknown as Roll).__api.showEvent('tumble'))
+  await page.waitForTimeout(wait + 100)
+  expect(await page.evaluate(() => (window as unknown as Roll).__api.trigger('tumble'))).toBe(true)
+  await page.waitForTimeout(2000)
+  const away = await where(page)
+  expect(Math.hypot(away.x - rest.x, away.y - rest.y), 'the view went to it').toBeGreaterThan(100)
+  await expect.poll(async () => { const o = await where(page); return Math.hypot(o.x - rest.x, o.y - rest.y) }, { timeout: 20_000 }).toBeLessThan(2)
+  expect(problems).toEqual([])
+})

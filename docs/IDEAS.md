@@ -460,7 +460,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Keys for Every Scene** (round 5, H7). Now that a scene can take the keys, the register and the kiosk could use the arrows too.
 - **Summit Marks on a Phone** (round 5, H11). Narrow screens show no marks on the timeline. The summit's name alone could be shown there, above the bar.
 - **The Trail Map Passes Axe** (art pass, B01). Axe run with the trail map sheet open finds low contrast in its intro band and project buttons smaller than the 24 pixel target size. Both were there before the register work; fixing them would let the register test run axe with the sheet open too.
-- **Follow the Event** (round 6, B6). After the view moves to a map event, it could keep following a moving one (the ferry, the orcas, the tumbleweed) until it ends, then ease back to him.
 - **A Card Says It Scrolls** (round 8, I2). Nothing but a line cut at the edge says a card holds more. A torn lower edge, or the paper's last rule fading, would say it in the card's own material.
 - **Forty-Four Pixel Targets** (round 8, I2). Everything to tap is 24 pixels or more, the least WCAG asks. Apple's guideline is 44. The route's slider, the register's Close and the links on a card are the ones a thumb would most like bigger.
 - **A Smaller Hand on a Small Page** (round 8, I2). The register's pages scroll on the smallest phones because the rules stay 24 pixels apart. Rules 20 apart there would fit TJ's note without scrolling, at the cost of a smaller hand.

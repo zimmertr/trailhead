@@ -1009,6 +1009,9 @@ export function makeWorld() {
       return crit.lives(key) || this.where(as[key] || key);
     },
     lookFor: (x, y) => [x - cam.x, y - cam.y],
+    // Where a thing that moves is at time t, by its event's name or the board's name for it (round 9, C5): the
+    // ferry, the pod, a tumbleweed or a dust devil; null while none is out.
+    moving(key, t) { const name = key === 'orca' ? 'orcas' : key; return crit.moving(name, t) || ev.moving(name, t); },
     // The board has sent the view to key (L19): an animal there gets its ring when the view arrives.
     ringOn(key) { SENT.who = key ? sentTo(key, this.whereIs(key)) : null; SENT.at = performance.now() / 1000; SENT.t0 = -1; SENT.still = 0; },
     // The debug panel's start buttons (E5f): each moves its event's clock so the event begins now.

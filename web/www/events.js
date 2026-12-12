@@ -104,8 +104,10 @@ export function makeEvents(W, col) {
   // A tumbleweed rolls east about 170 pixels on a gust, bouncing, turning as it goes, and fades out.
   // How far each tumbleweed may roll before ground a land thing may not cross (collide.js) stops it.
   const rollTo = spots.tumbles.map(T => { for (let d = 0; d <= 170; d++) if (T.ys[d] == null || !col.canBe('land', T.x + d, T.ys[d], 0)) return Math.max(0, d - 2); return 170; });
+  // How far along its roll it is s seconds in, and the ground's height there.
+  const rollAt = (n, s) => { const T = spots.tumbles[n % spots.tumbles.length], d = Math.min(rollTo[n % spots.tumbles.length], 19 * s + 3 * Math.sin(s * 1.7)); return [T, d, T.ys[Math.round(d)]]; };
   function tumble(scr, ox, oy, n, s) {
-    const T = spots.tumbles[n % spots.tumbles.length], d = Math.min(rollTo[n % spots.tumbles.length], 19 * s + 3 * Math.sin(s * 1.7)), y = T.ys[Math.round(d)];
+    const [T, d, y] = rollAt(n, s);
     const hop = Math.abs(Math.sin(s * 2.7)) * 7 * (1 - s / 9), a = smooth(0, 0.6, s) * smooth(8, 6.8, s), bm = weeds[Math.floor(d / 3) & 3];
     // Its shadow on the ground, shrinking as it bounces up, then the weed over it.
     const sw = Math.round(5 - hop * 0.3); for (let i = -sw; i <= sw; i++) if (bayer(i, y) < a * 0.9) { scr.set(Math.round(T.x + d + i - ox), y - oy, R.wood[0]); if (Math.abs(i) < sw - 1) scr.set(Math.round(T.x + d + i - ox), y + 1 - oy, R.wood[1]); }
@@ -124,8 +126,10 @@ export function makeEvents(W, col) {
   // with a darker seam along its foot where it sits on the puff below, and its edge thins to loose grains toward
   // the top, where dust streams off downwind. A low skirt of dust lies round its foot. The grains change five
   // times a second, never every frame, so it reads as dust and not as static.
+  // Where its foot is s seconds in: it wanders about its spot and drifts east.
+  const devilAt = (n, s) => { const [x0, y0] = spots.devils[n % spots.devils.length]; return [x0 + 18 * Math.sin(s * 0.45) + 3 * s, y0 + 5 * Math.sin(s * 0.6)]; };
   function devil(scr, ox, oy, n, s, t) {
-    const [x0, y0] = spots.devils[n % spots.devils.length], a = smooth(0, 2.2, s) * smooth(12, 9, s), cx = x0 + 18 * Math.sin(s * 0.45) + 3 * s, cy = y0 + 5 * Math.sin(s * 0.6), H = 8 + 34 * a;
+    const a = smooth(0, 2.2, s) * smooth(12, 9, s), [cx, cy] = devilAt(n, s), H = 8 + 34 * a;
     if (a > 0.6 && inClear(scr, cx - ox, cy - oy)) saw('devil');
     const F = Math.floor(t * 5), spin = t * 3.2;
     // The skirt first, so the column stands in it: a low mound of dust, ragged along its top.
@@ -180,6 +184,12 @@ export function makeEvents(W, col) {
     // crosses whatever sky is in view, so it has no place.
     // A tumbleweed's start is its roll (x and the ground's height along it), so the place is the middle of the roll.
     where(name) { if (name === 'tumble') { const T = spots.tumbles[0]; return T ? [T.x + 60, T.ys[60]] : null; } return name === 'devil' && spots.devils.length ? spots.devils[0] : null; },
+    // Where a tumbleweed or a dust devil is at time t while one is on, or null, for the view that follows it (round 9, C5).
+    moving(name, t) {
+      const e = (name === 'tumble' || name === 'devil') && now(name, t); if (!e) return null;
+      if (name === 'devil') return devilAt(e[0], e[1]).map(Math.round);
+      const [T, d, y] = rollAt(e[0], e[1]); return y == null ? null : [Math.round(T.x + d), y];
+    },
     // The debug panel's start buttons. The shooting star only shows at Dusk, so its button says no by Day.
     trigger(name, t) {
       if (!EV[name] || !EV[name].ok()) return false;

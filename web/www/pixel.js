@@ -170,6 +170,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   const FAST = 2; let fast = false, pace = 1;
   const look = { x: 0, y: 0 }, FREE = { x0: -150, x1: 150, y0: -40, y1: 40 };
   let panTo = null;   // where the debug panel has sent the view (round 6, note 26)
+  // A moving thing the view was sent to (round 9, C5): the view keeps to it until it ends, then goes back to him.
+  // key: its name; seen: it has been out since; at: page time it was sent, for one that never comes out.
+  let follow = null;
   let recentre = false, wasRunning = false;
   // Zoom, on the map only. The pixel size eases toward the one asked for, any size in between, about
   // the point under the pointer. It goes out until the map fills the window one way (the whole map shows
@@ -356,7 +359,16 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     if ((mix > 0.5) !== darkNow) { darkNow = mix > 0.5; emit({ type: 'theme', dark: darkNow }); }
     // A dragged view stays where it is left. Let go near the edge of what a scene lets you see and it
     // eases back inside; it returns to him only when he starts or stops moving.
-    if (running !== wasRunning) { wasRunning = running; recentre = true; }
+    if (running !== wasRunning) { wasRunning = running; recentre = true; follow = null; }
+    // The thing followed: the view goes where it is each frame. When it ends the view eases back to him; one that
+    // has not come out 4 seconds after the tap is given up, and the view stays where it was sent.
+    if (follow && (drawn.s !== 'world' || tr || dragging === 'look')) follow = null;
+    if (follow) {
+      const q = world.moving(follow.key, t);
+      if (q) { follow.seen = true; const [x, y] = world.lookFor(q[0], q[1]); panTo = { x, y }; }
+      else if (follow.seen) { follow = null; panTo = null; recentre = true; }
+      else if (t - follow.at > 4) follow = null;
+    }
     if (dragging !== 'look') {
       // Reduced motion (F7): every ease of the camera is a cut.
       const b = env.lookBox, k = calm.matches ? 1 : 1 - Math.exp(-dt * 7), r = calm.matches ? 0 : Math.exp(-dt * 4);
@@ -564,6 +576,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const s = drawn && drawn.scene; if (!s || drawn.s !== 'world' || !s.where) return 0;
       const p = s.where(name); if (!p) return 0;
       const [x, y] = s.lookFor(p[0], p[1]); running = false; recentre = false; panTo = { x, y };
+      follow = s.moving ? { key: name, seen: false, at: simT } : null;
       return calm.matches ? 0 : 900;
     },
     // The view eases to where the first of these things lives or happens (round 8, H9: a tap on a line of the
@@ -574,7 +587,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const p = keys.map(k => s.whereIs(k)).find(Boolean); if (!p) return false;
       const [x, y] = s.lookFor(p[0], p[1]); running = false; recentre = false; panTo = { x, y };
       // An animal the view is sent to gets a ring that closes on it as the view arrives (round 8, L19).
-      if (s.ringOn) s.ringOn(keys.find(k => s.whereIs(k)));
+      const key = keys.find(k => s.whereIs(k));
+      if (s.ringOn) s.ringOn(key);
+      follow = s.moving ? { key, seen: false, at: simT } : null;
       return true;
     },
     hasPlace: keys => keys.some(k => world.whereIs(k)),

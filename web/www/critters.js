@@ -1983,6 +1983,12 @@ export function makeCritters(W, opts = {}) {
     lives(key) { const a = items.find(q => q.critter && sawAs(q) === key); if (a) return a.gone ? [a.hx, a.hy] : [Math.round(a.x), Math.round(a.y)];
       if (key === 'bear2' && spots.bear) return [spots.bear[0], spots.bear[1]];
       const F = FLOCKS.find(q => (q.gull ? 'gull' : 'raven') === key); return F ? [F.cx, F.cy] : null; },
+    // Where the ferry or the pod is at time t while it is out, or null once it is in or gone, for the view that
+    // follows it (round 9, C5).
+    moving(name, t) {
+      if (name === 'ferry') { const at = ferryAt(t + ferryAhead); return at ? shipPt(at[0], t).map(Math.round) : null; }
+      return name === 'orcas' ? podLead(t) : null;
+    },
     // Where the whale, an orca (the i-th, or the first in sight) or the osprey was drawn last, in map pixels, round
     // what shows of it: [x, y of the middle, half the width, half the height, which orca], or null while it is not
     // in sight. They are drawn each frame, not kept as items, so the board's ring follows these (round 9, C4).
