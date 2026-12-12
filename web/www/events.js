@@ -35,6 +35,10 @@ export function blitA(scr, bm, x, y, a, flip) {
 
 // Whether a spot of the screen is well inside it, m from every edge: what counts as seen (round 8, F2).
 export const inView = (scr, x, y, m = 8) => x >= m && y >= m && x < scr.VW - m && y < scr.VH - m;
+// How loud a thing at a spot of the view is heard, 0 to 1 (round 9, C6): all of it in the view, and past the view's
+// edge quieter the farther off, falling away to nothing a quarter of a view's width out, so what is about to come
+// into sight is heard first and what is farther off stays silent.
+export const hearAt = (scr, x, y) => { const d = Math.hypot(Math.max(0, -x, x - scr.VW), Math.max(0, -y, y - scr.VH)), far = scr.VW / 4; return d >= far ? 0 : (1 - d / far) ** 2; };
 // Inside the view and clear of the page's own panels (round 8, H10): what counts as seen for the kiosk's board.
 export const inClear = (scr, x, y, m = 8) => inView(scr, x, y, m) && !covered(x, y);
 

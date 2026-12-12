@@ -116,7 +116,8 @@ export function makeAudio() {
 
   // For the browser suite (round 8, K5): the last 50 effects asked for, sound on or off, and how loud the music was
   // (its gain) at the moment the tune or the set last changed, which a fade brings near 0 first.
-  const ASKED = []; let lowAt = null; if (typeof window !== 'undefined') window.__sfx = ASKED;
+  // LOUD: how loud each of those was asked for, 1 for one in the view (round 9, C6).
+  const ASKED = [], LOUD = []; let lowAt = null; if (typeof window !== 'undefined') { window.__sfx = ASKED; window.__sfxLoud = LOUD; }
 
   // held: the sound was running when the page went out of sight, and is waiting for it to come back.
   let held = false;
@@ -354,7 +355,10 @@ export function makeAudio() {
   const out = {
     start,
     // A name with no effect is an effect that has gone silent, so it says so, and the browser suite fails on that.
-    sfx(name) { ASKED.push(name); if (ASKED.length > 50) ASKED.shift(); if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted) return; try { FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } },
+    // k: how loud, 0 to 1 (round 9, C6): one just past the view's edge comes quieter and duller, through a gain and a
+    // low-pass of its own put in place of the effects' bus for this one call (each effect takes fx as it starts).
+    sfx(name, k = 1) { ASKED.push(name); LOUD.push(k); if (ASKED.length > 50) { ASKED.shift(); LOUD.shift(); } if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted) return;
+      const bus = fx; try { if (k < 1) { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = k; lp.type = 'lowpass'; lp.frequency.value = 1200 + 10000 * k; g.connect(lp); lp.connect(bus); fx = g; } FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } finally { fx = bus; } },
     ambience,
     // Rain on the lake (round 8, H15): a soft hiss with a lower patter under it, as loud as the drizzle is
     // heavy (k, 0 to 1). It is built the first time it rains with the sound on, and is silent between showers.

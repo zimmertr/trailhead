@@ -217,6 +217,36 @@ test('a rockfall is heard once, and only when it is in the view', async ({ page 
   expect(problems).toEqual([])
 })
 
+// Round 9, C6: an event just past the view's edge is heard before it is seen, quieter the farther off. A rockfall is
+// started with the view moved so the block falls a tenth of a view's width past its right edge; on v0.8.3 it was not
+// heard at all. window.__sfxLoud keeps how loud each effect in window.__sfx was asked for.
+test('a rockfall just past the edge of the view is heard, quieter', async ({ page }) => {
+  test.setTimeout(60_000)
+  type Near = { __sfx: string[]; __sfxLoud?: number[]; __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean; look: (x: number, y: number) => void } }
+  type View = { VW: number; VH: number; o: { x: number; y: number } }
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  const view = async () => (await info(page)) as unknown as View
+  const ms = await page.evaluate(() => (window as unknown as Near).__api.showEvent('rockfall'))
+  await page.waitForTimeout(ms + 800)
+  // The view is centred on where the block falls; then, from the view at rest, it is moved to put that spot past the right edge.
+  const there = await view(), at = { x: there.o.x + there.VW / 2, y: there.o.y + there.VH / 2 }
+  await page.evaluate(() => (window as unknown as Near).__api.look(0, 0))
+  await page.waitForTimeout(300)
+  const rest = await view()
+  await page.evaluate(([x, y]) => (window as unknown as Near).__api.look(x ?? 0, y ?? 0), [at.x - 1.1 * rest.VW - rest.o.x, at.y - rest.VH / 2 - rest.o.y])
+  await page.waitForTimeout(300)
+  const now = await view()
+  expect(at.x - now.o.x, 'the spot is past the right edge').toBeGreaterThan(now.VW)
+  expect(await page.evaluate(() => (window as unknown as Near).__api.trigger('rockfall'))).toBe(true)
+  const loud = () => page.evaluate(() => { const w = window as unknown as Near; return w.__sfx.map((n, i) => [n, w.__sfxLoud?.[i] ?? 1] as const).filter(([n]) => n === 'clack').map(([, k]) => k) })
+  await expect.poll(loud, { timeout: 5_000 }).toHaveLength(1)
+  const [k = 0] = await loud()
+  expect(k).toBeGreaterThan(0.2)
+  expect(k).toBeLessThan(0.95)
+  expect(problems).toEqual([])
+})
+
 // Round 8, K5: the side scenes' own start buttons, and words on every debug button in every scene. Each scene's
 // events start (the eyes in the dark wait for Dusk) and draw for a second and a half with nothing complaining, and
 // no button in the panel is without a name, as one whose words are missing from interface.yaml would be. On the

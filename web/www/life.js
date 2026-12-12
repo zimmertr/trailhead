@@ -3,7 +3,7 @@
 // on the scenes' clock (so the speed buttons work on it), has a start button in the debug panel and a line on
 // the conditions board. Where each happens is read off the land (spots.life in land.js, the lakes' own water).
 import { covered, TAU, smooth, hash, bayer, frac, lerp, rng, gustOver, R, INK, BM, outline, DEBUG, saw } from './core.js';
-import { makeClock, inView, inClear, blitA } from './events.js';
+import { makeClock, inView, inClear, blitA, hearAt } from './events.js';
 import { goat } from './fauna.js';
 import { NH, LAND } from './land.js';
 import { NAMES } from './content.js';
@@ -102,8 +102,9 @@ export function makeLife(W, STILL) {
   // One started by its button happens where the debug panel looks (where() below): its count is below 0 then,
   // a different one for each press, so a second press makes its sound again (round 8 review).
   const on = (k, t) => { const e = now(k, t); if (e && e[2]) e[0] = -1 - e[0]; return e; }, nth = (n, len) => n < 0 ? 0 : n % len;
-  // A sound once for each happening of an event, and only when it is in the view.
-  const sound = (env, key, n, name, inSight) => { if (inSight && heard[key] !== n) { heard[key] = n; env.sfx(name); } };
+  // A sound once for each happening of an event, as loud as hearAt says (round 9, C6: in the view, or just past its edge
+  // and quieter); one too far off to hear is not counted as heard, so it sounds if the view comes near while it lasts.
+  const sound = (env, key, n, name, k) => { if (k > 0.03 && heard[key] !== n) { heard[key] = n; env.sfx(name, k); } };
   const RAVEN = [raven(0), raven(1)], G = R.granite, ROCKDUST = [R.white[0], R.sand[2], R.sand[1]];
 
   // A puff of rock dust: pale specks in a round patch that spreads and thins. a: how much is left of it.
@@ -115,7 +116,7 @@ export function makeLife(W, STILL) {
     const [x0, y0, len] = L.rock[nth(n, L.rock.length)], fall = Math.min(3.2, 1.6 + len / 50), q = Math.min(1, s / fall), d = len * q * q;
     const wob = k => Math.round(2.5 * Math.sin(d / 9 + k * 2.1) + k * 2 - 2), sx = x0 - ox, sy = y0 - oy, seen = inView(scr, sx, sy + len / 2, 4);
     if (seen && s > 0.3 && !covered(sx, sy + len / 2)) saw('rockfall');
-    sound(env, 'rockfall', n, 'clack', seen); if (q >= 1) sound(env, 'rockfall2', n, 'rumble', seen);
+    { const ear = hearAt(scr, sx, sy + len / 2); sound(env, 'rockfall', n, 'clack', ear); if (q >= 1) sound(env, 'rockfall2', n, 'rumble', ear); }
     // The trail: a puff every 5 down the face behind the block, each older than the one below it.
     for (let k = 0; k * 5 < d; k++) { const at = Math.sqrt(k * 5 / len) * fall, age = s - at, a = smooth(3.3, 0.6, age); if (a > 0.02) puff(scr, sx + wob(1) + Math.round(age * 5 + 2 * Math.sin(k)), sy + k * 5 - Math.round(age * 2), 2 + Math.min(4, Math.round(age * 2.5)), a, 7301 + k); }
     if (q < 1) {
@@ -129,7 +130,7 @@ export function makeLife(W, STILL) {
   function calve(scr, ox, oy, n, s, env) {
     const [x0, y0] = CALVE[nth(n, CALVE.length)], sx = x0 - ox, sy = y0 - oy, seen = inView(scr, sx, sy, 6), ICE = [R.white[1], R.serac[4], R.serac[3], R.serac[2]];
     if (seen && s > 0.6 && !covered(sx, sy)) saw('calve');
-    sound(env, 'calve', n, 'crack', seen); if (s > 1.5) sound(env, 'calve2', n, 'splash', seen);
+    { const ear = hearAt(scr, sx, sy); sound(env, 'calve', n, 'crack', ear); if (s > 1.5) sound(env, 'calve2', n, 'splash', ear); }
     const slab = (x, y, lean) => { for (let j = 0; j < 8; j++) for (let i = 0; i < 6; i++) scr.set(x + i + Math.round(lean * (7 - j) / 3), y - 7 + j, j === 0 ? ICE[0] : i < 2 ? ICE[1] : i < 4 ? ICE[2] : ICE[3]); };
     if (s < 0.9) { for (let j = 0; j < 9; j++) if (j < s * 14) scr.set(sx - 4, sy - 2 - j, R.serac[0]); slab(sx - 3, sy - 2, 0); }
     else if (s < 1.5) { const q = (s - 0.9) / 0.6; slab(sx - 3, sy - 2 + Math.round(9 * q * q), 2 * q); for (let j = 0; j < 9; j++) scr.set(sx - 4 + (j & 1), sy - 2 - j, R.serac[0]); }
@@ -155,7 +156,7 @@ export function makeLife(W, STILL) {
       const x = Math.round(cx + Math.cos(an) * r + away * away * 9), y = Math.round(base - ride * 4.6 + Math.sin(an) * r * 0.35 - away * 3);
       const a = smooth(0, 0.8, u) * smooth(4.2, 3.2, away); if (bayer(x, y) >= a) continue;
       const seen = inView(scr, x - ox, y - oy, 4); if (seen && u > 1 && !covered(x - ox, y - oy)) saw('pair');
-      if (away > 0) sound(env, 'pair', n, 'croak', seen);
+      if (away > 0) sound(env, 'pair', n, 'croak', hearAt(scr, x - ox, y - oy));
       scr.put(RAVEN[frac(u / 2.3 + k * 0.4) < 0.18 || away > 0 ? 1 : 0], x - ox, y - oy, Math.sin(an) > 0);
     }
   }
@@ -169,7 +170,7 @@ export function makeLife(W, STILL) {
       const q = Math.min(1, u), d = P.len * (0.15 * q + 0.85 * q * q * (k ? 0.8 + 0.1 * k : 1)), [px, py] = P.at(d), ph = q * HOPS, hop = q < 1 ? Math.abs(Math.sin(ph * Math.PI)) * (k ? 3 : 5) * (1 - 0.6 * q) : 0;
       const x = Math.round(px) - ox, y = Math.round(py - hop) - oy, seen = inView(scr, x, y, 4);
       if (!k && seen && s > 0.4 && !covered(x, y)) saw('talus');
-      if (!k && q < 1) sound(env, 'talus' + Math.floor(ph), n, Math.floor(ph) % 2 ? 'tink' : 'clack', seen && Math.floor(ph) > 0);
+      if (!k && q < 1) sound(env, 'talus' + Math.floor(ph), n, Math.floor(ph) % 2 ? 'tink' : 'clack', Math.floor(ph) > 0 ? hearAt(scr, x, y) : 0);
       // The dust of the last landing, left behind where it hit.
       if (!k) for (let h = Math.max(1, Math.floor(ph) - 1); h <= Math.floor(ph) && h < HOPS; h++) { const qh = h / HOPS, [hx, hy] = P.at(P.len * (0.15 * qh + 0.85 * qh * qh)), age = (ph - h) / HOPS * FALL; if (age < 1.7) puff(scr, Math.round(hx) - ox + Math.round(age * 2), Math.round(hy) - 2 - Math.round(age * 3) - oy, 3 + Math.round(age * 2.5), smooth(1.7, 0.2, age), 7330 + h); }
       const left = smooth(1.55, 1.2, u); if (bayer(x, y) >= left) continue;
@@ -187,7 +188,7 @@ export function makeLife(W, STILL) {
       const d = s * PACE - k * GAP; if (d < 0 || d > CROSS.len) return;
       const [px, py] = CROSS.at(east ? d : CROSS.len - d), x = Math.round(px) - ox, y = Math.round(py) - oy, a = smooth(0, 8, d) * smooth(CROSS.len, CROSS.len - 8, d), bm = GOAT[kid ? 1 : 0][Math.floor(d / 3 + k) & 1];
       const seen = inView(scr, x, y, 4); if (seen && a > 0.9 && !covered(x, y)) saw('band');
-      if (k === 1 && d > CROSS.len / 2) sound(env, 'band', n, 'bleat', seen);
+      if (k === 1 && d > CROSS.len / 2) sound(env, 'band', n, 'bleat', hearAt(scr, x, y));
       if (a > 0.9) scr.shadow(x, y, kid ? 3 : 5, 1);
       blitA(scr, bm, east ? x - bm.ox : x - (bm.w - 1 - bm.ox), y - bm.oy, a, !east);
     });
@@ -268,7 +269,7 @@ export function makeLife(W, STILL) {
       if (seen && !up && !covered(sx, sy)) saw('ducks');
       // What is heard: wings on the water as they go up, the splash as the drake comes down, and a quack from the
       // hen once both are settled. On the water the drake quacks now and then.
-      if (u >= 0) { if (!k) { sound(env, 'ducks', d.t0, 'slap', seen); if (u >= FL.inn) sound(env, 'ducks2', d.t0, 'splash', seen); } else if (u >= FL.skid - 0.2) sound(env, 'ducks3', d.t0, 'quack', seen); }
+      if (u >= 0) { const ear = hearAt(scr, sx, sy); if (!k) { sound(env, 'ducks', d.t0, 'slap', ear); if (u >= FL.inn) sound(env, 'ducks2', d.t0, 'splash', ear); } else if (u >= FL.skid - 0.2) sound(env, 'ducks3', d.t0, 'quack', ear); }
       else if (!k && seen && t >= quackAt) { env.sfx('quack'); quackAt = t + 16 + rnd() * 16; }
       if (!up && !(u >= 0 && u < FL.inn)) {
         // On the water: its own dark reflection under it, a ring round a duck that has tipped up, and a wake that
@@ -381,7 +382,8 @@ export function makeLife(W, STILL) {
   function treefall(scr, ox, oy, n, s, env) {
     const [fx, fy] = spot(n, 7350), dir = hash(n, 2, 7350) < 0.5 ? -1 : 1, seen = inView(scr, fx - ox, fy - oy - 10, 8), DOWN = 3.5;
     if (seen && s > 1.7 && s < 5 && !covered(fx - ox, fy - oy - 10)) saw('treefall');
-    if (s > 0.4) sound(env, 'tree', n, 'creak', seen); if (s > 1.7) sound(env, 'tree2', n, 'crack', seen); if (s > DOWN) sound(env, 'tree3', n, 'bang', seen);
+    const ear = hearAt(scr, fx - ox, fy - oy - 10);
+    if (s > 0.4) sound(env, 'tree', n, 'creak', ear); if (s > 1.7) sound(env, 'tree2', n, 'crack', ear); if (s > DOWN) sound(env, 'tree3', n, 'bang', ear);
     if (s < DOWN) {
       const q = Math.max(0, (s - 1.7) / (DOWN - 1.7)), an = 1.54 * q * q, sn = Math.sin(an), cs = Math.cos(an), shake = s > 0.6 && s < 1.7 ? Math.round(Math.sin(s * 34) * 0.8) : 0, a = smooth(0, 0.5, s) * smooth(1.5, 1.05, an), sink = 12 * smooth(0.7, 1.5, an);
       for (const [i, j, c] of FIR) for (let h = 0; h < 2; h++) { const jj = j + h * 0.5, X = Math.round(fx + dir * jj * sn + i * cs + (j > 12 ? shake : 0)), up = jj * cs - dir * i * sn; if (up < sink || bayer(X, Math.round(fy - up)) >= a) continue; scr.set(X - ox, Math.round(fy - up) - oy, c); }
@@ -408,7 +410,7 @@ export function makeLife(W, STILL) {
   function hoot(scr, ox, oy, n, s, env) {
     const A = spot(n, 7360), B = perchFrom(A), EYE = R.lamp[1], P = [R.snow[4], R.snow[3], R.snow[2]];
     const eyes = (x, y) => { if (frac(s * 0.45) < 0.9) { scr.set(x - 1 - ox, y - oy, EYE); scr.set(x + 1 - ox, y - oy, EYE); } scr.set(x - ox, y - oy, INK); };
-    if (s > 0.3) sound(env, 'hoot', n, 'hoot', inView(scr, A[0] - ox, A[1] - oy, 8)); if (s > 5.8) sound(env, 'hoot2', n, 'hoot', inView(scr, B[0] - ox, B[1] - oy, 8));
+    if (s > 0.3) sound(env, 'hoot', n, 'hoot', hearAt(scr, A[0] - ox, A[1] - oy)); if (s > 5.8) sound(env, 'hoot2', n, 'hoot', hearAt(scr, B[0] - ox, B[1] - oy));
     if (s < 1.4) return eyes(A[0], A[1] - 6);
     if (s > 4.8) return eyes(B[0], B[1] - 6);
     const q = smooth(1.4, 4.8, s), x = Math.round(lerp(A[0], B[0], q)), y = Math.round(lerp(A[1], B[1], q) - 6 + 7 * Math.sin(q * Math.PI)), flap = q < 0.2 || q > 0.85 ? Math.floor(s * 6) & 1 : 0, sx = x - ox, sy = y - oy;

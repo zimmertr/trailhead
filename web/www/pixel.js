@@ -171,7 +171,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   const look = { x: 0, y: 0 }, FREE = { x0: -150, x1: 150, y0: -40, y1: 40 };
   let panTo = null;   // where the debug panel has sent the view (round 6, note 26)
   // A moving thing the view was sent to (round 9, C5): the view keeps to it until it ends, then goes back to him.
-  // key: its name; seen: it has been out since; at: page time it was sent, for one that never comes out.
+  // key: its name; seen: it has been out since; from: the page's clock (ms) at which the follow begins, after a debug
+  // button's own wait, so one of the same kind already ending on its own clock is not followed and left before the
+  // button's starts; at: the game's time it began, for one that never comes out.
   let follow = null;
   let recentre = false, wasRunning = false;
   // Zoom, on the map only. The pixel size eases toward the one asked for, any size in between, about
@@ -331,7 +333,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   addEventListener('resize', onResize);
   // A thing to find, the first time it is found.
   const find = id => { if (found[id]) return; found[id] = 1; try { localStorage.setItem('trailhead.found', JSON.stringify(found)); } catch { /* private window */ } emit({ type: 'found', id }); };
-  const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, walked, shown: null, sfx: name => emit({ type: 'sfx', name }), emit, found: find };
+  const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, walked, shown: null, sfx: (name, k = 1) => emit({ type: 'sfx', name, k }), emit, found: find };
   // The map's alpenglow, for the scenes that light their summits with it (round 8, L8).
   env.glow = () => world.glow(env); env.alpen = world.alpen;
   // For a scene that shows the map from afar: paints the map over the whole frame, its top left corner at this spot of the world.
@@ -363,7 +365,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // The thing followed: the view goes where it is each frame. When it ends the view eases back to him; one that
     // has not come out 4 seconds after the tap is given up, and the view stays where it was sent.
     if (follow && (drawn.s !== 'world' || tr || dragging === 'look')) follow = null;
-    if (follow) {
+    if (follow && performance.now() >= follow.from) {
+      if (follow.at == null) follow.at = t;
       const q = world.moving(follow.key, t);
       if (q) { follow.seen = true; const [x, y] = world.lookFor(q[0], q[1]); panTo = { x, y }; }
       else if (follow.seen) { follow = null; panTo = null; recentre = true; }
@@ -576,8 +579,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const s = drawn && drawn.scene; if (!s || drawn.s !== 'world' || !s.where) return 0;
       const p = s.where(name); if (!p) return 0;
       const [x, y] = s.lookFor(p[0], p[1]); running = false; recentre = false; panTo = { x, y };
-      follow = s.moving ? { key: name, seen: false, at: simT } : null;
-      return calm.matches ? 0 : 900;
+      const wait = calm.matches ? 0 : 900;
+      follow = s.moving ? { key: name, seen: false, from: performance.now() + wait, at: null } : null;
+      return wait;
     },
     // The view eases to where the first of these things lives or happens (round 8, H9: a tap on a line of the
     // kiosk's board), and nothing is started. It needs the map on screen and says whether it had it; hasPlace
@@ -589,7 +593,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       // An animal the view is sent to gets a ring that closes on it as the view arrives (round 8, L19).
       const key = keys.find(k => s.whereIs(k));
       if (s.ringOn) s.ringOn(key);
-      follow = s.moving ? { key, seen: false, at: simT } : null;
+      follow = s.moving ? { key, seen: false, from: 0, at: null } : null;
       return true;
     },
     hasPlace: keys => keys.some(k => world.whereIs(k)),
