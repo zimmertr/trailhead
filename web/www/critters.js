@@ -1202,7 +1202,11 @@ export function makeCritters(W, opts = {}) {
   const orcaLine = (o, ebb) => lane(Array.from({ length: SEA.h }, (_, r) => { for (let x = SEA.w - 1; x >= 0; x--) if (SEA.cs[r * SEA.w + x] >= o.c + 4 + ebb && col.canBe('swimmer', x, SEA.y0 + r, { ebb }, 4)) return x; return null; }), -1, 44, 40);
   // len: how far along its high-water lane each row is, so the pod swims at one speed where the coast
   // turns as well as where it runs straight (it used to cross the map a row at a time, and raced round the corner).
-  const LANES = POD.map(o => { const hi = orcaLine(o, 0), lo = orcaLine(o, EBB), r0 = Math.max(0, hi.findIndex(v => v != null)), len = new Float32Array(SEA.h);
+  // A lane starts at the first row where it lies OPEN_SEA or more in from the map's west edge at high water and at low (round 9,
+  // D1): the coast runs close to that edge at the north end, and the pod used to creep down along it for a quarter of
+  // its pass, half cut off where the view cannot centre it. Now it first comes up in open water, in full view.
+  const OPEN_SEA = 56, edgeClear = (hi, lo) => hi.findIndex((v, r) => v != null && v >= OPEN_SEA && lo[r] != null && lo[r] >= OPEN_SEA);
+  const LANES = POD.map(o => { const hi = orcaLine(o, 0), lo = orcaLine(o, EBB), clear = edgeClear(hi, lo), r0 = Math.max(0, clear >= 0 ? clear : hi.findIndex(v => v != null)), len = new Float32Array(SEA.h);
     for (let r = r0 + 1; r < SEA.h; r++) len[r] = len[r - 1] + (hi[r] == null || hi[r - 1] == null ? 1 : Math.hypot(hi[r] - hi[r - 1], 1)); return { hi, lo, r0, len }; });
   ORCA.dur = Math.max(...POD.map((o, i) => (LANES[i].len[SEA.h - 1] + 20 + o.lag) / ORCA.speed)) + 2;
   // Where one of the pod is, s seconds into the pass: on its depth line, then clear of the stacks. Nothing

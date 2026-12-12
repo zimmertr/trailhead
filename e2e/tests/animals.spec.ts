@@ -125,6 +125,18 @@ test('the orca calf keeps beside its mother in deep water through a whole pass',
   expect(problems).toEqual([])
 })
 
+// Round 9, D1: the pod passes in open water, clear of the map's west edge, where the view cannot centre it. On v0.8.3
+// it came onto the map at the edge and crept down along it for a quarter of the pass. The calf's mother stands for
+// the pod; the calf test above keeps the depth.
+test('the orca pod passes clear of the map\'s west edge', async ({ page }) => {
+  const problems = await open(page, '/')
+  expect(await page.evaluate(() => (window as unknown as Pod).__api.trigger('orcas'))).toBe(true)
+  const xs = await page.evaluate(() => { const w = window as unknown as Pod, t0 = w.__api.now(); return Array.from({ length: 480 }, (_, k) => w.__crit.calf(t0 + k * 0.25)?.mum?.[0]).filter((x): x is number => x != null) })
+  expect(xs.length).toBeGreaterThan(100)
+  expect(Math.min(...xs)).toBeGreaterThan(56)
+  expect(problems).toEqual([])
+})
+
 type Bird = { home: number; pool: boolean; kind: string; x: number; y: number; down: boolean; room: number }
 type Flats = {
   __crit: { shore: (t: number) => Bird[]; shoreHomes: () => { birds: number }[]; tideAt: (t: number) => number; pick: (wx: number, wy: number, ox: number, oy: number) => unknown }

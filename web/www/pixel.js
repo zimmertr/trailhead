@@ -363,14 +363,16 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // eases back inside; it returns to him only when he starts or stops moving.
     if (running !== wasRunning) { wasRunning = running; recentre = true; follow = null; }
     // The thing followed: the view goes where it is each frame. When it ends the view eases back to him; one that
-    // has not come out 4 seconds after the tap is given up, and the view stays where it was sent.
+    // has not come out 6 seconds after the tap is given up (the pod takes 3 to come onto the map), and the view
+    // stays where it was sent.
     if (follow && (drawn.s !== 'world' || tr || dragging === 'look')) follow = null;
     if (follow && performance.now() >= follow.from) {
       if (follow.at == null) follow.at = t;
       const q = world.moving(follow.key, t);
-      if (q) { follow.seen = true; const [x, y] = world.lookFor(q[0], q[1]); panTo = { x, y }; }
-      else if (follow.seen) { follow = null; panTo = null; recentre = true; }
-      else if (t - follow.at > 4) follow = null;
+      // Gone for 2 seconds, not for a frame: the pod's lead has no spot for a moment where no orca may be drawn.
+      if (q) { follow.seen = true; follow.miss = null; const [x, y] = world.lookFor(q[0], q[1]); panTo = { x, y }; }
+      else if (follow.seen) { if (follow.miss == null) follow.miss = t; else if (t - follow.miss > 2) { follow = null; panTo = null; recentre = true; } }
+      else if (t - follow.at > 6) follow = null;
     }
     if (dragging !== 'look') {
       // Reduced motion (F7): every ease of the camera is a cut.
