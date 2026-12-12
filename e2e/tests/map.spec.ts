@@ -15,6 +15,36 @@ test('the trail map lists the places named in round 8', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
+// Round 9, C2: every name in the legend is a button. A sign's name closes the trail map and brings that sign to the
+// middle of the view; a name from inside a side scene, the Spires' crevasse, takes the view up to the Spires.
+test('a name in the trail map\'s legend moves the view to its place', async ({ page }) => {
+  type Lit = { __lit: () => { signs: number[][] } }
+  type View = { o: { x: number; y: number }; VW: number; VH: number }
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  const names = page.locator('#sheet .legend.names'), sheet = page.locator('#sheet')
+  const view = () => page.evaluate(() => window.__info as unknown as View)
+  await atRest(page)
+  const before = await view()
+  await page.locator('#b-map').click()
+  await expect(sheet).toBeVisible()
+  expect(await names.locator('button').count(), 'every name is a button').toBe((await names.textContent())!.split(/, | and /).length)
+  // The last of the map's signs (the list starts with them), so far from where the visit starts.
+  const signs = await page.evaluate(async () => Object.values(((await import(new URL('./content.js', location.href).href)) as { SIGNS: Record<string, string> }).SIGNS).filter((n) => !n.includes(',')))
+  await names.locator('button', { hasText: signs[signs.length - 1] }).click()
+  await expect(sheet).toBeHidden()
+  await atRest(page)
+  const v = await view()
+  const near = await page.evaluate(([w, h]) => Math.min(...(window as unknown as Lit).__lit().signs.map(([x, y]) => Math.hypot((x ?? 0) - w / 2, (y ?? 0) - h / 2))), [v.VW, v.VH])
+  expect(near, 'a sign at the middle of the view').toBeLessThan(Math.min(v.VW, v.VH) * 0.2)
+  // The crevasse lives inside the Spires' climb: the view goes up the map to the Spires.
+  await page.locator('#b-map').click()
+  await names.locator('button', { hasText: 'Tech Debt Crevasse' }).click()
+  await expect(sheet).toBeHidden()
+  await expect.poll(async () => before.o.y - (await view()).o.y, { timeout: 10_000 }).toBeGreaterThan(100)
+  expect(problems).toEqual([])
+})
+
 // Round 8, K5: the trail map sheet by pointer. Close and a click on the dark round it shut it; a dot on the map opens
 // its card; its planks open the page of text, the trail conditions, the register and the Keys sheet; its six links go
 // where the game's table says; and the faint debug sign at its foot opens the debug panel. The keyboard test reaches

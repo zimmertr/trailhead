@@ -17,8 +17,11 @@ export function ago(iso, now = new Date()) {
   return d === 0 ? A.today : d === 1 ? A.yesterday : fill(d < 60 ? A.days : d < 730 ? A.months : A.years, { n: d < 60 ? d : d < 730 ? Math.round(d / 30) : Math.round(d / 365) });
 }
 
-// Every joke place name, for the legend on the trail map.
-const PLACE_NAMES = [...Object.values(SIGNS).filter(n => !n.includes(',')), NAMES.forest.sign, NAMES.forest.creek, NAMES.lakeside.sign, NAMES.wall.ledge, NAMES.wall.roof, NAMES.climb.crevasse, NAMES.climb.ridge, NAMES.lookout].filter((n, i, a) => a.indexOf(n) === i);
+// Every joke place name, for the legend on the trail map, with where the map's view goes for it (round 9, C2): a
+// sign on the map to that sign, the lookout to the lookout, and a name inside a side scene to that scene's place.
+const PLACES = [...Object.entries(SIGNS).filter(([, n]) => !n.includes(',')).map(([k, n]) => [n, 'sign:' + k]),
+  [NAMES.forest.sign, 'scene:forest'], [NAMES.forest.creek, 'scene:forest'], [NAMES.lakeside.sign, 'scene:lakeside'], [NAMES.wall.ledge, 'scene:wall'],
+  [NAMES.wall.roof, 'scene:wall'], [NAMES.climb.crevasse, 'scene:climb'], [NAMES.climb.ridge, 'scene:climb'], [NAMES.lookout, 'lookout']].filter(([n], i, a) => a.findIndex(p => p[0] === n) === i);
 
 const U = W.UI, M = U.map, K = U.kiosk;
 export const UI = {
@@ -32,7 +35,10 @@ export const UI = {
     lake: [DEST_NAMES.lake, km => fill(M.lake, { km })], stack: [DEST_NAMES.stack, km => fill(M.stack, { km })], spires: [DEST_NAMES.spires, km => fill(M.spires, { km })],
     plank: { lake: km => fill(M.plank.lake, { km }), stack: km => fill(M.plank.stack, { km }), spires: km => fill(M.plank.spires, { km }) },
     takes: s => fill(M.takes, { n: Math.max(1, Math.round(s / 60)) }),
-    legend: fill(M.legend, { names: PLACE_NAMES.slice(0, -1).join(', ') + ' ' + M.and + ' ' + PLACE_NAMES[PLACE_NAMES.length - 1] })
+    // The legend in its parts: the words before the names, and each name with its place and what comes after it
+    // (a comma, "and", or for the last the words after the names), so the two can be kept on one line.
+    legend: (() => { const [before, after] = M.legend.split('{names}'), n = PLACES.length;
+      return { before, places: PLACES.map(([name, key], i) => ({ name, key, then: i < n - 2 ? ', ' : i === n - 2 ? ' ' + M.and + ' ' : after })) }; })()
   },
   kiosk: {
     ...K,

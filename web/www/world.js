@@ -992,6 +992,10 @@ export function makeWorld() {
     whereIs(key) {
       const as = { whale: 'breach', orca: 'orcas', rain: 'shower', marine: 'shower', owl: 'hoot', foxfire: 'hoot', star: 'lens', aurora: 'lens' };
       if (key === 'cats') return spots.kiosk;
+      // The trail map's legend (round 9, C2): a sign by its id, the lookout, and a side scene at its place on the map.
+      if (key.startsWith('sign:')) { const s = spots.signs.find(q => q[2] === key.slice(5)); return s ? [s[0], s[1]] : null; }
+      if (key === 'lookout') return spots.lookout ? [spots.lookout[0], spots.lookout[1]] : null;
+      if (key.startsWith('scene:')) return PLACE[{ forest: 'lake', lakeside: 'lake', wall: 'peak', climb: 'spires' }[key.slice(6)]] || null;
       if (key === 'pika') return PLACE.peak;
       // The roped pair are seen only from base camp, at the head of the Spires trail.
       if (key === 'climbers') return PLACE.spires;

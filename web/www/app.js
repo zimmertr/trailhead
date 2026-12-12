@@ -470,7 +470,7 @@ function trailMap() {
     // Clear my flags (L11): the finished routes and the finds, and the note that the register is open, so
     // finishing all three again says so again. A signed register entry is the visitor's own words and stays.
     el('button', { class: 'plank', onclick: () => { api.forget(); try { localStorage.removeItem('trailhead.told'); } catch { /* private window */ } buildMarks(); say(UI.map.cleared); closeSheet(); } }, el('span', { text: UI.map.clear })),
-    el('p', { class: 'legend', text: UI.map.legend }),
+    el('p', { class: 'legend names' }, UI.map.legend.before, ...UI.map.legend.places.map(p => el('span', {}, api.hasPlace([p.key]) ? el('button', { text: p.name, onclick: () => lookFor([p.key]) }) : p.name, p.then.trimEnd())).flatMap((s, i, a) => i < a.length - 1 ? [s, ' '] : [s])),
     el('button', { class: 'plank debug-sign', onclick: () => { closeSheet(); openDebug(true); } }, el('span', { text: UI.debug.title })));
   return [el('div', { class: 'band' }, el('h2', { text: UI.map.title }), el('p', { text: UI.map.sub })), el('div', { class: 'cols' }, el('div', {}, box, key), side)];
 }
@@ -496,15 +496,16 @@ function releaseLines() {
   return [UI.kiosk.release(version, commit), known ? new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : built,
     known ? UI.kiosk.up(Math.max(0, Math.round((Date.now() - at) / 1000))) : built];
 }
+// A button on a sheet that names a place (the board's lines, round 8, H9; the trail map's legend, round 9, C2):
+// it closes the sheet, goes back out to the map if the sheet was up in a side scene, and the view goes there.
+// Nothing is started. The view is asked again until the map has come in.
+async function lookFor(keys) { closeSheet(); if (api.scene() !== 'world') await home(); let n = 0; const go = () => { if (!api.showPlace(keys) && n++ < 50) setTimeout(go, 100); }; go(); }
 function kiosk() {
   api.find('kiosk');
   const done = api.done(), found = api.found(), ids = Object.keys(FINDS), [running, deployed, up] = release();
   const cell = (k, v, cls) => el('div', {}, el('dt', { text: k }), el('dd', { class: cls || '', text: v }));
   // What lives and happens here, in two lists (round 8, F2): what has been on the screen this visit, and the rest.
-  // A line of the second list is a button where the map knows a place for what it names (round 8, H9): it
-  // closes the board, goes back out to the map if the board was up in the register's scene, and the view
-  // goes there. Nothing is started. The view is asked again until the map has come in.
-  const lookFor = async keys => { closeSheet(); if (api.scene() !== 'world') await home(); let n = 0; const go = () => { if (!api.showPlace(keys) && n++ < 50) setTimeout(go, 100); }; go(); };
+  // A line of the second list is a button where the map knows a place for what it names (round 8, H9; lookFor).
   const [seen, told, names] = UI.kiosk.sightings(api.saw()), list = (cls, [head, none], lines, keys) => el('div', { class: 'wide ' + cls }, el('dt', { text: head }), el('dd', {}, lines.length ? el('ul', {}, ...lines.map((s, i) => keys && api.hasPlace(keys[i]) ? el('li', {}, el('button', { text: s, onclick: () => lookFor(keys[i]) })) : el('li', { text: s }))) : el('span', { text: none })));
   return [el('div', { class: 'band' }, el('h2', { text: UI.kiosk.title }), el('p', { text: UI.kiosk.sub }), el('p', { class: 'weather', text: UI.kiosk.weather(api.skyNow()) })),
     el('dl', { class: 'board' }, cell(UI.kiosk.version, running), cell(UI.kiosk.deployed, deployed), cell(UI.kiosk.uptime, up), cell(UI.kiosk.status[0], UI.kiosk.status[1], 'open'),
