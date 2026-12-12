@@ -247,7 +247,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 - **A Name for the Lake Peak** (pixel MVP). The lake scene's peak could carry its name on a sign.
 - **A Marmot Across the Lake** (pixel MVP). A marmot could answer the first marmot from across the lake.
-- **A Second Lake Scene at Dusk** (round 4). Alpenglow on the mountain and its mirror, the one postcard view of the site.
 - **Morning Mist That Burns Off** (round 4). On the lake's wooded shore the mist could be thick on the first visit of the day and thinner on each later one, the way valley mist lifts as the sun gets onto the water.
 - **Name the Features on the Mountain** (round 4). Tapping Monolith from the lake could put small labels on Liberty Cap, the crater and Little Tahoma, each with a line on what it is, the way a summit panorama board does.
 - **A Longer Swim** (round 5, D2). The lake is bigger now, so the swim to the island could pass a loon or a floating log on the way.
