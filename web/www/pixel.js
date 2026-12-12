@@ -5,6 +5,8 @@
 import { clamp, lerp, Screen, DEBUG, R, SAW, COVER, covered } from './core.js';
 import { makeWorld } from './world.js';
 import { BAKE } from './land.js';
+import { trailsOn } from './kiosk.js';
+const BRUSH5 = []; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) < 4) BRUSH5.push([dx, dy]);
 
 // Scenes beyond the world map are built the first time a route needs them.
 const MAKERS = {
@@ -776,6 +778,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       // The picture is not the view: what it draws is not observed, as nothing behind the sheet or the page it sits in
       // is (round 8, K5). It drew every animal on the map into the board's Observed list as the trail map opened.
       const seen = [...SAW]; world.still(still, x, y, env); SAW.clear(); for (const k of seen) SAW.add(k);
+      // This visit's walked trails on it, as the register's map has them (round 9, C3): five pixels wide at the map's
+      // size, round at the corners, since the sheet shows the map at about half size on a phone and three were lost.
+      trailsOn((px, py, c) => still.set(px, py, c), (wx, wy) => [Math.round(wx - x), Math.round(wy - y)], w, h, walked, BRUSH5, 7);
       still.present(env.t, mix);
       return cv;
     },

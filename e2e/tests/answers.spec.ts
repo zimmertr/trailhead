@@ -196,6 +196,36 @@ for (const calm of [false, true]) {
   })
 }
 
+// Round 9, C3: the trail map's sheet shows the trails walked this visit too, drawn as the register's map draws them.
+// Its picture is counted for the Spires trail's own colour, held at Day so the colour is exact, before and after
+// that trail is walked (the map has pink flowers of its own, so the count goes up rather than from nothing).
+test('the trail map shows the trail walked this visit', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Walk = Pages & { setClock: (c: { mode: string }) => void }
+  const problems = await open(page, '/?arrive=0')
+  await page.evaluate(() => (window.__api as unknown as Walk).setClock({ mode: 'day' }))
+  const pinks = async () => {
+    await page.locator('#b-map').click()
+    await expect(page.locator('#sheet .mapbox canvas')).toBeVisible()
+    const n = await page.evaluate(async () => {
+      const { DAY, R } = (await import(new URL('./core.js', location.href).href)) as { DAY: number[][]; R: Record<string, number[]> }
+      const [r, g, b] = DAY[R.pink?.[1] ?? 0] as number[], c = document.querySelector('#sheet .mapbox canvas') as HTMLCanvasElement
+      const d = (c.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, c.width, c.height).data
+      let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === r && d[i + 1] === g && d[i + 2] === b) n++
+      return n
+    })
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#sheet')).toBeHidden()
+    return n
+  }
+  const before = await pinks()
+  await page.evaluate(() => { const a = window.__api as unknown as Pages; return a.setRoute('spires').then(() => { a.scrub(0.995); a.start() }) })
+  await expect.poll(() => page.evaluate(() => (window.__api as unknown as Pages).walked()), { timeout: 30_000 }).toEqual(['spires'])
+  const after = await pinks()
+  expect(after - before, `the Spires trail on the trail map (${before} pixels of its colour before, ${after} after)`).toBeGreaterThan(300)
+  expect(problems).toEqual([])
+})
+
 // Round 8, L20: the map on the register's back wall fills in each trail walked this visit, with a dot where the
 // last one took him. It is kept in memory only, so a second visit in the same browser starts with none.
 type Pages = { pages: () => { kiosk?: boolean; map?: { x: number; y: number; w: number; h: number } } | null; walked: () => string[]; setRoute: (r: string) => Promise<void>; scrub: (f: number) => void; start: () => void }
