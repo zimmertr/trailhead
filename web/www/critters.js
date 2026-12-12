@@ -1182,8 +1182,43 @@ export function makeCritters(W, opts = {}) {
   // before. Now one visit in three it takes the fish to a treetop by the lake and eats it there, and one in
   // three it crosses the lake with a stick for its nest and does not fish. A click brings the next kind of
   // visit at once (ospWant: the slot it was asked for, and the kind).
-  const OSP_KINDS = ['fish', 'eat', 'stick'], OSP_EATS = 9; let ospWant = [-1, 'fish'], ospTurn = -1;
-  const ospKind = n => ospWant[0] === n ? ospWant[1] : OSP_KINDS[Math.floor(hash(n, 9, OSP.seed) * 3)];
+  // Since round 9 (D6) two fishing visits in five are a trout's (troutTake, below), and a click steps on to that too.
+  const OSP_KINDS = ['fish', 'eat', 'stick', 'trout'], OSP_EATS = 9; let ospWant = [-1, 'fish'], ospTurn = -1;
+  const ospKind = n => { if (ospWant[0] === n) return ospWant[1]; const k = OSP_KINDS[Math.floor(hash(n, 9, OSP.seed) * 3)]; return k === 'fish' && hash(n, 12, OSP.seed) < 0.4 ? 'trout' : k; };
+  // The trout's visit (round 9, D6, after a picture): it comes in over the water as on any visit and hangs a moment
+  // (hang); a trout jumps just ahead of it, and it stoops on it down a slant, wings half folded, and at the last
+  // throws them up high over its back with its feet forward, as the picture has it, and takes the trout in the air
+  // near the top of its leap (at catch of the way through it). Then up on heavy wings with it, drifting back over
+  // where it hung, and home the way it goes after any fish. The trout is drawn as the lake's own leaping trout is.
+  // The mallards live on the same open water, and a strike drawn on a duck read as the osprey taking the duck. So the
+  // trout jumps where the water is clearest of them, chosen once a visit (spot): 12 or 20 px either side of where it
+  // hangs and up to 4 rows nearer or farther, well inside the lake's oval; of two as clear, the nearer, and the way it
+  // came in. ducksAt: where the ducks are, in map pixels (the world hands it in).
+  const TROUT = { hang: 0.5, air: 0.75, far: 10, catch: 0.72, strike: 0.5 }, TCATCH = TROUT.hang + TROUT.air * TROUT.catch;
+  let ducksAt = () => [], troutSpot = [-1, 12, 0];
+  function troutTake(scr, ox, oy, O, a, t, K, n) {
+    if (troutSpot[0] !== n) { const [px] = O.inn.at(O.inn.len - 0.3), came = O.dive[0] >= px ? 1 : -1, wet = ducksAt().filter(d => d.st !== 'fly'), [lx, ly, rx, ry] = O.lake;
+      troutSpot = [n, 12 * came, 0]; let best = -1e9; for (const dx of [12, -12, 20, -20].map(v => v * came)) for (const dy of [0, -4, 4]) { const x = O.dive[0] + dx, y = O.dive[1] + dy; if (((x - lx) / rx) ** 2 + ((y - ly) / ry) ** 2 > 0.6) continue;
+        const room = Math.min(40, ...wet.map(d => Math.hypot(d.x - x, (d.y - y) * 1.6))) - Math.abs(dx) * 0.05 - Math.abs(dy) * 0.1; if (room > best) { best = room; troutSpot = [n, dx, dy]; } } }
+    const [, sx, sy] = troutSpot, dir = sx > 0 ? 1 : -1, X0 = Math.round(O.dive[0]) - ox, Y0 = Math.round(O.dive[1]) - oy, cx = X0 + sx, cy = Y0 + sy;
+    const tx0 = cx - Math.round(TROUT.far * TROUT.catch) * dir, inAir = q => [tx0 + Math.round(TROUT.far * q) * dir, cy - Math.round(6 * Math.sin(q * Math.PI))], [fx, fy] = inAir(TROUT.catch), hc = cy - fy + 1;
+    const ta = a - TROUT.hang;
+    // Rings where it left the water, and the trout in the air until it is taken.
+    if (ta >= 0 && ta < 1.6) splash(scr, tx0, cy, ta / 1.6, 5);
+    if (ta >= 0 && a < TCATCH) { const q = ta / TROUT.air, [x, y] = inAir(q), tip = q < 0.4 ? -1 : q < 0.6 ? 0 : 1;
+      scr.set(x - 2 * dir, y - tip, R.wood[0]); scr.set(x - dir, y - tip, R.wood[2]); scr.set(x, y, R.dirt[3]); scr.set(x + dir, y, R.shoe[2]); scr.set(x + 2 * dir, y + tip, R.wood[1]); }
+    if (a < TROUT.hang) { shade(scr, X0, Y0, OSP.hang); raptor(scr, X0, Y0 - OSP.hang, K, 2, dir); return; }
+    if (a < TCATCH) { const p = ta / (TCATCH - TROUT.hang), e = p * p, x = Math.round(lerp(X0, fx, e)), w = Math.round(lerp(Y0, cy, e)), h = lerp(OSP.hang, hc, e), late = p > 0.7;
+      shade(scr, x, w, h); raptor(scr, x, w - Math.round(h), K, late ? 8 : 6, dir, 0, late ? 1 : 0.6, late ? 'feet' : null); return; }
+    const r = a - TCATCH;
+    // The strike: wings up high, the trout in its feet, a burst of white under it.
+    if (r < 0.6) splash(scr, fx, cy, r / 0.6, 6);
+    if (r < TROUT.strike) { shade(scr, fx, cy, hc); raptor(scr, fx, cy - Math.round(hc + r * 2), K, 8, dir, 0, 1, 'fish'); return; }
+    const u = r - TROUT.strike;
+    if (u < OSP.rise) { const e = smooth(0, OSP.rise, u), x = Math.round(lerp(fx, X0, e)), w = Math.round(lerp(cy, Y0, e)), h = lerp(hc + 1, 9, e);
+      shade(scr, x, w, h); raptor(scr, x, w - Math.round(h), K, 4.5 * Math.sin(u * TAU * 4.5), dir, 0, 1, 'fish'); return; }
+    const q = u - OSP.rise; if (q < O.out.len) { const [x, y] = O.out.at(q); aloft(scr, ox, oy, O.out, q, K, frac(q / 2.1) < 0.6 ? 4 * Math.sin(q * TAU * 3.6) : 0, O.sc(x, y), 'fish'); }
+  }
   const ospNow = (kind, t) => { ospWant = [Math.floor((t + ospAhead) / OSP.slot) + 1, kind]; ospAhead += startNow(OSP, t + ospAhead); };
   function ospreyFlies(scr, ox, oy, t) {
     seen.osprey = null; seenO.osprey = [ox, oy];
@@ -1193,6 +1228,7 @@ export function makeCritters(W, opts = {}) {
     if (a < 0) { const [x, y] = O.inn.at(s); aloft(scr, ox, oy, O.inn, s, K, frac(s / 2.3) < 0.3 ? 4 * Math.sin(s * TAU * 3.4) : 0, O.sc(x, y), stick); return; }
     // With a stick it does not stop: on over the water and away to the trees.
     if (stick) { if (a < O.over.len) { const [x, y] = O.over.at(a); aloft(scr, ox, oy, O.over, a, K, frac(a / 2.1) < 0.6 ? 4 * Math.sin(a * TAU * 3.6) : 0, O.sc(x, y), stick); } return; }
+    if (kind === 'trout') { troutTake(scr, ox, oy, O, a, t, K, n); return; }
     // The hover: fast wingbeats, hanging over one spot.
     if (a < OSP.hover) { shade(scr, dx, dy, OSP.hang); raptor(scr, dx + Math.round(Math.sin(t * 3)), dy - OSP.hang - Math.round(Math.sin(t * 5.3)), K, [5, 0.5, -4][Math.floor(t * 20) % 3], 1, 0, 1, a > OSP.hover - 0.5 ? 'feet' : null); return; }
     // It folds its wings and drops feet first, faster and faster.
@@ -1771,7 +1807,7 @@ export function makeCritters(W, opts = {}) {
     if (kind === 'jelly') { jellyKick[+n] = t; return 'plop'; }
     if (kind === 'flock') { FLOCKS[+n].scare = t; return FLOCKS[+n].gull ? 'mew' : 'croak'; }
     // The osprey in the air: the next kind of visit comes at once. The eagle in the air only cries.
-    if (kind === 'air') { if (n === 'eagle') return 'cry'; ospTurn = (ospTurn + 1) % 3; const [n0, s0] = slotOf(OSP, t, ospAhead);
+    if (kind === 'air') { if (n === 'eagle') return 'cry'; ospTurn = (ospTurn + 1) % OSP_KINDS.length; const [n0, s0] = slotOf(OSP, t, ospAhead);
       // On its way in, it only changes what it has come to do; later than that, the next visit begins.
       if (OSPREY && s0 >= 0 && s0 < OSPREY.inn.len) ospWant = [n0, OSP_KINDS[ospTurn]]; else ospNow(OSP_KINDS[ospTurn], t); return 'kew'; }
     // The whale steps through its five (round 8, D2): a breach is the next one brought forward to now, as before; the rest it does where it was last seen.
@@ -1879,6 +1915,8 @@ export function makeCritters(W, opts = {}) {
     // A click on one of them, by the act pick() gave: what it does, and the sound it makes (or null).
     click(id, px, py, t) { return poke(id, px, py, t); },
     podDoes: () => [...podNow], calfDoes: () => calfNow,
+    // Where the mallards are (round 9, D6), for the osprey's trout to jump clear of them: a function giving [{ st, x, y }].
+    ducks(f) { ducksAt = f; },
     // The shorebirds at time t, for the checks: each one's home, kind and spot, whether it is on the sand now, and the
     // room the shared rule gives a bird that walks wet sand there.
     // up: in the air after the ferry's horn (round 9, D3), and not down then.
@@ -1894,7 +1932,7 @@ export function makeCritters(W, opts = {}) {
     tideAt: t => ebbAt(t) / EBB,
     // For the checks: where the two fishing birds live and how far into its flight each is (under 0: not yet).
     birds: t => { const E = eagle(), c = E && E.flight(slotOf(EAG, t, eagAhead)[0]); return { eagle: E && { perch: [E.p.x, E.p.y, E.p.tall], over: E.C, fish: E.fish, tops: TOPS.map(p => [p.x, p.y, p.tall]), s: slotOf(EAG, t, eagAhead)[1], len: c && c.len, mark: c && c.mark },
-      osprey: OSPREY && { dive: OSPREY.dive, lake: OSPREY.lake, home: OSPREY.home, s: slotOf(OSP, t, ospAhead)[1], inn: OSPREY.inn.len, out: OSPREY.out.len } }; },
+      osprey: OSPREY && { dive: OSPREY.dive, lake: OSPREY.lake, home: OSPREY.home, s: slotOf(OSP, t, ospAhead)[1], inn: OSPREY.inn.len, out: OSPREY.out.len, kind: ospKind(slotOf(OSP, t, ospAhead)[0]), take: TCATCH } }; },
     findPool: t => FIND && ebbAt(t) - FIND.P.s.cs >= 9 ? FIND.p : null,
     // For the checks: every tide pool, by the stack it lies beside.
     pools: () => pools.map(P => ({ stack: [P.s.x, P.s.y, P.s.half, P.s.cs], pools: P.pools.map(p => [p.x, p.y, p.rx, p.ry, p.life]) })),

@@ -338,3 +338,27 @@ test('a walker that steps aside does not step back to where it was', async ({ pa
   expect(n.st === 'walk' && Math.abs(n.tx - px) < 1.5 && Math.abs(n.ty - py) < 1.5, `she makes for ${n.tx.toFixed(1)},${n.ty.toFixed(1)} (${n.st}), not back to ${px.toFixed(1)},${py.toFixed(1)}`).toBe(false)
   expect(problems).toEqual([])
 })
+
+// Round 9, D6: now and then the osprey comes to Reflection Lake and takes the trout that has just jumped. A click
+// on it steps through its kinds of visit, and the fourth is the trout's: it hangs high a moment, then, where a
+// fishing visit would still be hovering, it is down at the water a little way on, where it takes the trout.
+test('the osprey stoops on a trout that has jumped and takes it', async ({ page }) => {
+  type Osp = { dive: [number, number]; s: number; inn: number; kind: string; take: number }
+  type Lake = { __crit: { birds: (t: number) => { osprey: Osp | null }; click: (id: string, x: number, y: number, t: number) => unknown; now: (key: string) => number[] | null }; __api: { now: () => number; showEvent: (id: string) => number } }
+  const problems = await open(page, '/?homes=0&arrive=0&speed=0.5')
+  await page.evaluate(() => { const w = window as unknown as Lake; w.__api.showEvent('osprey'); for (let k = 0; k < 4; k++) w.__crit.click('air:osprey', 0, 0, w.__api.now()) })
+  const look = () => page.evaluate(() => { const w = window as unknown as Lake, o = w.__crit.birds(w.__api.now()).osprey; return o && { ...o, a: o.s - o.inn, at: w.__crit.now('osprey') } })
+  expect((await look())?.kind).toBe('trout')
+  const log: { a: number; x: number; y: number }[] = []
+  let take = 0, dive: [number, number] = [0, 0]
+  await expect.poll(async () => { const o = await look(); if (!o) return 9; take = o.take; dive = o.dive; if (o.at) log.push({ a: o.a, x: o.at[0] ?? 0, y: o.at[1] ?? 0 }); return o.a }, { timeout: 60_000, intervals: [50] }).toBeGreaterThan(2)
+  const hang = log.filter((p) => p.a >= 0 && p.a < 0.45), strike = log.filter((p) => p.a > take + 0.05 && p.a < take + 0.45)
+  expect(hang.length, 'seen while it hangs').toBeGreaterThan(0)
+  expect(strike.length, 'seen at the strike').toBeGreaterThan(0)
+  for (const p of hang) expect(dive[1] - p.y, `high over the water at ${p.a.toFixed(2)}`).toBeGreaterThan(12)
+  for (const p of strike) {
+    expect(dive[1] - p.y, `down at the water at ${p.a.toFixed(2)}`).toBeLessThan(10)
+    expect(Math.abs(p.x - dive[0]), `a little way on at ${p.a.toFixed(2)}`).toBeGreaterThan(7)
+  }
+  expect(problems).toEqual([])
+})
