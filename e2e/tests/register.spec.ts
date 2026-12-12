@@ -1,7 +1,7 @@
 // The Trailhead's register and conditions board (round 8, K1): the box and its book, the one
 // click target, the board's Observed and Reported lists, its notice and what counts as observed.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, open, info, axe, found, watch } from './support.ts'
+import { origin, open, info, axe, found, watch, atRest } from './support.ts'
 
 test('the trail register opens from its address', async ({ page }) => {
   const problems = await open(page, '/#register')
@@ -197,9 +197,9 @@ test('the panels cover the same part of the view after a zoom out and back in', 
   test.setTimeout(60_000)
   const problems = await open(page, '/?arrive=0')
   await page.keyboard.press('Minus')
-  await page.waitForTimeout(1500)
+  await atRest(page)
   await page.keyboard.press('Equal')
-  await page.waitForTimeout(2000)
+  await atRest(page)
   const got = await page.evaluate(async (path) => {
     const { COVER } = (await import(path)) as { COVER: number[][] }
     const b = (document.getElementById('bar') as HTMLElement).getBoundingClientRect(), c = (document.getElementById('c') as HTMLElement).getBoundingClientRect()

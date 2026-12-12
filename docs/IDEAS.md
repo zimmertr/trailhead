@@ -36,7 +36,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 - **The Board Read in Place** (round 6, B5). The notice on the register box's back wall could carry the whole board when the screen is tall enough, as TJ's second idea in note 23 has it, and open the sheet only on a phone.
 - **A Marmot Census** (round 6, C6). The kiosk's checklist could count how many different animals you have made answer, not as finds but as a quiet tally in the corner of the board.
-- **Weather on the Conditions Board** (round 8, E1). The board could say what the sky is doing now, in the words a ranger would chalk up: marine layer in, clearing by noon, gusty on the ridge.
 - **The Board Says What Is New** (round 8, F1). The board on the map could show a small pinned note in a brighter colour when the conditions inside have changed since the last look: a new find, a new event seen.
 - **The Board Remembers** (round 8, F2). Observed is this visit only, as TJ asked. A third mark could show what an earlier visit saw, kept as the finds are.
 - **Tap an Observed Line Too** (round 8, H9). A line under Observed could take the view back to where the thing was last seen.
@@ -45,7 +44,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Count on the Board Too** (round 8, H11). The board's Observed heading could carry the same count, so the number is in view while the two lists are read.
 - **A Note When the Count Is Full** (round 8, H11). When every thing has been observed, the notice could say so in a different hand, as the register opens when all three routes are done. The words would be TJ's.
 - **Tally Marks on the Card** (round 8, H11). The drawn card under the words could carry pencil tally marks, one for every five observed, so the picture itself shows progress.
-- **Rings for the Sea and the Sky** (round 8, L19). The board's ring could close on the whale, an orca or the osprey too, from the points the map already keeps for their clicks.
 
 ## The Map's Land, Water and Ice
 
@@ -107,7 +105,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Eagle Robs the Osprey** (round 5, E5). Bald eagles steal fish from ospreys in the air. Once in a long while the eagle could cross to the lake, harry the osprey until it drops its catch, and take it.
 - **Feathers on the Rock** (round 5, E5). After the eagle has eaten, a few pale specks could be left on the stack's top until the next rain washes them off.
 - **A Young Eagle** (round 5, E5). A mottled brown bird with no white head could sit on a lower stack and watch the adult fish.
-- **Bring the Pod Inshore** (art pass, A14). The orcas' lane runs along the map's west edge, where the camera stops, so they only ever show half cut off at the side of the screen. Setting their lane a little nearer the stacks, where the sea is still deep, would bring the pod into full view.
 - **Pools Filling on the Flood** (art pass, A15). As the tide comes back, the sea could reach a pool's rim and spill over it in a thin white line before the pool goes under, rather than the pool fading out.
 - **Long Breakers off the Sea Stacks** (art pass, D02). The picture shows two or three long white breakers parallel to the beach and lacy foam between them. Widening the shore band in `critters.js` would let the surf break further out; it would need its own frame-time check.
 - **The Pod Follows a Breach** (round 8, H4). After one orca breaches, a calf could try a small one of its own a moment later.
@@ -115,9 +112,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Animals Use the Jams** (round 8, H7). An otter could den under a heap at a creek mouth and the eagle could perch on the top log, by the rule that finds a home.
 - **Wrack on the Sand** (round 8, H7). The clean sand between the jams could carry a thin line of kelp and shells at the high-water mark, which moves with the tide.
 - **Logs Afloat at High Tide** (round 8, H7). The lowest log of a creek-mouth heap could lift and rock when the tide is full, and settle back as it falls.
-- **Flock Lifts for the Ferry** (round 8, L16). The sandpipers go up together when the ferry sounds its horn, and settle again further along the channel.
-- **Calf Breaches Late** (round 8, L15). Once a pass, after the grown orcas have finished, the calf tries a small leap of its own.
-- **Blows Clear of the Panels** (round 8, K5). The spot a whale's blow picks could keep clear of the sign and the cards as well as the bars, so a blow a visitor asked for is never under a panel and always observed.
 
 ## Plants
 
@@ -173,7 +167,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Banana Slug on the Cabbage** (round 6, C3). A tiny yellow slug could cross a skunk cabbage leaf now and then, as the forest scene's slug does at its own pace.
 - **Ravens Play With Anything** (round 6, C6). A raven could drop a twig in the updraft and catch it again, as real ravens do, now and then without a click.
 - **A Bear in the Berries** (round 8, B3). Now that the huckleberry carries berries, the black bear could have a home in the larch basin in autumn, head down in a clump, and the conditions board could report the berries as ripe.
-- **The Osprey Takes the Trout** (round 8, C6). The fishing birds work the sea. One could come inland to Reflection Lake now and then and take the fish that just jumped.
 - **The Nest Grows** (round 8, D2). The osprey now carries sticks. The nest on its snag could grow by a few pixels with every stick of a visit.
 - **A Wallow for the Bull** (round 8, D2). Bull elk roll in mud in the rut. A dark wet patch by the stream could be one more thing he does, and he could walk off a shade darker for a while.
 - **Rows for the Rest** (round 8, H1). The table of hours has rows for the elk, goats, sheep, moose, bears and marmots. The squirrels could cache more in the evening, the eagle roost at Dusk, the osprey fish most in the morning, the whales feed on the tide. One row each.
@@ -186,7 +179,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **More Ledges, More Goats** (round 8, H3). One ledge has a goat. The other long runs could be homes the dice draw, so the goat is on a different wall on another visit, and the debug panel could list them.
 - **A Kid on the Ledge** (round 8, H3). A nanny and kid on a ledge would need the kid to keep behind her along the ledge and not beside her. A follower that keeps to a list of spots would do it.
 - **Ledges for Others** (round 8, H3). The same list-of-spots country would put a marmot on a wall's ledge, a raven on a tower's, or a pika on a talus block.
-- **He Looks Down** (round 8, H3). When the runner passes on the trail below, the goat on the ledge could stop and watch him go by.
 - **The Bull Answers Back** (round 8, H4). The far bull answers once. The herd's bull could bugle again at the answer, a little longer, and the two could trade two or three calls as the light goes.
 - **Other Voices From Off the Map** (round 8, H4). A loon from a lake that is not drawn, a second owl answering the rainforest's, coyotes from the dry side at Dusk. Each is one faint sound and a head turned.
 - **The Elk Browse the Bank** (round 8, H8). An elk at the water could nip a marigold, which would be gone until the next day.
@@ -194,7 +186,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Herd That Spreads Out to Drink** (round 8, I6). At the water each animal now keeps its own spot. They could also face the water and lower their heads in turn, one always looking up.
 - **Ducklings Hide in the Reeds** (round 8, L14). On a rainy visit the brood tucks in at the shore by the hen instead of trailing her.
 - **Young That Find Their Way** (round 8, K2). A kid or a cub that falls far behind its mother could be given a way to her round the trees and the water, as a herd is given one to its place for the hour. The soak found a goat's kid 100 to 280 pixels from its nanny for 40 minutes.
-- **The Hour's Place Keeps Off Another Herd's Home** (round 8 follow-up). `placeOf()` keeps a place for the hour clear of other places for that hour, but not of where another herd lives. On the crowded map, one herd's water place is another's day home, so the two herds mingle there at Dusk. Keeping a place clear of other groups' homes would end that.
 
 ## Weather, Light and Timed Events
 
@@ -228,7 +219,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Wet Rock in Every Scene** (round 8, H6). The wall, the larches and the approach show the drizzle too. Their granite could darken and dry from the top down as the lakeside's boulders do, from one shared helper.
 - **Drizzle Past the Deck's Edge** (round 8, H6). The map's lake shows rings while no streak of rain falls over it. A few thin streaks could carry past the deck's edge as far as the lake.
 - **The Sky Turns With the Glow** (round 8, J14). While the peaks are lit the band of sky behind them could warm for the same seconds, and the lakes could carry the lit summits in their reflections.
-- **A Dust Devil Before the First Sunset** (round 8, L1 and L7). A visit now starts in the afternoon and the dust devil comes only at midday, so a first visit sees none for about five minutes. The first one could be let through in the afternoon's first minute, or a visit could start late in the midday hour.
 
 ## The Rainforest
 
@@ -257,7 +247,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 - **A Name for the Lake Peak** (pixel MVP). The lake scene's peak could carry its name on a sign.
 - **A Marmot Across the Lake** (pixel MVP). A marmot could answer the first marmot from across the lake.
-- **A Second Lake Scene at Dusk** (round 4). Alpenglow on the mountain and its mirror, the one postcard view of the site.
 - **Morning Mist That Burns Off** (round 4). On the lake's wooded shore the mist could be thick on the first visit of the day and thinner on each later one, the way valley mist lifts as the sun gets onto the water.
 - **Name the Features on the Mountain** (round 4). Tapping Monolith from the lake could put small labels on Liberty Cap, the crater and Little Tahoma, each with a line on what it is, the way a summit panorama board does.
 - **A Longer Swim** (round 5, D2). The lake is bigger now, so the swim to the island could pass a loon or a floating log on the way.
@@ -464,8 +453,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Keys for Every Scene** (round 5, H7). Now that a scene can take the keys, the register and the kiosk could use the arrows too.
 - **Summit Marks on a Phone** (round 5, H11). Narrow screens show no marks on the timeline. The summit's name alone could be shown there, above the bar.
 - **The Trail Map Passes Axe** (art pass, B01). Axe run with the trail map sheet open finds low contrast in its intro band and project buttons smaller than the 24 pixel target size. Both were there before the register work; fixing them would let the register test run axe with the sheet open too.
-- **Follow the Event** (round 6, B6). After the view moves to a map event, it could keep following a moving one (the ferry, the orcas, the tumbleweed) until it ends, then ease back to him.
-- **The Legend Finds the Place** (round 8, C10). The trail map lists every sign's name. A tap on a name could close the map and move the view to that sign, so a name on the list becomes a place to go.
 - **A Card Says It Scrolls** (round 8, I2). Nothing but a line cut at the edge says a card holds more. A torn lower edge, or the paper's last rule fading, would say it in the card's own material.
 - **Forty-Four Pixel Targets** (round 8, I2). Everything to tap is 24 pixels or more, the least WCAG asks. Apple's guideline is 44. The route's slider, the register's Close and the links on a card are the ones a thumb would most like bigger.
 - **A Smaller Hand on a Small Page** (round 8, I2). The register's pages scroll on the smallest phones because the rules stay 24 pixels apart. Rules 20 apart there would fit TJ's note without scrolling, at the cost of a smaller hand.
@@ -474,12 +461,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The World in a Landmark** (round 8, I3). The picture of the world sits outside every landmark region. Wrapping the canvas in a `main` would let a screen reader jump to it.
 - **Stiller Water for Reduced Motion** (round 8, I3). With reduced motion the camera, the clock and the idle tour hold still, but the lakes, the falls and the sea still move. They could slow to a few frames a second for that visitor.
 - **A Photo at a Size You Pick** (round 8, L26). Photo mode saves the view at the size the window shows it. It could offer 1x, 2x and 4x, and on a phone hand the file to the share sheet.
-- **A Photo Without the Map's Edge** (round 8, L26). On a phone the opening view leaves the map's dark edge under where the sign stands, and photo mode shows it. Photo mode could ease the view up by that much.
 - **Outline Only What Shows** (round 8, L18). An animal behind a bush is outlined whole, through the bush, and its tag hangs over the bush. Outlining only the pixels that show, or having `pick()` pass over an animal that is mostly hidden, would keep the tag and the outline on what can be seen.
-- **A Walked Trail on the Trail Map** (round 8, L20). The trail map's sheet could show this visit's walked trails as the register's map does, from the same record.
-- **Photo Mode Focus From F** (round 8, K6). Photo mode started with F leaves the focus where it was, which can be a top-bar button the panels' going hides. It could move the focus to Show the panels, as the Keys sheet's plank now does.
-- **The Name Tag Follows the Pointer** (round 8, K6). The hover tag is placed once per mouse move, so after a zoom or while the view follows him it stays where it was. Asking what is under the mouse each frame, as the outline does, would keep it on the thing.
-- **A Hold's Line Outlives a Find's Toast** (round 8, K5). A find found while a scene holds him (the belay) replaces "Press Space or Start to climb." in the one toast, and the line does not come back. The hold could say it again once the find's toast is gone.
 - **One Address for the Page** (round 8, K5). `#/page` opens the page of text, but its Back leaves the address at `#/page`, where `#page` goes back to where he was.
 
 ## Sound and Music
@@ -493,7 +475,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Hear a Set Before Picking It** (round 8, E3). The debug panel's sound test plays each tune's parts. It could play one bar through each set too, so the six can be compared in a few seconds.
 - **A Sound Check in CI** (round 8, E3; round 8, I4). `tools/pixel/sound.sh`, the offline render that measured the new sets, runs in `check.sh` on the workstation. As a CI job it would hold every set within a few decibels of the others with no clipped sample, so a new voice, effect or tune that was never measured cannot come out twice as loud.
 - **A Solo Now and Then** (round 8, E3). On a tune's third play one voice could drop out for four bars and leave the others, as the drums already do on every second play.
-- **Hear It Before You See It** (round 8, E2). An event sounds only when it is in the view. A rumble or a hoot from just outside the view, quieter, would send the eye looking for it.
 - **A Set for the Rest of the Places** (round 8, H14). The larch basin, the walk to camp and the Spires climb play Console on Auto. Handheld could be the climb's, and the larch basin could take Mallets or a set of its own.
 - **The Set Follows the Weather** (round 8, H14). On Auto the Music box could come in with the marine layer's fog and the Quartet with the dead calm on the lake, so the weather is heard as well as seen.
 - **A Set on the Map by Country** (round 8, H14). The map is one place to the music. On Auto the set could change with where the view is: Winds over the rainforest, Mallets up at the Spires.
@@ -550,7 +531,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Audit as a Tool** (round 8, I2). The phone test fails with a list. A script beside `shot.sh` that takes a screenshot of every card, sheet and menu at any size would make the next pass a matter of reading one sheet.
 - **Every Cut Ends in a Slope, Checked** (round 8, J12). The line in the meadow was a wall left by a square cut. `rules.js` could look for any column where the ground drops more than a few units between two meadow pixels and say where.
 - **The Side Scenes' Animals in the Soak** (round 8, I6). The forest's deer, the larch basin's pika and the ridge's ravens live in their scenes. If each scene said where its animals are, as `window.__animals` does for the map, the soak could check them too.
-- **The Page Says When the View Is at Rest** (round 8, K1). Some tests wait a fixed time for the view to settle (the tide pool's 2.5 s), and on a busy machine they miss. The page could say when the view has come to rest, so a test waits for that.
 - **A Camera the Tests Can Read** (round 8, K5). The side scenes whose strips do not wrap (the wall, the climbs) could say where their camera is and how far it may go, so a test can hold it to the painted strip. A reader of flat edges cannot, because past the end the strip's other end shows.
 - **The Other Engines Before a Release** (round 8 follow-up). Firefox, WebKit and the soak run only when someone starts them. `release.yml` could start `browsers.yml` on the commit it is about to release and say so in the release notes when one of them is red, without holding the release.
 

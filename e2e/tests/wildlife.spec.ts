@@ -34,6 +34,38 @@ test('the animals live by the hour: the herd goes to water at Dusk and the marmo
   expect(problems).toEqual([])
 })
 
+// Round 9, B7: on the crowded map (every animal put on every home it has, as the debug panel does) each group's
+// place for Dusk keeps off where another group lives, so two herds do not mingle at one's home. A group is the
+// animals of one kind living within 90 pixels of each other.
+test('on the crowded map a place for the hour keeps off another group\'s home', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Beast = { critter: string; walker?: boolean; mum?: unknown; hx: number; hy: number; r: number; r0?: number | null; away?: { home: number[] } | null }
+  type Crowd = { __crit: { items: Beast[] }; __api: { clock: () => { hour: string }; setClock: (c: { t: number }) => void; spawnList: () => { kind: string }[]; spawn: (kind: string, i: number | 'all') => boolean } }
+  const problems = await open(page, '/?time=2&arrive=0')
+  await page.evaluate(() => { const a = (window as unknown as Crowd).__api; for (const k of new Set(a.spawnList().map((s) => s.kind))) a.spawn(k, 'all') })
+  await page.evaluate(() => (window as unknown as Crowd).__api.setClock({ t: 312 }))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Crowd).__api.clock().hour), { timeout: 10_000 }).toBe('dusk')
+  const clash = () => page.evaluate(() => {
+    const all = (window as unknown as Crowd).__crit.items.filter((a) => a.walker && !a.mum), home = (a: Beast) => (a.away ? a.away.home : [a.hx, a.hy]) as [number, number]
+    const out: string[] = []
+    let moved = 0
+    for (const a of all) {
+      if (!a.away) continue
+      moved++
+      const [ax, ay] = home(a)
+      for (const b of all) {
+        const [bx, by] = home(b)
+        if (b === a || (b.critter === a.critter && Math.hypot(bx - ax, by - ay) < 90)) continue
+        if (Math.hypot(a.hx - bx, (a.hy - by) / 0.6) <= (b.r0 ?? b.r)) out.push(`${a.critter} at ${Math.round(a.hx)}, ${Math.round(a.hy)} in the home of ${b.critter} at ${Math.round(bx)}, ${Math.round(by)}`)
+      }
+    }
+    return { moved, out: [...new Set(out)] }
+  })
+  await expect.poll(async () => (await clash()).moved, { timeout: 20_000 }).toBeGreaterThan(2)
+  expect((await clash()).out).toEqual([])
+  expect(problems).toEqual([])
+})
+
 // TJ's notes of 25 November: the mallards live on Reflection Lake, apart from each other and on open water,
 // and a click on one sends both up, round the lake and down again.
 test('the mallards live on Reflection Lake, and a click sends both round the lake and back', async ({ page }) => {
@@ -98,6 +130,37 @@ test('a goat lives on the ledge of the larch basin wall and keeps to it', async 
     expect(await page.evaluate(() => window.__rules?.())).toEqual([])
   }
   expect(seen.size, 'places along the ledge he has stood').toBeGreaterThan(1)
+  expect(problems).toEqual([])
+})
+
+// Round 9, D4: with the runner on the trail below the ledge, the billy stops and watches him, turned his way. A
+// click sets him to something else, which he does, and then he watches again. With the runner above the ledge
+// (just down from the wall) he goes about his day.
+test('the goat on the ledge watches the runner on the trail below', async ({ page }) => {
+  type Billy = { x: number; y: number; st: string; faces: number; flip: boolean; watch?: boolean; spots?: unknown }
+  type Wall = { __crit: { items: Billy[]; click: (id: string, x: number, y: number, t: number) => unknown }; __api: { now: () => number }; __info: { fx: number; fy: number; o: { x: number; y: number } } }
+  const look = () => page.evaluate(() => {
+    const w = window as unknown as Wall, a = w.__crit.items.find((b) => b.spots), i = w.__info
+    return a ? { st: a.st, watch: !!a.watch, dir: a.faces * (a.flip ? -1 : 1), dx: i.fx + i.o.x - a.x, dy: i.fy + i.o.y + 14 - a.y } : null
+  })
+  const problems = await open(page, '/?homes=0&arrive=0&route=stack&p=0.042')
+  const first = await look()
+  expect(first?.dy, 'he is below the ledge').toBeGreaterThan(10)
+  const watching = { st: 'look', watch: true, dir: Math.sign(first?.dx ?? 0) }
+  for (let k = 0; k < 8; k++) {
+    expect(await look(), `at look ${k}`).toMatchObject(watching)
+    await page.waitForTimeout(500)
+  }
+  await page.evaluate(() => { const w = window as unknown as Wall, i = w.__crit.items.findIndex((b) => b.spots), a = w.__crit.items[i]; if (a) w.__crit.click(`animal:${i}`, a.x, a.y - 4, w.__api.now()) })
+  await page.waitForTimeout(300)
+  expect((await look())?.watch, 'doing what the click asked').toBe(false)
+  await expect.poll(async () => (await look())?.watch, { timeout: 25_000 }).toBe(true)
+  expect(await look()).toMatchObject(watching)
+  // Above the ledge he is not watched.
+  await open(page, '/?homes=0&arrive=0&route=stack&p=0.93')
+  const above = await look()
+  expect(above?.dy).toBeLessThan(0)
+  expect(above?.watch).toBe(false)
   expect(problems).toEqual([])
 })
 
@@ -273,5 +336,29 @@ test('a walker that steps aside does not step back to where it was', async ({ pa
   await expect.poll(async () => { const n = await next(); return n.st !== 'walk' || Math.abs(n.ty - (py + 5)) > 0.01 }, { timeout: 5_000 }).toBe(true)
   const n = await next()
   expect(n.st === 'walk' && Math.abs(n.tx - px) < 1.5 && Math.abs(n.ty - py) < 1.5, `she makes for ${n.tx.toFixed(1)},${n.ty.toFixed(1)} (${n.st}), not back to ${px.toFixed(1)},${py.toFixed(1)}`).toBe(false)
+  expect(problems).toEqual([])
+})
+
+// Round 9, D6: now and then the osprey comes to Reflection Lake and takes the trout that has just jumped. A click
+// on it steps through its kinds of visit, and the fourth is the trout's: it hangs high a moment, then, where a
+// fishing visit would still be hovering, it is down at the water a little way on, where it takes the trout.
+test('the osprey stoops on a trout that has jumped and takes it', async ({ page }) => {
+  type Osp = { dive: [number, number]; s: number; inn: number; kind: string; take: number }
+  type Lake = { __crit: { birds: (t: number) => { osprey: Osp | null }; click: (id: string, x: number, y: number, t: number) => unknown; now: (key: string) => number[] | null }; __api: { now: () => number; showEvent: (id: string) => number } }
+  const problems = await open(page, '/?homes=0&arrive=0&speed=0.5')
+  await page.evaluate(() => { const w = window as unknown as Lake; w.__api.showEvent('osprey'); for (let k = 0; k < 4; k++) w.__crit.click('air:osprey', 0, 0, w.__api.now()) })
+  const look = () => page.evaluate(() => { const w = window as unknown as Lake, o = w.__crit.birds(w.__api.now()).osprey; return o && { ...o, a: o.s - o.inn, at: w.__crit.now('osprey') } })
+  expect((await look())?.kind).toBe('trout')
+  const log: { a: number; x: number; y: number }[] = []
+  let take = 0, dive: [number, number] = [0, 0]
+  await expect.poll(async () => { const o = await look(); if (!o) return 9; take = o.take; dive = o.dive; if (o.at) log.push({ a: o.a, x: o.at[0] ?? 0, y: o.at[1] ?? 0 }); return o.a }, { timeout: 60_000, intervals: [50] }).toBeGreaterThan(2)
+  const hang = log.filter((p) => p.a >= 0 && p.a < 0.45), strike = log.filter((p) => p.a > take + 0.05 && p.a < take + 0.45)
+  expect(hang.length, 'seen while it hangs').toBeGreaterThan(0)
+  expect(strike.length, 'seen at the strike').toBeGreaterThan(0)
+  for (const p of hang) expect(dive[1] - p.y, `high over the water at ${p.a.toFixed(2)}`).toBeGreaterThan(12)
+  for (const p of strike) {
+    expect(dive[1] - p.y, `down at the water at ${p.a.toFixed(2)}`).toBeLessThan(10)
+    expect(Math.abs(p.x - dive[0]), `a little way on at ${p.a.toFixed(2)}`).toBeGreaterThan(7)
+  }
   expect(problems).toEqual([])
 })

@@ -11,7 +11,7 @@ import { makeRunner, sideFig, cheerFig, swimFig } from './tj.js';
 import { NAMES } from './content.js';
 import { drawLens, startLens } from './events.js';
 import { paintMonolith, moraineLakes, faceSnow, MW as PMW, MH as PMH, TOPY as PTOPY } from './monolith.js';
-import { rain, rings, veil, mist, shadow } from './weather.js';
+import { rain, rings, veil, mist, shadow, alpenglow } from './weather.js';
 
 // Round 5 (T30): the lake on the map is about 1.6 times as wide, so the shore he runs along is longer
 // than round 4's (624 over 8 s), at the same pace.
@@ -113,7 +113,10 @@ function lakeMist(scr, camX, hor, bot, t, veils) {
 // turquoise shows through, and everywhere the mirror is broken: each row sways a little with the
 // swell, cat's paws of wind drift across and scuff it to plain water, and where he swims the rings
 // and wake break it up round him. Its own small function, outside draw(), being a per-pixel loop.
-function lakeWater(scr, hor, base, t, farS, farX, peak, peakX, sink, sw) {
+// lit (round 9, E1): the colours the map's alpenglow paints, while it is on. The mountain's reflection is
+// read from its own picture, which the glow never touches, so where the mountain on screen at the spot
+// mirrored has been lit, the reflection takes that lit colour instead and carries the glow down the lake.
+function lakeWater(scr, hor, base, t, farS, farX, peak, peakX, sink, sw, lit) {
   const { VW, VH, fb } = scr, tarn = R.tarn, pw = peak.w, fw = farS.w;
   // Far shore and mountain squashed by the same amount, chosen so the summit's reflection lands just
   // short of this shore: first the far trees upside down, then the snow above them.
@@ -133,12 +136,14 @@ function lakeWater(scr, hor, base, t, farS, farX, peak, peakX, sink, sw) {
         if (e < 1) { rip += 3.5 * (1 - e) * Math.sin(Math.hypot(ex * 34, ey * 20) * 0.7 - t * 9); k *= 0.35 + 0.65 * e; }
       }
       const r = Math.round(rip), f = farS.get(((farX + x + r) % fw + fw) % fw, fy);
-      const src = f || peak.get(((peakX + x + r) % pw + pw) % pw, py0);
+      let src = f || peak.get(((peakX + x + r) % pw + pw) % pw, py0);
+      // The glow, being the brightest thing on the mountain, holds in the mirror more than the rest does (glow).
+      let glow = 1; if (lit && src && !f) { const my = hor + fy, mx = x + r; if (my >= 0 && mx >= 0 && mx < VW && lit[fb[my * VW + mx]] && fb[my * VW + mx] !== src) { src = fb[my * VW + mx]; glow = 1.6; } }
       let v = 0.62 - 0.3 * smooth(0.55, 0, depth) + 0.07 * Math.sin(x / 19 + dy);
       if (src) {
         // The mirror breaks in long horizontal slivers of the lake's own water, more of them nearer, as
         // the picture shows, rather than in a checker of mirror and water.
-        if (dy >= 2 && vnoise((x + r * 3) / 44 - t * 0.4, dy / 1.15, 598) < k * (0.55 + 0.45 * (1 - depth))) { fb[row + x] = SHADE[src]; continue; }
+        if (dy >= 2 && vnoise((x + r * 3) / 44 - t * 0.4, dy / 1.15, 598) < k * (0.55 + 0.45 * (1 - depth)) * glow) { fb[row + x] = SHADE[src]; continue; }
         const lum = (0.3 * DAY[src][0] + 0.59 * DAY[src][1] + 0.11 * DAY[src][2]) / 255; v = lerp(v, 0.15 + lum * 0.75, f ? 0.6 : 0.45);
       }
       if (dy < 2) v = 0.05;
@@ -146,6 +151,15 @@ function lakeWater(scr, hor, base, t, farS, farX, peak, peakX, sink, sw) {
     }
     if ((dy & 3) === 1) for (let x = (Math.floor(t * 3) + dy * 7) % 23; x < VW; x += 23 + (dy % 5)) { const i = row + x; for (let k = 0; k < 3 + (dy % 4); k++) if (x + k < VW) fb[i + k] = LIGHT[fb[i + k]]; }
   }
+}
+
+// The colours the alpenglow paints (each of its tables' colours that differs from what it was given), for the
+// reflection; null while the glow is off, so by Day the lake is read exactly as before.
+let LIT = null, litOf = null;
+function glowLit(env) {
+  const tbl = env.alpen; if (!tbl || !env.glow || env.mix < 0.02 || env.glow() < 0.02) return null;
+  if (litOf !== tbl) { litOf = tbl; LIT = new Uint8Array(256); for (const T of tbl) for (let c = 0; c < 256; c++) if (T[c] !== c) LIT[T[c]] = 1; }
+  return LIT;
 }
 
 // What the timeline needs to know of the lake, which takes no pictures to answer.
@@ -480,6 +494,10 @@ function buildLakeside() {
       drawStrip(scr, peak, peakX, hor + sink);
       // The lenticular cloud, when it stands over the summit on the map, stands over it here at the same moment.
       if (DEBUG.clouds) drawLens(scr, 600 - Math.round(peakX), hor + sink - PH + 2, t, MS);
+      // The map's alpenglow on Monolith and the far range (round 9, E1), as base camp, the walk to camp and the
+      // larch basin have it, before the far shore's trees are drawn over the mountain's foot.
+      alpenglow(scr, env, hor + 1, 0.38, 6);
+      const lit = glowLit(env);
       const farX = camX * 0.45 + 200;
       drawStrip(scr, farS, farX, hor);
       if (cs !== null) shadow(scr, cs, hor - 22, hor + 1);
@@ -487,7 +505,7 @@ function buildLakeside() {
 
       // The lake, with the far shore and Monolith upside down in it.
       const sw = at && (at.k === 'swim' || (at.k === 'wade' && at.depth >= 1)) ? [at.x, base + at.y] : null;
-      lakeWater(scr, hor, base, t, farS, Math.round(farX), peak, Math.round(peakX), sink, sw);
+      lakeWater(scr, hor, base, t, farS, Math.round(farX), peak, Math.round(peakX), sink, sw, lit);
       // The two inflows: a thread of white water down the far shore's trees and rocks, and a little foam
       // where it meets the lake.
       INFLOW.forEach((c, i) => { const x = ((c - Math.round(farX)) % farS.w + farS.w) % farS.w; if (x > -12 && x < VW + 12) inflowWater(scr, x, hor, t, beds[i]); });

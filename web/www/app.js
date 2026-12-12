@@ -20,7 +20,8 @@ const hide = n => { if (n.contains(document.activeElement)) document.activeEleme
 const audio = makeAudio();
 let api, shown = null, profile = [], toastT = 0;
 // A scene may hold him at a spot with no card (a stop whose id starts with 'wait:'), until Space or Start: one line says so.
-let waiting = false;
+// Another line that takes the toast while he is held (a find) gives it back when it goes (round 9, B1).
+let waiting = false, waitLine = '';
 const isWait = id => String(id).startsWith('wait:');
 // The junction sign and a card can each be closed with the square in their corner. A small tab is left to open them again.
 let forkShut = false, cardShut = false, tabText = '';
@@ -188,7 +189,7 @@ async function walkOut() { audio.sfx('select'); hideCard(); await api.setRoute('
 // A name on the map sends him there from wherever he is on it.
 async function send(dest) { audio.start(); const how = await api.go(dest); if (how === 'start') return travel(dest); if (how === 'home') forkShut = false; if (how) { audio.sfx('select'); if (how === 'turn') buildMarks(); } }
 async function toCamp() { await api.setRoute('spires'); buildMarks(); api.goto('base-camp'); }
-function say(text, ms = 4200) { toast.textContent = text; toast.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { toast.hidden = true; }, ms); }
+function say(text, ms = 4200) { toast.textContent = text; toast.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { if (waiting && text !== waitLine) say(waitLine, 600000); else toast.hidden = true; }, ms); }
 
 // ------------------------------------------------------------------ the route along the bottom
 
@@ -308,8 +309,8 @@ function closeSheet() {
 // planks in the corner save it or bring them back; F or Escape does too. The picture is the view, each of its pixels
 // a square as big as the window shows it, with no smoothing, and it is saved from a blob address, since the site's
 // policy allows no data: address. The canvas keeps its words for a screen reader all the while.
-// Started from the keyboard (keys: the Keys sheet's plank, pressed with Enter or Space), the focus goes to "Show the
-// panels", as it would in a dialog: it was left on a button the panels' going hid, and the next Space started him
+// Started from the keyboard (keys: F, or the Keys sheet's plank pressed with Enter or Space), the focus goes to "Show
+// the panels", as it would in a dialog: it was left on a button the panels' going hid, and the next Space started him
 // walking (round 8, K6). When the panels come back it returns to where the keyboard was before the sheet (back), as
 // closeSheet() does, and it never stays on a plank that is hidden again.
 let snap = null, photoBack = null;
@@ -346,7 +347,7 @@ function photoKey(e) {
   const on = document.documentElement.classList.contains('photo');
   if (e.repeat && (e.code === 'KeyF' || e.code === photoHeld)) { e.preventDefault(); return true; }
   if (e.code !== 'KeyF' && !(on && e.code === 'Escape')) return false;
-  photo(!on); photoHeld = e.code; e.preventDefault(); return true;
+  photo(!on, !on, document.activeElement); photoHeld = e.code; e.preventDefault(); return true;
 }
 
 // ------------------------------------------------------------------ the debug panel
@@ -469,7 +470,7 @@ function trailMap() {
     // Clear my flags (L11): the finished routes and the finds, and the note that the register is open, so
     // finishing all three again says so again. A signed register entry is the visitor's own words and stays.
     el('button', { class: 'plank', onclick: () => { api.forget(); try { localStorage.removeItem('trailhead.told'); } catch { /* private window */ } buildMarks(); say(UI.map.cleared); closeSheet(); } }, el('span', { text: UI.map.clear })),
-    el('p', { class: 'legend', text: UI.map.legend }),
+    el('p', { class: 'legend names' }, UI.map.legend.before, ...UI.map.legend.places.map(p => el('span', {}, api.hasPlace([p.key]) ? el('button', { text: p.name, onclick: () => lookFor([p.key]) }) : p.name, p.then.trimEnd())).flatMap((s, i, a) => i < a.length - 1 ? [s, ' '] : [s])),
     el('button', { class: 'plank debug-sign', onclick: () => { closeSheet(); openDebug(true); } }, el('span', { text: UI.debug.title })));
   return [el('div', { class: 'band' }, el('h2', { text: UI.map.title }), el('p', { text: UI.map.sub })), el('div', { class: 'cols' }, el('div', {}, box, key), side)];
 }
@@ -495,17 +496,18 @@ function releaseLines() {
   return [UI.kiosk.release(version, commit), known ? new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : built,
     known ? UI.kiosk.up(Math.max(0, Math.round((Date.now() - at) / 1000))) : built];
 }
+// A button on a sheet that names a place (the board's lines, round 8, H9; the trail map's legend, round 9, C2):
+// it closes the sheet, goes back out to the map if the sheet was up in a side scene, and the view goes there.
+// Nothing is started. The view is asked again until the map has come in.
+async function lookFor(keys) { closeSheet(); if (api.scene() !== 'world') await home(); let n = 0; const go = () => { if (!api.showPlace(keys) && n++ < 50) setTimeout(go, 100); }; go(); }
 function kiosk() {
   api.find('kiosk');
   const done = api.done(), found = api.found(), ids = Object.keys(FINDS), [running, deployed, up] = release();
   const cell = (k, v, cls) => el('div', {}, el('dt', { text: k }), el('dd', { class: cls || '', text: v }));
   // What lives and happens here, in two lists (round 8, F2): what has been on the screen this visit, and the rest.
-  // A line of the second list is a button where the map knows a place for what it names (round 8, H9): it
-  // closes the board, goes back out to the map if the board was up in the register's scene, and the view
-  // goes there. Nothing is started. The view is asked again until the map has come in.
-  const lookFor = async keys => { closeSheet(); if (api.scene() !== 'world') await home(); let n = 0; const go = () => { if (!api.showPlace(keys) && n++ < 50) setTimeout(go, 100); }; go(); };
+  // A line of the second list is a button where the map knows a place for what it names (round 8, H9; lookFor).
   const [seen, told, names] = UI.kiosk.sightings(api.saw()), list = (cls, [head, none], lines, keys) => el('div', { class: 'wide ' + cls }, el('dt', { text: head }), el('dd', {}, lines.length ? el('ul', {}, ...lines.map((s, i) => keys && api.hasPlace(keys[i]) ? el('li', {}, el('button', { text: s, onclick: () => lookFor(keys[i]) })) : el('li', { text: s }))) : el('span', { text: none })));
-  return [el('div', { class: 'band' }, el('h2', { text: UI.kiosk.title }), el('p', { text: UI.kiosk.sub })),
+  return [el('div', { class: 'band' }, el('h2', { text: UI.kiosk.title }), el('p', { text: UI.kiosk.sub }), el('p', { class: 'weather', text: UI.kiosk.weather(api.skyNow()) })),
     el('dl', { class: 'board' }, cell(UI.kiosk.version, running), cell(UI.kiosk.deployed, deployed), cell(UI.kiosk.uptime, up), cell(UI.kiosk.status[0], UI.kiosk.status[1], 'open'),
       cell(UI.map.lake[0], done.lake ? UI.kiosk.lakeDone : UI.kiosk.open), cell(UI.map.stack[0], done.stack ? UI.kiosk.stackDone : UI.kiosk.open), cell(UI.map.spires[0], UI.kiosk.summits(SPIRE_ORDER.filter(s => done['spire:' + s]).length)), list('seen', UI.kiosk.observed, seen), list('told', UI.kiosk.reported, told, names)),
     el('h3', { text: UI.kiosk.checklist(ids.filter(k => found[k]).length, ids.length) }),
@@ -645,10 +647,10 @@ try {
     theme: 'light', breakAt, arrive: fork.hidden === false && !/[?&](arrive=0|p=|stop=|sheet=)/.test(location.search),
     onEvent(e) {
       if (e.type === 'broken') washedOut(e);
-      else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; say(UI.wait[e.id.slice(5)] || UI.wait.go, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } showCard(e.id); } }
+      else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; waitLine = UI.wait[e.id.slice(5)] || UI.wait.go; say(waitLine, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } showCard(e.id); } }
       else if (e.type === 'leave') { hideCard(); if (waiting) { waiting = false; toast.hidden = true; } }
       else if (e.type === 'end') { if (e.route === 'walk') { /* he stays where the click sent him */ } else if (e.route === 'register') inBook(true); else if (e.route.startsWith('spire:')) toCamp().then(checkRegister); else home().then(() => { if (e.next) travel(e.next); }); }
-      else if (e.type === 'sfx') audio.sfx(e.name);
+      else if (e.type === 'sfx') audio.sfx(e.name, e.k);
       else if (e.type === 'walk') { hideCard(); buildMarks(); }
       else if (e.type === 'theme') { syncTop(); if (e.dark) setTimeout(() => { if (api.theme() === 'dark') api.find('dusk'); }, 2500); }
       else if (e.type === 'scene') { if (!debug.hidden) openDebug(true); audio.ambience(e.name === 'register' ? 'world' : e.name); audio.place(e.name === 'world' && lastScene !== 'world' && lastScene !== 'register' ? 'out' : e.name); lastScene = e.name; syncTop(); }

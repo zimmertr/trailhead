@@ -8,7 +8,7 @@ import { SIGNS, NAMES, DEST_NAMES, UI } from './content.js';
 import { makeCats } from './cats.js';
 import { makeCritters } from './critters.js';
 import { checkRules } from './rules.js';
-import { makeEvents, drawLens, startLens, inClear } from './events.js';
+import { makeEvents, drawLens, startLens, inClear, hearAt } from './events.js';
 import { makeLife } from './life.js';
 import { makeRunner } from './tj.js';
 import { buildTerrain, NW as WW, NH as WH, T } from './land.js';
@@ -17,8 +17,10 @@ import { faceSnow } from './monolith.js';
 // How much of the bottom of the window the timeline bar covers, in page pixels: from its top edge down, measured
 // from its layout once it shows (F9; 32 of its own pixels, the old guess, was a third too tall on a big window and
 // let rows past the map's foot show above it). Read again only when the page is resized or the bar comes or goes.
+// Photo mode hides the bar, and then nothing covers the foot of the view (round 9, B5): none.
 let barAt = -1, barH = 0;
-const barCss = () => { const el = document.getElementById('bar'), up = !!el && !el.hidden && el.offsetHeight > 0, key = (innerWidth * 1e4 + innerHeight) * 2 + (up ? 1 : 0); if (barAt !== key) { barAt = key; barH = up ? innerHeight - el.offsetTop : 32 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 2); } return barH; };
+const photoOn = () => document.documentElement.classList.contains('photo');
+const barCss = () => { if (photoOn()) return 0; const el = document.getElementById('bar'), up = !!el && !el.hidden && el.offsetHeight > 0, key = (innerWidth * 1e4 + innerHeight) * 2 + (up ? 1 : 0); if (barAt !== key) { barAt = key; barH = up ? innerHeight - el.offsetTop : 32 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 2); } return barH; };
 // The opening frame (F5a). He stands a little below and right of the middle of what shows above the timeline
 // bar (or above the junction sign on an upright phone), so the eye finds him at once (round 6, note 7). Within
 // that, the frame is the one that shows the most destination names, then the largest share of each
@@ -386,8 +388,7 @@ export function makeWorld() {
     const T = t + serAhead + SLOT - 15, n = Math.floor(T / SLOT), a = T - n * SLOT - 10 * hash(n, 3, 4741); if (a < 0 || a > 4.5) return;
     const sk = serAt(n); if (sk < 0) return;
     const [sx, sy] = SER[sk], fall = 40, path = q => [sx + Math.round(2 * Math.sin(q * 5 + n)), sy + Math.round(fall * Math.pow(q, 1.6))];
-    const on = sx - ox > -20 && sx - ox < scr.VW + 20 && sy - oy > -40 && sy - oy < scr.VH + 10;
-    if (on && a > 0.9 && rumbled !== n) { rumbled = n; env.sfx('rumble'); }
+    const ear = hearAt(scr, sx - ox, sy - oy); if (ear > 0.03 && a > 0.9 && rumbled !== n) { rumbled = n; env.sfx('rumble', ear); }
     if (a > 0.2 && a < 3 && inClear(scr, sx - ox, sy - oy)) saw('serac');
     const dot = (x, y, c) => { const vx = x - ox, vy = y - oy; if (vx >= 0 && vy >= 0 && vx < scr.VW && vy < scr.VH) scr.fb[vy * scr.VW + vx] = c; };
     // The puffs: one where each stretch of the fall was passed, growing and fading from when it was made.
@@ -430,13 +431,13 @@ export function makeWorld() {
   const slide = (f, t) => { const F = FACE[f]; F.phase = 'falling'; F.start = t; F.gone = false; F.cover = 1; AVA.count++; AVA.last = t; AVA.next = t + lerp(AV_GAP[0], AV_GAP[1], hash(AVA.count, 6, 4792)); };
   // Which face a serac's spot is on (-1: none of Monolith's, so the Spires' icefall, which is always bare).
   const serFace = SER.map(([x, y]) => AVS.findIndex(A => [0, 1, 2, 3].some(d => A.set.has((y + d) * WW + x))));
-  function startSquall(t, env, ox, oy, VW, VH) { AVA.squall = t; const [sx, sy] = spots.summit; if (env && sx - ox > -60 && sx - ox < VW + 60 && sy - oy > -80 && sy - oy < VH) env.sfx('wind'); }
+  function startSquall(t, env, ox, oy, VW, VH) { AVA.squall = t; const [sx, sy] = spots.summit, ear = env ? hearAt({ VW, VH }, sx - ox, sy - oy) : 0; if (ear > 0.03) env.sfx('wind', ear); }
   function avalancheStep(t, env, ox, oy, VW, VH) {
     if (!AVS.length) return;
     if (t >= AVA.next) { const snowy = snowyFaces(); if (snowy.length) slide(snowy[Math.floor(hash(AVA.count, 5, 4792) * snowy.length)], t); }
     FACE.forEach((F, f) => { if (F.phase !== 'falling') return; const a = t - F.start, A = AVS[f];
       if (a >= AV_RELEASE && A.cx - ox > 8 && A.cx - ox < VW - 8 && A.y0 - oy > 0 && A.y0 - oy < VH - 8 && !covered(A.cx - ox, A.y0 - oy)) saw('avalanche');
-      if (a >= AV_RELEASE && !F.gone) { F.gone = true; F.cover = 0; if (A.cx - ox > -40 && A.cx - ox < VW + 40 && A.y0 - oy > -60 && A.y0 - oy < VH) env.sfx('avalanche'); }
+      if (a >= AV_RELEASE && !F.gone) { F.gone = true; F.cover = 0; const ear = hearAt({ VW, VH }, A.cx - ox, A.y0 - oy); if (ear > 0.03) env.sfx('avalanche', ear); }
       if (a > AV_LONG) F.phase = 'bare'; });
     // Every face bare: the squall is due 60 to 120 s after the last slide began.
     if (AVA.squall < 0) { if (!FACE.every(bareNow)) AVA.squallAt = -1; else { if (AVA.squallAt < 0) AVA.squallAt = AVA.last + lerp(AV_GAP[0], AV_GAP[1], hash(AVA.count, 9, 4792)); if (t >= AVA.squallAt) startSquall(t, env, ox, oy, VW, VH); } }
@@ -623,13 +624,13 @@ export function makeWorld() {
   // For the soak (tools/pixel/soak.sh): where every map animal is and what it is doing. pixel.js asks whatever scene
   // is drawn (round 8, K3: the side scenes say where theirs are, in this shape, with census() in side.js).
   const animals = () => crit.items.map(a => ({ k: a.critter, col: a.col, x: a.x, y: a.y, st: (a.st || '') + (a.act ? ':' + a.act : '') + (a.goal ? '>' + a.goal : '') + (a.homing ? ' homing' : ''), w: a.bm ? a.bm.w : 0, walker: !!a.walker, perch: !!a.perch, mum: a.mum ? crit.items.indexOf(a.mum) : -1, with: a.with ? crit.items.indexOf(a.with) : -1, balks: a.balkAt === a.x + ',' + a.y ? a.balks : 0 }));
-  const ev = makeEvents(W, crit.collide), life = makeLife(W, STILL); window.__life = life; window.__events = ev.shown; window.__wet = Object.assign(WET, window.__wet);
+  const ev = makeEvents(W, crit.collide), life = makeLife(W, STILL); crit.ducks(life.ducks); window.__life = life; window.__events = ev.shown; window.__wet = Object.assign(WET, window.__wet);
   // The streamside plants by kind, each with its spot and how far it stands from the water (H8), for the checks.
   window.__plants = () => W.things.filter(th => th.tree && th.tree.what).map(th => [th.tree.what, th.x, th.y, th.near || 0]);
   // Where the beach's driftwood gathers and where its logs lie (H7), for the checks.
   window.__pair = () => ANS.key === 'register' ? ANS.lit : 0;
   // For the checks (L19): whether a ring is waiting for the view to arrive, closing on its animal, or not there.
-  window.__sent = () => ({ state: SENT.who ? (SENT.t0 < 0 ? 'waiting' : 'ringing') : 'none', rung: SENT.n, widest: SENT.k });
+  window.__sent = () => ({ state: SENT.who ? (SENT.t0 < 0 ? 'waiting' : 'ringing') : 'none', rung: SENT.n, widest: SENT.k, at: SENT.at2 });
   // For the checks (L18): what is lit and how far, whether its drawing was marked, how far each destination is
   // lifted (K6), and where on the screen (in the map's own pixels) the signs, the lookout and the tide pool are,
   // which hitAt cannot find by an act.
@@ -728,13 +729,18 @@ export function makeWorld() {
   // A tap on a line of the conditions board sends the view to an animal (H9), and a white ring closes on it as
   // the view arrives and follows it for a second (round 8, L19; TJ: only after a tap, never on a first
   // sighting). who: where the animal is now, as [x, y of its middle, half its width, half its height], or
-  // null once it has gone; it is a map animal where whereIs found it, or one of the cats or the mallards.
+  // null once it has gone; it is a map animal where whereIs found it, one of the cats or the mallards, or the
+  // whale, an orca or the osprey.
   // The ring waits for the view to stop moving with the animal in it, and gives up after 6 seconds.
   // With reduced motion it does not close: it stands round the animal for the second. Page time throughout.
-  const SENT = { who: null, at: 0, t0: -1, ox: 0, oy: 0, still: 0, n: 0, k: 0 };
+  // at2: the ring's middle in view pixels at the last frame, for the checks to ask what is under it (round 9, C4).
+  const SENT = { who: null, at: 0, t0: -1, ox: 0, oy: 0, still: 0, n: 0, k: 0, at2: null };
   function sentTo(key, p) {
     if (key === 'cats') { const c = kit.items().map(it => it.cat)[0]; return c && (() => { const it = kit.items().find(q => q.cat === c); return it ? [it.x, it.y - 5, 8, 7] : null; }); }
     if (key === 'ducks') return () => { const d = life.ducks()[0]; return d ? [d.x, d.y - 3, 8, 5] : null; };
+    // The whale, an orca and the osprey (round 9, C4): where crit.now last saw it, one orca throughout, held where it
+    // was while it is under the water or hidden, so the ring does not jump or blink as it dives.
+    if (key === 'whale' || key === 'orca' || key === 'osprey') { let last = null; return () => { const q = crit.now(key, last ? last[4] : undefined); if (q) last = q; return last; }; }
     const a = p && crit.items.find(q => q.critter && !q.gone && q.bm && Math.round(q.x) === p[0] && Math.round(q.y) === p[1]);
     // Round what is drawn of the animal, not its whole picture, which has room above for a raised head, and
     // where crit.draw puts it: an act shoves it along (push, ofx), lifts it (hop, perch) or sinks it (drop).
@@ -744,8 +750,9 @@ export function makeWorld() {
   }
   function sentRing(scr, env, ox, oy) {
     if (!SENT.who || env.fixed) return;
-    const now = performance.now() / 1000, p = SENT.who(); if (!p) { SENT.who = null; return; }
-    const sx = p[0] - ox, sy = p[1] - oy;
+    // Not seen yet (the whale under the water as the view comes): wait for it, as for the view, up to 6 seconds.
+    const now = performance.now() / 1000, p = SENT.who(); if (!p) { if (SENT.t0 >= 0 || now - SENT.at > 6) SENT.who = null; return; }
+    const sx = p[0] - ox, sy = p[1] - oy; SENT.at2 = [sx, sy];
     if (SENT.t0 < 0) {
       SENT.still = ox === SENT.ox && oy === SENT.oy ? SENT.still + 1 : 0; SENT.ox = ox; SENT.oy = oy;
       if (sx > 0 && sy > 0 && sx < scr.VW && sy < scr.VH && SENT.still > 2) { SENT.t0 = now; SENT.n++; SENT.k = 0; }
@@ -830,7 +837,7 @@ export function makeWorld() {
   // are in, a turned phone) puts the camera straight at its rest, and so does the sign settling in during the
   // first 3 seconds or while the web fonts are still loading (it is taller until its font loads). Later changes,
   // such as closing the sign, still ease. sized, seenKey: what the camera last settled for; born: its first frame.
-  let past = 0, nowT = 0, sized = '', seenKey = null, born = null;
+  let past = 0, low = -1, nowT = 0, sized = '', seenKey = null, born = null;
   // walkTo: a leg that is walked over that part of its time and then stood still (the register, L2).
   const where = (leg, q) => { if (leg.walkTo) q = Math.min(1, q / leg.walkTo); const P = paths[leg.path], a = P.at(lerp(leg.from, leg.to, q)), s = leg.to < leg.from ? -1 : 1; return { x: a.x, y: a.y, dx: a.dx * s, dy: a.dy * s, P }; };
   // Which way he faces (T37): from where the trail takes him over the next 32 pixels (and the 8 behind), not
@@ -920,6 +927,8 @@ export function makeWorld() {
     resting: () => restOn,
     // The spot of the map under a point of the screen.
     at: (sx, sy) => ({ x: sx + last.ox, y: sy + last.oy }),
+    // Where the camera is, to a hundredth of a pixel, for the page's word on whether the view is at rest.
+    camKey: () => cam.x.toFixed(2) + ',' + cam.y.toFixed(2),
     // Which way he faces, for the test scripts (B8): 'side-l', 'side-r', 'up' or 'down'.
     pose: () => facing === 'side' ? (flip ? 'side-l' : 'side-r') : facing,
     // The four places he can be sent to, for the page to pin a name on. The page keeps a name on screen
@@ -988,6 +997,10 @@ export function makeWorld() {
     whereIs(key) {
       const as = { whale: 'breach', orca: 'orcas', rain: 'shower', marine: 'shower', owl: 'hoot', foxfire: 'hoot', star: 'lens', aurora: 'lens' };
       if (key === 'cats') return spots.kiosk;
+      // The trail map's legend (round 9, C2): a sign by its id, the lookout, and a side scene at its place on the map.
+      if (key.startsWith('sign:')) { const s = spots.signs.find(q => q[2] === key.slice(5)); return s ? [s[0], s[1]] : null; }
+      if (key === 'lookout') return spots.lookout ? [spots.lookout[0], spots.lookout[1]] : null;
+      if (key.startsWith('scene:')) return PLACE[{ forest: 'lake', lakeside: 'lake', wall: 'peak', climb: 'spires' }[key.slice(6)]] || null;
       if (key === 'pika') return PLACE.peak;
       // The roped pair are seen only from base camp, at the head of the Spires trail.
       if (key === 'climbers') return PLACE.spires;
@@ -995,6 +1008,9 @@ export function makeWorld() {
       return crit.lives(key) || this.where(as[key] || key);
     },
     lookFor: (x, y) => [x - cam.x, y - cam.y],
+    // Where a thing that moves is at time t, by its event's name or the board's name for it (round 9, C5): the
+    // ferry, the pod, a tumbleweed or a dust devil; null while none is out.
+    moving(key, t) { const name = key === 'orca' ? 'orcas' : key; return crit.moving(name, t) || ev.moving(name, t); },
     // The board has sent the view to key (L19): an animal there gets its ring when the view arrives.
     ringOn(key) { SENT.who = key ? sentTo(key, this.whereIs(key)) : null; SENT.at = performance.now() / 1000; SENT.t0 = -1; SENT.still = 0; },
     // The debug panel's start buttons (E5f): each moves its event's clock so the event begins now.
@@ -1039,6 +1055,8 @@ export function makeWorld() {
       const size = VW + 'x' + VH + (scr.narrow ? 'n' : ''), jump = env.home && (size !== sized || ((t - born < 3 || (document.fonts && document.fonts.status === 'loading')) && openKey !== seenKey)); sized = size; seenKey = openKey;
       const damp = env.calm || jump ? 1 : 1 - Math.exp(-dt * 3.2);
       cam.x += (tx - cam.x) * damp; cam.y += (ty - cam.y) * damp;
+      // The ease ends: the last twentieth of a pixel is closed at once, so the view comes to rest (round 9, A2).
+      if (Math.abs(tx - cam.x) < 0.05) cam.x = tx; if (Math.abs(ty - cam.y) < 0.05) cam.y = ty;
       // A zoom step keeps one spot of the map under the pointer: the camera goes straight to its new rest and the dragged view makes up the difference.
       if (env.anchor && !env.fixed) { const a = env.anchor; cam.x = tx; cam.y = ty; env.look.x = a.wx - a.sx + VW / 2 - cam.x; env.look.y = a.wy - a.sy + VH / 2 - cam.y; env.anchor = null; }
       // How far a drag may take the view: the hard limits below keep the edge of the world out of sight,
@@ -1049,10 +1067,12 @@ export function makeWorld() {
       if (!env.fixed) { const M = 26, b = { x0: Math.min(0, VW / 2 + M - cam.x), x1: Math.max(0, WW - VW / 2 - M - cam.x), y0: Math.min(0, VH / 2 + M - cam.y), y1: Math.max(0, WH - VH / 2 - M + bar - cam.y) }; if (VW >= WW) b.x0 = b.x1 = 0; env.lookBox = b; }
       let cx = cam.x + env.look.x, cy = cam.y + env.look.y;
       cx = VW >= WW ? WW / 2 : clamp(cx, VW / 2, WW - VW / 2);
-      past += ((scr.narrow && env.home ? VH * 0.34 : 0) - past) * (env.fixed ? 0 : jump ? 1 : Math.min(1, dt * 4));
+      // Both ease, so when photo mode takes the panels away the view glides up off the map's dark edge (round 9, B5).
+      const ease = env.fixed ? 0 : jump ? 1 : Math.min(1, dt * 4);
+      past += ((scr.narrow && env.home && !photoOn() ? VH * 0.34 : 0) - past) * ease; low = low < 0 ? bar : low + (bar - low) * ease;
       // Down, the view may go past the map's foot by what the bar (and on a phone the panels) cover. The
       // limit closes smoothly as the view grows to the map's height, so a zoom out never jumps at the end (F4).
-      cy = clamp(cy, VH / 2, Math.max(VH / 2, WH - VH / 2 + past + bar));
+      cy = clamp(cy, VH / 2, Math.max(VH / 2, WH - VH / 2 + past + low));
       const ox = env.fixed ? env.fixed.x : Math.round(cx - VW / 2), oy = env.fixed ? env.fixed.y : Math.round(cy - VH / 2);
       last = { ox, oy, VW, VH };
       if (!env.fixed) aim(env.ptr ? this.pick(env.ptr[0], env.ptr[1]) : null);
@@ -1095,7 +1115,7 @@ export function makeWorld() {
       if (glow > 0.02 && env.mix > 0.02) {
         for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { if (skyTop[x] < 0) continue; const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow);
           for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { const i = (y - oy) * VW + (x - ox); if (!PEAK[fb[i]] || W.dest[y * WW + x] >= 6) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow) fb[i] = ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][fb[i]]; } } }
-      crit.sea(via('sea', scr), ox, oy, t); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); stillWater(fb, VW, VH, ox, oy, STILL, t, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, t);
+      crit.sea(via('sea', scr), ox, oy, t, env); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); stillWater(fb, VW, VH, ox, oy, STILL, t, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, t);
       DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, t, env.mix);
       crit.update(dt, t, env.hideMe ? null : here, env.hour);
       if (DEBUG.clouds) for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (WW + 120)) - 60 - ox, c.y - oy);

@@ -5,6 +5,8 @@
 import { clamp, lerp, Screen, DEBUG, R, SAW, COVER, covered } from './core.js';
 import { makeWorld } from './world.js';
 import { BAKE } from './land.js';
+import { trailsOn } from './kiosk.js';
+const BRUSH5 = []; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) < 4) BRUSH5.push([dx, dy]);
 
 // Scenes beyond the world map are built the first time a route needs them.
 const MAKERS = {
@@ -168,6 +170,11 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   const FAST = 2; let fast = false, pace = 1;
   const look = { x: 0, y: 0 }, FREE = { x0: -150, x1: 150, y0: -40, y1: 40 };
   let panTo = null;   // where the debug panel has sent the view (round 6, note 26)
+  // A moving thing the view was sent to (round 9, C5): the view keeps to it until it ends, then goes back to him.
+  // key: its name; seen: it has been out since; from: the page's clock (ms) at which the follow begins, after a debug
+  // button's own wait, so one of the same kind already ending on its own clock is not followed and left before the
+  // button's starts; at: the game's time it began, for one that never comes out.
+  let follow = null;
   let recentre = false, wasRunning = false;
   // Zoom, on the map only. The pixel size eases toward the one asked for, any size in between, about
   // the point under the pointer. It goes out until the map fills the window one way (the whole map shows
@@ -309,6 +316,12 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   const SPEEDS = [0, 0.5, 1, 2, 4, 8];
   let simT = performance.now() / 1000, speed = (() => { const k = typeof location !== 'undefined' ? +(/[?&]speed=([\d.]+)/.exec(location.search) || [])[1] : NaN; return SPEEDS.includes(k) ? k : 1; })();
   let last = performance.now(), alive = true, lastAct = simT, dragging = null;
+  // Whether the view has come to rest (round 9, A2), for the browser suite, which waits for this rather than for
+  // a fixed time a busy machine can miss: no hand-off, glide, pan or drag under way, him not moving, and the same view
+  // (scene, size, where he stands in it and, on the map, where it is looked at) for a third of a second. It answers
+  // after two more frames, so a move asked for just before is seen first.
+  let restKey = '', restAt = 0;
+  window.__atRest = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(performance.now() - restAt > 330))));
   // lastStir: when the visitor last stirred him, for how long he has been still (env.still). A press on the view over
   // something that answers a click (pressHit) does not stir him until its release shows it was not a click on it
   // (endLook). The jay that shares his snack flies off once he is stirred, and a frame drawn between press and release
@@ -320,7 +333,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   addEventListener('resize', onResize);
   // A thing to find, the first time it is found.
   const find = id => { if (found[id]) return; found[id] = 1; try { localStorage.setItem('trailhead.found', JSON.stringify(found)); } catch { /* private window */ } emit({ type: 'found', id }); };
-  const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, walked, shown: null, sfx: name => emit({ type: 'sfx', name }), emit, found: find };
+  const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, walked, shown: null, sfx: (name, k = 1) => emit({ type: 'sfx', name, k }), emit, found: find };
   // The map's alpenglow, for the scenes that light their summits with it (round 8, L8).
   env.glow = () => world.glow(env); env.alpen = world.alpen;
   // For a scene that shows the map from afar: paints the map over the whole frame, its top left corner at this spot of the world.
@@ -348,13 +361,28 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     if ((mix > 0.5) !== darkNow) { darkNow = mix > 0.5; emit({ type: 'theme', dark: darkNow }); }
     // A dragged view stays where it is left. Let go near the edge of what a scene lets you see and it
     // eases back inside; it returns to him only when he starts or stops moving.
-    if (running !== wasRunning) { wasRunning = running; recentre = true; }
+    if (running !== wasRunning) { wasRunning = running; recentre = true; follow = null; }
+    // The thing followed: the view goes where it is each frame. When it ends the view eases back to him; one that
+    // has not come out 6 seconds after the tap is given up (the pod takes 3 to come onto the map), and the view
+    // stays where it was sent.
+    if (follow && (drawn.s !== 'world' || tr || dragging === 'look')) follow = null;
+    if (follow && performance.now() >= follow.from) {
+      if (follow.at == null) follow.at = t;
+      const q = world.moving(follow.key, t);
+      // Gone for 2 seconds, not for a frame: the pod's lead has no spot for a moment where no orca may be drawn.
+      if (q) { follow.seen = true; follow.miss = null; const [x, y] = world.lookFor(q[0], q[1]); panTo = { x, y }; }
+      else if (follow.seen) { if (follow.miss == null) follow.miss = t; else if (t - follow.miss > 2) { follow = null; panTo = null; recentre = true; } }
+      else if (t - follow.at > 6) follow = null;
+    }
     if (dragging !== 'look') {
       // Reduced motion (F7): every ease of the camera is a cut.
       const b = env.lookBox, k = calm.matches ? 1 : 1 - Math.exp(-dt * 7), r = calm.matches ? 0 : Math.exp(-dt * 4);
       if (panTo) { look.x += (panTo.x - look.x) * k; look.y += (panTo.y - look.y) * k; if (Math.abs(panTo.x - look.x) + Math.abs(panTo.y - look.y) < 1) panTo = null; }
       else if (recentre) { look.x *= r; look.y *= r; if (Math.abs(look.x) + Math.abs(look.y) < 0.5) { look.x = look.y = 0; recentre = false; } }
-      else { look.x += (clamp(look.x, b.x0, b.x1) - look.x) * k; look.y += (clamp(look.y, b.y0, b.y1) - look.y) * k; }
+      else {
+        const gx = clamp(look.x, b.x0, b.x1), gy = clamp(look.y, b.y0, b.y1); look.x += (gx - look.x) * k; look.y += (gy - look.y) * k;
+        if (Math.abs(gx - look.x) < 0.05) look.x = gx; if (Math.abs(gy - look.y) < 0.05) look.y = gy;
+      }
     }
     env.lookBox = FREE;
     if (scrubbing > 0) scrubbing -= dt;
@@ -445,6 +473,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       drawn.scene.draw(scr, env, drawn.arg, q);
       if (drawn.s === 'world') pastFoot();
     } catch (err) { fail(drawn, err); return; }
+    if (env.ptr && !dragging && !tr && !tipQuiet) hoverAt(env.ptr[0], env.ptr[1]);
     // The debug panel's tap targets: every other pixel that answers a tap or a hover, in any scene, goes pink.
     if (DEBUG.taps && !tr && drawn.scene.pick) { const { VW, VH, fb } = scr; for (let y = 0; y < VH; y++) for (let x = y & 1; x < VW; x += 2) if (drawn.scene.pick(x, y)) fb[y * VW + x] = R.pink[1]; }
     scr.night(t, mix);
@@ -454,8 +483,10 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     }
     scr.present(t, mix);
     if (gliding && !calm.matches) startGlide(gliding);
-    const f = drawn.scene.focus();
-    window.__info = { p, route, running, baked: BAKE.used, bakeNote: BAKE.note, scene: drawn.s, VW: scr.VW, VH: scr.VH, S: scr.S, fx: f.x, fy: f.y, o: drawn.s === 'world' ? world.at(0, 0) : null, pose: drawn.s === 'world' ? world.pose() : null };
+    const f = drawn.scene.focus(), o = drawn.s === 'world' ? world.at(0, 0) : null;
+    const key = [drawn.s, scr.S, scr.VW, scr.VH, Math.round(f.x), Math.round(f.y), o ? o.x : '', o ? o.y : '', o ? world.camKey() : '', look.x.toFixed(2), look.y.toFixed(2)].join();
+    if (key !== restKey || tr || glide || panTo || dragging || env.moving) { restKey = key; restAt = now; }
+    window.__info = { p, route, running, baked: BAKE.used, bakeNote: BAKE.note, scene: drawn.s, VW: scr.VW, VH: scr.VH, S: scr.S, fx: f.x, fy: f.y, o, pose: drawn.s === 'world' ? world.pose() : null };
   }
   drawn.scene.enter(scr, drawn.arg, 0);
   requestAnimationFrame(draw);
@@ -466,6 +497,17 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // Drag to look around. The view pushes back as it nears a scene's limit. A press that does not move is a click on
   // whatever is under it.
   let lastPt = null, moved = 0, hover = null;
+  // What is under the mouse, told to the page when the thing or the spot of its name changes. The frame asks it
+  // again every frame, as the outline does, so the tag stays on its thing after a zoom and while the view follows
+  // him (round 9, B2). After a click that sends the thing off, it stays quiet until the mouse moves.
+  let tipAt = '', tipQuiet = false;
+  function hoverAt(x, y) {
+    const h = drawn.scene.pick ? drawn.scene.pick(x, y) : null, k = scr.S / (window.devicePixelRatio || 1), tipped = h && !h.named;
+    if ((h && h.label) !== (hover && hover.label)) canvas.style.cursor = h ? 'pointer' : '';
+    hover = h;
+    const at = tipped ? h.label + '@' + Math.round(h.x * k) + ',' + Math.round(h.y * k) : '';
+    if (at !== tipAt) { tipAt = at; emit({ type: 'hover', label: tipped ? h.label : null, x: tipped ? h.x * k : 0, y: tipped ? h.y * k : 0 }); }
+  }
   // The mouse's spot in CSS pixels, which a zoom does not change (null when it is off the world or not a mouse);
   // each frame turns it into env.ptr.
   let ptrCss = null; const ptrV = [0, 0];
@@ -496,8 +538,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       lastPt = [e.clientX, e.clientY];
       return;
     }
-    const [x, y] = toView(e), h = drawn.scene.pick ? drawn.scene.pick(x, y) : null;
-    if ((h && h.label) !== (hover && hover.label)) { hover = h; canvas.style.cursor = h ? 'pointer' : ''; const k = scr.S / (window.devicePixelRatio || 1), tipped = h && !h.named; emit({ type: 'hover', label: tipped ? h.label : null, x: tipped ? h.x * k : 0, y: tipped ? h.y * k : 0 }); }
+    tipQuiet = false; hoverAt(...toView(e));
   });
   const endLook = e => {
     touches.delete(e.pointerId);
@@ -510,13 +551,13 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const [x, y] = toView(e), h = probe(x, y, e.pointerType !== 'mouse');
       if (!h || !h.act) lastStir = simT;
       if (!h) walkTo(x, y);
-      if (h) { const k = scr.S / (window.devicePixelRatio || 1); if (h.label && !h.named) emit({ type: 'hover', label: h.label, x: h.x * k, y: h.y * k, tap: true }); if (h.act) { if (!drawn.scene.act || !drawn.scene.act(h.act, env)) emit({ type: 'act', id: h.act }); else { hover = null; emit({ type: 'hover', label: null, x: 0, y: 0 }); } } }
+      if (h) { const k = scr.S / (window.devicePixelRatio || 1); if (h.label && !h.named) emit({ type: 'hover', label: h.label, x: h.x * k, y: h.y * k, tap: true }); if (h.act) { if (!drawn.scene.act || !drawn.scene.act(h.act, env)) emit({ type: 'act', id: h.act }); else { hover = null; tipAt = ''; tipQuiet = true; emit({ type: 'hover', label: null, x: 0, y: 0 }); } } }
     }
     if (dragging === 'look') dragging = null; lastPt = null;
   };
   canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
   // The pointer has left the world (onto a sign or a name tag, or off the page): drop the hover label.
-  canvas.addEventListener('pointerleave', () => { ptrCss = env.ptr = null; if (hover) { hover = null; canvas.style.cursor = ''; emit({ type: 'hover', label: null, x: 0, y: 0 }); } });
+  canvas.addEventListener('pointerleave', () => { ptrCss = env.ptr = null; tipAt = ''; if (hover) { hover = null; canvas.style.cursor = ''; emit({ type: 'hover', label: null, x: 0, y: 0 }); } });
 
   const stopNear = q => stops.find(s => Math.abs(s.at - q) < 0.006);
   const api = {
@@ -540,7 +581,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const s = drawn && drawn.scene; if (!s || drawn.s !== 'world' || !s.where) return 0;
       const p = s.where(name); if (!p) return 0;
       const [x, y] = s.lookFor(p[0], p[1]); running = false; recentre = false; panTo = { x, y };
-      return calm.matches ? 0 : 900;
+      const wait = calm.matches ? 0 : 900;
+      follow = s.moving ? { key: name, seen: false, from: performance.now() + wait, at: null } : null;
+      return wait;
     },
     // The view eases to where the first of these things lives or happens (round 8, H9: a tap on a line of the
     // kiosk's board), and nothing is started. It needs the map on screen and says whether it had it; hasPlace
@@ -550,7 +593,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const p = keys.map(k => s.whereIs(k)).find(Boolean); if (!p) return false;
       const [x, y] = s.lookFor(p[0], p[1]); running = false; recentre = false; panTo = { x, y };
       // An animal the view is sent to gets a ring that closes on it as the view arrives (round 8, L19).
-      if (s.ringOn) s.ringOn(keys.find(k => s.whereIs(k)));
+      const key = keys.find(k => s.whereIs(k));
+      if (s.ringOn) s.ringOn(key);
+      follow = s.moving ? { key, seen: false, from: 0, at: null } : null;
       return true;
     },
     hasPlace: keys => keys.some(k => world.whereIs(k)),
@@ -754,6 +799,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       // The picture is not the view: what it draws is not observed, as nothing behind the sheet or the page it sits in
       // is (round 8, K5). It drew every animal on the map into the board's Observed list as the trail map opened.
       const seen = [...SAW]; world.still(still, x, y, env); SAW.clear(); for (const k of seen) SAW.add(k);
+      // This visit's walked trails on it, as the register's map has them (round 9, C3): five pixels wide at the map's
+      // size, round at the corners, since the sheet shows the map at about half size on a phone and three were lost.
+      trailsOn((px, py, c) => still.set(px, py, c), (wx, wy) => [Math.round(wx - x), Math.round(wy - y)], w, h, walked, BRUSH5, 7);
       still.present(env.t, mix);
       return cv;
     },

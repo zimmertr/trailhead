@@ -1,7 +1,7 @@
 // The map, its places and its rules (round 8, K1): the engine rules on every home an animal can
 // take, the names on the trail map, the driftwood and the streamside plants, and animals that answer a click.
 import { expect, test } from '@playwright/test'
-import { origin, open } from './support.ts'
+import { origin, open, atRest } from './support.ts'
 
 // Round 8, C10: the places TJ named stand on the map as signs, and the trail map's legend lists every sign's
 // name, so the five new names are there and the woods' old name is gone.
@@ -12,6 +12,36 @@ test('the trail map lists the places named in round 8', async ({ page }) => {
   await expect(sheet).toBeVisible()
   for (const name of ['Git Blame Grove', 'Rolling Release Hills', 'Wildcard Meadow', 'Old Growth Backlog', 'Feature Creep Lake']) await expect(sheet).toContainText(name)
   await expect(sheet).not.toContainText('Monorepo Woods')
+  expect(problems).toEqual([])
+})
+
+// Round 9, C2: every name in the legend is a button. A sign's name closes the trail map and brings that sign to the
+// middle of the view; a name from inside a side scene, the Spires' crevasse, takes the view up to the Spires.
+test('a name in the trail map\'s legend moves the view to its place', async ({ page }) => {
+  type Lit = { __lit: () => { signs: number[][] } }
+  type View = { o: { x: number; y: number }; VW: number; VH: number }
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  const names = page.locator('#sheet .legend.names'), sheet = page.locator('#sheet')
+  const view = () => page.evaluate(() => window.__info as unknown as View)
+  await atRest(page)
+  const before = await view()
+  await page.locator('#b-map').click()
+  await expect(sheet).toBeVisible()
+  expect(await names.locator('button').count(), 'every name is a button').toBe((await names.textContent())!.split(/, | and /).length)
+  // The last of the map's signs (the list starts with them), so far from where the visit starts.
+  const signs = await page.evaluate(async () => Object.values(((await import(new URL('./content.js', location.href).href)) as { SIGNS: Record<string, string> }).SIGNS).filter((n) => !n.includes(',')))
+  await names.locator('button', { hasText: signs.at(-1) ?? '' }).click()
+  await expect(sheet).toBeHidden()
+  await atRest(page)
+  const v = await view()
+  const near = await page.evaluate(({ w, h }) => Math.min(...(window as unknown as Lit).__lit().signs.map(([x, y]) => Math.hypot((x ?? 0) - w / 2, (y ?? 0) - h / 2))), { w: v.VW, h: v.VH })
+  expect(near, 'a sign at the middle of the view').toBeLessThan(Math.min(v.VW, v.VH) * 0.2)
+  // The crevasse lives inside the Spires' climb: the view goes up the map to the Spires.
+  await page.locator('#b-map').click()
+  await names.locator('button', { hasText: 'Tech Debt Crevasse' }).click()
+  await expect(sheet).toBeHidden()
+  await expect.poll(async () => before.o.y - (await view()).o.y, { timeout: 10_000 }).toBeGreaterThan(100)
   expect(problems).toEqual([])
 })
 
@@ -103,7 +133,7 @@ test('the animals on the map and in the forest answer a click without counting a
 // Round 8, K5: the view may go past the map's foot by what the route bar covers, so the foot can come up above it
 // (web/ENGINE.md, the land and its trails). The bar is measured in CSS pixels and the view is in its own, which are
 // as many CSS pixels as the map's pixel size over the screen's pixel ratio; at a ratio of 2 the allowance was half
-// the bar, and the map's foot stayed under it. Sent as far down as it goes, the view stops past the foot by the bar's
+// the bar, and the map's foot stayed under it. Held as far down as it goes, the view stops past the foot by the bar's
 // height in view pixels, the most it may (half of it before).
 test('at a pixel ratio of 2 the view goes past the map\'s foot by the whole route bar', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
@@ -113,12 +143,15 @@ test('at a pixel ratio of 2 the view goes past the map\'s foot by the whole rout
   type View = { o: { x: number; y: number }; VH: number; S: number }
   const WH = await page.evaluate(async (path) => ((await import(path)) as { NH: number }).NH, `${new URL('/land.js', page.url()).href}`)
   expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2)
-  await page.evaluate(() => (window.__api as unknown as { look: (x: number, y: number) => void }).look(0, 1e5))
-  // Past the foot, once the view has come to rest.
+  await atRest(page)
   const past = async () => { const v = (await page.evaluate(() => window.__info)) as unknown as View; return v.o.y + v.VH - WH }
-  await expect.poll(async () => { const a = await past(); await page.waitForTimeout(300); return a === (await past()) }, { timeout: 10_000 }).toBe(true)
   const bar = await page.evaluate(() => (innerHeight - (document.getElementById('bar') as HTMLElement).offsetTop) * window.devicePixelRatio / (window.__info as unknown as View).S)
   expect(bar, 'the bar in view pixels').toBeGreaterThan(30)
+  // Held as far down as it goes, as a drag holds it: let go, it eases back up by the drag's push-back margin
+  // (round 9, A2 found this test reading the view on its way back, the page now says when it is at rest).
+  const push = () => page.evaluate(() => (window.__api as unknown as { look: (x: number, y: number) => void }).look(0, 1e5))
+  await expect.poll(async () => { await push(); return past() }, { timeout: 10_000 }).toBeGreaterThanOrEqual(bar - 1.5)
+  await push()
   const went = await past()
   expect(went, `past the foot by ${went} with a bar of ${bar.toFixed(1)}`).toBeGreaterThanOrEqual(bar - 1.5)
   expect(went).toBeLessThanOrEqual(bar + 1)
@@ -473,5 +506,25 @@ test('an elk sent along its way from behind a rock or a bank works round onto it
     const [ex, ey] = path[path.length - 1] as [number, number]
     await expect.poll(() => page.evaluate(([n, ex, ey]) => { const a = (window as unknown as Crit).__crit.items[n] as Elk; return Math.round(Math.hypot(a.fx - ex, a.fy - ey)) }, [n, ex, ey] as [number, number, number]), { message: `the elk put at ${x}, ${y} at the end of its way`, timeout: 40_000 }).toBeLessThan(30)
   }
+  expect(problems).toEqual([])
+})
+
+// Round 9, A2: the page says when the view has come to rest, and the tests wait for that. Sent far past the map's
+// foot, the view eases back: it is not at rest while it moves, and once it says it is, it stays where it is.
+test('the page says when the view has come to rest', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  await atRest(page)
+  const at = () => page.evaluate(() => (window.__info as unknown as { o: { x: number; y: number } }).o)
+  const before = await at()
+  await page.evaluate(() => (window.__api as unknown as { look: (x: number, y: number) => void }).look(0, 1e5))
+  expect(await page.evaluate(() => (window as unknown as { __atRest: () => Promise<boolean> }).__atRest())).toBe(false)
+  await expect.poll(async () => (await at()).y, { timeout: 5_000 }).not.toBe(before.y)
+  await atRest(page)
+  const rest = await at()
+  await page.waitForTimeout(700)
+  expect(await at()).toEqual(rest)
+  expect(await page.evaluate(() => (window as unknown as { __atRest: () => Promise<boolean> }).__atRest())).toBe(true)
   expect(problems).toEqual([])
 })

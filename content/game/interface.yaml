@@ -309,6 +309,20 @@ UI:
   kiosk:
     title: Trail conditions
     sub: Posted at the Trailhead kiosk
+    # The sky now, one line at the board's top as a ranger would chalk it up (round 9, C1), from the same reading
+    # as the debug panel's Sky line: one for the weather, and one for the summit when it has a squall or spindrift.
+    # Drafts for TJ.
+    weather:
+      line: 'Weather: {what}'
+      join: '. '
+      clear: Clear skies
+      rolling: Marine layer moving in
+      drizzle: Drizzle, trails slick
+      breaking: Marine layer lifting
+      fog: Fog in the timber
+      drying: Trails drying out
+      squall: Squall on the summit
+      banner: High winds on the summit
     version: Running version
     deployed: Deployed
     uptime: Uptime

@@ -35,6 +35,10 @@ export function blitA(scr, bm, x, y, a, flip) {
 
 // Whether a spot of the screen is well inside it, m from every edge: what counts as seen (round 8, F2).
 export const inView = (scr, x, y, m = 8) => x >= m && y >= m && x < scr.VW - m && y < scr.VH - m;
+// How loud a thing at a spot of the view is heard, 0 to 1 (round 9, C6): all of it in the view, and past the view's
+// edge quieter the farther off, falling away to nothing a quarter of a view's width out, so what is about to come
+// into sight is heard first and what is farther off stays silent.
+export const hearAt = (scr, x, y) => { const d = Math.hypot(Math.max(0, -x, x - scr.VW), Math.max(0, -y, y - scr.VH)), far = scr.VW / 4; return d >= far ? 0 : (1 - d / far) ** 2; };
 // Inside the view and clear of the page's own panels (round 8, H10): what counts as seen for the kiosk's board.
 export const inClear = (scr, x, y, m = 8) => inView(scr, x, y, m) && !covered(x, y);
 
@@ -79,7 +83,8 @@ export function makeClock(EV) {
       if (manual[k] !== undefined) { const s = t - manual[k]; if (s >= 0 && s < e.dur) return [manual[k] * 7 | 0, s, true]; if (s >= e.dur) delete manual[k]; }
       const T = t - e.first + e.slot, n = Math.floor(T / e.slot), s = T - n * e.slot - (e.slot - e.dur) * 0.6 * hash(n, 1, 7110);
       if (!(n > 0 && s >= 0 && s < e.dur)) return null;
-      if (metN[k] !== n) { metN[k] = n; metOk[k] = e.ok(); }
+      // An event may have a rule of its own for its clock (clock), wider than the one its start button keeps to (ok).
+      if (metN[k] !== n) { metN[k] = n; metOk[k] = (e.clock || e.ok)(); }
       return metOk[k] ? [n, s] : null;
     }
   };
@@ -92,20 +97,27 @@ export function makeEvents(W, col) {
   // button sets a start time of its own instead, which runs once and then gives way to the clock again.
   const EV = {
     tumble: { slot: 32, first: 12, dur: 8, ok: () => spots.tumbles.length > 0 },
-    // A dust devil spins up only in the heat of midday (round 8, L7), by the hour of the world's clock.
-    devil: { slot: 55, first: 30, dur: 12, ok: () => spots.devils.length > 0 && hour === 'midday' },
+    // A dust devil spins up only in the heat of midday (round 8, L7), by the hour of the world's clock. A visit starts
+    // in the afternoon (the clock's evening), so a first visit saw none for about five minutes; one is let through if
+    // it starts in the first minute of a visit's first evening (round 9, D5), once a visit. Its start button still
+    // keeps to midday.
+    devil: { slot: 55, first: 30, dur: 12, ok: () => spots.devils.length > 0 && hour === 'midday', clock: () => EV.devil.ok() || (spots.devils.length > 0 && hour === 'evening' && !eve.used && eve.from != null && eve.t - eve.from < 60) },
     star: { slot: 50, first: 20, dur: 1.1, ok: () => lastMix > 0.5 }
   };
   const { now, start } = makeClock(EV);
   let lastMix = 0, hour = null;
+  // The visit's first evening: when it began (from), the time now (t), and whether its devil has come (used).
+  const eve = { from: null, t: 0, used: false };
   // For the checks (round 8, K6): how many seconds into each the frame last drawn was, or -1 when none was on.
   const shown = { tumble: -1, devil: -1, star: -1 };
 
   // A tumbleweed rolls east about 170 pixels on a gust, bouncing, turning as it goes, and fades out.
   // How far each tumbleweed may roll before ground a land thing may not cross (collide.js) stops it.
   const rollTo = spots.tumbles.map(T => { for (let d = 0; d <= 170; d++) if (T.ys[d] == null || !col.canBe('land', T.x + d, T.ys[d], 0)) return Math.max(0, d - 2); return 170; });
+  // How far along its roll it is s seconds in, and the ground's height there.
+  const rollAt = (n, s) => { const T = spots.tumbles[n % spots.tumbles.length], d = Math.min(rollTo[n % spots.tumbles.length], 19 * s + 3 * Math.sin(s * 1.7)); return [T, d, T.ys[Math.round(d)]]; };
   function tumble(scr, ox, oy, n, s) {
-    const T = spots.tumbles[n % spots.tumbles.length], d = Math.min(rollTo[n % spots.tumbles.length], 19 * s + 3 * Math.sin(s * 1.7)), y = T.ys[Math.round(d)];
+    const [T, d, y] = rollAt(n, s);
     const hop = Math.abs(Math.sin(s * 2.7)) * 7 * (1 - s / 9), a = smooth(0, 0.6, s) * smooth(8, 6.8, s), bm = weeds[Math.floor(d / 3) & 3];
     // Its shadow on the ground, shrinking as it bounces up, then the weed over it.
     const sw = Math.round(5 - hop * 0.3); for (let i = -sw; i <= sw; i++) if (bayer(i, y) < a * 0.9) { scr.set(Math.round(T.x + d + i - ox), y - oy, R.wood[0]); if (Math.abs(i) < sw - 1) scr.set(Math.round(T.x + d + i - ox), y + 1 - oy, R.wood[1]); }
@@ -124,8 +136,10 @@ export function makeEvents(W, col) {
   // with a darker seam along its foot where it sits on the puff below, and its edge thins to loose grains toward
   // the top, where dust streams off downwind. A low skirt of dust lies round its foot. The grains change five
   // times a second, never every frame, so it reads as dust and not as static.
+  // Where its foot is s seconds in: it wanders about its spot and drifts east.
+  const devilAt = (n, s) => { const [x0, y0] = spots.devils[n % spots.devils.length]; return [x0 + 18 * Math.sin(s * 0.45) + 3 * s, y0 + 5 * Math.sin(s * 0.6)]; };
   function devil(scr, ox, oy, n, s, t) {
-    const [x0, y0] = spots.devils[n % spots.devils.length], a = smooth(0, 2.2, s) * smooth(12, 9, s), cx = x0 + 18 * Math.sin(s * 0.45) + 3 * s, cy = y0 + 5 * Math.sin(s * 0.6), H = 8 + 34 * a;
+    const a = smooth(0, 2.2, s) * smooth(12, 9, s), [cx, cy] = devilAt(n, s), H = 8 + 34 * a;
     if (a > 0.6 && inClear(scr, cx - ox, cy - oy)) saw('devil');
     const F = Math.floor(t * 5), spin = t * 3.2;
     // The skirt first, so the column stands in it: a low mound of dust, ragged along its top.
@@ -170,16 +184,22 @@ export function makeEvents(W, col) {
   }
   return {
     draw(scr, ox, oy, t, mix, part) {
-      lastMix = mix; hour = part;
+      lastMix = mix; hour = part; eve.t = t; if (part === 'evening' && eve.from == null) eve.from = t;
       let e;
       if ((e = now('tumble', t))) tumble(scr, ox, oy, e[0], e[1]); shown.tumble = e ? e[1] : -1;
-      if ((e = now('devil', t))) devil(scr, ox, oy, e[0], e[1], t); shown.devil = e ? e[1] : -1;
+      if ((e = now('devil', t))) { devil(scr, ox, oy, e[0], e[1], t); if (!e[2] && part !== 'midday') eve.used = true; } shown.devil = e ? e[1] : -1;
       if ((e = now('star', t))) star(scr, ox, oy, e[0], e[1]); shown.star = e ? e[1] : -1;
     },
     // Where a tumbleweed or a dust devil starts, for the debug panel to look there first. A shooting star
     // crosses whatever sky is in view, so it has no place.
     // A tumbleweed's start is its roll (x and the ground's height along it), so the place is the middle of the roll.
     where(name) { if (name === 'tumble') { const T = spots.tumbles[0]; return T ? [T.x + 60, T.ys[60]] : null; } return name === 'devil' && spots.devils.length ? spots.devils[0] : null; },
+    // Where a tumbleweed or a dust devil is at time t while one is on, or null, for the view that follows it (round 9, C5).
+    moving(name, t) {
+      const e = (name === 'tumble' || name === 'devil') && now(name, t); if (!e) return null;
+      if (name === 'devil') return devilAt(e[0], e[1]).map(Math.round);
+      const [T, d, y] = rollAt(e[0], e[1]); return y == null ? null : [Math.round(T.x + d), y];
+    },
     // The debug panel's start buttons. The shooting star only shows at Dusk, so its button says no by Day.
     trigger(name, t) {
       if (!EV[name] || !EV[name].ok()) return false;

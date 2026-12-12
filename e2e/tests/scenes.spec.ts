@@ -2,7 +2,7 @@
 // basin, Mount Monolith over the forest's rim, the rainbow in the fall's spray, the glacier lilies, the ice
 // axes and rope at camp, and the climbers on the wall.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info } from './support.ts'
+import { open, info, atRest } from './support.ts'
 
 type Scenes = { __api: { scene: () => string; jumpTo: (n: string) => Promise<boolean>; saw: () => Set<string>; setTheme: (t: string) => void } }
 const goTo = async (page: Page, scene: string) => {
@@ -17,20 +17,26 @@ const mixNow = (page: Page) => page.evaluate(() => (window as unknown as { __api
 // the glow alone, over the top of the view where they stand: the colours a scene has of its own there by Day or at
 // Dusk (camp's snow, the larch basin's ochre badlands, the Spires' snow on the walk in) are left out, so with the glow
 // painted nowhere each count is 0, and with it there are well over a thousand.
-const GLOW: Record<string, { cols: [string, number][]; rows: number }> = {
+// Since round 9 (E1) a count can start part way down the view (from), and a colour can be counted a shade darker
+// (true), as the lake's reflection paints it.
+type Glow = { cols: [string, number, boolean?][]; rows: number; from?: number }
+const GLOW: Record<string, Glow> = {
   camp: { cols: [['lamp', 0], ['ochre', 3]], rows: 0.5 },
   approach: { cols: [['snow', 1], ['snow', 2], ['snow', 3]], rows: 0.3 },
   larches: { cols: [['lamp', 0], ['snow', 1], ['snow', 2], ['snow', 3]], rows: 0.2 },
+  lakeside: { cols: [['lamp', 0], ['ochre', 3]], rows: 0.5 },
+  // The lake below the far shore, where the glow comes back in the reflection a shade darker.
+  'lakeside-water': { cols: [['ochre', 3, true]], from: 0.5, rows: 0.8 },
 }
 // How many pixels of that part of the view are in those colours, as the light is now.
-const glowPixels = (page: Page, scene: string) => page.evaluate(async ({ cols: want, rows }) => {
-  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
+const glowPixels = (page: Page, scene: string) => page.evaluate(async ({ cols: want, rows, from = 0 }) => {
+  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][]; SHADE: Uint8Array }
   const mix = (window as unknown as { __api: { clock: () => { mix: number } } }).__api.clock().mix
-  const cols = want.map(([ramp, step]) => core.R[ramp]?.[step] ?? 0).map((i) => [0, 1, 2].map((k) => { const a = core.DAY[i]?.[k] ?? 0; return Math.round(a + ((core.DUSK[i]?.[k] ?? 0) - a) * mix) }))
-  const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }, h = Math.floor(v.VH * rows)
+  const cols = want.map(([ramp, step, dark]) => { const i = core.R[ramp]?.[step] ?? 0; return dark ? core.SHADE[i] ?? 0 : i }).map((i) => [0, 1, 2].map((k) => { const a = core.DAY[i]?.[k] ?? 0; return Math.round(a + ((core.DUSK[i]?.[k] ?? 0) - a) * mix) }))
+  const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }, y0 = Math.floor(v.VH * from), h = Math.floor(v.VH * rows) - y0
   const copy = document.createElement('canvas'); copy.width = v.VW; copy.height = h
   const g = copy.getContext('2d') as CanvasRenderingContext2D
-  g.drawImage(c, 0, 0, v.VW, h, 0, 0, v.VW, h)
+  g.drawImage(c, 0, y0, v.VW, h, 0, 0, v.VW, h)
   const d = g.getImageData(0, 0, v.VW, h).data
   let n = 0
   for (let o = 0; o < d.length; o += 4) if (cols.some((k) => d[o] === k[0] && d[o + 1] === k[1] && d[o + 2] === k[2])) n++
@@ -40,12 +46,13 @@ const glowPixels = (page: Page, scene: string) => page.evaluate(async ({ cols: w
 // Round 8, L8: the light turning to Dusk with one of these scenes on screen starts the map's alpenglow, and the
 // scene lights its summits with it, so the board has it as observed. By Day nothing glows. The glow is counted in
 // its colours too, since the board's flag is set before the glow is painted (K6).
-for (const scene of ['camp', 'approach', 'larches']) {
+// Since round 9 (E1) the lakeside too, and its lake carries the glow in Monolith's reflection.
+for (const scene of ['camp', 'approach', 'larches', 'lakeside']) {
   test(`the alpenglow lights the summits in ${scene} as the light turns`, async ({ page }) => {
     test.setTimeout(90_000)
     const problems = await open(page, '/?arrive=0')
     await goTo(page, scene)
-    await page.waitForTimeout(1500)
+    await atRest(page)
     expect(await sawGlow(page)).toBe(false)
     expect(await mixNow(page)).toBe(0)
     expect(await glowPixels(page, scene), 'pixels in the glow\'s colours by Day').toBe(0)
@@ -54,6 +61,8 @@ for (const scene of ['camp', 'approach', 'larches']) {
     // Once the light is wholly Dusk's, so the colours are known to the last bit, the glow is on the summits.
     await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
     await expect.poll(() => glowPixels(page, scene), { timeout: 15_000, message: 'pixels in the glow\'s colours at Dusk' }).toBeGreaterThan(400)
+    // About 10 of the reflection's colour lie on the lake without the glow; with it, well over a hundred.
+    if (scene === 'lakeside') await expect.poll(() => glowPixels(page, 'lakeside-water'), { timeout: 15_000, message: 'the glow in the lake' }).toBeGreaterThan(60)
     expect(await page.evaluate(() => (window as unknown as Scenes).__api.scene())).toBe(scene)
     expect(problems).toEqual([])
   })
@@ -86,7 +95,7 @@ const openAt = async (page: Page, route: string, p: number, scene: string) => {
   await clear(page)
   await page.evaluate(async ([r, q]) => { const a = (window as unknown as Go).__api; await a.setRoute(r as string); await a.scrub(q as number) }, [route, p])
   await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe(scene)
-  await page.waitForTimeout(2500)
+  await atRest(page)
   return problems
 }
 

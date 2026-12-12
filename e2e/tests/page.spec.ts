@@ -1,7 +1,7 @@
 // The page round the canvas (round 8, L23 to L27): the card's button, the stop labels on a phone, the clock's
 // button, photo mode and the release on the conditions board.
 import { type Page, expect, test } from '@playwright/test'
-import { info, open, origin, unfonted } from './support.ts'
+import { atRest, info, open, origin, unfonted } from './support.ts'
 
 type Clock = { mode: string; t: number; speed: number }
 const setClock = (page: Page, c: Partial<Clock>) => page.evaluate((c) => (window as unknown as { __api: { setClock: (c: Partial<Clock>) => void } }).__api.setClock(c), c)
@@ -240,10 +240,29 @@ test('on a phone photo mode starts from the Keys sheet and its planks fit', asyn
   expect(unfonted(problems)).toEqual([])
 })
 
+// Round 9, B5: the view may go past the map's foot by what the panels cover, and on a phone at the junction that is
+// a third of the view. Photo mode takes the panels away, so the view eases up until the map's dark edge is out of it.
+test('on a phone photo mode eases the view up off the map\'s edge', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const problems = await open(page, '/?arrive=0')
+  type View = { o: { x: number; y: number }; VH: number }
+  const WH = await page.evaluate(async (path) => ((await import(path)) as { NH: number }).NH, `${new URL('/land.js', page.url()).href}`)
+  const past = async () => { const v = (await page.evaluate(() => window.__info)) as unknown as View; return v.o.y + v.VH - WH }
+  await page.evaluate(() => (window.__api as unknown as { look: (x: number, y: number) => void }).look(0, 1e5))
+  await atRest(page)
+  expect(await past(), 'with the panels up the view goes past the foot').toBeGreaterThan(20)
+  await page.keyboard.press('KeyF')
+  expect(await photoOn(page)).toBe(true)
+  await atRest(page)
+  expect(await past(), 'in photo mode the view stops at the foot').toBeLessThanOrEqual(0.5)
+  expect(unfonted(problems)).toEqual([])
+})
+
 // Round 8, K6: started from the Keys sheet with the keyboard, photo mode puts the focus on "Show the panels", as a
 // dialog would (it was left on the Keys button the panels' going hid, and the next Space started him walking). When
 // the panels come back, by that plank or by Escape, the focus goes back to the Keys button that opened the sheet.
-test('photo mode started from the Keys sheet by keyboard takes the focus and gives it back', async ({ page }) => {
+// Round 9, B3: F does the same, and gives the focus back to the button it was on.
+test('photo mode started from the keyboard takes the focus and gives it back', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
   type Run = { __api: { running: () => boolean } }
   for (const end of ['Space', 'Escape']) {
@@ -258,6 +277,16 @@ test('photo mode started from the Keys sheet by keyboard takes the focus and giv
     await page.keyboard.press(end)
     expect(await photoOn(page), `${end} brings the panels back`).toBe(false)
     await expect(page.locator('#b-help')).toBeFocused()
+    expect(await page.evaluate(() => (window as unknown as Run).__api.running()), `${end} does not start him walking`).toBe(false)
+  }
+  for (const end of ['KeyF', 'Escape', 'Space']) {
+    await page.locator('#b-map').focus()
+    await page.keyboard.press('KeyF')
+    expect(await photoOn(page)).toBe(true)
+    await expect(page.locator('#snap .plank', { hasText: 'Show the panels' }), `F then ${end}`).toBeFocused()
+    await page.keyboard.press(end)
+    expect(await photoOn(page), `${end} brings the panels back`).toBe(false)
+    await expect(page.locator('#b-map')).toBeFocused()
     expect(await page.evaluate(() => (window as unknown as Run).__api.running()), `${end} does not start him walking`).toBe(false)
   }
   expect(unfonted(problems)).toEqual([])
@@ -305,6 +334,27 @@ test('the conditions board shows the version alone when version.json has no comm
   await page.keyboard.press('KeyC')
   await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 })
   await expect.poll(() => board(page)).toEqual([['Running version', 'v9.9.9'], ['Deployed', ''], ['Uptime', '']])
+  expect(unfonted(problems)).toEqual([])
+})
+
+// Round 9, C1: the board's top says what the sky is doing, from the same reading as the debug panel's Sky line.
+// Opened in clear weather it says so; opened again once a shower has brought the marine layer in, it says that.
+test('the conditions board says what the weather is doing', async ({ page }) => {
+  type Sky = { __api: { skyNow: () => string[]; trigger: (id: string) => boolean } }
+  const problems = await open(page, '/?arrive=0')
+  const weather = page.locator('#sheet .band .weather')
+  const sky = () => page.evaluate(() => (window as unknown as Sky).__api.skyNow()[0])
+  await expect.poll(sky, { timeout: 5_000 }).toBe('clear')
+  await page.keyboard.press('KeyC')
+  await expect(weather).toHaveText('Weather: Clear skies')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sheet')).toBeHidden()
+  await expect.poll(() => page.evaluate(() => (window as unknown as Sky).__api.trigger('shower')), { timeout: 5_000 }).toBe(true)
+  await expect.poll(sky, { timeout: 30_000 }).not.toBe('clear')
+  const now = await sky()
+  await page.keyboard.press('KeyC')
+  await expect(weather).toHaveText(/^Weather: (Marine layer|Drizzle)/)
+  expect(['rolling', 'drizzle']).toContain(now)
   expect(unfonted(problems)).toEqual([])
 })
 

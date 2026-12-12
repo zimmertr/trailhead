@@ -857,6 +857,18 @@ export const W = {
   "kiosk": {
    "title": "Trail conditions",
    "sub": "Posted at the Trailhead kiosk",
+   "weather": {
+    "line": "Weather: {what}",
+    "join": ". ",
+    "clear": "Clear skies",
+    "rolling": "Marine layer moving in",
+    "drizzle": "Drizzle, trails slick",
+    "breaking": "Marine layer lifting",
+    "fog": "Fog in the timber",
+    "drying": "Trails drying out",
+    "squall": "Squall on the summit",
+    "banner": "High winds on the summit"
+   },
    "version": "Running version",
    "deployed": "Deployed",
    "uptime": "Uptime",

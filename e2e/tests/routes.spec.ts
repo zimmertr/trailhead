@@ -245,6 +245,23 @@ for (const route of ['lake', 'stack'] as const) {
   })
 }
 
+// Round 9, B1: a find made while the West Ridge holds him at the belay takes the toast for its few seconds, and the
+// line that says how to go on comes back after it. It used to be gone for good, and he stood there with no word.
+test('the belay\'s line comes back after a find\'s toast', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  const words = await said(page)
+  type Hold = { setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> | void; stops: () => { id: string; at: number }[]; find: (id: string) => void }
+  await page.evaluate(async () => { const a = window.__api as unknown as Hold; await a.setRoute('stack'); const s = a.stops().find((x) => x.id === 'wait:belay'); if (s) await a.scrub(s.at) })
+  const toast = page.locator('#toast')
+  await expect(toast).toHaveText(words.wait.belay!, { timeout: 15_000 })
+  await page.evaluate(() => (window.__api as unknown as Hold).find('offroute'))
+  await expect(toast).not.toHaveText(words.wait.belay!)
+  await expect(toast).toBeVisible()
+  await expect(toast).toHaveText(words.wait.belay!, { timeout: 10_000 })
+  expect(problems).toEqual([])
+})
+
 // The Spires walked end to end: up the trail to base camp, whose card is the end of the walk, then the last of
 // the summits on its menu climbed and the glissade back down, which finishes it: he is at camp, the summit and the
 // Spires are kept as done, the flag sound plays once (the summit's card has its own before it), the summit's

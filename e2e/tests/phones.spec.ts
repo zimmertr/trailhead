@@ -1,7 +1,7 @@
 // Phones (round 8, K1): the Debug button in the top bar, the scenes painted to the bottom of a
 // tall window, and every card, sheet and menu fitting with what can be tapped big enough.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, fresh, open, info, axe, found } from './support.ts'
+import { origin, fresh, open, info, axe, found, atRest } from './support.ts'
 
 // On a phone the Debug button stays in the top bar and opens its panel (round 8, note 23). The bar's planks
 // all fit across the screen at the widths phones come in.
@@ -47,7 +47,7 @@ const sceneOf = (page: Page) => page.evaluate(() => (window as unknown as Phone)
 const climbRows = async (page: Page, id: string) => {
   await page.evaluate(async (r) => { const a = (window as unknown as Phone).__api; await a.setRoute(r); await a.scrub(0.5) }, 'spire:' + id)
   await expect.poll(async () => [await sceneOf(page), (await info(page))?.route], { timeout: 15_000 }).toEqual(['climb', 'spire:' + id])
-  await page.waitForTimeout(800)
+  await atRest(page)
   return flatRows(page)
 }
 
@@ -62,7 +62,7 @@ test('on a phone every side scene and every kind of climb is painted to the bott
   for (const [address, name] of places) {
     const problems = await open(page, address)
     await expect.poll(() => sceneOf(page), { timeout: 15_000 }).toBe(name)
-    await page.waitForTimeout(800)
+    await atRest(page)
     expect(await flatRows(page), name).toBeLessThan(12)
     expect(problems).toEqual([])
   }
@@ -71,7 +71,7 @@ test('on a phone every side scene and every kind of climb is painted to the bott
   for (const name of ['larches', 'approach', 'camp']) {
     await page.evaluate((n) => (window as unknown as Phone).__api.jumpTo(n), name)
     await expect.poll(() => sceneOf(page), { timeout: 15_000 }).toBe(name)
-    await page.waitForTimeout(800)
+    await atRest(page)
     expect(await flatRows(page), name).toBeLessThan(12)
   }
   const ids = await page.evaluate(() => (window as unknown as Phone).__api.spires())
