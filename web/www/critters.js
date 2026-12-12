@@ -814,9 +814,11 @@ export function makeCritters(W, opts = {}) {
     const T = t + whaleAhead + T0, n = Math.floor(T / SLOT), u = T - n * SLOT - starts(n);
     // ub: seconds into the breach, or long before one in a slot that has none, so that nothing of it is drawn.
     const ub = breaches(n) ? u : -99;
-    if (a.slot !== n) { a.slot = n; [a.x, a.y] = n ? pickOpen(n, ox, oy, scr.VW, scr.VH) : spots.whale; a.blows = [null, null, null]; }
-    const wx = a.x - ox, wy = a.y - oy;
-    seen.whale = wx > -30 && wx < scr.VW + 30 && wy > -30 && wy < scr.VH + 10 ? [wx - 10, wy] : null; seenO.whale = [ox, oy];
+    if (a.slot !== n) { a.slot = n; [a.x, a.y] = n ? pickOpen(n, ox, oy, scr.VW, scr.VH) : spots.whale; a.blows = [null, null, null]; a.up = null; }
+    // a.up: where it last came up for a blow, a slap, a flipper or its flukes, each at a spot of its own (round 9, C4).
+    // A click, the board's ring and an asked act find it there; its own place, a.x, stays put for the rest of the map.
+    const wx = a.x - ox, wy = a.y - oy, [ux, uy] = a.up || [a.x, a.y];
+    seen.whale = ux - ox > -30 && ux - ox < scr.VW + 30 && uy - oy > -30 && uy - oy < scr.VH + 10 ? [ux - 10 - ox, uy - oy] : null; seenO.whale = [ox, oy];
     whaleUp = ub >= 0.3 && ub < IMPACT + 2.9; if (whaleUp && inClear(scr, wx - 10, wy)) saw('whale');
     const white = R.white[1], pale = R.sea[5], ease = v => v * v * (3 - 2 * v);
     // The foam it leaves lies on the water, so it goes down first: a patch where it landed that thins
@@ -893,11 +895,10 @@ export function makeCritters(W, opts = {}) {
     for (const [b, at] of breaches(n) ? [[0, 17], [1, 31]] : [[2, 3], [0, 17], [1, 31]]) {
       const kind = b ? ['slap', 'pec', 'fluke'][Math.floor(hash(n, 5 + b * 2, 63) * 3)] : 'blow', v = u - at; if (v <= 0 || v >= WHALE_DOES[kind]) { if (v > 0) a.blows[b] = null; continue; }
       const P = a.blows[b] || (a.blows[b] = pickOpen(n * 3 + b + 1, ox, oy, scr.VW, scr.VH)); minor(kind, v, P[0], P[1], n * 10 + b * 4); if (inClear(scr, P[0] - ox, P[1] - oy)) saw('whale');
-      // It is where it came up now (round 9, C4): a click, the board's ring and a later asked act find it there.
-      a.x = P[0] + 10; a.y = P[1]; whaleUp = true;
+      a.up = [P[0] + 10, P[1]]; whaleUp = true;
     }
     // One asked for by a click, where the whale was last seen.
-    if (a.ask && t - a.ask[1] < WHALE_DOES[a.ask[0]]) { minor(a.ask[0], t - a.ask[1], a.x - 10, a.y, 1e6 + a.ask[1]); if (inClear(scr, a.x - 10 - ox, a.y - oy)) saw('whale'); whaleUp = true; }
+    if (a.ask && t - a.ask[1] < WHALE_DOES[a.ask[0]]) { minor(a.ask[0], t - a.ask[1], ux - 10, uy, 1e6 + a.ask[1]); if (inClear(scr, ux - 10 - ox, uy - oy)) saw('whale'); whaleUp = true; }
   }
 
   // Where water lies on in films on the bared flat, shining, 0 to 8 (most where the flat lies lowest).
