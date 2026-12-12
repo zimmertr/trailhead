@@ -97,8 +97,8 @@ type GameContent = {
     auto: Say
     found: Say
     card: { summit: Say }
-    map: { lake: [string, Say]; stack: [string, Say]; spires: [string, Say]; plank: Record<'lake' | 'stack' | 'spires', Say>; takes: Say; legend: string }
-    kiosk: { up: Say; summits: Say; checklist: Say }
+    map: { lake: [string, Say]; stack: [string, Say]; spires: [string, Say]; plank: Record<'lake' | 'stack' | 'spires', Say>; takes: Say; legend: { before: string; places: { name: string; key: string; then: string }[] } }
+    kiosk: { up: Say; summits: Say; checklist: Say; weather: (keys: string[]) => string }
     register: { todo: { spires: Say } }
     plain: { facts: Say; released: Say }
   }
@@ -108,6 +108,8 @@ describe('web/www/content.js', () => {
   it('fills every {brace} in the words it builds sentences from', async () => {
     const path = join(root, '..', 'web', 'www', 'content.js')
     const { UI, ago } = (await import(path)) as GameContent
+    // The trail map's legend comes in parts, each name a button (round 9, C2); put together it is one sentence.
+    const legend = UI.map.legend.before + UI.map.legend.places.map((p) => p.name + p.then).join('')
     const said = [
       UI.auto('Day'),
       UI.found('Doot Doot', 3, 12),
@@ -119,7 +121,9 @@ describe('web/www/content.js', () => {
       UI.map.plank.stack(7),
       UI.map.plank.spires(3),
       UI.map.takes(90),
-      UI.map.legend,
+      legend,
+      UI.kiosk.weather(['clear']),
+      UI.kiosk.weather(['drizzle', 'squall']),
       UI.kiosk.up(1),
       UI.kiosk.up(30),
       UI.kiosk.up(600),
@@ -132,6 +136,8 @@ describe('web/www/content.js', () => {
     ]
     for (const line of said) expect(line).not.toMatch(/[{}]|undefined|NaN/)
     expect(said.at(-3)).toBe('51 days ago')
-    expect(UI.map.legend).toMatch(/: .+, .+ and .+\.$/)
+    expect(legend).toMatch(/: .+, .+ and .+\.$/)
+    // Every name in it has a place for the map's view to go to.
+    for (const p of UI.map.legend.places) expect(p.key, p.name).toMatch(/^(sign:.+|scene:(forest|lakeside|wall|climb)|lookout)$/)
   })
 })

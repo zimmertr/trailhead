@@ -31,11 +31,11 @@ test('a name in the trail map\'s legend moves the view to its place', async ({ p
   expect(await names.locator('button').count(), 'every name is a button').toBe((await names.textContent())!.split(/, | and /).length)
   // The last of the map's signs (the list starts with them), so far from where the visit starts.
   const signs = await page.evaluate(async () => Object.values(((await import(new URL('./content.js', location.href).href)) as { SIGNS: Record<string, string> }).SIGNS).filter((n) => !n.includes(',')))
-  await names.locator('button', { hasText: signs[signs.length - 1] }).click()
+  await names.locator('button', { hasText: signs.at(-1) ?? '' }).click()
   await expect(sheet).toBeHidden()
   await atRest(page)
   const v = await view()
-  const near = await page.evaluate(([w, h]) => Math.min(...(window as unknown as Lit).__lit().signs.map(([x, y]) => Math.hypot((x ?? 0) - w / 2, (y ?? 0) - h / 2))), [v.VW, v.VH])
+  const near = await page.evaluate(({ w, h }) => Math.min(...(window as unknown as Lit).__lit().signs.map(([x, y]) => Math.hypot((x ?? 0) - w / 2, (y ?? 0) - h / 2))), { w: v.VW, h: v.VH })
   expect(near, 'a sign at the middle of the view').toBeLessThan(Math.min(v.VW, v.VH) * 0.2)
   // The crevasse lives inside the Spires' climb: the view goes up the map to the Spires.
   await page.locator('#b-map').click()
