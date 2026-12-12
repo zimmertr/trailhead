@@ -137,6 +137,27 @@ test('the orca pod passes clear of the map\'s west edge', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
+// Round 9, D2: once a pass, after the grown orcas have done their spyhop, breach and tail slap, the calf tries a leap
+// of its own. At eight times speed, with the view following the pod, the page notes every 30 ms what each is at.
+test('the orca calf leaps once a pass, after the grown ones have done theirs', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Watch = { __crit: { podDoes: () => (string | null)[]; calfDoes?: () => string | null }; __api: { trigger: (id: string) => boolean; showPlace: (k: string[]) => boolean }; __log: { pod: (string | null)[]; calf: string | null }[] }
+  const problems = await open(page, '/?arrive=0&speed=8')
+  await page.locator('#fork-x').click()
+  expect(await page.evaluate(() => (window as unknown as Watch).__api.trigger('orcas'))).toBe(true)
+  await page.evaluate(() => { const w = window as unknown as Watch; w.__log = []; setInterval(() => w.__log.push({ pod: w.__crit.podDoes(), calf: w.__crit.calfDoes ? w.__crit.calfDoes() : null }), 30) })
+  await expect.poll(() => page.evaluate(() => (window as unknown as Watch).__api.showPlace(['orca'])), { timeout: 10_000 }).toBe(true)
+  await page.waitForTimeout(16_000)
+  const log = await page.evaluate(() => (window as unknown as Watch).__log)
+  const acts = ['spyhop', 'breach', 'slap'], first = log.findIndex((l) => l.calf === 'leap'), lastAct = log.map((l) => l.pod.some((p) => acts.includes(p ?? ''))).lastIndexOf(true)
+  expect(first, 'the calf leaps').toBeGreaterThanOrEqual(0)
+  expect(lastAct, 'the grown ones did their acts in sight').toBeGreaterThanOrEqual(0)
+  expect(first, 'after the last of theirs').toBeGreaterThan(lastAct)
+  // Once: one run of looks at it leaping, not two.
+  expect(log.filter((l, i) => l.calf === 'leap' && log[i - 1]?.calf !== 'leap')).toHaveLength(1)
+  expect(problems).toEqual([])
+})
+
 type Bird = { home: number; pool: boolean; kind: string; x: number; y: number; down: boolean; room: number }
 type Flats = {
   __crit: { shore: (t: number) => Bird[]; shoreHomes: () => { birds: number }[]; tideAt: (t: number) => number; pick: (wx: number, wy: number, ox: number, oy: number) => unknown }
