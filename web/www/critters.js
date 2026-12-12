@@ -7,7 +7,7 @@ import { ell, goat, marmot, speck } from './fauna.js';
 import { NW, NH } from './land.js';
 import { makeCollide } from './collide.js';
 import { callMarks, CALL as CALL_LEN } from './calls.js';
-import { inClear } from './events.js';
+import { inClear, hearAt } from './events.js';
 import { NAMES } from './content.js';
 
 // A black bear on all fours, facing right. pose: 'look', 'sniff' with its nose in the grass. Its shoulders
@@ -1469,11 +1469,16 @@ export function makeCritters(W, opts = {}) {
     const dt = shoreT == null ? 0 : Math.max(0, Math.min(0.1, t - shoreT)); shoreT = t;
     const s = tideS(t);
     for (const h of SHORE) { if (!h.birds.length || s < h.sIn || s > h.sOut + WING + 1 || h.x - ox < -80 || h.x - ox > scr.VW + 30 || h.y - oy < -50 || h.y - oy > scr.VH + 20) continue;
+      if (h.hornS != null) { const th = hornAt(h, t); if (t - th < LIFT && h.hopped !== th) { h.hopped = th; hop(h, th); } }
       for (const b of h.birds) {
         const qi = (s - h.sIn - b.late) / WING, qo = (s - h.sOut - b.late) / WING, F = b.f;
         if (qi < 0 || qo >= 1) continue;
         // In from the sea and down onto its spot, or up and away to the west.
         if (qi < 1 || qo >= 0) { const q = qi < 1 ? 1 - qi : qo, e = q * q, x = Math.round(b.x - 56 * e) - ox, y = Math.round(b.y - 6 * e - 30 * e) - oy; waderFlying(scr, x, y, b.kind, t + b.k * 0.3, qi < 1 ? 1 : -1); continue; }
+        // Up at the horn, over the channel's edge in a low arc, and down at its new spot.
+        if (b.hop && t >= b.hop.t0) { const H = b.hop, q = (t - H.t0) / LIFT;
+          if (q < 1) { const e = smooth(0, 1, q), x = Math.round(lerp(H.x0, H.x1, e)) - ox, y = Math.round(lerp(H.y0, H.y1, e) - 14 * Math.sin(Math.PI * q) ** 0.6) - oy; waderFlying(scr, x, y, b.kind, t + b.k * 0.3, H.x1 >= H.x0 ? 1 : -1); continue; }
+          b.x = b.tx = H.x1; b.y = b.ty = H.y1; b.st = 'peck'; b.until = t + 0.3 + wrand(); b.dir = H.x1 >= H.x0 ? 1 : -1; b.hop = null; }
         if (b.st === 'run') { const dx = b.tx - b.x, dy = b.ty - b.y, far = Math.hypot(dx, dy), v = Math.min(far, (b.kind === 'sand' ? 14 : 4) * dt), nx = b.x + dx / (far || 1) * v, ny = b.y + dy / (far || 1) * v;
           if (far < 0.5) { b.st = 'peck'; b.until = t + (b.kind === 'sand' ? 0.5 + wrand() : 1 + 2 * wrand()); }
           else if (col.canBe('wader', nx, ny, t, 1) && clearOf(h, b, nx, ny)) { b.x = nx; b.y = ny; if (Math.abs(dx) > 0.3) b.dir = dx < 0 ? -1 : 1; } else { b.st = 'peck'; b.until = t + 0.3; } }
@@ -1528,6 +1533,33 @@ export function makeCritters(W, opts = {}) {
   const FLANE = [ferryLane(0), ferryLane(EBB)];
   const shipPt = (s, t) => { const p = coursePt(s), k = clamp(s, 0, 1) * NF, k0 = Math.min(NF - 1, Math.floor(k)), f = k - k0, e = ebbAt(t) / EBB;
     const d = lerp(lerp(FLANE[0][k0], FLANE[0][k0 + 1], f), lerp(FLANE[1][k0], FLANE[1][k0 + 1], f), e); return [p[0] + OUT[0] * d, p[1] + OUT[1] * d]; };
+  // Its horn (round 9, D3): one long blast where its course passes nearest each run of channel edge the sandpipers
+  // feed on, going out and coming back, so the birds there go up together (hop, below). Each such home keeps where
+  // on the course that is (hornS), and a second patch of wet sand some 35 px along the shore, in the line the ferry
+  // sails (other): a run of channel edge is only some 25 px across, too little for a flight to show.
+  const along = h => { for (const d of [34, -34, 44, -44]) { const cx = h.x + FDX * d, cy = h.y + FDY * d, got = [];
+      // A grid shaken a little and taken in no order, so they come down scattered and not in rows.
+      const grid = []; for (let y = -9; y <= 9; y += 3) for (let x = -15; x <= 15; x += 3) grid.push([Math.round(cx + x + 2 * hash(x, y, 6411) - 1), Math.round(cy + y + 2 * hash(x, y, 6412) - 1), hash(x, y, 6413)]);
+      for (const [px, py] of grid.sort((a, b) => a[2] - b[2])) if (feedOk(px, py) && got.every(([u, v]) => Math.hypot(u - px, v - py) >= 4)) got.push([px, py]);
+      if (got.length >= 11) return got.slice(0, 16); } return null; };
+  const HORNS = SHORE.filter(h => !h.pool).map(h => { let bd = Infinity; for (let k = 0; k <= NF; k++) { const [x, y] = coursePt(k / NF), d = Math.hypot(x - h.x, y - h.y); if (d < bd) { bd = d; h.hornS = k / NF; } }
+    h.other = along(h); return h; });
+  // The last time it sounded for that home, at or before t.
+  const hornAt = (h, t) => { const off = ferryAhead + 0.12 * CROSS, U = t + off, base = Math.floor(U / ROUND) * ROUND, u1 = h.hornS * CROSS, u2 = CROSS + FERRY.away[0] + (1 - h.hornS) * CROSS;
+    return Math.max(...[base + u1, base + u2, base - ROUND + u2].filter(u => u <= U)) - off; };
+  // Heard as loud as hearAt says from where the ferry is as it sounds, once a blast; one too far off to hear is not counted.
+  let hornHeard = null;
+  function horn(scr, ox, oy, t, env) { if (!env || !env.sfx || env.fixed) return;
+    for (const h of HORNS) { const th = hornAt(h, t); if (t - th > 1 || hornHeard === th) continue; const [x, y] = shipPt(h.hornS, th), ear = hearAt(scr, x - ox, y - oy); if (ear > 0.03) { hornHeard = th; env.sfx('horn', ear); } } }
+  // The sandpipers on the sand as it sounds go up together and settle on the home's other patch (back on their run
+  // the next time), each at a spot of its own there, in the same order along the shore, so none crosses another.
+  const LIFT = 2.6;
+  function hop(h, th) { const s = tideS(th), on = h.birds.filter(b => !b.hop && s >= h.sIn + b.late + WING && s < h.sOut + b.late); if (!on.length) return;
+    if (h.other) [h.spots, h.other] = [h.other, h.spots];
+    const pr = p => p[0] * FDX + p[1] * FDY, to = [];
+    for (const gap of [5, 0]) for (const p of h.spots) if (to.length < on.length && !to.includes(p) && to.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > gap)) to.push(p);
+    to.sort((p, q) => pr(p) - pr(q)); on.sort((a, b) => pr([a.x, a.y]) - pr([b.x, b.y]));
+    on.forEach((b, i) => { const p = to[Math.min(i, to.length - 1)]; b.hop = { t0: th + 0.05 * i, x0: b.x, y0: b.y, x1: p[0], y1: p[1] }; }); }
   // Plankton sparkle (round 8, L4; redrawn in M12 after pictures): at Dusk the sea gives off its own light where it is
   // stirred, as it does on summer nights. The edge of the wash, where it runs up the sand, is one line of the foxfire's
   // pale light, and behind it short dashes of its blue-green light up the water, many near the line and fewer out to
@@ -1834,7 +1866,8 @@ export function makeCritters(W, opts = {}) {
     podDoes: () => [...podNow], calfDoes: () => calfNow,
     // The shorebirds at time t, for the checks: each one's home, kind and spot, whether it is on the sand now, and the
     // room the shared rule gives a bird that walks wet sand there.
-    shore: t => { const s = tideS(t); return SHORE.flatMap((h, i) => h.birds.map(b => ({ home: i, pool: h.pool, kind: b.kind, x: b.x, y: b.y, st: b.st, down: s >= h.sIn + b.late + WING && s < h.sOut + b.late, room: col.room('wader', b.x, b.y, t, 0) }))); },
+    // up: in the air after the ferry's horn (round 9, D3), and not down then.
+    shore: t => { const s = tideS(t); return SHORE.flatMap((h, i) => h.birds.map(b => { const up = !!b.hop && t >= b.hop.t0 && t < b.hop.t0 + LIFT; return { home: i, pool: h.pool, kind: b.kind, x: b.x, y: b.y, st: b.st, up, down: !up && s >= h.sIn + b.late + WING && s < h.sOut + b.late, room: col.room('wader', b.x, b.y, t, 0) }; })); },
     shoreHomes: () => SHORE.map(h => ({ x: h.x, y: h.y, pool: h.pool, spots: h.spots.length, birds: h.birds.length })),
     // Where the calf is at time t, with the room the shared rule gives it there and where its mother is, for the checks.
     calf: t => { const T = t + orcaAhead - ORCA.first, s = T - Math.floor(T / ORCA.slot) * ORCA.slot; if (T < 0 || s > ORCA.dur) return null; const p = calfAt(s, t), m = orcaAt(MUM, s, t); return p && { x: p[0], y: p[1], room: col.room('swimmer', p[0], p[1], t, 4), mum: m }; },
@@ -1915,7 +1948,7 @@ export function makeCritters(W, opts = {}) {
       return true;
     },
     drawHull,
-    sea(scr, ox, oy, t) {
+    sea(scr, ox, oy, t, env) {
       moreWhales();
       const { VW, VH, fb } = scr, xa = Math.max(0, ox), xb = Math.min(ox + VW, SEA.w), ya = Math.max(oy, SEA.y0), yb = Math.min(oy + VH, SEA.y0 + SEA.h);
       if (xa >= xb || ya >= yb) return;
@@ -1960,7 +1993,7 @@ export function makeCritters(W, opts = {}) {
       tidePools(scr, ox, oy, t, ebb);
       shorebirds(scr, ox, oy, t);
       orcas(scr, ox, oy, t);
-      drawWake(scr, ox, oy, t);
+      drawWake(scr, ox, oy, t); horn(scr, ox, oy, t, env);
       // Moon jellies drift slowly in open water beyond the surf (T26), each round its own spot, and move out
       // ahead of a falling tide and back in with it (jellyAt, above).
       seen.jelly.length = 0;

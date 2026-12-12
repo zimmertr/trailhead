@@ -319,6 +319,8 @@ export function makeAudio() {
     kew: t => { for (let i = 0; i < 4; i++) tone(fx, 'sine', 1800, t + i * 0.13, 0.07, 0.08, 2300); },
     // A whale's or an orca's blow: a breathy rush of air.
     blow: t => { noise(fx, t, 0.7, 0.9, 900, 0.6, 'bandpass'); noise(fx, t, 0.3, 0.45, 300, 0.8, 'lowpass'); },
+    // The ferry's horn (round 9, D3): one long, low blast, two notes a third apart over a deep hum.
+    horn: t => { tone(fx, 'sawtooth', 98, t, 1.5, 0.07); tone(fx, 'sawtooth', 123, t, 1.5, 0.055); tone(fx, 'triangle', 49, t, 1.6, 0.25); },
     // A small thing slipping under the water.
     plop: t => tone(fx, 'sine', 900, t, 0.09, 0.12, 300),
     // Gulls' mewing and ravens' croaks.

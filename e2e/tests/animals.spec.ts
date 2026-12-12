@@ -158,7 +158,7 @@ test('the orca calf leaps once a pass, after the grown ones have done theirs', a
   expect(problems).toEqual([])
 })
 
-type Bird = { home: number; pool: boolean; kind: string; x: number; y: number; down: boolean; room: number }
+type Bird = { home: number; pool: boolean; kind: string; x: number; y: number; down: boolean; up?: boolean; room: number }
 type Flats = {
   __crit: { shore: (t: number) => Bird[]; shoreHomes: () => { birds: number }[]; tideAt: (t: number) => number; pick: (wx: number, wy: number, ox: number, oy: number) => unknown }
   __api: { now: () => number; showEvent: (id: string) => number; spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number | 'all') => boolean }
@@ -197,6 +197,46 @@ test('the spawn menu puts shorebirds on every home and brings the low water', as
   expect(await page.evaluate(() => (window as unknown as Flats).__api.spawn('shore', 'all'))).toBe(true)
   expect((await page.evaluate(() => (window as unknown as Flats).__crit.shoreHomes())).every((h) => h.birds > 0)).toBe(true)
   await expect.poll(async () => page.evaluate(() => { const w = window as unknown as Flats; return w.__crit.shore(w.__api.now()).filter((b) => b.down).length }), { timeout: 20_000 }).toBeGreaterThan(4)
+  expect(problems).toEqual([])
+})
+
+// Round 9, D3: the ferry sounds its horn as it passes the flats, and the sandpipers feeding there go up together and
+// settle further along their channel.
+test('the ferry sounds its horn and the sandpipers lift together and settle further along', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?homes=0&arrive=0')
+  // The ferry sets out from the west end, and the view goes with it past the first run of channel edge.
+  await page.evaluate(() => (window as unknown as Flats).__api.showEvent('ferry'))
+  await page.waitForTimeout(8000)
+  // The water goes out and the birds come down on every home, so they are on the sand as it passes.
+  await page.evaluate(() => (window as unknown as Flats).__api.spawn('shore', 'all'))
+  const look = () => page.evaluate(() => { const w = window as unknown as Flats & { __sfx: string[] }; return { birds: w.__crit.shore(w.__api.now()).filter((b) => b.kind === 'sand'), horn: w.__sfx.includes('horn') } })
+  await expect.poll(async () => (await look()).birds.filter((b) => b.down).length, { timeout: 10_000 }).toBeGreaterThan(4)
+  const before = (await look()).birds
+  // Watch until it has sounded and a flock has been up and come down again.
+  const most: Record<number, number> = {}
+  let horn = false
+  for (let k = 0; k < 150; k++) {
+    const now = await look()
+    horn ||= now.horn
+    for (const b of now.birds) if (b.up) most[b.home] = Math.max(most[b.home] ?? 0, now.birds.filter((o) => o.home === b.home && o.up).length)
+    if (Object.keys(most).length && now.birds.every((b) => !b.up)) break
+    await page.waitForTimeout(200)
+  }
+  expect(horn, 'the horn sounded').toBe(true)
+  const homes = Object.keys(most).map(Number)
+  expect(homes.length, 'a flock went up').toBeGreaterThan(0)
+  const after = (await look()).birds
+  for (const h of homes) {
+    const was = before.filter((b) => b.home === h), now = after.filter((b) => b.home === h)
+    // Together: every one of them in the air at once.
+    expect(most[h], `home ${h} together`).toBe(was.length)
+    // Further along: the flock's middle has moved, and each is down on a spot of its own.
+    const mid = (l: Bird[]): [number, number] => [l.reduce((a, b) => a + b.x, 0) / l.length, l.reduce((a, b) => a + b.y, 0) / l.length]
+    const [x0, y0] = mid(was), [x1, y1] = mid(now)
+    expect(Math.hypot(x1 - x0, y1 - y0), `home ${h} moved`).toBeGreaterThan(12)
+    for (const b of now) expect(b.down && b.room >= 0, `${Math.round(b.x)}, ${Math.round(b.y)} down`).toBe(true)
+  }
   expect(problems).toEqual([])
 })
 
