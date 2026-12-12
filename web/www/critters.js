@@ -807,7 +807,8 @@ export function makeCritters(W, opts = {}) {
   let OPEN = null; const LOW = { ebb: EBB };
   const openWater = () => OPEN || (OPEN = (() => { const out = []; for (let y = SEA.y0 + 30; y < SEA.y0 + SEA.h - 12; y += 6) for (let x = 60; x < SEA.w - 16; x += 6) {
     if (!col.canBe('whale', x, y, LOW, 8) || [-56, -28, 12].some(d => !col.canBe('whale', x + d, y, LOW)) || stacks.some(s => Math.abs(s.x - x) < 70 && Math.abs(s.y - y) < 26)) continue; out.push([x, y]); } return out; })());
-  const bare = (x, y) => [[-60, -46], [16, -46], [-60, 10], [16, 10], [-22, -18]].every(([dx, dy]) => !covered(x + dx, y + dy));
+  // The spot itself and its spray box, corners and middles: the sign's planks are panels apart, with gaps between.
+  const bare = (x, y) => [[0, 0], [-60, -46], [16, -46], [-60, 10], [16, 10], [-22, -46], [-22, 10], [-60, -18], [16, -18], [-22, -18]].every(([dx, dy]) => !covered(x + dx, y + dy));
   const pickOpen = (key, ox, oy, VW, VH) => { const all = openWater(); if (!all.length) return spots.whale; const seen = all.filter(([x, y]) => x - 60 > ox && x + 16 < ox + VW && y - 46 > oy + 40 && y + 10 < oy + VH - 130), clear = seen.filter(([x, y]) => bare(x - ox, y - oy)), from = clear.length ? clear : seen.length ? seen : all; return from[Math.floor(hash(key, 7, 6201) * from.length)]; };
   function drawWhale(scr, a, ox, oy, t) {
     const T = t + whaleAhead + T0, n = Math.floor(T / SLOT), u = T - n * SLOT - starts(n);

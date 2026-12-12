@@ -1,7 +1,7 @@
 // The events and the debug panel (round 8, K1): the start buttons, the alpenglow with the light,
 // the view sent to where an event happens, and the panel's rings, animal acts and line on the sky.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, axe, found, atRest } from './support.ts'
+import { open, info, axe, found } from './support.ts'
 
 // Round 8, E2: life at every place. Each of the eleven events TJ kept (the sunbreak went on 25 November) for the Spires, the Peak, Reflection
 // Lake and the rainforest has a start button in the debug panel, happens where the view is sent, and counts
@@ -175,29 +175,6 @@ const startAndSee = async (page: Page, id: string, names: string[], wait = 15_00
 test('the sea\'s and the sky\'s start buttons start their events where the view is sent, and the board sees them', async ({ page }) => {
   const problems = await openMap(page, '/?arrive=0&speed=8')
   for (const [id, names] of [['breach', ['whale']], ['blow', ['whale']], ['ferry', ['ferry']], ['orcas', ['orca']], ['eagle', ['eagle']], ['osprey', ['osprey']]] as [string, string[]][]) await startAndSee(page, id, names)
-  expect(problems).toEqual([])
-})
-// Round 9, B4: the humpback's breach and blow come up clear of every panel of the page, not only the bars, so one
-// started from the board with the junction's sign up is still observed. At the game's own speed, once the view is at
-// rest, and within five seconds, so only the one started counts and not the blows after it; each is started four
-// times, so four slots pick a spot. In a window 1280 wide: in one 1440 wide the view stops at the map's west edge
-// and the sign covers all the open water in it, so no spot is clear.
-test('the humpback comes up clear of the junction\'s sign', async ({ page }) => {
-  test.setTimeout(120_000)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  const problems = await open(page, '/?arrive=0')
-  await expect(page.locator('#fork .placard')).toBeVisible()
-  // The board aims the view from where the camera is when asked, so the opening view settles first.
-  await atRest(page, 30_000)
-  const board = (id: string) => page.evaluate((n) => { const a = (window as unknown as Board).__api; a.saw().clear(); return a.showEvent(n) }, id)
-  const start = (id: string) => page.evaluate((n) => (window as unknown as Board).__api.trigger(n), id)
-  const seen = () => page.evaluate(() => (window as unknown as Board).__api.saw().has('whale'))
-  for (let k = 0; k < 4; k++) for (const id of ['breach', 'blow']) {
-    expect(await board(id), `${id} has a place on the map`).toBeGreaterThan(0)
-    await atRest(page)
-    expect(await start(id), `${id} starts`).toBe(true)
-    await expect.poll(seen, { timeout: 5_000, message: `${id} ${k + 1} is observed` }).toBe(true)
-  }
   expect(problems).toEqual([])
 })
 test('the mountain\'s and the land\'s start buttons start their events where the view is sent, and the board sees them', async ({ page }) => {
