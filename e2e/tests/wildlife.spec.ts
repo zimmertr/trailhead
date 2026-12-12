@@ -133,6 +133,37 @@ test('a goat lives on the ledge of the larch basin wall and keeps to it', async 
   expect(problems).toEqual([])
 })
 
+// Round 9, D4: with the runner on the trail below the ledge, the billy stops and watches him, turned his way. A
+// click sets him to something else, which he does, and then he watches again. With the runner above the ledge
+// (just down from the wall) he goes about his day.
+test('the goat on the ledge watches the runner on the trail below', async ({ page }) => {
+  type Billy = { x: number; y: number; st: string; faces: number; flip: boolean; watch?: boolean; spots?: unknown }
+  type Wall = { __crit: { items: Billy[]; click: (id: string, x: number, y: number, t: number) => unknown }; __api: { now: () => number }; __info: { fx: number; fy: number; o: { x: number; y: number } } }
+  const look = () => page.evaluate(() => {
+    const w = window as unknown as Wall, a = w.__crit.items.find((b) => b.spots), i = w.__info
+    return a ? { st: a.st, watch: !!a.watch, dir: a.faces * (a.flip ? -1 : 1), dx: i.fx + i.o.x - a.x, dy: i.fy + i.o.y + 14 - a.y } : null
+  })
+  const problems = await open(page, '/?homes=0&arrive=0&route=stack&p=0.042')
+  const first = await look()
+  expect(first?.dy, 'he is below the ledge').toBeGreaterThan(10)
+  const watching = { st: 'look', watch: true, dir: Math.sign(first?.dx ?? 0) }
+  for (let k = 0; k < 8; k++) {
+    expect(await look(), `at look ${k}`).toMatchObject(watching)
+    await page.waitForTimeout(500)
+  }
+  await page.evaluate(() => { const w = window as unknown as Wall, i = w.__crit.items.findIndex((b) => b.spots), a = w.__crit.items[i]; if (a) w.__crit.click(`animal:${i}`, a.x, a.y - 4, w.__api.now()) })
+  await page.waitForTimeout(300)
+  expect((await look())?.watch, 'doing what the click asked').toBe(false)
+  await expect.poll(async () => (await look())?.watch, { timeout: 25_000 }).toBe(true)
+  expect(await look()).toMatchObject(watching)
+  // Above the ledge he is not watched.
+  await open(page, '/?homes=0&arrive=0&route=stack&p=0.93')
+  const above = await look()
+  expect(above?.dy).toBeLessThan(0)
+  expect(above?.watch).toBe(false)
+  expect(problems).toEqual([])
+})
+
 // Round 8, H4: answers and followers. A second bull answers a bugle from off the map and the herd turns to
 // listen, and when one orca spyhops the one behind it follows a second later.
 test('a far bull answers the bugle and the orca behind follows a spyhop', async ({ page }) => {

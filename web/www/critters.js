@@ -271,8 +271,23 @@ export function makeCritters(W, opts = {}) {
   // A goat on the ledge (round 8, H3): a billy by himself on the grassy ledge halfway up the larch basin's
   // wall, where goats like to stand. The ledge's pixels are his country (spots: he walks from one of them to
   // another), and land.js makes them ground a land animal may stand on.
+  let LEDGE = null;
   if (spots.ledge && spots.ledge.length) { const run = spots.ledge, on = new Set(run.map(([x, y]) => y * NW + x)), [x, y] = run[run.length >> 1];
-    walker('goat', goats[0], x, y, { faces: 1, r: 18, v: 4, ok: (px, py) => { const i = Math.round(py) * NW + Math.round(px); return on.has(i) || on.has(i - NW) || on.has(i + NW); }, start: 'look', spots: run, does: ['look', 'graze', 'bed', 'hop', 'trot'] }); }
+    walker('goat', goats[0], x, y, { faces: 1, r: 18, v: 4, ok: (px, py) => { const i = Math.round(py) * NW + Math.round(px); return on.has(i) || on.has(i - NW) || on.has(i + NW); }, start: 'look', spots: run, does: ['look', 'graze', 'bed', 'hop', 'trot'] }); LEDGE = items[items.length - 1]; }
+  // He looks down (round 9, D4): while the runner is on the trail below the ledge and within WATCH.near of it, the
+  // billy stops whatever he is doing, turns his way and keeps his head up, until WATCH.after seconds after he has gone.
+  // The trail up to the larch basin passes 150 to 300 px below and east of the ledge; coming back down from the wall
+  // the runner is above the ledge at first, and the billy pays him no mind until he is below. What a click sets him
+  // to (a.asked, in poke) he does first, and watches again once it is over.
+  const WATCH = { near: 260, after: 2 };
+  function watchBelow(a, t, here) {
+    const dx = here.x - a.fx, dy = here.y - a.fy;
+    if (a.asked != null) { if ((a.st === 'walk' || t < a.until) && t - a.asked < 20) { a.watch = false; return; } a.asked = null; }
+    if (!(dy > 10 && Math.hypot(dx, dy) < WATCH.near)) { a.watch = false; return; }
+    if (a.st === 'act') endAct(a, t);
+    if (a.st === 'walk') { a.tx = a.fx; a.ty = a.fy; }
+    a.goal = null; a.watch = true; lookUp(a, t, WATCH.after); turn(a, dx > 0 ? 1 : -1);
+  }
   const sheepBand = band => { const herd = herds++; band.forEach(([x, y, d]) => walker('sheep', ram, x, y, { herd, faces: 1, r: 34, v: 6, ok: clear, roam: 0.6, start: d ? 'graze' : 'look', does: ['graze', 'butt', 'bed', 'trot', 'look'] })); };
   sheepBand(spots.sheep);
   // The moose (T35): a bull and a calf that wander the riverside woods together, the calf at his heels (it
@@ -623,7 +638,7 @@ export function makeCritters(W, opts = {}) {
       if (Math.abs(a.ty - a.fy) < 0.6 && Math.abs(dx) < 0.6) arrive(a, t);
       return;
     }
-    if (a.st !== 'act') a.bm = a.st === 'graze' ? a.f.graze : a.f.stand && frac(t * 0.11 + a.hx * 0.37) < 0.5 ? a.f.stand : a.f.look;
+    if (a.st !== 'act') a.bm = a.st === 'graze' ? a.f.graze : a.f.stand && !a.watch && frac(t * 0.11 + a.hx * 0.37) < 0.5 ? a.f.stand : a.f.look;
     // A kid that has been left behind (its mother has walked off) goes after her at once.
     // So does one whose home has moved with the hour (H1): it makes for the new one until it is within its range of it.
     if (a.homing && !(a.path && a.path.length) && Math.hypot(a.fx - a.hx, (a.fy - a.hy) / 0.6) <= a.r + 8) a.homing = false;
@@ -1785,7 +1800,7 @@ export function makeCritters(W, opts = {}) {
     // do here (no trunk within reach, no other of its kind) is passed over. When a sow stands up her cubs
     // make for the nearest trunks and climb, as black bear cubs do.
     if (a.does) { const n = a.does.length, i = a.turn == null ? Math.max(0, a.does.indexOf(a.st)) : a.turn;
-      for (let k = 1; k <= n; k++) { const name = a.does[(i + k) % n]; if (!begin(a, name, t, [px, py])) continue; a.say = null;
+      for (let k = 1; k <= n; k++) { const name = a.does[(i + k) % n]; if (!begin(a, name, t, [px, py])) continue; a.say = null; a.asked = t;
         return (ACTS[name] && ACTS[name].sound) || VOICE[a.critter][a.mum ? 1 : 0]; }
       return null; }
     return null;
@@ -1805,7 +1820,7 @@ export function makeCritters(W, opts = {}) {
     sounds,
     // hour: the part of the day (morning, midday, evening or dusk), for what each kind does by the hour (HOURS).
     update(dt, t, here, hour) {
-      nowT = t; if (eagleItem) eagleSits(t);
+      nowT = t; if (eagleItem) eagleSits(t); if (LEDGE && here) watchBelow(LEDGE, t, here); else if (LEDGE) LEDGE.watch = false;
       if (hour && hour !== part) { const first = part === null; part = hour; for (const a of items) byHour(a, t, first); }
       for (const a of items) {
         if (a.walker) walk(a, dt, t);
