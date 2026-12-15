@@ -221,7 +221,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 - **A Steller's Jay at the Snack Break** (pixel MVP). A Steller's jay could steal from the snack break.
 - **A Gray Jay on His Hand** (pixel MVP). The gray jay could land on his hand.
-- **The Owl Answers** (round 5, B6). The owl turns its head, blinks and hoots when clicked now. At Dusk its eyes could catch the light like the deer's.
 - **Beard That Sways** (round 5, F1). The old man's beard on the forest's middle ground moving a pixel or two with the wind, as the near limbs' moss curtains could too.
 - **Drip From the Beard** (round 5, F1). After the shower event, a drop falling now and then from the tips of the hanging lichen.
 - **The Fall's Roar** (round 5, F2). A waterfall sound in the forest scene that grows as he nears the rock band, over the forest's own ambience.

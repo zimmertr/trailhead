@@ -930,7 +930,8 @@ function buildForest() {
       slime(scr, slugX - camX, base, camX, t);
       // The owl turns its head to follow him: looking right as he comes, at you as he passes under, then left.
       // Clicked, it turns its head to face you, blinks twice slowly and hoots.
-      if (perch) { const rel = mx - perch.x, o = t - poked.owl, f = o < 2.6 ? 'f' : rel > 26 ? 'r' : rel < -26 ? 'l' : 'f', blink = o < 2.6 ? (o > 0.5 && o < 0.75) || (o > 1.3 && o < 1.55) : frac(t / 4.3) < 0.04; list.push({ bm: owlBM[blink ? f + 'b' : f], x: perch.x, y: perch.y, z: perch.z }); zoo.note('owl', perch.x, perch.y, owlBM.f, { col: 'perch' }); if (perch.x - camX > 8 && perch.x - camX < VW - 8 && !covered(perch.x - camX, base + perch.y)) saw('owl'); }
+      let owlNow = null;
+      if (perch) { const rel = mx - perch.x, o = t - poked.owl, f = o < 2.6 ? 'f' : rel > 26 ? 'r' : rel < -26 ? 'l' : 'f', blink = o < 2.6 ? (o > 0.5 && o < 0.75) || (o > 1.3 && o < 1.55) : frac(t / 4.3) < 0.04; owlNow = owlBM[blink ? f + 'b' : f]; list.push({ bm: owlNow, x: perch.x, y: perch.y, z: perch.z }); zoo.note('owl', perch.x, perch.y, owlBM.f, { col: 'perch' }); if (perch.x - camX > 8 && perch.x - camX < VW - 8 && !covered(perch.x - camX, base + perch.y)) saw('owl'); }
       // He hops the slug.
       const ds = d - D_SLUG, hop = Math.abs(ds) < 16 ? Math.round(15 * Math.cos(ds / 16 * Math.PI / 2)) : 0;
       const snack = !env.running && env.still > 60;
@@ -962,6 +963,11 @@ function buildForest() {
       if (eyeX !== null && env.mix > 0.5 && t - poked.deer > EYES.dur) { const s = eyeGo !== null && t - eyeGo < EYES.dur ? t - eyeGo : frac(t / EYES.slot) * EYES.slot;
         if (s < EYES.dur && frac(s / 2.7) > 0.05) { const turn = Math.round(1.5 * Math.sin(s * 0.9)), ex = eyeX - camX + turn, ey = base + g(eyeX) - 42; eyesAt = [ex, ey]; zoo.note('deer', eyeX + turn, g(eyeX) - 42, null, { col: 'perch' });
           for (const dx of [0, 4]) { scr.set(ex + dx, ey, R.lamp[1]); scr.set(ex + dx - 1, ey, R.lamp[0]); scr.set(ex + dx + 1, ey, R.lamp[0]); } } }
+      // The owl's eyes catch the light at Dusk as the deer's do (round 9, G2): the upper row of each eye in the
+      // lamp's light and the lower in its glow, coming on as the light goes. Only an eye that still shows, so a
+      // blink or anything in front puts them out.
+      if (owlNow && env.mix > 0.5) { const ox = perch.x - camX - owlNow.ox, oy = base + perch.y - owlNow.oy, top = Math.min(...owlNow.eyes.map(e => e[1]));
+        for (const [x, y] of owlNow.eyes) if (scr.get(ox + x, oy + y) === INK) scr.set(ox + x, oy + y, y === top && env.mix > 0.7 ? R.lamp[1] : R.lamp[0]); }
       fogVeil(scr, fogK * 0.35, FOGV);
       // Shafts of light (issue #36), warm at sunset and gone at Dusk or under the marine layer; then what drifts
       // in them, the drops off the moss, and the fireflies and moths once the light has gone.

@@ -434,3 +434,38 @@ test('the jay and the deer in the forest answer a click', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
+
+// Round 9, G2: at Dusk the forest owl's eyes catch the light as the deer's do. Counted in a box over its head (found
+// where it answers a click), in the lamp's colours as the light is now: none by Day, some at Dusk. The owl blinks now
+// and then, so it is read a few times.
+const owlShine = (page: Page) => page.evaluate(async () => {
+  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
+  const w = window as unknown as { __api: { clock: () => { mix: number }; hitAt: (a: string) => [number, number] | null }; __info: { VW: number; VH: number; S: number } }
+  const at = w.__api.hitAt('owl'), i = w.__info, k = (window.devicePixelRatio || 1) / i.S
+  if (!at) return -1
+  const mix = w.__api.clock().mix
+  const now = (n: number) => [0, 1, 2].map((c) => { const a = core.DAY[n]?.[c] ?? 0; return Math.round(a + ((core.DUSK[n]?.[c] ?? 0) - a) * mix) }).join()
+  const lamps = [core.R.lamp?.[0] ?? 0, core.R.lamp?.[1] ?? 0].map(now)
+  const x0 = Math.max(0, Math.round(at[0] * k) - 8), y0 = Math.max(0, Math.round(at[1] * k)), bw = 16, bh = 14
+  const copy = document.createElement('canvas'); copy.width = bw; copy.height = bh
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(document.querySelector('#c') as HTMLCanvasElement, x0, y0, bw, bh, 0, 0, bw, bh)
+  const d = g.getImageData(0, 0, bw, bh).data
+  let lit = 0
+  for (let p = 0; p < d.length; p += 4) if (lamps.includes(`${d[p]},${d[p + 1]},${d[p + 2]}`)) lit++
+  return lit
+})
+const mostOwlShine = async (page: Page) => { let most = -1; for (let n = 0; n < 4; n++) { most = Math.max(most, await owlShine(page)); await page.waitForTimeout(250) } return most }
+test('at Dusk the forest owl\'s eyes catch the light', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?route=lake&p=0.31')
+  await clear(page)
+  await expect.poll(() => page.evaluate(() => window.__api.hitAt('owl')), { timeout: 10_000 }).not.toBeNull()
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('light'))
+  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(0)
+  expect(await mostOwlShine(page), 'shine in the owl\'s eyes by Day').toBe(0)
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
+  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
+  expect(await mostOwlShine(page), 'shine in the owl\'s eyes at Dusk').toBeGreaterThan(2)
+  expect(problems).toEqual([])
+})

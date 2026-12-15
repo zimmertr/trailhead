@@ -76,7 +76,8 @@ function jay(kind, pose) {
 
 // A barred owl (E5d), the rainforest's own: a round head with no ear tufts, a pale face in rings, dark
 // eyes, bars across the breast and streaks below, yellow talons on its perch. face: 'r' (looking right),
-// 'f' (at you) or 'l'; blink shuts the eyes.
+// 'f' (at you) or 'l'; blink shuts the eyes. eyes: the pixels of the open eyes, for their shine at Dusk
+// (round 9, G2).
 const OWL_HEAD = {
   f: ['...kkkkk...', '.kkmnmnmkk.', 'kmnppmppnmk', 'kmpeepeepmk', 'knpeepeepnk', 'kmnpnynpnmk', '.kmnpppnmk.'],
   r: ['...kkkkk...', '.kkmmnmnkk.', 'kmmnppmppnk', 'kmmpeepeepk', 'kmnpeepeepk', 'kmmnpnpynpk', '.kmmnpppnk.']
@@ -87,7 +88,8 @@ function owl(face, blink) {
   const b = new BM(11, 16); b.ox = 5; b.oy = 15;
   const head = face === 'l' ? OWL_HEAD.r.map(s => [...s].reverse().join('')) : OWL_HEAD[face];
   const C = { k: INK, d: R.bark[1], m: R.wood[2], n: R.wood[1], p: R.fog[2], y: R.yellow[1], e: blink ? R.wood[1] : INK };
-  [...head, ...OWL_BODY].forEach((row, y) => [...row].forEach((ch, x) => { if (C[ch]) b.set(x, y, C[ch]); }));
+  b.eyes = [];
+  [...head, ...OWL_BODY].forEach((row, y) => [...row].forEach((ch, x) => { if (C[ch]) b.set(x, y, C[ch]); if (ch === 'e') b.eyes.push([x, y]); }));
   return b;
 }
 
