@@ -14,6 +14,12 @@
       "description": "The pixel world's render image and its playwright package are one version (tools/pixel/lab/package.json).",
       "matchFileNames": ["tools/pixel/**"],
       "groupName": "pixel render image"
+    },
+    {
+      "description": "The render image's registry (mcr.microsoft.com) gives no publish date, so the image skips the seven-day wait. Without this rule its playwright package would still wait, and the group would ship the image alone and fail tests/dockerfiles.test.ts for a week. Both come from the same Microsoft release.",
+      "matchFileNames": ["tools/pixel/lab/package.json"],
+      "matchPackageNames": ["playwright"],
+      "minimumReleaseAge": null
     }
   ]
 }
