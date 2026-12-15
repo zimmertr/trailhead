@@ -335,7 +335,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Tent's Door Lit at Dusk** (art pass, D09). The picture's tents glow brightest at the open door. The tent glow could turn the door's pixels to the brightest lamp step instead of leaving them dark, so the doorway is the warmest spot at camp.
 - **Flowers That Nod as He Passes** (art pass, E02). The flower spikes on the slope are painted into the strip. The few nearest the trail could be drawn as things instead, so the paintbrush and lupine bend aside for a moment where his legs brush them.
 - **Fresh Snow on the Tent** (round 8, H15). After a squall at camp the tent and the boulders could keep a dusting that melts over a minute, as the lakeside boulders dry after rain.
-- **Headlamps on the Wall at Dusk** (round 8, L13). A party still on a tower at Dusk could show two dots of lamp light, as the glacier's party does on the map.
 
 ## The Spires Climbs
 

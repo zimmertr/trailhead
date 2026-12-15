@@ -285,6 +285,44 @@ test('a roped pair climbs a tower when the start button sends one', async ({ pag
   expect(problems).toEqual([])
 })
 
+// Round 9, E4: at Dusk the pair wear headlamps, a dot of light each in the glacier party's colours. Counted in a box
+// round the leader's red jacket (found in its colour as the light is now): none by Day, and at Dusk at least one.
+const lampsByLeader = (page: Page) => page.evaluate(async () => {
+  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
+  const mix = (window as unknown as { __api: { clock: () => { mix: number } } }).__api.clock().mix
+  const now = (i: number) => [0, 1, 2].map((k) => { const a = core.DAY[i]?.[k] ?? 0; return Math.round(a + ((core.DUSK[i]?.[k] ?? 0) - a) * mix) }).join()
+  const red = core.DAY.findIndex((c) => c?.join() === '222,78,44'), lamps = [core.R.lamp?.[0] ?? 0, core.R.lamp?.[1] ?? 0].map(now), jacket = now(red)
+  const c = document.querySelector('#c') as HTMLCanvasElement, i = window.__info as unknown as { VW: number; VH: number }, h = Math.floor(i.VH * 0.6)
+  const copy = document.createElement('canvas'); copy.width = i.VW; copy.height = h
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(c, 0, 0, i.VW, h, 0, 0, i.VW, h)
+  const d = g.getImageData(0, 0, i.VW, h).data, at = (x: number, y: number) => { const o = (y * i.VW + x) * 4; return [d[o], d[o + 1], d[o + 2]].join() }
+  let n = 0, sx = 0, sy = 0
+  for (let y = 0; y < h; y++) for (let x = 0; x < i.VW; x++) if (at(x, y) === jacket) { n++; sx += x; sy += y }
+  if (!n) return -1
+  const cx = Math.round(sx / n), cy = Math.round(sy / n)
+  let lit = 0
+  for (let y = Math.max(0, cy - 8); y < Math.min(h, cy + 8); y++) for (let x = Math.max(0, cx - 8); x < Math.min(i.VW, cx + 8); x++) if (lamps.includes(at(x, y))) lit++
+  return lit
+})
+test('the roped pair wear headlamps at Dusk', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Start = { __api: { trigger: (n: string) => boolean; setTheme: (t: string) => void } }
+  // As openAt, but settled by a wait instead of atRest, which v0.8.3 has not got, so the test can be run against it.
+  const problems = await open(page, '/?arrive=0')
+  await clear(page)
+  await page.evaluate(async () => { const a = (window as unknown as Go).__api; await a.setRoute('spires'); await a.scrub(0.99) })
+  await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe('camp')
+  await page.waitForTimeout(2000)
+  expect(await page.evaluate(() => (window as unknown as Start).__api.trigger('climbers'))).toBe(true)
+  await page.waitForTimeout(1000)
+  expect(await lampsByLeader(page), 'lamp light by the leader by Day').toBe(0)
+  await page.evaluate(() => (window as unknown as Start).__api.setTheme('dark'))
+  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
+  await expect.poll(() => lampsByLeader(page), { timeout: 15_000, message: 'lamp light by the leader at Dusk' }).toBeGreaterThan(0)
+  expect(problems).toEqual([])
+})
+
 // Round 8, K6: the dice are thrown once a visit, as camp's scene is made, and a party keeps its tower and its time on
 // the wall: it climbs on while he is away, so on his next arrival it is on the same tower and further up, never back
 // at the foot. Where the leader is: the middle of the red jacket's pixels in the top three fifths of the view.

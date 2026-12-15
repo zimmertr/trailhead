@@ -92,7 +92,9 @@ function climber(helmet, jacket) {
 // The rope is drawn whole, a pixel a row (round 8, M6), and bows out to the east further the slacker it hangs, so
 // its line swings across the rock and never runs straight down it as a crack or a snow runnel does.
 const PITCH = 22, LEAD = 13;
-function party(scr, g, u, who) {
+// At Dusk each wears a headlamp (round 9, E4): a dot of light on the helmet in the glacier party's colours
+// (headlamps() in world.js), coming on as the light turns and dimming now and then as a lamp turned away does.
+function party(scr, g, u, who, mix = 0, t = 0) {
   const foot = g.by - g.h * 0.3, end = g.top + g.h * 0.2, len = (foot - end) / 4, n = Math.floor(u / PITCH), f = u / PITCH - n;
   const lead = Math.min(foot - end, len * (n + smooth(0, LEAD / PITCH, f))), second = Math.min(foot - end - 8, Math.max(0, len * (n - 1 + smooth(LEAD / PITCH, 1, f)) + len - 8));
   const at = d => [Math.round(g.x - g.w * 0.13 + 3 * Math.sin((foot - d) / 17)), Math.round(foot - d)];
@@ -100,6 +102,9 @@ function party(scr, g, u, who) {
   const rows = Math.max(1, sy - ly), sag = 2 + 3 * (1 - clamp((rows - 8) / Math.max(1, len), 0, 1));
   for (let k = 1; k < rows; k++) { const q = k / rows; scr.set(Math.round(lx + (sx - lx) * q + sag * Math.sin(Math.PI * q)), ly + k, R.blaze[2]); }
   scr.put(who[0][lead < foot - end && !moving ? beat : 0], lx, ly, false); scr.put(who[1][lead < foot - end && moving ? beat : 1], sx, sy, false);
+  // The helmet is two rows over the climber's anchor in both frames.
+  const lit = smooth(0.5, 0.75, mix);
+  if (lit > 0) [[lx, ly], [sx, sy]].forEach(([x, y], k) => { if (bayer(x, y - 2) <= lit) scr.set(x, y - 2, hash(k, Math.floor(t * 1.3), 4902) < 0.12 ? R.lamp[0] : R.lamp[1]); });
   return [lx, ly];
 }
 
@@ -417,7 +422,7 @@ export function makeCamp() {
         if (age < 0.55 || bayer(x, y) > (age - 0.55) / 0.45) scr.set(x, y, age < 0.3 ? R.snow[4] : R.snow[3]);
       }
       // The pair are a line on the conditions board: observed once the leader is on the screen clear of the page's panels.
-      if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; const [lx, ly] = party(scr, g, t - climbers.at, pair); if (lx > 0 && lx < VW && ly > 0 && ly < scr.VH && !covered(lx, ly)) saw('climbers'); }
+      if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; const [lx, ly] = party(scr, g, t - climbers.at, pair, env.mix, t); if (lx > 0 && lx < VW && ly > 0 && ly < scr.VH && !covered(lx, ly)) saw('climbers'); }
       // The tent, the stove and its smoke, flags on the tops he has stood on.
       const [cx, cy] = camp;
       scr.put(env.mix > 0.5 ? tentLit : tent, cx - 12, cy, false); scr.put(pot, cx + 9, cy + 3, false);
