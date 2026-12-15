@@ -20,8 +20,21 @@ page.on('pageerror', e => { console.error('page error: ' + e.message); process.e
 await page.goto('http://localhost:8080/bake.html'); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
 const { w, h, data, sig, falls, homes, plants, rivers } = await page.evaluate(() => window.__bake); await browser.close(); server.close();
 const px = Buffer.from(data, 'base64'); if (px.length !== w * h) throw new Error('the page handed over ' + px.length + ' bytes, not ' + w * h);
-// A grey PNG, eight bits to a pixel. Every row starts with a 0: stored as it is, not as a difference from the row above.
-const rows = Buffer.alloc((w + 1) * h); for (let y = 0; y < h; y++) px.copy(rows, y * (w + 1) + 1, y * w, (y + 1) * w);
+// A grey PNG, eight bits to a pixel. Each band of 20 rows is stored as it is (PNG's filter 0), as the difference
+// from the pixel to its left (1) or as the difference from the pixel above (2), whichever packs that band smallest:
+// the heights pack far smaller as differences, the picture as it is. A quarter off the file (round 9, F7); readBake
+// in land.js undoes them. Each row starts with the byte that says which.
+const BAND = 20, rows = Buffer.alloc((w + 1) * h);
+const filtered = (y, k) => {
+  const r = Buffer.alloc(w + 1), o = y * w; r[0] = k;
+  for (let x = 0; x < w; x++) r[x + 1] = (px[o + x] - (k === 1 ? (x ? px[o + x - 1] : 0) : k === 2 && y ? px[o - w + x] : 0)) & 255;
+  return r;
+};
+for (let y0 = 0; y0 < h; y0 += BAND) {
+  const ys = []; for (let y = y0; y < Math.min(h, y0 + BAND); y++) ys.push(y);
+  const tries = [0, 1, 2].map(k => ys.map(y => filtered(y, k))), sizes = tries.map(t => zlib.deflateSync(Buffer.concat(t), { level: 9 }).length);
+  tries[sizes.indexOf(Math.min(...sizes))].forEach((r, i) => r.copy(rows, ys[i] * (w + 1)));
+}
 const chunk = (type, body) => { const head = Buffer.alloc(8), tail = Buffer.alloc(4); head.writeUInt32BE(body.length); head.write(type, 4, 'latin1'); tail.writeUInt32BE(zlib.crc32(Buffer.concat([head.subarray(4), body]))); return Buffer.concat([head, body, tail]); };
 const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8;
 const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('tEXt', Buffer.from('sig\0' + sig, 'latin1')), chunk('tEXt', Buffer.from('falls\0' + falls, 'latin1')), chunk('tEXt', Buffer.from('homes\0' + homes, 'latin1')), chunk('tEXt', Buffer.from('plants\0' + plants, 'latin1')), chunk('tEXt', Buffer.from('rivers\0' + rivers, 'latin1')), chunk('IDAT', zlib.deflateSync(rows, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);

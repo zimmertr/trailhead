@@ -168,6 +168,19 @@ test('the bake is read with a text chunk longer than an engine takes as argument
   expect(problems).toEqual([])
 })
 
+// Round 9, F7: the bake stores each band of rows as it is or as differences from the pixel to its left or above,
+// whichever packs smallest, so ground.png, the largest thing the first view waits for, is a quarter lighter
+// (1.63 MB in v0.8.3). The page undoes them as it reads, and the map is drawn from the bake.
+test('the baked ground is under 1.3 MB, and the map is drawn from it', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const size = await page.evaluate(async () => (await (await fetch('ground.png')).arrayBuffer()).byteLength)
+  expect(size).toBeLessThan(1_300_000)
+  const i = await info(page)
+  expect(i?.bakeNote).toBe('')
+  expect(i?.baked).toBe(true)
+  expect(problems).toEqual([])
+})
+
 // L7: the dust devil spins up only at midday, and its start button is greyed at any other hour, as the
 // debug panel greys every button whose event cannot happen now. At midday it starts and is seen.
 test('the dust devil comes only at midday, and is seen when started then', async ({ page }) => {

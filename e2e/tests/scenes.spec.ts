@@ -88,8 +88,10 @@ test('the alpenglow climbs off camp\'s towers and goes out on the lowest first',
   const now = () => page.evaluate(() => (window as unknown as Clock).__api.now())
   const problems = await open(page, '/?arrive=0')
   await goTo(page, 'camp')
-  // Settled in the scene first (not atRest, which v0.8.3 has not got, so the test can be run against it).
-  await page.waitForTimeout(2000)
+  // Settled in the scene first: the test reads each column of the view twice and takes it for the same tower both
+  // times, so the view must have stopped moving. A fixed two seconds (so it could be run against v0.8.3, which has
+  // no atRest) was too short on a cold start in CI, where a third of the lowest summits read as still lit.
+  await atRest(page)
   await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
   await expect.poll(() => sawGlow(page), { timeout: 15_000 }).toBe(true)
   const t0 = await now()

@@ -1878,7 +1878,15 @@ async function readBake() {
     if (w !== NW || h !== BAKE_ROWS || sig !== want) { BAKE.note = 'made from other source: ground.png ' + sig + ' ' + w + 'x' + h + ', this page ' + want + ' ' + NW + 'x' + BAKE_ROWS; if (location.hostname === 'localhost') console.warn('ground.png no longer matches the map: run ./bake.sh'); return null; }
     const px = new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
     if (px.length !== (w + 1) * h) { BAKE.note = 'ground.png is cut short'; return null; }
-    // One plane after another, each as wide as the map; every row starts with a 0 (stored as it is).
+    // Each row's first byte says how the bake stored it (bake.mjs, round 9, F7): 0 as it is, 1 as the difference from
+    // the pixel to its left, 2 as the difference from the pixel above. Undone here, in place; the bytes wrap, as PNG's do.
+    for (let y = 0, W = w + 1; y < h; y++) {
+      const o = y * W + 1, f = px[o - 1];
+      if (f === 1) for (let x = 1; x < w; x++) px[o + x] += px[o + x - 1];
+      else if (f === 2 && y) for (let x = 0; x < w; x++) px[o + x] += px[o - W + x];
+      else if (f > 2) { BAKE.note = 'ground.png has a row stored in a way this page cannot read'; return null; }
+    }
+    // One plane after another, each as wide as the map, under the byte that starts each row.
     let y0 = 0; const plane = rows => { const a = new Uint8Array(NW * rows); for (let y = 0; y < rows; y++) a.set(px.subarray((y0 + y) * (w + 1) + 1, (y0 + y + 1) * (w + 1)), y * NW); y0 += rows; return a; };
     const g = plane(SH), zh = plane(SH), zl = plane(SH), mb = plane(SH), painted = plane(SH), hh = plane(VD), hl = plane(VD), mg = plane(VD), water = plane(VD), bare = plane(SH), dest = plane(SH), fog = plane(SH), hillLight = plane(SH), deck = plane(SH), monoSnow = plane(SH), monoQ = plane(SH), mist = plane(SH);
     const zb = new Float32Array(NW * SH), hg = new Float32Array(NW * VD);
