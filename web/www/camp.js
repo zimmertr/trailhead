@@ -34,6 +34,13 @@ export function dome(c) {
   outline(b, INK);
   return b;
 }
+// The tent at Dusk, glowing from inside as the map's does (round 8, E1): the fabric warm, brightest low down
+// and at the door. Camp and the walk to it both draw it (round 9, G3).
+export function litTent() {
+  const b = dome('tent');
+  for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) { const k = j * b.w + i, v = b.d[k]; if (v && v !== INK) b.d[k] = v === R.navy[0] || (j > b.h * 0.55 && bayer(i, j) < (j / b.h - 0.4) * 1.6) ? R.lamp[1] : R.lamp[0]; }
+  return b;
+}
 
 // The camp stove with a pot on it, where the smoke comes from.
 export function stove() {
@@ -358,9 +365,7 @@ export function makeCamp() {
   const pair = [climber(R.white[1], R.red[1]), climber(R.yellow[1], R.jay[2])];
   const sendClimbers = () => ({ k: Math.floor(Math.random() * SPIRES.length), at: null });
   let climbers = Math.random() < 0.4 ? sendClimbers() : null;
-  // At Dusk the tent glows from inside, as the map's does (round 8, E1): the fabric warm, brightest low down
-  // and at the door.
-  const tentLit = dome('tent'); for (let j = 0; j < tentLit.h; j++) for (let i = 0; i < tentLit.w; i++) { const k = j * tentLit.w + i, v = tentLit.d[k]; if (v && v !== INK) tentLit.d[k] = v === R.navy[0] || (j > tentLit.h * 0.55 && bayer(i, j) < (j / tentLit.h - 0.4) * 1.6) ? R.lamp[1] : R.lamp[0]; }
+  const tentLit = litTent();
   const goats = { stand: farGoat('stand'), look: farGoat('look'), graze: farGoat('graze'), kid: farGoat('stand', true) }, bird = [speck(0), speck(1)];
   const clouds = [0, 1, 2, 3].map(i => ({ bm: makeCloud(630 + i), x: i * 170, y: 0.1 + (i % 3) * 0.22 + i * 0.04, v: 3 + i * 1.6 }));
   const focus = { x: 0, y: 0 };

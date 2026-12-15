@@ -8,7 +8,7 @@
 // the glacier to camp on its rock island, the Spires and the walls beside them growing as he nears.
 import { covered, clamp, lerp, smooth, frac, sq, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, windAt, veilTable, saw } from './core.js';
 import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } from './side.js';
-import { paintSpires, dome, stove, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
+import { paintSpires, dome, litTent, stove, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
 import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
 import { makeRunner, SIDE_STRIDE, cycle } from './tj.js';
@@ -463,7 +463,7 @@ function buildApproach() {
   for (let i = things.length - 1; i >= 0; i--) if (P.some(p => things[i].x > p.x - 18 && things[i].x < p.sx + 16 && Math.abs(things[i].y - p.y) < 12)) things.splice(i, 1);
   for (const p of P) { things.push({ bm: p.rock, x: p.x, y: p.y }, { bm: p.side, x: p.sx, y: p.y + 1 }); for (const [dx, dy] of [[0, -1], [0, -2], [1, -1]]) main.set(p.hx + dx, p.y + dy, INK); }
   const marm = { sun: marmot('sun'), up: marmot('up') };
-  const tent = dome('tent'), pot = stove(), kayti = makeKayti(), axe = iceAxe(), rope = ropeCoil(); let waved = -9, now = 0;
+  const tent = dome('tent'), tentLit = litTent(), pot = stove(), kayti = makeKayti(), axe = iceAxe(), rope = ropeCoil(); let waved = -9, now = 0;
 
   let cam = 0, last = { camX: 0, base: 0, dir: 1, VW: 0 };
   // The six towers far off (round 8, L21): a tap on one hangs the name camp gives it over it for a while, and
@@ -583,9 +583,9 @@ function buildApproach() {
         if (a) { list.push({ bm: a.bm, x: Math.round(lerp(p.x, p.hx, a.go)), y: Math.round(lerp(p.y - p.top + 2, p.y, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: p.y + (a.peek ? 1.5 : 0.6), flip: !!a.back, call: [t - p.callAt, CALL.eep] }); zoo.note('pika', lerp(p.x, p.hx, a.go), lerp(p.y - p.top + 2, p.y, a.go), a.bm, { col: 'perch' }); }
       }
       // Camp comes into view on its island ahead in the last seconds: the tent just behind the trail, smoke
-      // from the stove beside it, and Kayti beyond them painting the towers.
+      // from the stove beside it, and Kayti beyond them painting the towers. At Dusk the tent glows as camp's does.
       if (TENT - camX < VW + 30) {
-        list.push({ bm: tent, x: TENT, y: g(TENT) - 2 }, { bm: pot, x: STOVE, y: g(STOVE) - 1 });
+        list.push({ bm: env.mix > 0.5 ? tentLit : tent, x: TENT, y: g(TENT) - 2 }, { bm: pot, x: STOVE, y: g(STOVE) - 1 });
         list.push({ kayti: true, x: KAYTI, y: g(KAYTI) }, { gear: true, x: TENT + 12, y: g(TENT) - 2.5 });
       }
       list.push({ me: true, x: mx, y: g(mx) + 0.5 });

@@ -469,3 +469,36 @@ test('at Dusk the forest owl\'s eyes catch the light', async ({ page }) => {
   expect(await mostOwlShine(page), 'shine in the owl\'s eyes at Dusk').toBeGreaterThan(2)
   expect(problems).toEqual([])
 })
+
+// Round 9, G3: on the walk to camp, as camp comes into view, the tent glows from inside at Dusk as camp's own does.
+// Counted as the lamp's colours, as the light is now, in the lower 60% of the view (the alpenglow lights only the
+// towers above it): none by Day, the tent's worth at Dusk.
+const lampLow = (page: Page) => page.evaluate(async () => {
+  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
+  const mix = (window as unknown as { __api: { clock: () => { mix: number } } }).__api.clock().mix
+  const now = (n: number) => [0, 1, 2].map((c) => { const v = core.DAY[n]?.[c] ?? 0; return Math.round(v + ((core.DUSK[n]?.[c] ?? 0) - v) * mix) }).join()
+  const lamps = [core.R.lamp?.[0] ?? 0, core.R.lamp?.[1] ?? 0].map(now)
+  const i = window.__info as unknown as { VW: number; VH: number }, y0 = Math.floor(i.VH * 0.4), h = i.VH - y0
+  const copy = document.createElement('canvas'); copy.width = i.VW; copy.height = h
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(document.querySelector('#c') as HTMLCanvasElement, 0, y0, i.VW, h, 0, 0, i.VW, h)
+  const d = g.getImageData(0, 0, i.VW, h).data
+  let n = 0
+  for (let k = 0; k < d.length; k += 4) if (lamps.includes(`${d[k]},${d[k + 1]},${d[k + 2]}`)) n++
+  return n
+})
+test('on the walk to camp the tent glows at Dusk', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  await clear(page)
+  await page.evaluate(async () => { const a = (window as unknown as Go).__api; await a.setRoute('spires'); await a.scrub(0.94) })
+  await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe('approach')
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('light'))
+  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(0)
+  await page.waitForTimeout(1000)
+  expect(await lampLow(page), 'lamp light low in the view by Day').toBe(0)
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
+  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
+  await expect.poll(() => lampLow(page), { timeout: 10_000, message: 'the tent\'s glow at Dusk' }).toBeGreaterThan(100)
+  expect(problems).toEqual([])
+})
