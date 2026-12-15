@@ -12,7 +12,7 @@ import { paintSpires, dome, litTent, stove, tower, wallTall, iceAxe, ropeCoil, g
 import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
 import { makeRunner, SIDE_STRIDE, cycle } from './tj.js';
-import { marmot, shyPika } from './fauna.js';
+import { marmot, shyPika, haystack, hayCount, hayGrow } from './fauna.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
 import { veil, cloudSea, flurry, spindrift, shadow, alpenglow } from './weather.js';
@@ -462,6 +462,11 @@ function buildApproach() {
   });
   for (let i = things.length - 1; i >= 0; i--) if (P.some(p => things[i].x > p.x - 18 && things[i].x < p.sx + 16 && Math.abs(things[i].y - p.y) < 12)) things.splice(i, 1);
   for (const p of P) { things.push({ bm: p.rock, x: p.x, y: p.y }, { bm: p.side, x: p.sx, y: p.y + 1 }); for (const [dx, dy] of [[0, -1], [0, -2], [1, -1]]) main.set(p.hx + dx, p.y + dy, INK); }
+  // The first one's haystack (round 9, G4), as the larch basin's pika has: at the foot of its rock, a stem more
+  // each time he passes, kept between visits, and a rustle when the pika is clicked.
+  const hay = { p: P[0], x: P[0].x - P[0].rock.ox - 2, y: P[0].y + 1, n: 0, passed: false, was: null, stir: -9, still: null, tossed: null, bm: null };
+  const hayMake = n => { hay.n = n; hay.still = haystack(n); hay.tossed = haystack(n, true); hay.bm = hay.still; };
+  hayMake(hayCount('moraine')); things.push(hay);
   const marm = { sun: marmot('sun'), up: marmot('up') };
   const tent = dome('tent'), tentLit = litTent(), pot = stove(), kayti = makeKayti(), axe = iceAxe(), rope = ropeCoil(); let waved = -9, now = 0;
 
@@ -481,11 +486,11 @@ function buildApproach() {
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
-    enter(scr, arg, q) { cam = xOf(q); st.y = null; for (const p of P) p.shy.reset(); },
+    enter(scr, arg, q) { cam = xOf(q); st.y = null; for (const p of P) p.shy.reset(); hay.passed = false; hay.was = null; hayMake(hayCount('moraine')); },
     focus: () => focus,
     // The tower tapped last, named for as long as a tapped name stays up elsewhere.
     labels: () => named && named.g && SP && now - named.t < 2.2 ? [towerTag(named.g)] : [],
-    act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('tower:')) { named = { g: TW.find(g => g.id === id.slice(6)), t: now }; return true; } if (id.startsWith('pika')) { const p = P[+id.slice(4)]; if (p.shy.startle(env.t)) { env.sfx('eep'); p.callAt = env.t; } return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
+    act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('tower:')) { named = { g: TW.find(g => g.id === id.slice(6)), t: now }; return true; } if (id.startsWith('pika')) { const p = P[+id.slice(4)]; if (p.shy.startle(env.t)) { env.sfx('eep'); p.callAt = env.t; } if (p === hay.p) hay.stir = env.t; return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
     animals: zoo.animals,
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
@@ -574,6 +579,10 @@ function buildApproach() {
         // Clicked, it whistles and dives behind its rock, and is back up a few seconds later (round 6, note 10).
         if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) { list.push({ bm: near || t - m.seen < 1.6 ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x, call: [t - m.seen, CALL.whistle] }); zoo.note('marmot', m.x + 1, m.y - m.top + 3, marm.sun, { col: 'perch' }); }
       }
+      // The first pika's haystack takes its stem as he passes, and rustles for a moment after a click.
+      if (!hay.passed && hay.was != null && (hay.was - hay.p.x) * (mx - hay.p.x) <= 0) { hay.passed = true; hayMake(hayGrow('moraine')); }
+      hay.was = mx;
+      { const s = t - hay.stir; hay.bm = s >= 0 && s < 0.9 && frac(s * 4) < 0.5 ? hay.tossed : hay.still; }
       // The pika: each calls and bolts for its gap as he comes up, and looks out once he has gone by.
       for (const p of P) {
         if (p.x < camX - 60 || p.x > camX + VW + 60) continue;

@@ -722,7 +722,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     done: () => ({ ...done }),
     // The trails walked this visit, for the checks (L20).
     walked: () => Object.keys(walked).filter(k => k !== 'at'),
-    forget() { for (const k in done) delete done[k]; saveDone(); for (const k in found) delete found[k]; try { localStorage.removeItem('trailhead.found'); localStorage.removeItem('trailhead.cairn'); } catch { /* private window */ } },
+    forget() { for (const k in done) delete done[k]; saveDone(); for (const k in found) delete found[k]; try { localStorage.removeItem('trailhead.found'); localStorage.removeItem('trailhead.cairn'); localStorage.removeItem('trailhead.hay'); } catch { /* private window */ } },
     found: () => ({ ...found }),
     find,
     // For test scripts (L11): where in the view, in CSS pixels, the first thing that answers to a click named

@@ -502,3 +502,34 @@ test('on the walk to camp the tent glows at Dusk', async ({ page }) => {
   await expect.poll(() => lampLow(page), { timeout: 10_000, message: 'the tent\'s glow at Dusk' }).toBeGreaterThan(100)
   expect(problems).toEqual([])
 })
+
+// Round 9, G4: the larch basin's pika and the moraine's first pika each keep a haystack that takes one stem each
+// time he passes, kept between visits; the heap grows with it, and a click tosses its loose stems for a moment.
+test('the pikas\' haystacks take a stem each time he passes, and keep it', async ({ page }) => {
+  test.setTimeout(120_000)
+  type J = { __api: { jumpTo: (n: string) => Promise<boolean>; scrub: (p: number) => Promise<void> }; __info: { p: number } }
+  const problems = await open(page, '/?arrive=0')
+  await page.evaluate(() => localStorage.setItem('trailhead.hay', JSON.stringify({ larches: 5, moraine: 9 })))
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('trailhead.hay') ?? '{}') as Record<string, number>)
+  for (const [scene, where, from] of [['larches', 'larches', 5], ['approach', 'moraine', 9]] as const) {
+    await page.evaluate(async (s) => { await (window as unknown as J).__api.jumpTo(s) }, scene)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    let p = await page.evaluate(() => (window as unknown as J).__info.p)
+    // On along the scene in small steps until the stem is in, then on a while more: one stem a visit.
+    for (let k = 0; k < 300 && (await kept())[where] === from; k++) { p += 0.002; await page.evaluate(async (q) => { await (window as unknown as J).__api.scrub(q) }, p); await page.waitForTimeout(60) }
+    expect((await kept())[where], `${where}'s haystack after he passes`).toBe(from + 1)
+    for (let k = 0; k < 10; k++) { p += 0.002; await page.evaluate(async (q) => { await (window as unknown as J).__api.scrub(q) }, p); await page.waitForTimeout(60) }
+    expect((await kept())[where], `${where}'s haystack takes one stem a visit`).toBe(from + 1)
+    if (scene === 'approach') expect((await kept()).larches, 'the larch basin\'s count is its own').toBe(6)
+  }
+  // The heap grows with its stems, and tossed it differs from still.
+  const sizes = await page.evaluate(async () => {
+    const f = (await import(new URL('./fauna.js', location.href).href)) as { haystack: (n: number, s?: boolean) => { w: number; h: number; d: Uint8Array } }
+    const a = f.haystack(0), b = f.haystack(24), s = f.haystack(12), t = f.haystack(12, true)
+    let diff = 0; for (let i = 0; i < s.d.length; i++) if (s.d[i] !== t.d[i]) diff++
+    return { small: a.w * a.h, big: b.w * b.h, diff }
+  })
+  expect(sizes.big).toBeGreaterThan(sizes.small * 2)
+  expect(sizes.diff).toBeGreaterThan(0)
+  expect(problems).toEqual([])
+})

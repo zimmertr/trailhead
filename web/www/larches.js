@@ -7,7 +7,7 @@ import { covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, D
 import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } from './side.js';
 import { makeConifer, makeBoulder, makeCloud, makeHuckleberry, huckClumps, swaying } from './sprites.js';
 import { makeRunner, sideFig, SIDE_STRIDE, cycle } from './tj.js';
-import { goat, pika, shyPika } from './fauna.js';
+import { goat, pika, shyPika, haystack, hayCount, hayGrow } from './fauna.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
 import { PROFICIENCY } from './land.js';
@@ -393,6 +393,12 @@ function buildLarches() {
   // Larches and boulders keep clear of the goats and the pika's rocks, and of the slab.
   for (let i = things.length - 1; i >= 0; i--) { const th = things[i]; if ([nanny, kidAt, billy, { x: px + 11, y: py }].some(p => Math.abs(th.x - p.x) < 22 && Math.abs(th.y - p.y) < 14) || !offSlab(th)) things.splice(i, 1); }
   things.push({ bm: rockA, x: px, y: py }, { bm: rockB, x: px + 22, y: py - 2 });
+  // Its haystack (round 9, G4) at the foot of its rock, on the trail's side: a stem more each time he passes,
+  // kept between visits, and a rustle when the pika is clicked. passed: this visit's stem is in. was: where he
+  // was last frame, so a pass is seen even when he moves many pixels in a frame.
+  const hay = { x: px - rockA.ox - 2, y: py + 1, n: 0, passed: false, was: null, stir: -9, still: null, tossed: null, bm: null };
+  const hayMake = n => { hay.n = n; hay.still = haystack(n); hay.tossed = haystack(n, true); hay.bm = hay.still; };
+  hayMake(hayCount('larches')); things.push(hay);
   // The pika will not be walked up to (round 5, T66, as on the moraine): when he comes near it sits up, calls
   // and bolts for the gap between its two rocks, and it looks out once he has gone by. `hx` is the gap, `sat`
   // where it last was while at ease, and `t0` when it last settled, so its trips for flowers start from rest.
@@ -419,14 +425,14 @@ function buildLarches() {
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
-    enter(scr, arg, q) { cam = xOf(q); st.y = null; st.rung = -1; shy.reset(); pk0.easy = true; },
+    enter(scr, arg, q) { cam = xOf(q); st.y = null; st.rung = -1; shy.reset(); pk0.easy = true; hay.passed = false; hay.was = null; hayMake(hayCount('larches')); },
     focus: () => focus,
     animals: zoo.animals,
     act(id, env) {
       // The goats answer a click (round 6, note 10): the nanny looks up and snorts, the kid springs about and
       // bleats, and the billy on call bounds off along the verge and comes back.
       if (id === 'nanny' || id === 'kid' || id === 'billy') { if (env.t - poked[id] > 1.5) { poked[id] = env.t; env.sfx(id === 'kid' ? 'bleat' : 'snort'); } return true; }
-      if (id === 'pika') { if (shy.startle(env.t)) { env.sfx('eep'); pkCall = env.t; } env.found('pika'); return true; } return false; },
+      if (id === 'pika') { if (shy.startle(env.t)) { env.sfx('eep'); pkCall = env.t; } hay.stir = env.t; env.found('pika'); return true; } return false; },
     trigger(name, t) { if (name === 'gust') { gustGo = t; return true; } return false; },
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
@@ -500,6 +506,10 @@ function buildLarches() {
           zoo.note('pika', lerp(pk0.sat.x, hx, a.go), lerp(pk0.sat.y, py, a.go), a.bm, { col: 'perch' });
         }
         pk0.easy = !!(a && a.sit); }
+      // The haystack takes its stem as he passes, and rustles for a moment after a click.
+      if (!hay.passed && hay.was != null && (hay.was - px - 11) * (mx - px - 11) <= 0) { hay.passed = true; hayMake(hayGrow('larches')); }
+      hay.was = mx;
+      { const s = t - hay.stir; hay.bm = s >= 0 && s < 0.9 && frac(s * 4) < 0.5 ? hay.tossed : hay.still; }
       list.push({ me: true, x: mx, y: my + 0.5 });
       list.sort((a, b) => (a.z || a.y) - (b.z || b.y));
       const gu = gustAt(t, env.sky), ge = gu ? Math.sin(Math.PI * gu[0] / GUST.len) : 0;

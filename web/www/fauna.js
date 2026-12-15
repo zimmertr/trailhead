@@ -195,6 +195,31 @@ function pika(f, pose) {
   return b;
 }
 
+// A pika's haystack (round 9, G4, after a picture of one at the foot of a boulder): a loose heap of the plants it
+// has cut, straw drying underneath and green stems on top, light from the upper left, with flower heads and
+// stray stems poking out. n: how many stems it holds, 0 to HAY.cap. It starts a little smaller than the pika and
+// grows to about half as long again. stir: the loose stems on top tossed a pixel aside, for a rustle.
+const HAY = { key: 'trailhead.hay', cap: 24 };
+function haystack(n, stir = false) {
+  const k = Math.max(0, Math.min(HAY.cap, n)) / HAY.cap, w = Math.round(6 + 8 * k), h = Math.round(3 + 4 * k);
+  const b = new BM(w + 2, h + 3); b.ox = (w + 2) >> 1; b.oy = h + 2;
+  const tops = [];
+  for (let i = 0; i < w; i++) { const f = (i + 0.5 - w / 2) / (w / 2), x = i + 1, top = h + 2 - Math.max(1, Math.round(h * Math.sqrt(Math.max(0, 1 - f * f)) + (hash(i, 1, 7310) < 0.3 ? 1 : 0)));
+    tops.push([x, top]);
+    for (let y = top; y <= h + 2; y++) { const d = y - top, lit = f < -0.2 ? 1 : f > 0.45 ? -1 : 0;
+      b.set(x, y, d === 0 ? R.moss[hash(i, 2, 7311) < 0.5 ? 5 : 4] : d === 1 && hash(i, y, 7312) < 0.5 ? R.moss[4] : y === h + 2 ? R.dry[0] : R.dry[Math.max(0, Math.min(3, ((x + y) & 1 ? 2 : 1) + lit))]); } }
+  // Stray stems and flower heads above the heap, more as it grows.
+  const pokes = 1 + Math.floor(Math.max(0, Math.min(HAY.cap, n)) / 6);
+  for (let j = 0; j < pokes; j++) { const [x, top] = tops[Math.floor(hash(j, 3, 7313) * tops.length)], dx = stir ? (j & 1 ? 1 : -1) : 0;
+    b.set(x + dx, top - 1, j % 3 === 1 ? R.lupine[1] : j % 3 === 2 ? R.yellow[1] : R.moss[5]); }
+  outline(b, INK);
+  return b;
+}
+// How many stems each pika's haystack holds, kept between visits ({ larches, moraine }), as the cairn's stones are.
+let hayMem = {};
+function hayCount(where) { try { const v = JSON.parse(localStorage.getItem(HAY.key) || '{}'); if (v && typeof v === 'object') hayMem = v; } catch { /* private window: the count lasts this visit only */ } return Math.max(0, Math.min(HAY.cap, Number(hayMem[where]) || 0)); }
+function hayGrow(where) { const n = Math.min(HAY.cap, hayCount(where) + 1); hayMem = { ...hayMem, [where]: n }; try { localStorage.setItem(HAY.key, JSON.stringify(hayMem)); } catch { /* private window */ } return n; }
+
 // A pika that will not be walked up to (round 5, T47 and T66). It sits on its rock. When he comes
 // within a few steps it sits bolt upright and calls, then bolts for a gap in the rocks. When he has
 // gone on by it looks out, and when he is well away it comes back to its rock.
@@ -294,4 +319,4 @@ function bluebird(f) {
 // A little bird far off: a pair of wing strokes.
 function speck(f) { const b = new BM(7, 4); b.ox = 3; b.oy = 2; (f ? [0, 1, 2, 2, 2, 1, 0] : [2, 2, 1, 2, 1, 2, 2]).forEach((y, x) => b.set(x, y, INK)); return b; }
 
-export { ell, elk, sasquatch, jay, slug, owl, marmot, pika, shyPika, goat, bluebird, speck };
+export { ell, elk, sasquatch, jay, slug, owl, marmot, pika, shyPika, haystack, hayCount, hayGrow, HAY, goat, bluebird, speck };

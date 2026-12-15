@@ -134,7 +134,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 - **A Bear That Waves** (pixel MVP). The bear could wave.
 - **An Otter in the River** (round 4). An otter could float on its back in the river below the waterfall.
-- **The Pika's Haystack** (round 5 planning; round 5, G4; round 5, I3). The larch basin's pika has its haystack now. The pile could grow by a stem each time he passes and answer a click, and a pika on the moraine could have one too.
 - **Elk on the Move** (round 5, D1). Now and then the herd crosses the bottom trail in single file in front of TJ, and he stops on the trail to let them pass before walking on.
 - **A Kingfisher on the Lake's Outflow** (round 5, D3). With the heron gone, a belted kingfisher could perch on a snag over the stream below the fall and rattle off downstream when TJ passes, a smaller, quicker riverside moment.
 - **Bees and Butterflies Where the Flowers Are Thickest** (round 5, D8). A few butterflies and bumblebees could work the thickest drifts, placed by the same field, and lift off as TJ walks through.
