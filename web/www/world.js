@@ -1142,7 +1142,9 @@ export function makeWorld() {
       // It only turns the sky's own colours, so it runs down every column to where the sky can end (330).
       if (glow > 0.02 && sk > 0) for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++)
         for (let y = Math.max(skyLo - SKYW, oy, 0); y < Math.min(330, oy + VH); y++) { const i = (y - oy) * VW + (x - ox); fb[i] = warmSky(x, y, fb[i], sk, skyLo); }
-      crit.sea(via('sea', scr), ox, oy, t, env); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); stillWater(fb, VW, VH, ox, oy, STILL, t, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, t);
+      // The water takes env.wt, which steps under reduced motion (round 9, F3).
+      const wt = env.wt ?? t;
+      crit.sea(via('sea', scr), ox, oy, t, env); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, wt); stillWater(fb, VW, VH, ox, oy, STILL, wt, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, wt);
       // Reflection Lake mirrors Monolith, so where the alpenglow lights its snow the mirror takes the lit colour a shade
       // darker (round 9, E3). The summit is usually out of view when the lake is in it, so the glow is asked of
       // Monolith's own pixel. Only the lake's own picture takes it: whatever has been drawn on the water (ice, a
@@ -1150,7 +1152,7 @@ export function makeWorld() {
       if (glow > 0.02 && env.mix > 0.02) for (let n = 0; n < MIR.length; n += 2) { const i = MIR[n], x = i % WW - ox, y = ((i / WW) | 0) - oy;
         if (x < 0 || x >= VW || y < 0 || y >= VH) continue; const s = MIR[n + 1], o = y * VW + x;
         if (fb[o] !== gNow[i]) continue; const c = skyGlowAt(s % WW, (s / WW) | 0, gNow[s], glow, climb, env.mix); if (c !== gNow[s]) fb[o] = SHADE[c]; }
-      DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, t, env.mix);
+      DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, wt, env.mix);
       crit.update(dt, t, env.hideMe ? null : here, env.hour);
       if (DEBUG.clouds) for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (WW + 120)) - 60 - ox, c.y - oy);
       if (DEBUG.clouds) lenticular(scr, ox, oy, t);

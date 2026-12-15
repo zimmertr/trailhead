@@ -95,6 +95,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 
 ## Side Scenes
 
+- Water is drawn on `env.wt`, not `env.t`: the same time, except that under reduced motion it steps four times a second. Lakes, rivers, falls, the sea's surface and the glint colours `present()` cycles all take it, on the map and in every scene; what lives on the water keeps `env.t`. A new piece of water takes it too.
 - A side scene's ground is painted as deep as a tall, narrow window sees. On a narrow window the trail sits at 62% of the height (`baseline()` in `side.js`), so more than a third of the window is below it, and `drawStrip()` fills whatever lies below a strip with one flat colour. `tools/pixel/sweep.sh` on a phone notes a picture that ends in such a band, and a browser test fails on one in every side scene and in every kind of climb (the knife-edge at three phone sizes).
 - Air drawn below a crest (the haze under the knife-edge) uses only the paler steps of the sky (`skyband` 7 and up, `sky` 2 and up). The deeper ones are `SKY` in `core.js`, and the night's stars and the aurora land on them.
 - Air under a crest pales downward to its haze and deepens again under it, and never puts its deepest step in the middle of a tall window. At Dusk the middle steps of `skyband` (7 and 8) are mauve-purple, so a wide band of them reads as a heavy stripe.
@@ -114,7 +115,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 
 ## Phones
 
-- The world's pixels (`--px`) are 1 wide on a phone, so a size written in them is half or a third of what it is on a desktop. Anything that can be tapped has a floor: `min-height: max(calc(var(--px) * 9), 24px)`. Nothing to tap is under 24 by 24. The route's slider, the register's Close and links answer a tap in 44 by 44, drawn no bigger: a `::before` laid past the element (`style.css`), as the trail map's dots do.
+- The world's pixels (`--px`) are 1 wide on a phone, so a size written in them is half or a third of what it is on a desktop. Anything that can be tapped has a floor: `min-height: max(calc(var(--px) * 9), 24px)`. Nothing to tap is under 24 by 24. The route's slider, the register's Close and links answer a tap in 44 by 44, drawn no bigger: a `::before` laid past the element (`style.css`), as the trail map's dots do. A link's reaches round its middle and is laid out from inside its border, so it is 48 there to be 44 with the border; the slider's and Close's reach upward, since the screen ends just below them. None has a `z-index`, so a card's sticky foot stays over the links that scroll under it. The stylesheet's budget is tight, so the reasons live here, not in its comments.
 - What sits under the top bar is placed with `--under`, never with a count of pixels: the page measures the bar (`topHeight()` in `app.js` sets `--top`), which can be two lines tall on a phone.
 - A card, a placard or a page that is too tall scrolls. Nothing in it shrinks to make room (`flex-shrink: 0` on what it holds).
 - A new card, sheet or menu is added to the browser test "on a phone ... every card, sheet and menu fits", which opens each at five phone sizes.

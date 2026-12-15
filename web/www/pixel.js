@@ -448,7 +448,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // The panels, likewise, as soon as the size changes, not at the page's next report of them.
     if (coverS && (coverS !== scr.S || coverW !== scr.VW || coverH !== scr.VH)) coverView();
     const q = drawn === legAt(p) ? local(drawn, p) : (p > drawn.t1 ? 1 : 0);
-    env.t = t; env.tq = Math.floor(t * 10) / 10; env.dt = sdt; env.mix = mix; env.hour = hourNow(); if (drawn.s !== 'world') world.tick(t); env.sky = DEBUG.clouds ? world.sky(t) : null; if (env.sky && window.__sky) Object.assign(env.sky, window.__sky);
+    // wt: the water's time (round 9, F3). Under reduced motion the lakes, rivers, falls and sea step four times a
+    // second instead of flowing; what lives on them keeps env.t.
+    env.t = t; env.wt = calm.matches ? Math.floor(t * 4) / 4 : t; env.tq = Math.floor(t * 10) / 10; env.dt = sdt; env.mix = mix; env.hour = hourNow(); if (drawn.s !== 'world') world.tick(t); env.sky = DEBUG.clouds ? world.sky(t) : null; if (env.sky && window.__sky) Object.assign(env.sky, window.__sky);
     // What the weather helpers drew counts from nothing in every frame (weather.js sets it up, for the browser suite).
     { const wx = window.__weather; if (wx) wx.rain = wx.fog = wx.snow = wx.banner = wx.shade = 0; }
     env.walkMark = route === 'walk' && p < 1 ? walkMark : null;
@@ -481,7 +483,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const f = drawn.scene.focus(), e = tr.k * tr.k * (3 - 2 * tr.k), full = Math.hypot(Math.max(f.x, scr.VW - f.x), Math.max(f.y, scr.VH - f.y)) + 6;
       scr.iris(f.x, f.y, tr.phase === 'out' ? full * (1 - e) - 4 : full * e);
     }
-    scr.present(t, mix);
+    scr.present(env.wt, mix);   // the glint colours cycle on the water's time (round 9, F3)
     if (gliding && !calm.matches) startGlide(gliding);
     const f = drawn.scene.focus(), o = drawn.s === 'world' ? world.at(0, 0) : null;
     const key = [drawn.s, scr.S, scr.VW, scr.VH, Math.round(f.x), Math.round(f.y), o ? o.x : '', o ? o.y : '', o ? world.camKey() : '', look.x.toFixed(2), look.y.toFixed(2)].join();

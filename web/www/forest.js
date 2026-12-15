@@ -861,7 +861,7 @@ function buildForest() {
       return true;
     },
     draw(scr, env, arg, q) {
-      const { VW, VH, fb } = scr, { t, tq } = env;
+      const { VW, VH, fb } = scr, { t, tq } = env, wt = env.wt ?? t;   // the water's time, stepping under reduced motion (round 9, F3)
       zoo.start();
       if (!bench) { bench = things.filter(th => th.bench).sort((a, b) => (a.z || a.y) - (b.z || b.y)); front = things.filter(th => !th.bench); }
       const d = q * TOTAL, [mx, my, face, leg] = along(d);
@@ -886,18 +886,18 @@ function buildForest() {
       drawStrip(scr, mid, camX * 0.6 + 200, base - 1, true, R.mist[1]);
       // Near the lake the far trees give way to open light, in clumps, and the lake shows low down.
       // With Mount Monolith over the far shore in its gaps (round 8, L9), under the marine layer's fog.
-      lakeLight(scr, camX, base, t, farThin(camX) > 0 ? monolith(scr, camX, base, my) : null);
+      lakeLight(scr, camX, base, wt, farThin(camX) > 0 ? monolith(scr, camX, base, my) : null);
       const sky = env.sky, fogK = sky ? Math.max(sky.deck, sky.fog * 0.8) : 0, rainK = sky ? sky.rain : 0;
       if (sky && sky.deck > 0.5) saw('marine'); if (sky && sky.rain > 0.5) saw('rain');
       fogVeil(scr, fogK, FOGV);
       drawCrag(scr, crag.S, camX, base);
-      fallWater(scr, camX, base, t, crag.F);
+      fallWater(scr, camX, base, wt, crag.F);
       // The bow in the spray (round 8, L10): by Day whenever the sun is out over the forest, going at sunset.
       { const bow = (1 - smooth(0.1, 0.5, env.mix)) * (1 - smooth(0.02, 0.15, Math.max(fogK, rainK))); if (bow > 0.02 && Math.abs(FALL - camX - VW / 2) < VW) sprayBow(scr, camX, base, bow, t); }
       // What stands on the bench is drawn with it, before the bank, so the fog veils them alike.
       for (const th of bench) { const w = th.tree ? 30 : th.bm.w; if (th.x + w > camX && th.x - w < camX + VW) drawThing(scr, th, camX, base, tq); }
       fogVeil(scr, fogK * 0.5, FOGV);
-      drawStrip(scr, waterAbs, camX, base, false, 0, r => Math.round(Math.sin(t * 1.6 + r * 0.7)));
+      drawStrip(scr, waterAbs, camX, base, false, 0, r => Math.round(Math.sin(wt * 1.6 + r * 0.7)));
       drawStrip(scr, main, camX, base, false, R.moss[1]);
       // Sasquatch strides through the undergrowth behind the trail, in front of the far trees and
       // behind every trunk, log and fern that stands nearer. Once a visit.

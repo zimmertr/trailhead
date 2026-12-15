@@ -217,3 +217,38 @@ test('one dust devil comes in the first minute of a visit\'s afternoon', async (
   expect((await clockNow(page)).hour).toBe('evening')
   expect(problems).toEqual([])
 })
+
+// Round 9, F3: with reduced motion the water steps four times a second instead of flowing. Over two seconds of
+// frames, count the frames in which more than 60 pixels of water (the water's and the sea's colours; white is
+// the flowers' too) changed from the frame before: a handful with reduced motion, nearly every frame without. The animals,
+// clouds and mist are switched off, so what moves is the water and the plants.
+const waterSteps = (page: import('@playwright/test').Page) => page.evaluate(async () => {
+  const { DAY, R } = (await import(new URL('./core.js', location.href).href)) as { DAY: number[][]; R: Record<string, number[]> }
+  const water = new Set([...(R.water ?? []), ...(R.sea ?? [])].map((k) => (DAY[k] ?? []).join()))
+  const c = document.getElementById('c') as HTMLCanvasElement, g = c.getContext('2d') as CanvasRenderingContext2D
+  let prev: Uint8ClampedArray | null = null, steps = 0, frames = 0
+  const t0 = performance.now()
+  while (performance.now() - t0 < 2000) {
+    await new Promise((r) => requestAnimationFrame(r))
+    const d = g.getImageData(0, 0, c.width, c.height).data
+    if (prev) { let n = 0; for (let i = 0; i < d.length; i += 4) if ((d[i] !== prev[i] || d[i + 1] !== prev[i + 1] || d[i + 2] !== prev[i + 2]) && (water.has(`${d[i]},${d[i + 1]},${d[i + 2]}`) || water.has(`${prev[i]},${prev[i + 1]},${prev[i + 2]}`))) n++
+      frames++; if (n > 60) steps++ }
+    prev = d
+  }
+  return { steps, frames }
+})
+test('with reduced motion the water steps a few times a second, and flows without it', async ({ browser }) => {
+  test.setTimeout(120_000)
+  for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+    const page = await browser.newPage({ reducedMotion, viewport: { width: 1280, height: 720 } })
+    const problems = await open(page, '/?arrive=0&homes=0&debug=-animals,-clouds,-mist')
+    await page.evaluate(() => (window.__api as unknown as { setClock: (c: { mode: string }) => void }).setClock({ mode: 'day' }))
+    await page.waitForTimeout(1500)
+    // What the page said before the test reads the canvas frame after frame, which Chromium warns about.
+    expect(problems).toEqual([])
+    const { steps, frames } = await waterSteps(page)
+    if (reducedMotion === 'reduce') expect(steps, `${steps} steps in ${frames} frames`).toBeLessThanOrEqual(10)
+    else expect(steps, `${steps} steps in ${frames} frames`).toBeGreaterThan(Math.min(30, frames / 2))
+    await page.close()
+  }
+})

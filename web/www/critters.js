@@ -2005,10 +2005,13 @@ export function makeCritters(W, opts = {}) {
       moreWhales();
       const { VW, VH, fb } = scr, xa = Math.max(0, ox), xb = Math.min(ox + VW, SEA.w), ya = Math.max(oy, SEA.y0), yb = Math.min(oy + VH, SEA.y0 + SEA.h);
       if (xa >= xb || ya >= yb) return;
-      const shift = Math.floor(t * 46) % 240, far = R.sea[4], nearC = R.sea[5], white = R.white[1], tw = t * 4.6, ebb = ebbAt(t), CS = SEA.cs, sea4 = R.sea[4], sand0 = R.sand[0], sand1 = R.sand[1], wat3 = R.water[3], wat4 = R.water[4];
+      // The surface keeps the water's time, which steps under reduced motion (round 9, F3); the tide and what lives
+      // in the sea keep t.
+      const T = env && env.wt != null ? env.wt : t;
+      const shift = Math.floor(T * 46) % 240, far = R.sea[4], nearC = R.sea[5], white = R.white[1], tw = T * 4.6, ebb = ebbAt(t), CS = SEA.cs, sea4 = R.sea[4], sand0 = R.sand[0], sand1 = R.sand[1], wat3 = R.water[3], wat4 = R.water[4];
       const PH = SEA.ph, GATE = SEA.gate;
       const sp = sparkle(), line = R.foxfire[1], near = d => 0.32 * Math.max(0, 1 - d / 10);
-      const flow = t * 6, wat5 = R.water[5]; SEAFX.sparks = SEAFX.chan = 0;
+      const flow = T * 6, wat5 = R.water[5]; SEAFX.sparks = SEAFX.chan = 0;
       for (let wy = ya; wy < yb; wy++) {
         const r = wy - SEA.y0, row = r * SEA.w, irow = (wy - oy) * VW - ox, { runs, glints } = seaRow(r);
         // Out in the open water only the glints change.
@@ -2019,7 +2022,7 @@ export function makeCritters(W, opts = {}) {
         for (let wx = x0; wx < x1; wx++, j++, i++) {
           const k = CS[j], cs = k ? k - 4 - ebb : 99;
           // Bared by the tide: wet sand, shining just above the water, ripple-marked higher up.
-          if (k >= 4 && cs < 0) { const f = FILM[j], c = CHAN[j]; fb[i] = c === 2 ? (chanFleck(k, wx, wy, flow) ? wat5 : (wx + 2 * wy) % 5 < 2 ? wat4 : wat3) : c === 1 || cs > -3 || (f & 15) > ((wx * 3 + wy * 5) & 7) ? ((wx + wy) & 1 ? sea4 : sand0) : f & 16 ? sand1 : sand0; if (cs > -4) { const w = up0(wx, wy, tw); if (cs > -w) { const d = cs + w, g = sp && (d < 1 ? line : sp(wx, wy, t, near(d))); if (g) { fb[i] = g; if (d < 1) SEAFX.sparks++; } else if (cs < -w + 1.3 || ((wx + wy) & 1)) fb[i] = white; } } continue; }
+          if (k >= 4 && cs < 0) { const f = FILM[j], c = CHAN[j]; fb[i] = c === 2 ? (chanFleck(k, wx, wy, flow) ? wat5 : (wx + 2 * wy) % 5 < 2 ? wat4 : wat3) : c === 1 || cs > -3 || (f & 15) > ((wx * 3 + wy * 5) & 7) ? ((wx + wy) & 1 ? sea4 : sand0) : f & 16 ? sand1 : sand0; if (cs > -4) { const w = up0(wx, wy, tw); if (cs > -w) { const d = cs + w, g = sp && (d < 1 ? line : sp(wx, wy, T, near(d))); if (g) { fb[i] = g; if (d < 1) SEAFX.sparks++; } else if (cs < -w + 1.3 || ((wx + wy) & 1)) fb[i] = white; } } continue; }
           const gt = SEA.gate[j];
           if (gt && cs >= 8) { let p = SEA.ph[j] + shift; if (p >= 240) p -= 240; if (p < 22) fb[i] = gt === 2 ? nearC : far; continue; }
           if (!k || cs >= 8) continue;
@@ -2028,8 +2031,8 @@ export function makeCritters(W, opts = {}) {
           const lace = 1.4 * Math.sin(wx / 7 + wy / 9), up = 0.4 + 3.2 * surge + lace * 0.5, out = 1.6 + 2.4 * surge + lace;
           // At Dusk its edge on the sand is the glow's line, and the glow's dashes go on a few pixels out past it.
           const d = cs + up;
-          if (cs > -up && cs < out) { const g = sp && (d < 1 ? line : sp(wx, wy, t, near(d))); if (g) { fb[i] = g; if (d < 1) SEAFX.sparks++; } else if (cs < -up + 1.3 || cs > out - 1.2 || ((wx + wy) & 1)) fb[i] = white; }
-          else if (sp && cs >= out && cs < out + 6) { const g = sp(wx, wy, t, near(d)); if (g) fb[i] = g; }
+          if (cs > -up && cs < out) { const g = sp && (d < 1 ? line : sp(wx, wy, T, near(d))); if (g) { fb[i] = g; if (d < 1) SEAFX.sparks++; } else if (cs < -up + 1.3 || cs > out - 1.2 || ((wx + wy) & 1)) fb[i] = white; }
+          else if (sp && cs >= out && cs < out + 6) { const g = sp(wx, wy, T, near(d)); if (g) fb[i] = g; }
         }
         }
       }
