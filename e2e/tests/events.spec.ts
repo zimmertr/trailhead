@@ -30,6 +30,31 @@ test('the events at the Spires, the Peak, the lake and the rainforest start from
   expect(problems).toEqual([])
 })
 
+// Round 9, G7: ice calves into Mount Monolith's moraine lakes as it does into the Spires' lake, where the wall of
+// ice (G1) meets the water. It has a start button among Monolith's, and counts as seen for the conditions board.
+test('ice calves into the moraine lakes below Mount Monolith, from its start button too', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  type Calve = { __api: { saw: () => Set<string>, trigger: (id: string) => boolean, showEvent: (id: string) => number }, __life: { where: (id: string) => number[] | null } }
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as Calve).__life), { timeout: 15_000 }).toBe(true)
+  // Where it happens: water painted into the mountain's picture, with the blue of the ice wall just above it.
+  const spot = await page.evaluate(async () => {
+    const p = (window as unknown as Calve).__life.where('tarncalve'); if (!p) return null
+    const land = (await import(new URL('./land.js', location.href).href)) as { NW: number; LAND: { g: Uint8Array; painted: Uint8Array } }
+    const core = (await import(new URL('./core.js', location.href).href)) as { RAMP_OF: Record<number, string> }
+    const at = (x: number, y: number) => y * land.NW + x, [x, y] = p as [number, number]
+    return { painted: land.LAND.painted[at(x, y)] === 1, water: core.RAMP_OF[land.LAND.g[at(x, y)]!], above: core.RAMP_OF[land.LAND.g[at(x, y - 1)]!] }
+  })
+  expect(spot, 'a place for it').not.toBeNull()
+  expect(spot).toEqual({ painted: true, water: 'tarn', above: 'serac' })
+  const saw = () => page.evaluate(() => (window as unknown as Calve).__api.saw().has('tarncalve'))
+  expect(await saw()).toBe(false)
+  expect(await page.evaluate(() => { const a = (window as unknown as Calve).__api; a.showEvent('tarncalve'); return a.trigger('tarncalve') })).toBe(true)
+  await expect.poll(saw, { timeout: 15_000 }).toBe(true)
+  await page.locator('#b-debug').click()
+  await expect(page.locator('#debug .plank').filter({ hasText: 'Ice calves into a moraine lake' })).toHaveCount(1)
+  expect(problems).toEqual([])
+})
+
 // TJ, 25 November: the alpenglow lights every mountain, so it is a button of its own and not one of the
 // Spires'; it comes with the light, not on a clock of its own; and a start button whose event cannot happen
 // at this time of day is greyed out, and comes back when the light turns.

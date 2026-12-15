@@ -788,6 +788,7 @@ export const W = {
     "ava2": "Avalanche, east face",
     "squall": "Summit squall",
     "lens": "Lenticular cloud",
+    "tarncalve": "Ice calves into a moraine lake",
     "tumble": "Tumbleweed",
     "devil": "Dust devil (Midday)",
     "star": "Shooting star (Dusk)",
@@ -981,7 +982,8 @@ export const W = {
      "who": {
       "serac": "serac falls",
       "avalanche": "an avalanche",
-      "lens": "a cap cloud"
+      "lens": "a cap cloud",
+      "tarncalve": "ice calving into its lakes"
      },
      "where": "on Mount Monolith"
     },

@@ -48,7 +48,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 ## The Map's Land, Water and Ice
 
 - **Parallax on the Map** (pixel MVP). The world map scrolls as one flat sheet. Letting the far range behind the three landmarks drift more slowly would give it depth for almost no cost.
-- **Ice Calving into the Moraine Lakes** (round 5, D2; art pass, A12). Now and then a block of ice could drop off the snout of one of Mount Monolith's glaciers into its moraine lake with a soft splash and a ring of pale water spreading where it lands, and a small floe could drift for a while.
 - **Clouded Inflows** (round 5, D2). Where the milky streams run into Reflection Lake, a pale plume spreads into the clear water and fades, so you can see the glacier's flour arrive.
 - **Two Free Colours** (round 5, D10). The palette has two colours left. A hazed grey pair for far rock would let the distant ranges sit further back without the dithered haze.
 - **An Outlet for the Lone Tarn** (round 5, D4). The small lake above the two far moraine lakes has no stream. A thread of water down to the nearer lake would tie the whole plateau into one chain.

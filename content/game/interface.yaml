@@ -238,6 +238,8 @@ UI:
       ava2: Avalanche, east face
       squall: Summit squall
       lens: Lenticular cloud
+      # Round 9, G7 (a draft for TJ).
+      tarncalve: Ice calves into a moraine lake
       tumble: Tumbleweed
       devil: Dust devil (Midday)
       star: Shooting star (Dusk)
@@ -383,7 +385,7 @@ UI:
         where: in the forest
       - who: { cats: two cats }
         where: at this kiosk
-      - who: { serac: serac falls, avalanche: an avalanche, lens: a cap cloud }
+      - who: { serac: serac falls, avalanche: an avalanche, lens: a cap cloud, tarncalve: ice calving into its lakes }
         where: on Mount Monolith
       - who: { rain: rain showers }
         where: over the hills
