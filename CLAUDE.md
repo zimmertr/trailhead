@@ -60,3 +60,4 @@ File issues with the `create-issue` skill from zimmertr/ai-config. It reads the 
 - Every check CI runs is a `make` target that runs in Docker ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)). Never run npm or node on the host.
 - The PR title is `type(scope): summary`; the `PR Title` check refuses anything else.
 - Actions are pinned to commit SHAs with the version in a comment. Renovate bumps them.
+- Issue 87 (seasons) and the `issue-assets` branch stay as they are: never close or delete either.
