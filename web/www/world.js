@@ -1,6 +1,6 @@
 // The world map: the top-down view of the Trailhead and its three destinations.
 import { covered, DEBUG, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, RAMP_OF, STEP_OF, INK, SHADE, LIGHT, KIND, BM, makePath } from './core.js';
-import { breeze, gustOver, askGust, veilTable, saw } from './core.js';
+import { breeze, gustOver, askGust, veilTable, saw, glowLeft, glowCut } from './core.js';
 import { DUSK, N } from './core.js';
 import { makeCloud, makeSmallSign, makeKiosk, makeLookout, makeTent, makeJournal, makeFlag, makeRegister } from './sprites.js';
 import { speck } from './fauna.js';
@@ -344,6 +344,12 @@ export function makeWorld() {
   { const t = tall.slice(); for (let x = 0; x < WW; x++) { let m = 0; for (let i = Math.max(0, x - 48); i <= Math.min(WW - 1, x + 48); i++) m = Math.max(m, t[i]); tall[x] = m; } }
   // How deep the skyline's alpenglow reaches in each column at its strongest (see the draw).
   const glowH = Float32Array.from(tall, (h, x) => Math.max(84, 0.25 * h) * (1 + 0.35 * (fbm(x / 40, 2, 811, 3) - 0.5)));
+  // How high each summit stands, 0 to 1, for the order the evening's alpenglow goes out in (round 9, E2): by how
+  // near the top of the map the summit nearest each column is, so Mount Monolith goes last. (tall would not do: the
+  // long rock faces in the east reach furthest down.) The towers' tips are ranked on the same scale (TIP_R).
+  let skyLo = 1e9, skyHi = 0; for (let x = 0; x < WW; x++) if (skyTop[x] >= 0) { skyLo = Math.min(skyLo, skyTop[x]); skyHi = Math.max(skyHi, skyTop[x]); }
+  const rankAt = y => skyHi > skyLo ? Math.min(1, Math.max(0, (skyHi - y) / (skyHi - skyLo))) : 1;
+  const glowR = Float32Array.from(skyTop, y => rankAt(y));
   // The warm light on the hills: only the lit half of each colour (the sunny side of a crown, the lit
   // tips of the canopy) turns to ochre, so by Dusk the faces glint rust while the shade between stays
   // blue and the trees keep their shapes. Ink, water, sky and lit glass keep theirs.
@@ -359,7 +365,7 @@ export function makeWorld() {
   const HLIT = (() => { const M = W.hillLight, rows = new Int32Array(WH + 1); let n = 0; for (let i = 0; i < M.length; i++) if (keep(M[i])) n++;
     const xs = new Int16Array(n), vals = new Uint8Array(n); n = 0;
     for (let y = 0; y < WH; y++) { rows[y] = n; for (let x = 0; x < WW; x++) { const m = M[y * WW + x]; if (keep(m)) { xs[n] = x; vals[n++] = m; } } } rows[WH] = n; return { rows, xs, vals }; })();
-  const TIP_H = [26, 34], GLOW = new Uint8Array(256).map((_, c) => { const r = c && R[RAMP_OF[c]]; if (!r) return c; const k = Math.min(R.snow.length - 1, Math.round((STEP_OF[c] + 1) / r.length * (R.snow.length - 1)) + 1); return R.snow[k]; });
+  const TIP_H = [26, 34], TIP_R = tipTop.map(top => rankAt(Math.min(...Array.from(top).filter(y => y >= 0)))), GLOW = new Uint8Array(256).map((_, c) => { const r = c && R[RAMP_OF[c]]; if (!r) return c; const k = Math.min(R.snow.length - 1, Math.round((STEP_OF[c] + 1) / r.length * (R.snow.length - 1)) + 1); return R.snow[k]; });
   // The alpenglow's colours, after pictures of it (R8-E2): at the tips the rock's lit steps go to orange and its shade
   // to dusky rose; below them, lit rock to peach, half-lit to rose and shade to dusky rose. All are colours with a
   // Dusk of their own (the lamp's orange, the snow's evening steps): a ramp without one goes dark at Dusk.
@@ -984,6 +990,7 @@ export function makeWorld() {
     // The map's alpenglow for a side scene that looks up at summits (round 8, L8): how strong it is now, and its
     // colours. Asking is what lets the light turning with that scene on screen start it, as the map would.
     glow(env) { life.turn(env.t, env.mix); return life.alpenglow(env.t, env.dawn); },
+    climb(env) { return life.climb(env.t); },
     alpen: ALPEN,
     // What the sky is doing, for the debug panel's one line (round 8, H13): the marine layer's part of its
     // round (rolling in, drizzling, breaking up, fog left in the trees, the ground drying, or clear), and the
@@ -1103,9 +1110,12 @@ export function makeWorld() {
       const glow = life.alpenglow(t, env.dawn), calm = life.calm(t); if (calm > 0.8 && life.lake && inClear(scr, (life.lake.x0 + life.lake.x1) / 2 - ox, (life.lake.y0 + life.lake.y1) / 2 - oy, 0)) saw('calm');
       // Seen on any summit in the view: a tower's tip, or the skyline of Mount Monolith and the ranges.
       if (glow > 0.5 && (tipTop.some(top => top.some((y, x) => y >= 0 && inClear(scr, x - ox, y - oy + 20, 0))) || skyTop.some((y, x) => y >= 0 && x % 8 === 0 && inClear(scr, x - ox, y - oy + 12, 0)))) saw('alpenglow');
-      if (env.mix > 0.02) for (let n = 0; n < 2; n++) { const top = tipTop[n], warm = glow, H = Math.round(TIP_H[n] * (1 + 2.2 * warm)), k = 6 + n;
-        for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { const y0 = top[x]; if (y0 < 0) continue;
-          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { if (W.dest[y * WW + x] !== k) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8)) { const i = (y - oy) * VW + (x - ox); fb[i] = warm > 0 && bayer(x + 2, y + 1) < warm ? ALPEN[d < 0.3 ? 0 : 1][fb[i]] : GLOW[fb[i]]; } } } }
+      // As the evening's alpenglow climbs (round 9, E2) its warm band shrinks up each summit to the cut, lower
+      // summits first; under the cut a tower's tip keeps the snow's cool pink it has all Dusk.
+      const climb = life.climb(t);
+      if (env.mix > 0.02) for (let n = 0; n < 2; n++) { const top = tipTop[n], warm = glow, H = Math.round(TIP_H[n] * (1 + 2.2 * warm)), k = 6 + n, left = glowLeft(climb, TIP_R[n]);
+        for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { const y0 = top[x]; if (y0 < 0) continue; const cut = y0 + H * left;
+          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { if (W.dest[y * WW + x] !== k) continue; const hot = warm > 0 && left > 0 && glowCut(x, y, cut), d = (y - y0) / (hot ? H : TIP_H[n]); if (d < 1 && bayer(x, y) < env.mix * Math.pow(1 - d, 0.8)) { const i = (y - oy) * VW + (x - ox); fb[i] = hot && bayer(x + 2, y + 1) < warm ? ALPEN[d < 0.3 ? 0 : 1][fb[i]] : GLOW[fb[i]]; } } } }
       // The same light on Mount Monolith and the ranges: a band below the skyline, a quarter of each mountain's
       // height (never under 84), thinning downward. The Spires and the Peak have had theirs above. It is measured
       // from half way between the summit nearest the column and the column's own top, so on a broad dome it
@@ -1113,8 +1123,8 @@ export function makeWorld() {
       // through a dither (TJ, 25 November: on Mount Monolith it ended on a straight line, too shallow for so
       // tall a mountain).
       if (glow > 0.02 && env.mix > 0.02) {
-        for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { if (skyTop[x] < 0) continue; const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow);
-          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { const i = (y - oy) * VW + (x - ox); if (!PEAK[fb[i]] || W.dest[y * WW + x] >= 6) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow) fb[i] = ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][fb[i]]; } } }
+        for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { if (skyTop[x] < 0) continue; const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow), left = glowLeft(climb, glowR[x]), cut = y0 + H * left; if (left <= 0) continue;
+          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { const i = (y - oy) * VW + (x - ox); if (!PEAK[fb[i]] || W.dest[y * WW + x] >= 6 || !glowCut(x, y, cut)) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow) fb[i] = ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][fb[i]]; } } }
       crit.sea(via('sea', scr), ox, oy, t, env); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); stillWater(fb, VW, VH, ox, oy, STILL, t, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, t);
       DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, t, env.mix);
       crit.update(dt, t, env.hideMe ? null : here, env.hour);

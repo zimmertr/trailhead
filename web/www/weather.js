@@ -2,7 +2,7 @@
 // scene). The map and the forest draw their own. What is here is laid over a part of the frame that is already
 // drawn, in screen pixels, and costs nothing while its strength k is 0. What the weather is comes from
 // world.js (sky): the marine layer, the squall, the map's gusts and its fair-weather clouds.
-import { covered, saw, clamp, lerp, frac, hash, vnoise, bayer, R, DAY, RAMP_OF, SHADE, LIGHT, veilTable, mixTable } from './core.js';
+import { covered, saw, clamp, lerp, frac, hash, vnoise, bayer, glowLeft, glowCut,R, DAY, RAMP_OF, SHADE, LIGHT, veilTable, mixTable } from './core.js';
 
 const pale = c => { const p = DAY[c] || [0, 0, 0]; return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] > 150; };
 // Made when first wanted: each table takes a millisecond or two, and a clear day needs none of them.
@@ -147,19 +147,22 @@ export function shadow(scr, u, y0, y1) {
 const SUMMIT = new Uint8Array(256).map((_, c) => ['far', 'farsnow'].includes(RAMP_OF[c]) ? 2 : ['snow', 'ice', 'glac', 'serac', 'granite', 'rock'].includes(RAMP_OF[c]) ? 1 : 0);
 let TOP = new Int16Array(0);
 export function alpenglow(scr, env, y1, share, w, flip = false) {
-  const a = env.glow ? env.glow() : 0, mix = env.mix, tbl = env.alpen;
+  const a = env.glow ? env.glow() : 0, mix = env.mix, tbl = env.alpen, q = env.climb ? env.climb() : 0;
   if (a < 0.02 || mix < 0.02 || !tbl) return;
   const { VW, fb } = scr; if (TOP.length !== VW) TOP = new Int16Array(VW);
-  for (let x = 0; x < VW; x++) { const f = typeof y1 === 'number' ? y1 : y1[x]; TOP[x] = -1; for (let y = 0, i = x; y < f; y++, i += VW) if (SUMMIT[fb[i]]) { TOP[x] = y; break; } }
+  let lo = 1e9, hi = -1;
+  for (let x = 0; x < VW; x++) { const f = typeof y1 === 'number' ? y1 : y1[x]; TOP[x] = -1; for (let y = 0, i = x; y < f; y++, i += VW) if (SUMMIT[fb[i]]) { TOP[x] = y; lo = Math.min(lo, y); hi = Math.max(hi, y); break; } }
   let seen = a <= 0.5;
   for (let x = 0; x < VW; x++) {
     const own = TOP[x]; if (own < 0) continue;
     let m = own; for (let i = Math.max(0, x - w); i <= Math.min(VW - 1, x + w); i++) if (TOP[i] >= 0 && TOP[i] < m) m = TOP[i];
     const f = typeof y1 === 'number' ? y1 : y1[x], y0 = Math.round((own + m) / 2), H = Math.round((f - own) * share * a * (1 + 0.35 * (vnoise(x / 40, 2, 811) - 0.5)));
-    if (H < 1) continue;
+    // The summit nearest the column (m) sets how high it stands, so a tower goes out whole, notches and all.
+    const left = glowLeft(q, hi > lo ? (hi - m) / (hi - lo) : 1), cut = y0 + H * left;
+    if (H < 1 || left <= 0) continue;
     if (!seen && !covered(flip ? VW - 1 - x : x, own + 4)) { seen = true; saw('alpenglow'); }
     for (let y = own, i = own * VW + x; y < Math.min(y0 + H, f); y++, i += VW) {
-      const k = SUMMIT[fb[i]]; if (!k) continue;
+      const k = SUMMIT[fb[i]]; if (!k || !glowCut(x, y, cut)) continue;
       const d = (y - y0) / H * (k === 2 ? 2.2 : 1); if (d < 1 && bayer(x, y) < mix * Math.pow(1 - d, 0.8) * (k === 2 ? 0.7 : 1) && bayer(x + 2, y + 1) < a) fb[i] = tbl[k === 2 || bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][fb[i]];
     }
   }

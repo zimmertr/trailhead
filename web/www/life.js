@@ -17,6 +17,9 @@ function raven(f) {
   return b;
 }
 
+// When the evening's alpenglow starts to climb off the summits, in seconds after it starts (round 9, E2).
+const CLIMB = 8;
+
 // The rainbow's six bands, outside in (the forest's bow in the spray takes them too, round 8, L10).
 export const BOW = [R.red[1], R.blaze[2], R.yellow[1], R.kit[2], R.jay[3], R.lupine[1]];
 
@@ -88,7 +91,7 @@ export function makeLife(W, STILL) {
     pair: { slot: 85, first: 34, dur: 17, ok: () => TOWERS.length > 0 },
     // The alpenglow has no slots of its own either (TJ, 25 November): it comes as the light turns to Dusk, by the
     // clock's sunset or the Dusk button, and before sunrise by the clock (alpenglow() below). Its button plays it now.
-    alpenglow: { slot: 1e9, first: 2e9, dur: 42, ok: () => mix > 0.5 },
+    alpenglow: { slot: 1e9, first: 2e9, dur: 60, ok: () => mix > 0.5 },
     talus: { slot: 65, first: 40, dur: 5.5, ok: () => SCREE.length > 0 },
     band: { slot: 150, first: 70, dur: CROSS ? (CROSS.len + (BAND.length - 1) * GAP) / PACE + 0.5 : 1, ok: () => !!CROSS },
     calm: { slot: 160, first: 62, dur: 28, ok: () => !!LAKE },
@@ -442,10 +445,15 @@ export function makeLife(W, STILL) {
       // fades as the light turns to Dusk rather than going out whole at the middle of the sunset (round 8, K6).
       if (ARC && mix < 0.5) { e = on('rainbow', t); const bow = Math.max(e ? smooth(0, 4, e[1]) * smooth(EV.rainbow.dur, EV.rainbow.dur - 6, e[1]) : 0, sky ? smooth(66, 75, sky.s) * smooth(99, 88, sky.s) : 0) * smooth(0.5, 0.3, mix); if (bow > 0.02) rainbow(scr, ox, oy, bow); }
     },
-    // How strong the alpenglow is now, 0 to 1. In the evening it comes up over a few seconds as the light turns,
-    // holds and fades. dawn: seconds since the clock's sunrise began, or null when no sunrise is coming (Dusk held
-    // by its button). It comes up again over the 22 seconds before sunrise and goes as the day comes.
-    alpenglow(t, dawn) { const e = on('alpenglow', t); return Math.max(e ? smooth(0, 7, e[1]) * smooth(EV.alpenglow.dur, EV.alpenglow.dur - 12, e[1]) : 0, dawn == null ? 0 : smooth(-22, -12, dawn) * smooth(14, 0, dawn)); },
+    // How strong the alpenglow is now, 0 to 1. In the evening it comes up over a few seconds as the light turns
+    // and holds; it goes out by climbing off the summits (climb below), not by fading. dawn: seconds since the
+    // clock's sunrise began, or null when no sunrise is coming (Dusk held by its button). It comes up again over
+    // the 22 seconds before sunrise and goes as the day comes.
+    alpenglow(t, dawn) { const e = on('alpenglow', t); return Math.max(e ? smooth(0, 7, e[1]) : 0, dawn == null ? 0 : smooth(-22, -12, dawn) * smooth(14, 0, dawn)); },
+    // How far the evening's alpenglow has climbed, 0 to 1 (round 9, E2): from CLIMB seconds in, the shadow comes up
+    // the snow under it, and the lit band shrinks toward each summit until the last goes out at the end. See
+    // glowLeft in weather.js for how much of a summit's band is left.
+    climb(t) { const e = on('alpenglow', t); return e ? Math.min(1, Math.max(0, (e[1] - CLIMB) / (EV.alpenglow.dur - CLIMB))) : 0; },
     // How still Reflection Lake lies, 0 to 1: the wind drops over a few seconds, the water is glass, and it picks up again.
     calm(t) { const e = on('calm', t); return e ? smooth(0, 5, e[1]) * smooth(EV.calm.dur, EV.calm.dur - 5, e[1]) : 0; },
     lake: LAKE,

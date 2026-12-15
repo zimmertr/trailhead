@@ -68,6 +68,52 @@ for (const scene of ['camp', 'approach', 'larches', 'lakeside']) {
   })
 }
 
+// Round 9, E2: the alpenglow goes out by climbing off the summits, the lowest first, where it used to fade on all of
+// them at once. For each column of camp's view, the topmost row in the glow's colours (-1 for none).
+const glowTops = (page: Page) => page.evaluate(async ({ cols: want, rows }) => {
+  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
+  const cols = want.map(([ramp, step]) => core.R[ramp]?.[step] ?? 0).map((i) => [0, 1, 2].map((k) => core.DUSK[i]?.[k] ?? 0))
+  const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }, h = Math.floor(v.VH * rows)
+  const copy = document.createElement('canvas'); copy.width = v.VW; copy.height = h
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(c, 0, 0, v.VW, h, 0, 0, v.VW, h)
+  const d = g.getImageData(0, 0, v.VW, h).data
+  const top: number[] = []
+  for (let x = 0; x < v.VW; x++) { top[x] = -1; for (let y = 0; y < h; y++) { const o = (y * v.VW + x) * 4; if (cols.some((k) => d[o] === k[0] && d[o + 1] === k[1] && d[o + 2] === k[2])) { top[x] = y; break } } }
+  return top
+}, GLOW.camp as Glow)
+test('the alpenglow climbs off camp\'s towers and goes out on the lowest first', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Clock = { __api: { now: () => number; setSpeed: (k: number) => void } }
+  const now = () => page.evaluate(() => (window as unknown as Clock).__api.now())
+  const problems = await open(page, '/?arrive=0')
+  await goTo(page, 'camp')
+  // Settled in the scene first (not atRest, which v0.8.3 has not got, so the test can be run against it).
+  await page.waitForTimeout(2000)
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
+  await expect.poll(() => sawGlow(page), { timeout: 15_000 }).toBe(true)
+  const t0 = await now()
+  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
+  // Before it climbs (8 seconds in), every tower is lit to its tip.
+  const start = await glowTops(page)
+  expect(await now() - t0, 'still whole when first looked at').toBeLessThan(4)
+  const lit = start.map((y, x): [number, number] => [y, x]).filter(([y]) => y >= 0).sort((a, b) => a[0] - b[0])
+  expect(lit.length).toBeGreaterThan(120)
+  // Some 40 seconds in, the lowest third of the summits have gone out and the highest third are still lit.
+  await page.evaluate(() => (window as unknown as Clock).__api.setSpeed(4))
+  await expect.poll(now, { timeout: 30_000 }).toBeGreaterThan(t0 + 37)
+  await page.evaluate(() => (window as unknown as Clock).__api.setSpeed(0))
+  const mid = await glowTops(page), third = Math.floor(lit.length / 3)
+  const share = (part: [number, number][]) => part.filter(([, x]) => (mid[x] ?? -1) >= 0).length / part.length
+  expect(share(lit.slice(-third)), 'the lowest summits still lit').toBeLessThan(0.1)
+  expect(share(lit.slice(0, third)), 'the highest summits still lit').toBeGreaterThan(0.3)
+  // And by the end it has gone from all of them.
+  await page.evaluate(() => (window as unknown as Clock).__api.setSpeed(4))
+  await expect.poll(now, { timeout: 30_000 }).toBeGreaterThan(t0 + 60)
+  await expect.poll(async () => (await glowTops(page)).filter((y) => y >= 0).length, { timeout: 15_000 }).toBeLessThan(5)
+  expect(problems).toEqual([])
+})
+
 // How many pixels of the picture in a box (shares of the canvas) are one of these Day colours. The canvas is copied
 // first, so the game's own canvas is never read back more than once (Chromium warns when it is).
 const count = (page: Page, rgb: number[][], box: number[]) => page.evaluate(([cols, b]) => {

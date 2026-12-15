@@ -32,6 +32,13 @@ function fbm(x, y, s = 0, o = 4) {
 }
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
 const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
+// How much of a summit's lit band is left as the evening's alpenglow climbs (round 9, E2), 0 to 1, on the map and
+// in the side scenes alike. q: how far it has climbed (life's climb); r: how high the summit stands among the
+// others, 0 the lowest, 1 the highest. The shadow comes up every summit at once, so the lowest goes out first
+// (at q 0.4) and the highest last (at 1).
+const glowLeft = (q, r) => Math.max(0, 1 - q / (0.4 + 0.6 * r));
+// The lit band's lower edge at row cut, frayed over three rows so the shadow coming up it is not a ruled line.
+const glowCut = (x, y, cut) => y < cut - 3 || (y < cut && bayer(x + 3, y + 2) < (cut - y) / 3);
 
 // ---------------------------------------------------------------------------------------------
 // Palette. Every ramp runs dark to light. Dusk is a second colour for every entry.
@@ -430,7 +437,7 @@ const SAW = new Set(), saw = id => { SAW.add(id); };
 const COVER = [], covered = (x, y) => { for (const r of COVER) if (x >= r[0] && y >= r[1] && x < r[2] && y < r[3]) return true; return false; };
 
 export {
-  SAW, saw, COVER, covered, DEBUG, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer,
+  SAW, saw, COVER, covered, DEBUG, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, glowLeft, glowCut,
   DAY, DUSK, R, RAMP_OF, STEP_OF, INK, N, SHADE, LIGHT, KIND, BLACK, pick, ramp,
   BM, outline, litBack, disc, thick, catmull, makePath, windAt, breeze, gustOver, askGust, Screen
 };
