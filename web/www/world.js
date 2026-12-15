@@ -2,7 +2,7 @@
 import { covered, DEBUG, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, RAMP_OF, STEP_OF, INK, SHADE, LIGHT, KIND, BM, makePath } from './core.js';
 import { breeze, gustOver, askGust, veilTable, saw, glowLeft, glowCut, warmSky, SKYW } from './core.js';
 import { DUSK, N } from './core.js';
-import { makeCloud, makeSmallSign, makeKiosk, makeLookout, makeTent, makeJournal, makeFlag, makeRegister } from './sprites.js';
+import { makeCloud, makeSmallSign, makeKiosk, makeLookout, makeTent, makeCampers, makeJournal, makeFlag, makeRegister } from './sprites.js';
 import { speck } from './fauna.js';
 import { SIGNS, NAMES, DEST_NAMES, UI } from './content.js';
 import { makeCats } from './cats.js';
@@ -93,7 +93,7 @@ function blitRuns(fb, VW, VH, bm, sx, sy) {
 // (mov: the animals, him, the cats, the ferry) is sorted each frame and merged in, an equal row putting
 // the still thing first as the one sort over all of them did. Sorting all 6,400 cost 2.5 ms zoomed out.
 function standing(still, moves, mov, out, ox, oy, VW, VH, done) {
-  const seen = th => { if (th.flag && !done[th.flag]) return false; if (((th.kind === 'tree' && !th.t.tree.low) || th.isTree) && !DEBUG.trees || (th.critter && !DEBUG.animals)) return false;
+  const seen = th => { if ((th.flag && !done[th.flag]) || (th.when && !done[th.when])) return false; if (((th.kind === 'tree' && !th.t.tree.low) || th.isTree) && !DEBUG.trees || (th.critter && !DEBUG.animals)) return false;
     const w = th.kind === 'tree' ? th.t.tree.w + 8 : th.bm.w, h = (th.kind === 'tree' ? th.t.tree.h + 10 : th.bm.h) + (th.lift || 0); return !(th.x + w < ox || th.x - w > ox + VW || th.y - h > oy + VH || th.y + 4 < oy); };
   for (const th of moves) if (seen(th)) mov.push(th);
   mov.sort((a, b) => a.y - b.y);
@@ -600,6 +600,9 @@ export function makeWorld() {
   const REGS = [...Array(16).keys()].map(k => makeRegister(k & 7, k > 7)), regBox = { bm: REGS[0], x: spots.register[0], y: spots.register[1] }; things.push(regBox);
   const LOOK_TH = spots.lookout ? put(makeLookout(), spots.lookout[0], spots.lookout[1]) : null;
   for (const [x, y, c] of spots.tents) put(makeTent(c), x, y);
+  // TJ and Kayti sit by the stove east of their tent once the Spires walk is done (round 9, F8). `when` is the route
+  // a thing waits for, as `flag` is for a flag.
+  { const [x, y] = spots.tents[0], [tj, kayti] = makeCampers(); put(tj, x + 10, y + 3, { when: 'spires' }); put(kayti, x + 16, y + 3, { when: 'spires' }); }
   // The falls' and the feet's pixels, as x and y, with each column's own offset so the streaks are not in step.
   // Each column streams at its own length (p) and phase (o); the fall's edges (e) show more blue.
   const xy = (I, off) => { const n = I.length, x = new Int16Array(n), y = new Int16Array(n), o = new Float32Array(n), p = new Float32Array(n), e = new Uint8Array(n), S = new Set(I);

@@ -419,7 +419,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Party on Monolith at Dusk** (round 4). The plan once had headlamps on Monolith too. A second party, on the mountain's own glacier, would show at the lake and on the map alike, so they would stay in step.
 - **Footprints That Stay** (round 5 planning). His footprints stay on a finished trail and in the climbs' snow now. They could also show on the bared sand at low tide, fading after a while and washed out when the tide comes in.
 - **Hand Over Hand on the Rungs** (round 5, D12). On the map TJ could climb the rungs with his own climbing frames, slower than he walks, and a goat could watch from the lip.
-- **TJ and Kayti at the Tent on the Map** (round 5, D14). When the Spires walk is finished, two tiny figures could sit by the tent on the island, and the stove's smoke would have someone to cook for.
 - **A Calf on Every Stride** (art pass, E05). His legs are two-pixel lines from the hip to the foot. A pixel of calf behind the shin on the near leg, drawn from the knee the pose already works out, would give the run more spring without changing any pose.
 - **A Walk of His Own** (round 8, J13). He walks in from the off-route page with the run's drawings at a slower pace. Four drawings of a walk, arms low, would make it read as one.
 - **Out the Way He Came** (round 8, J13). After the last route of a visit he could head back down the south trail when the page is left idle for a long while, and come back in on the next click.

@@ -506,3 +506,45 @@ test('he walks back in from the foot of the map when he leaves the off-route pag
   await expect.poll(async () => { const i = await info(page); return i?.pose === 'down' && i.fy === rest }, { timeout: 20_000 }).toBe(true)
   expect(problems).toEqual([])
 })
+
+// Round 9, F8: once the Spires walk is done, TJ and Kayti sit by their tent on the glacier island on the map. The view
+// is aimed at the tent, and Kayti's purple puffy is counted in a box round it: no flowers grow on the island, so
+// before the walk is done there is none.
+type Aim = { look: (x: number, y: number) => void; setClock: (c: object) => void }
+const purpleByTent = async (page: Page) => {
+  const tent = await page.evaluate(async () => { const m = (await import(new URL('./land.js', location.href).href)) as { LAND: { C: { isle: number[] }; toY: (u: number, v: number) => number } }; const c = m.LAND.C.isle; return [c[0]! - 3, m.LAND.toY(c[0]! - 3, c[1]! - 2)] as [number, number] })
+  await page.evaluate(() => (window.__api as unknown as Aim).setClock({ mode: 'day' }))
+  // look() is from where the view rests, so the aim is corrected by where the view ends up.
+  let lx = 0, ly = 0
+  for (let k = 0; k < 3; k++) {
+    await page.evaluate(([x, y]) => (window.__api as unknown as Aim).look(x!, y!), [lx, ly])
+    await page.waitForTimeout(800)
+    const i = (await info(page)) as unknown as { o: { x: number; y: number }; VW: number; VH: number }
+    lx += Math.round(tent[0] - i.VW / 2 - i.o.x); ly += Math.round(tent[1] - i.VH / 2 - i.o.y)
+  }
+  return page.evaluate(async ([tx, ty]) => {
+    const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][] }
+    const want = (core.R.lupine ?? []).map((k) => (core.DAY[k] ?? []).join())
+    const i = window.__info as unknown as { o: { x: number; y: number }; VW: number; VH: number }, x0 = tx - i.o.x - 4, y0 = ty - i.o.y - 14
+    const copy = document.createElement('canvas'); copy.width = 32; copy.height = 20
+    const g = copy.getContext('2d') as CanvasRenderingContext2D
+    g.drawImage(document.querySelector('#c') as HTMLCanvasElement, x0, y0, 32, 20, 0, 0, 32, 20)
+    const d = g.getImageData(0, 0, 32, 20).data
+    let n = 0
+    for (let p = 0; p < d.length; p += 4) if (want.includes(`${d[p]},${d[p + 1]},${d[p + 2]}`)) n++
+    return n
+  }, tent)
+}
+test('once the Spires walk is done, TJ and Kayti sit by their tent on the map', async ({ browser }) => {
+  test.setTimeout(60_000)
+  for (const done of [false, true]) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' })
+    if (done) await page.addInitScript(() => { localStorage.setItem('trailhead.done', JSON.stringify({ spires: true })) })
+    const problems = await open(page, '/?arrive=0')
+    const n = await purpleByTent(page)
+    if (done) expect(n, 'her purple by the tent once the walk is done').toBeGreaterThan(4)
+    else expect(n, 'purple by the tent before the walk is done').toBe(0)
+    expect(problems).toEqual([])
+    await page.close()
+  }
+})
