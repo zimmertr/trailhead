@@ -1148,6 +1148,7 @@ let MONO_OY = 0;
 // the lake's stream first shows on the land; its column and its foot are read from the land.
 {
   const paint = (x, y, c) => { if (x >= 0 && y >= 0 && x < NW && y < SH) { g[px(x, y)] = c; painted[px(x, y)] = 1; } };
+  const ICY = new Set(['glac', 'snow', 'serac', 'ice', 'white']);
   for (const t of TARNS) {
     // Larger since round 8 (C4, TJ): each fills the gap between its two cleavers.
     const e = t.end, hw = Math.round(clamp(e.room * 0.46, 18, 32)), rv = Math.max(5, Math.round(hw * 0.42)), xc = MONO_OX + e.mid;
@@ -1160,6 +1161,15 @@ let MONO_OY = 0;
       // middle, and pale shallows along the shore and round the ends.
       if (f < 1) for (let y = yTop; y <= yBot; y++) { const T = R.tarn, ty = (y - yTop) / Math.max(1, yBot - yTop), shore = Math.max(f * f, ty) + 0.08 * (bayer(x, y) - 0.5);
         paint(x, y, y === yTop ? T[1] : y === yTop + 1 && hash(x, 1, 954) < 0.5 ? T[2] : shore > 0.86 ? T[5] : shore > 0.74 ? (bayer(x, y) < 0.5 ? T[5] : T[4]) : ty < 0.34 + 0.12 * vnoise(x / 5, 4, 955) ? (vnoise(x / 4 + y * 0.5, y / 2, 956) > 0.58 ? R.glac[4] : T[4]) : hash(x >> 1, y, 957) < 0.08 ? T[4] : T[3]); }
+      // Round 9, G1, after a picture of a glacier ending in its lake: the ice stands out of the water as a low
+      // wall of pale blue ice under a white lip, lower toward the lake's ends, with deeper streaks down it two
+      // pixels wide and a darker foot, in the Spires' ice cliff's colours. The lake mirrors its blues under the
+      // dark line, fading out a few rows down.
+      if (f < 1) { const h = Math.round((4 + 2 * vnoise(x / 6, 5, 958)) * Math.sqrt(1 - f * f)), streak = hash(x >> 1, 0, 959) < 0.35, deep = hash(x, 2, 959) < 0.15; let k = 1;
+        for (; k <= h; k++) { const y = yTop - k; if (y < 0 || !ICY.has(RAMP_OF[g[px(x, y)]])) break;
+          paint(x, y, k === h ? R.white[1] : k === 1 ? R.serac[1] : deep ? R.serac[1] : streak ? R.serac[2] : R.serac[3]); }
+        if (k > 2) { const len = Math.min(yBot - yTop - 1, 2 + Math.round(3 * hash(x >> 1, 1, 960)));
+          for (let j = 2; j <= len; j++) if (bayer(x, yTop + j) < 1 - (j - 1) / len) paint(x, yTop + j, deep || streak ? R.glac[2] : R.glac[3]); } }
       // The rim: a low bank of moraine along the near shore and round the ends, pale on top, and a notch
       // at the middle where the stream leaves.
       if (Math.abs(dx) <= 1) { paint(x, yBot + 1, R.water[2]); continue; }

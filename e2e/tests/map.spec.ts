@@ -528,3 +528,26 @@ test('the page says when the view has come to rest', async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { __atRest: () => Promise<boolean> }).__atRest())).toBe(true)
   expect(problems).toEqual([])
 })
+
+// Round 9, G1: where each of Mount Monolith's glaciers meets its moraine lake, the ice stands as a wall of
+// blue ice. Across the middle half of each lake, most columns have the ice cliff's blue just over the water.
+test('the glaciers end in a wall of blue ice at both moraine lakes', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const walls = await page.evaluate(async () => {
+    const land = (await import(new URL('./land.js', location.href).href)) as { NW: number; LAND: { g: Uint8Array; painted: Uint8Array } }
+    const core = (await import(new URL('./core.js', location.href).href)) as { RAMP_OF: Record<number, string> }
+    const { g, painted } = land.LAND, NW = land.NW, kind = (x: number, y: number) => core.RAMP_OF[g[y * NW + x]!]
+    // The moraine lakes are the tarn water painted into the mountain's picture; the top of each column's water.
+    const top = new Map<number, number>()
+    for (let i = 0; i < g.length; i++) if (painted[i] && core.RAMP_OF[g[i]!] === 'tarn') { const x = i % NW, y = Math.floor(i / NW); if (!top.has(x) || y < top.get(x)!) top.set(x, y) }
+    const xs = [...top.keys()].sort((a, b) => a - b), lakes: number[][] = []
+    for (const x of xs) { const l = lakes[lakes.length - 1]; if (l && x - l[l.length - 1]! < 12) l.push(x); else lakes.push([x]) }
+    return lakes.filter((l) => l.length > 15).map((l) => {
+      const mid = l.slice(Math.floor(l.length / 4), Math.ceil(l.length * 3 / 4))
+      return mid.filter((x) => kind(x, top.get(x)! - 1) === 'serac').length / mid.length
+    })
+  })
+  expect(walls.length, 'two moraine lakes').toBe(2)
+  for (const w of walls) expect(w, 'share of the middle columns with blue ice over the water').toBeGreaterThan(0.5)
+  expect(problems).toEqual([])
+})
