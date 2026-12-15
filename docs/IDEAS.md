@@ -10,7 +10,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Lookout Watches the Site** (pixel MVP, E5j). Observability Lookout only names itself on hover today. A click could open a card on TJ's observability work, with the site's own live dashboards behind it (request rate, error budget, the last deploy), so the joke name leads somewhere real.
 - **A One-Page Resume From the Same Content** (pixel MVP). The plain page already holds every card as text. A print stylesheet would make it a resume that prints on one sheet, always in step with the site.
 - **A Photo of the Real Cats** (pixel MVP). A photo of the real Doot Doot and Peevers could go on the personal note.
-- **The Work History as the Larch Approach** (round 4). Cairns or signs along the larch basin scene could name the places TJ has worked, oldest first, so the walk in is the career and the West Ridge is the skills.
 - **The Lenticular Cloud Tells the Forecast** (round 4). Tapping the cloud over Mount Monolith could show a line from Bluebird Forecast, TJ's weather app: high wind on the summit, no climbing today. It would link the sky to one of his projects.
 - **When the Numbers Were Read** (round 6, A2). A project card could say "as of" the API's `fetchedAt`, small under the stars, so a stale count reads as stale. When the API can't be reached, the card shows the numbers baked into the game; it could say when those were read (the YAML says), so an old number never passes for a live one.
 

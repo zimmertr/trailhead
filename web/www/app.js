@@ -822,7 +822,7 @@ addEventListener('resize', () => { nameBox = null; });
   // On the walk to camp a tower tapped from afar carries its name for a moment (round 8, L21): the same tag,
   // but not a button, since the climb starts from camp.
   const labels = sheet.hidden && plain.hidden ? api.labels() : [], done = api.done(), key = labels.map(l => l.id + (done[l.id.startsWith('go:') ? l.id.slice(3) : 'spire:' + l.id] ? '+' : '')).join('|');
-  if (key !== nameKey) { nameKey = key; nameBox = null; names.replaceChildren(...labels.map(l => { const go = l.id.startsWith('go:'); if (l.tag) return el('div', { class: 'name' + (done['spire:' + l.id] ? ' done' : ''), text: l.name }); return el('button', { class: 'name' + (done[go ? l.id.slice(3) : 'spire:' + l.id] ? ' done' : ''), text: l.name, onclick: e => { e.currentTarget.blur(); if (go) send(l.id.slice(3)); else climb(l.id); } }); })); }
+  if (key !== nameKey) { nameKey = key; nameBox = null; names.replaceChildren(...labels.map(l => { const go = l.id.startsWith('go:'); if (l.sub) return el('div', { class: 'name' }, el('span', { text: l.name }), el('small', { text: l.sub })); if (l.tag) return el('div', { class: 'name' + (done['spire:' + l.id] ? ' done' : ''), text: l.name }); return el('button', { class: 'name' + (done[go ? l.id.slice(3) : 'spire:' + l.id] ? ' done' : ''), text: l.name, onclick: e => { e.currentTarget.blur(); if (go) send(l.id.slice(3)); else climb(l.id); } }); })); }
   if (!nameBox) { nameBox = { t: $('top').getBoundingClientRect().bottom + 4, b: $('bar').getBoundingClientRect().top - 6, w: innerWidth, sizes: [...names.children].map(b => [b.offsetWidth, b.offsetHeight]) }; }
   // A place that is out of view keeps its name at the nearest edge, so he can be sent there from anywhere on the map.
   const put = [];
@@ -832,6 +832,9 @@ addEventListener('resize', () => { nameBox = null; });
       x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); y = Math.min(nameBox.b, Math.max(nameBox.t + h, y));
       for (let n = 0; n < 4 && put.some(q => Math.abs(q[1] - y) < h + 3 && Math.abs(q[0] - x) < (q[2] + w) / 2 + 4); n++) y += (y > (nameBox.t + nameBox.b) / 2 ? -1 : 1) * (h + 4);
       put.push([x, y, w]); b.classList.toggle('away', Math.abs(x - l.x) > 1 || Math.abs(y - l.y) > 1);
+    } else if (l.sub) {
+      // A sign's plaque near the edge stays whole on the screen, without its pointer (round 9, H1).
+      x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); b.classList.toggle('away', Math.abs(x - l.x) > 1);
     }
     b.style.left = x + 'px'; b.style.top = y + 'px';
     // A place's tag rises and brightens as the place lifts (E5j).

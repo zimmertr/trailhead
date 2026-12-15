@@ -9,7 +9,7 @@ import { makeConifer, makeBoulder, makeCloud, makeHuckleberry, huckClumps, swayi
 import { makeRunner, sideFig, SIDE_STRIDE, cycle } from './tj.js';
 import { goat, pika, shyPika, haystack, hayCount, hayGrow } from './fauna.js';
 import { callMarks, CALL } from './calls.js';
-import { NAMES } from './content.js';
+import { NAMES, WORK } from './content.js';
 import { PROFICIENCY } from './land.js';
 import { shadow, alpenglow } from './weather.js';
 
@@ -49,7 +49,7 @@ const META = {
   stops: () => [],
   elev: (arg, q) => -at(q).y * 1.5
 };
-export const makeLarches = () => shell(META, buildLarches, ['enter', 'focus', 'pick', 'act', 'draw', 'trigger']);
+export const makeLarches = () => shell(META, buildLarches, ['enter', 'focus', 'pick', 'act', 'draw', 'trigger', 'labels']);
 
 // The Enchantments. Far back, a pale range with snow on its tops; in front, granite spires of every size
 // standing where they please (Dragontail, Little Annapurna and friends), each lit on its west face, with snow
@@ -314,6 +314,24 @@ function makeCairn(seed) {
   return b;
 }
 
+// A sign of his work history (round 9, H1, after a picture of a blank board on a post in a cairn beside a larch
+// trail): a board of three weathered planks with two nail heads, on a short post set in a low cairn of pale
+// stones. Its words are the name plaque over it (labels below), so the board itself stays blank.
+function makeWorkSign(seed) {
+  const r = rng(seed), b = new BM(15, 17), W = R.wood; b.ox = 7; b.oy = 16;
+  // The cairn: a course of four stones on the ground and two on them, round the post's foot.
+  for (const [x0, y0, w] of [[1, 15, 3], [4, 15, 3], [8, 15, 3], [11, 15, 3], [3, 13, 4], [8, 13, 4]]) for (let j = 0; j < 2; j++) for (let i = 0; i < w; i++) b.set(x0 + i, y0 - j, R.rock[j ? 4 : i === w - 1 ? 2 : 3]);
+  // The post, lit from the left.
+  for (let y = 5; y <= 12; y++) { b.set(7, y, W[3]); b.set(8, y, W[1]); }
+  // Three planks, each a lit top row over a darker one, a little ragged at the ends, nailed to the post one
+  // above the other (two nails side by side read as a pair of eyes).
+  for (let k = 0; k < 3; k++) { const l = 1 + (r() < 0.35 ? 1 : 0), e = 13 - (r() < 0.35 ? 1 : 0);
+    for (let x = l; x <= e; x++) { b.set(x, 1 + 2 * k, hash(x, k, seed) < 0.15 ? W[2] : W[4 - (k === 2 ? 1 : 0)]); b.set(x, 2 + 2 * k, W[2]); } }
+  b.set(8, 1, W[1]); b.set(8, 5, W[1]);
+  outline(b, INK);
+  return b;
+}
+
 function buildLarches() {
   const rand = rng(61), run = makeRunner('wall'), st = {}, focus = { x: 0, y: 0 };
   const far = new Strip(1200, 200, 6); paintFar(far, rand);
@@ -399,6 +417,14 @@ function buildLarches() {
   const hay = { x: px - rockA.ox - 2, y: py + 1, n: 0, passed: false, was: null, stir: -9, still: null, tossed: null, bm: null };
   const hayMake = n => { hay.n = n; hay.still = haystack(n); hay.tossed = haystack(n, true); hay.bm = hay.still; };
   hayMake(hayCount('larches')); things.push(hay);
+  // His work history (round 9, H1): a sign for each place he has worked, oldest first along the walk, spread
+  // over the basin's trail on the verge just above it, each where nothing else stands on the verge within 16
+  // and clear of the pika's rocks and the billy. Nothing about them stops him: he reads them going by.
+  const onVerge = (th, c) => Math.abs(th.x - c) < 16 && th.y <= g(th.x) + 4 && th.y >= g(th.x) - 14;
+  const signs = WORK.map((w, k) => { const want = X0 + LEN * (0.14 + 0.24 * k); let x = Math.round(want);
+    for (let d = 0; d < 80; d += 2) { const c = [want + d, want - d].find(c => !things.some(th => onVerge(th, c)) && Math.abs(c - px - 11) > 34 && Math.abs(c - billy.x) > 30); if (c != null) { x = Math.round(c); break; } }
+    return { bm: makeWorkSign(800 + k), x, y: g(x) - 5, w }; });
+  things.push(...signs);
   // The pika will not be walked up to (round 5, T66, as on the moraine): when he comes near it sits up, calls
   // and bolts for the gap between its two rocks, and it looks out once he has gone by. `hx` is the gap, `sat`
   // where it last was while at ease, and `t0` when it last settled, so its trips for flowers start from rest.
@@ -434,6 +460,8 @@ function buildLarches() {
       if (id === 'nanny' || id === 'kid' || id === 'billy') { if (env.t - poked[id] > 1.5) { poked[id] = env.t; env.sfx(id === 'kid' ? 'bleat' : 'snort'); } return true; }
       if (id === 'pika') { if (shy.startle(env.t)) { env.sfx('eep'); pkCall = env.t; } hay.stir = env.t; env.found('pika'); return true; } return false; },
     trigger(name, t) { if (name === 'gust') { gustGo = t; return true; } return false; },
+    // The work history's words, on a name plaque over each sign in the view (H1): the place, then its title and years.
+    labels() { const { camX, base, dir, VW } = last; return signs.filter(s => s.x - camX > 4 && s.x - camX < VW - 4).map(s => ({ id: 'work:' + s.w.name, tag: true, name: s.w.name, sub: s.w.title + ', ' + s.w.years, x: dir < 0 ? VW - 1 - (s.x - camX) : s.x - camX, y: base + s.y - s.bm.oy - 1 })); },
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
       const wx = sx + last.camX, wy = sy - last.base, near = (p, w, h) => Math.abs(wx - p.x) < w && wy > p.y - h && wy < p.y + 2;

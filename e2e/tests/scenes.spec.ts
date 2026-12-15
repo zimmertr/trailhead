@@ -552,3 +552,27 @@ test('the West Ridge raven rolls on its own while it hangs', async ({ page }) =>
   await expect.poll(raven, { timeout: 5_000, intervals: [100], message: 'and rights itself' }).toBe('')
   expect(problems).toEqual([])
 })
+
+// Round 9, H1: his work history along the larch approach. A sign stands by the basin's trail for each place he
+// has worked, with a plaque of its name and, under it, the title and the years, and he passes them oldest first:
+// stepping along the walk, each plaque comes nearest the middle of the view in the order of the list.
+test('the larch basin has a sign for each place he has worked, passed oldest first', async ({ page }) => {
+  type Walk = { __api: { scrub: (p: number) => void, scene: () => string } }
+  const problems = await open(page, '/?route=stack&p=0.07')
+  await expect.poll(() => page.evaluate(() => (window as unknown as Walk).__api.scene()), { timeout: 15_000 }).toBe('larches')
+  const work = await page.evaluate(async () => ((await import(new URL('./words.js', location.href).href)) as { W: { WORK: { name: string, title: string, years: string }[] } }).W.WORK)
+  expect(work.length, 'the work history').toBeGreaterThan(1)
+  const best = new Map<string, [number, number]>(), subs = new Map<string, string>()
+  for (let k = 0; k <= 25; k++) {
+    const p = 0.06 + k * 0.004
+    await page.evaluate((q) => (window as unknown as Walk).__api.scrub(q), p)
+    await page.waitForTimeout(250)
+    const tags = await page.evaluate(() => [...document.querySelectorAll('#names .name')].filter((e) => e.querySelector('small')).map((e) => { const r = e.getBoundingClientRect(); return [e.querySelector('span')?.textContent ?? '', e.querySelector('small')?.textContent ?? '', Math.abs(r.x + r.width / 2 - innerWidth / 2)] as [string, string, number] }))
+    for (const [name, sub, off] of tags) { subs.set(name, sub); const b = best.get(name); if (!b || off < b[1]) best.set(name, [p, off]) }
+  }
+  expect([...best.keys()].sort(), 'a plaque for each place').toEqual(work.map((w) => w.name).sort())
+  for (const w of work) expect(subs.get(w.name), w.name).toBe(`${w.title}, ${w.years}`)
+  const order = [...best.entries()].sort((a, b) => a[1][0] - b[1][0]).map(([name]) => name)
+  expect(order, 'passed oldest first').toEqual(work.map((w) => w.name))
+  expect(problems).toEqual([])
+})

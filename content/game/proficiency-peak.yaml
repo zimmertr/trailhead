@@ -75,3 +75,19 @@ CARDS:
       - resume
       - linkedin
     go: Rappel
+
+# The work history (round 9, H1), oldest first: one sign each along the larch basin's trail, so the walk to the
+# West Ridge is his career. Each shows the place's name over a line with the title and the years. Drafts for TJ.
+WORK:
+  - name: Blue Medora
+    title: Engineering Operations Engineer
+    years: 2016 to 2017
+  - name: Movere
+    title: DevOps Engineer
+    years: 2017 to 2018
+  - name: BrainGu
+    title: Senior DevSecOps Engineer
+    years: 2018 to 2022
+  - name: Empower
+    title: Principal Platform Engineer
+    years: 2022 to now

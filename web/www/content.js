@@ -5,7 +5,7 @@ import { W } from './words.js';
 
 const fill = (t, v) => t.replace(/\{(\w+)\}/g, (_, k) => String(v[k]));
 
-export const { LINKS, INTRO, DESTINATIONS, CARDS, PROJECTS, LABELS, ENDS, REGISTER, FINDS, HELP, CONSOLE, DEST_NAMES, SIGNS, NAMES, TRACK_NAMES, SET_NAMES } = W;
+export const { LINKS, INTRO, DESTINATIONS, CARDS, WORK, PROJECTS, LABELS, ENDS, REGISTER, FINDS, HELP, CONSOLE, DEST_NAMES, SIGNS, NAMES, TRACK_NAMES, SET_NAMES } = W;
 // Base camp lists the summits in the order content/game/sideproject-spires.yaml gives them.
 export const SPIRE_ORDER = Object.keys(PROJECTS);
 
