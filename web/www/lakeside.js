@@ -12,6 +12,7 @@ import { NAMES } from './content.js';
 import { drawLens, startLens } from './events.js';
 import { paintMonolith, moraineLakes, faceSnow, MW as PMW, MH as PMH, TOPY as PTOPY } from './monolith.js';
 import { rain, rings, veil, mist, shadow, alpenglow } from './weather.js';
+import { BOW } from './life.js';
 
 // Round 5 (T30): the lake on the map is about 1.6 times as wide, so the shore he runs along is longer
 // than round 4's (624 over 8 s), at the same pace.
@@ -502,6 +503,16 @@ function buildLakeside() {
       drawStrip(scr, farS, farX, hor);
       if (cs !== null) shadow(scr, cs, hor - 22, hor + 1);
       veil(scr, 0.45 * fogK, 0, hor + 1);
+      // A rainbow as the weather lifts (round 9, G8): as the drizzle ends and the marine layer thins with the sun
+      // out, a faint bow stands over the far shore beside the mountain for a few seconds, in the map's rainbow's
+      // colours and dither (BOW in life.js). It comes at the map's moment on the weather's clock (the rain stops
+      // at 74), but shorter, and by Day only, as the map's does. Its dither is fixed to the bow, so it does not crawl.
+      const bow = sky ? smooth(66, 70, sky.s) * smooth(82, 76, sky.s) * smooth(0.5, 0.3, env.mix) : 0;
+      if (bow > 0.02) { const cx = 600 - Math.round(peakX) + Math.round(VW * 0.3), cy = hor + 2, r = clamp(hor - 36, 50, VW * 0.4), BW = BOW.length * 2;
+        if (bow > 0.6) saw('rainbow');
+        for (let y = Math.max(0, Math.round(cy - r - BW)); y <= cy; y++) for (let x = Math.max(0, Math.round(cx - r - BW)); x <= Math.min(VW - 1, cx + r + BW); x++) {
+          const d = Math.hypot(x - cx, y - cy) - r; if (d < 0 || d >= BW) continue;
+          if (bayer(x - cx + 1024, y) < bow * 0.32 * smooth(0.05, 0.45, (cy - y) / r)) scr.set(x, y, BOW[BOW.length - 1 - (d >> 1)]); } }
 
       // The lake, with the far shore and Monolith upside down in it.
       const sw = at && (at.k === 'swim' || (at.k === 'wade' && at.depth >= 1)) ? [at.x, base + at.y] : null;

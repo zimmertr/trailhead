@@ -576,3 +576,27 @@ test('the larch basin has a sign for each place he has worked, passed oldest fir
   expect(order, 'passed oldest first').toEqual(work.map((w) => w.name))
   expect(problems).toEqual([])
 })
+
+// Round 9, G8: as the drizzle ends with the sun out, a faint rainbow stands over the lakeside's far shore for a
+// few seconds, in the map's rainbow's colours. A few of those colours are in the view at any time (his kit, the
+// flowers), so the upper half is counted as the deck rolls in and again as the drizzle ends. rain= moves the
+// weather's clock on: 20 opens the page as the deck rolls in, 75 as the drizzle ends.
+test('a faint rainbow stands over the far shore by the lake as the drizzle ends', async ({ page }) => {
+  const bow = async (rain: number) => {
+    const problems = await open(page, `/?route=lake&p=0.85&rain=${rain}`)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe('lakeside')
+    const rgb = await page.evaluate(async () => {
+      const core = (await import(new URL('./core.js', location.href).href)) as { DAY: number[][] }
+      const life = (await import(new URL('./life.js', location.href).href)) as { BOW: number[] }
+      return life.BOW.map((c) => core.DAY[c]!)
+    })
+    return { problems, n: () => count(page, rgb, [0, 0, 1, 0.5]) }
+  }
+  const early = await bow(20)
+  await page.waitForTimeout(2000)
+  const before = await early.n()
+  expect(early.problems).toEqual([])
+  const lifting = await bow(75)
+  await expect.poll(lifting.n, { timeout: 10_000, message: "the bow's colours over the far shore" }).toBeGreaterThan(before + 60)
+  expect(lifting.problems).toEqual([])
+})
