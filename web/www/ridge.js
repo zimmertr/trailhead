@@ -1290,6 +1290,12 @@ function buildRidge() {
   const packs = [makePack(R.teal), makePack(R.red), makePack([R.mustard[0], R.mustard[1], R.mustard[2]])], dropAt = SCRIPT.dropAt;
   const ropePts = [];
   let camX = 0, camH = 0, seaSnap = null, seaTops = null;
+  // Round 9, F6: on a phone held upright the one climbing can be a whole pitch from TJ at his stance, and the
+  // camera that holds on the climber left TJ off the edge. The camera moves just far enough to keep him KEEP
+  // pixels in, and where he and the rope's ends cannot all fit (askW, the width they need), the scene asks for
+  // smaller pixels (askS) until they do, and lets them go once the pitch is done.
+  const KEEP = 12;
+  let askW = 0, askS = 0;
   // While a card is open at a belay (H17), the ridge plays on behind it at its own pace, the followers
   // climbing up, until everyone is at the anchor: ahead is how far it has got. When the visitor carries
   // on, the timeline jumps by that much (skip), so nothing is watched twice.
@@ -1365,7 +1371,16 @@ function buildRidge() {
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
-    enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; },
+    enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; askW = 0; askS = 0; },
+    // The pixel size this view asks for (F6, above): the largest whole size at which everyone on a live rope
+    // fits across the window, kept until they fit at the usual size with room to spare, so it does not
+    // flick back and forth while a climber moves about near the limit.
+    scale(scr) {
+      const wd = scr.VW * scr.S, fit = Math.max(1, Math.floor(wd / Math.max(1, askW)));
+      if (fit < scr.S0) askS = askS ? Math.min(askS, fit) : fit;
+      else if (askS && askW < 0.85 * wd / scr.S0) askS = 0;
+      return askS || scr.S0;
+    },
     focus: () => focus,
     animals: zoo.animals,
     pick(sx, sy) {
@@ -1390,6 +1405,10 @@ function buildRidge() {
       const live = S.ropes.filter(r => !r.idle && !r.trail);
       const ends = live.length ? live.map(r => held(r) ? mid(posAt(S[r.a].d), posAt(S[r.b].d)) : posAt(S[r.b].d)) : [posAt(S.tj.d)], at = { x: ends.reduce((a, p) => a + p.x, 0) / ends.length, h: ends.reduce((a, p) => a + p.h, 0) / ends.length };
       const dv = tau - SCRIPT.descT;
+      if (dv < 0) {
+        const tjX = posAt(S.tj.d).x, xs = live.flatMap(r => [posAt(S[r.a].d).x, posAt(S[r.b].d).x]).concat(tjX), lean = scr.narrow ? 0.5 : 0.45;
+        askW = Math.max(...xs) - Math.min(...xs) + 2 * KEEP;        at.x = clamp(at.x, tjX + lean * VW - VW + KEEP, tjX + lean * VW - KEEP);
+      } else askW = 0;
       if (dv >= 0) { at.x = LIPX + 6; at.h = CAMD; }
       if (dv >= DESC.under) { at.x = LX + 24 + 70 * smooth(UNDER.walk + 1.4, UNDER.walk + 6, dv - DESC.under); at.h = LH + 45; }
       camX += (at.x - camX) * k; camH += (at.h - camH) * k;
@@ -1725,4 +1744,4 @@ function rope(scr, pts, two, run = 0) {
   for (let i = 0; i < px.length; i += 2) scr.set(px[i], px[i + 1], (((i >> 1) + run) % 5 + 5) % 5 ? (two ? R.blaze[1] : R.teal[2]) : R.white[1]);
 }
 
-export const makeRidge = () => shell(META, buildRidge, ['enter', 'focus', 'pick', 'act', 'draw', 'trigger', 'skip']);
+export const makeRidge = () => shell(META, buildRidge, ['enter', 'focus', 'pick', 'act', 'draw', 'trigger', 'skip', 'scale']);

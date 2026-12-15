@@ -440,7 +440,13 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
         const dpr = window.devicePixelRatio || 1, at = zAt || [innerWidth / 2, innerHeight / 2], w = world.at(at[0] * dpr / scr.S, at[1] * dpr / scr.S);
         scr.setScale(zC); if (!tr && zSet && zUser) env.anchor = { wx: w.x, wy: w.y, sx: at[0] * dpr / zC, sy: at[1] * dpr / zC };
       }
-    } else if (scr.S !== scr.S0) scr.setScale(scr.S0);
+    } else {
+      // A side scene may ask for smaller pixels for a while (the West Ridge, so TJ and the climber both fit on a
+      // phone, round 9, F6). The size glides there and back as the map's zoom does. Every other scene, and one
+      // coming off a zoomed map, snaps to its size at once, as it always has: what it makes ahead is made for it.
+      const asks = drawn.scene.scale, want = (asks && drawn.scene.scale(scr)) || scr.S0;
+      if (scr.S !== want) scr.setScale(!asks || calm.matches || scr.S > scr.S0 || Math.abs(want - scr.S) < 0.01 ? want : scr.S + (want - scr.S) * (1 - Math.exp(-dt * 4)));
+    }
     // Where the mouse rests, in the view's pixels at the size this frame is drawn at: a zoom or the hand-off
     // changes that size under a mouse that has not moved, and the outline and the destination's lift ask
     // every frame what is under it.

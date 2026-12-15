@@ -243,7 +243,10 @@ test('with reduced motion the water steps a few times a second, and flows withou
     const page = await browser.newPage({ reducedMotion, viewport: { width: 1280, height: 720 } })
     const problems = await open(page, '/?arrive=0&homes=0&debug=-animals,-clouds,-mist')
     await page.evaluate(() => (window.__api as unknown as { setClock: (c: { mode: string }) => void }).setClock({ mode: 'day' }))
-    await page.waitForTimeout(1500)
+    // The light takes about two seconds to fade to Day from wherever the clock opened (dusk, at some hours),
+    // and every frame of the fade recolours the water, so the count waits for it to finish.
+    await expect.poll(() => page.evaluate(() => (window.__api as unknown as { clock: () => { mix: number } }).clock().mix), { timeout: 10_000 }).toBe(0)
+    await page.waitForTimeout(500)
     // What the page said before the test reads the canvas frame after frame, which Chromium warns about.
     expect(problems).toEqual([])
     const { steps, frames } = await waterSteps(page)

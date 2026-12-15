@@ -207,3 +207,35 @@ for (const [width, height, scale, small] of [[844, 390, 1, true], [844, 390, 3, 
     await page.close()
   })
 }
+
+// Round 9, F6: on the West Ridge the camera holds on whoever is on the live end of the rope, and on a phone held
+// upright that left TJ, at his stance a pitch away, off the left edge for seconds at a time (by over a hundred
+// pixels at the widest). Walked through the climb at two phones, he is always in the picture, and on the
+// narrower view (a phone's own three device pixels a pixel) the pixels get smaller where the two cannot both fit,
+// and back to their usual size once they can.
+for (const scale of [1, 3]) {
+  test(`on a phone held upright, ${scale} device pixels a pixel, TJ stays in the picture all the way up the West Ridge`, async ({ browser }) => {
+    test.setTimeout(120_000)
+    const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: scale })
+    const problems = await open(page, '/?arrive=0')
+    await page.evaluate(async () => { await (window as unknown as Phone).__api.setRoute('stack') })
+    type At = { scene: string; fx: number; fy: number; VW: number; VH: number; S: number }
+    const off: string[] = [], sizes = new Set<number>()
+    let seen = 0, usual = 0
+    for (let p = 0.26; p <= 0.56; p += 0.004) {
+      await page.evaluate(async (q) => { await (window as unknown as Phone).__api.scrub(q) }, p)
+      await page.waitForTimeout(150)
+      const i = await info(page) as unknown as At
+      if (i.scene !== 'wall') continue
+      seen++; sizes.add(i.S); usual ||= i.S
+      if (i.fx < 5 || i.fx > i.VW - 5 || i.fy < 0 || i.fy > i.VH - 14) off.push(`at ${p.toFixed(3)} of the route he is at ${i.fx}, ${i.fy} in a view ${i.VW} by ${i.VH}`)
+    }
+    expect(seen, 'frames on the West Ridge').toBeGreaterThan(40)
+    expect(off).toEqual([])
+    if (scale === 3) expect([...sizes].sort(), 'pixel sizes').toEqual([usual - 1, usual])
+    await page.evaluate(async () => { await (window as unknown as Phone).__api.scrub(0.27) })
+    await expect.poll(async () => (await info(page) as unknown as At).S).toBe(usual)
+    expect(problems).toEqual([])
+    await page.close()
+  })
+}
