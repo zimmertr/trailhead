@@ -328,3 +328,20 @@ test('each key on the Keys sheet does what it says', async ({ page }) => {
   }
   expect(problems).toEqual([])
 })
+
+// Round 9, F4: a screen reader can jump to the world. The canvas is a landmark of its own, a region named for the
+// world with the picture described inside it, so it never makes a second main beside the page of text, which is
+// the page's one main. Axe's landmark rules pass on the map and on the page of text.
+test('the world is a landmark a screen reader can jump to, and the page of text stays the one main', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const world = page.getByRole('region', { name: 'The world' })
+  await expect(world).toHaveCount(1)
+  await expect(world).toContainText('mountain world')
+  const rules = ['landmark-unique', 'landmark-no-duplicate-main', 'landmark-main-is-top-level', 'aria-allowed-role']
+  expect(found(await new AxeBuilder({ page }).withRules(rules).analyze())).toEqual([])
+  await page.locator('#b-page').click()
+  await expect(page.locator('#plain')).toBeVisible()
+  await expect(page.getByRole('main')).toHaveCount(1)
+  expect(found(await new AxeBuilder({ page }).withRules(rules).analyze())).toEqual([])
+  expect(problems).toEqual([])
+})

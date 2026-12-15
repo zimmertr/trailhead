@@ -12,8 +12,10 @@ test("the link preview names a picture of 1200 by 630 that is served, and the pa
   expect(meta(html, 'og:title')).toBe('TJ Zimmerman')
   expect(meta(html, 'og:description')).toBe(description)
   expect(meta(html, 'twitter:card')).toBe('summary_large_image')
-  // The picture's description is the canvas's, since the picture is the opening view.
-  const alt = /<canvas id="c" aria-label="([^"]+)"/.exec(html)?.[1]
+  // The picture's description is the canvas's, since the picture is the opening view: the text inside the canvas,
+  // which is the world's landmark (round 9, F4).
+  const alt = /<canvas id="c"[^>]*><p>([^<]+)<\/p><\/canvas>/.exec(html)?.[1]
+  expect(alt).toMatch(/mountain world/)
   expect(meta(html, 'og:image:alt')).toBe(alt)
   expect(meta(html, 'twitter:image:alt')).toBe(alt)
   // A crawler wants absolute addresses. The image's are the site's own (SITE_URL), so the path is fetched here.

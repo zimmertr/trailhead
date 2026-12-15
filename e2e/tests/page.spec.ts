@@ -153,7 +153,7 @@ test('F hides the panels and saves the view as a picture, and F or Escape brings
   expect(await photoOn(page)).toBe(true)
   for (const panel of ['#top', '#bar', '#fork']) await expect(page.locator(panel), `${panel} is hidden`).toBeHidden()
   await expect(page.locator('#c')).toBeVisible()
-  await expect(page.locator('#c')).toHaveAttribute('aria-label', /mountain world/)
+  await expect(page.locator('#c')).toContainText('mountain world')
   await page.evaluate(() => { const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b: Blob) => { (window as unknown as Kept).kept = b; return make(b) } })
   isTheWindow(await shoot(page), 'the opening map')
   await page.keyboard.press('KeyF')
