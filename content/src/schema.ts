@@ -53,6 +53,8 @@ export const gameWords = z.strictObject({
   REGISTER: z.array(z.strictObject({ name: text, date: day, note: text })),
   FINDS: z.record(z.string(), z.tuple([text, text])),
   CARDS: z.record(z.string(), card),
+  // The work history, oldest first: a sign each along the larch approach (round 9, H1).
+  WORK: z.array(z.strictObject({ name: text, title: text, years: text })).min(1),
   PROJECTS: z.record(z.string(), project),
   LABELS: table,
   ENDS: table,

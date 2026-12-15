@@ -2,7 +2,7 @@
 // line of the board sends the view, the walk on the register's map, the towers named from afar, and the
 // junction's plank lit by the look round.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, unfonted } from './support.ts'
+import { open, info, unfonted, atRest } from './support.ts'
 
 type Lit = { __lit: () => { key: string; lit: number; drawn: boolean; lifted: number[]; signs: [number, number][]; lookout: [number, number] | null; pool: [number, number] | null } }
 type Herd = { __crit: { items: { x: number; y: number; walker?: boolean; gone?: boolean }[] } }
@@ -60,7 +60,7 @@ test('the pointer on the tide pool at low water lights a ring round it', async (
   await expect.poll(async () => (await lit(page)).pool, { timeout: 40_000 }).not.toBeNull()
   // The clock held at low water, and the view come to rest on the pool.
   await speed(page, 0)
-  await page.waitForTimeout(2500)
+  await atRest(page)
   const k = await scale(page), pool = (await lit(page)).pool as [number, number]
   await page.mouse.move(pool[0] * k, pool[1] * k)
   await expect.poll(async () => { const l = await lit(page); return l.key === 'pool' && l.lit > 0.9 }, { timeout: 10_000 }).toBe(true)
@@ -196,6 +196,59 @@ for (const calm of [false, true]) {
   })
 }
 
+// Round 9, C4: the whale, the orcas and the osprey are drawn each frame rather than kept as animals of the map, so a
+// tap on their lines sent the view and rang nothing, or the whale where the orcas' line sent it to the whale's water.
+// Each is started from the debug panel's clock and its line tapped again whenever the last ring gave up (the pod may
+// still be coming onto the map, the osprey flying in), until a click in the ring's middle finds that animal.
+type Ring = { trigger: (id: string) => boolean; showPlace: (keys: string[]) => boolean }
+type At = { __sent: () => { state: string; at: [number, number] | null } }
+for (const [key, event, act] of [['whale', 'blow', /^whale$/], ['orca', 'orcas', /^orca:/], ['osprey', 'osprey', /^air:osprey$/]] as const) {
+  test(`a line of the board rings the ${key} too`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const problems = await open(page, '/?arrive=0')
+    await page.locator('#fork-x').click()
+    await expect.poll(() => page.evaluate((e) => (window.__api as unknown as Ring).trigger(e), event), { timeout: 5_000 }).toBe(true)
+    await expect.poll(async () => {
+      const s = await page.evaluate(() => (window as unknown as At).__sent())
+      if (s.state === 'none') await page.evaluate((k) => (window.__api as unknown as Ring).showPlace([k]), key)
+      if (s.state !== 'ringing' || !s.at) return null
+      const k = await scale(page)
+      return pickAt(page, s.at[0] * k, s.at[1] * k)
+    }, { timeout: 60_000, intervals: [250] }).toMatch(act)
+    expect(problems).toEqual([])
+  })
+}
+
+// Round 9, C3: the trail map's sheet shows the trails walked this visit too, drawn as the register's map draws them.
+// Its picture is counted for the Spires trail's own colour, held at Day so the colour is exact, before and after
+// that trail is walked (the map has pink flowers of its own, so the count goes up rather than from nothing).
+test('the trail map shows the trail walked this visit', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Walk = Pages & { setClock: (c: { mode: string }) => void }
+  const problems = await open(page, '/?arrive=0')
+  await page.evaluate(() => (window.__api as unknown as Walk).setClock({ mode: 'day' }))
+  const pinks = async () => {
+    await page.locator('#b-map').click()
+    await expect(page.locator('#sheet .mapbox canvas')).toBeVisible()
+    const n = await page.evaluate(async () => {
+      const { DAY, R } = (await import(new URL('./core.js', location.href).href)) as { DAY: number[][]; R: Record<string, number[]> }
+      const [r, g, b] = DAY[R.pink?.[1] ?? 0] as number[], c = document.querySelector('#sheet .mapbox canvas') as HTMLCanvasElement
+      const d = (c.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, c.width, c.height).data
+      let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === r && d[i + 1] === g && d[i + 2] === b) n++
+      return n
+    })
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#sheet')).toBeHidden()
+    return n
+  }
+  const before = await pinks()
+  await page.evaluate(() => { const a = window.__api as unknown as Pages; return a.setRoute('spires').then(() => { a.scrub(0.995); a.start() }) })
+  await expect.poll(() => page.evaluate(() => (window.__api as unknown as Pages).walked()), { timeout: 30_000 }).toEqual(['spires'])
+  const after = await pinks()
+  expect(after - before, `the Spires trail on the trail map (${before} pixels of its colour before, ${after} after)`).toBeGreaterThan(300)
+  expect(problems).toEqual([])
+})
+
 // Round 8, L20: the map on the register's back wall fills in each trail walked this visit, with a dot where the
 // last one took him. It is kept in memory only, so a second visit in the same browser starts with none.
 type Pages = { pages: () => { kiosk?: boolean; map?: { x: number; y: number; w: number; h: number } } | null; walked: () => string[]; setRoute: (r: string) => Promise<void>; scrub: (f: number) => void; start: () => void }
@@ -288,3 +341,37 @@ test('the look round lights the plank of the place it rests on, and moves no foc
   await expect(page.locator('#signs .plank.on')).toHaveCount(0)
   expect(problems).toEqual([])
 })
+
+// Round 9, B2: the name tag is placed from what is under the mouse every frame, as the outline is. A zoom about the
+// pointer keeps the lookout under it while the spot its name hangs from moves, and the tag goes with it. It used to
+// stay where it was put until the mouse moved.
+test('the name tag stays on its thing through a zoom', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  await atRest(page)
+  // The view brought round to the lookout, wherever it stands from the opening view.
+  const far = (await lit(page)).lookout as [number, number], { VW, VH } = (await info(page)) as unknown as { VW: number; VH: number }
+  await page.evaluate(([dx, dy]) => (window.__api as unknown as Api).look(dx as number, dy as number), [far[0] - VW / 2, far[1] - VH / 2])
+  await atRest(page)
+  const k0 = await scale(page), [lx, ly] = (await lit(page)).lookout as [number, number]
+  expect(lx > 30 && lx < VW - 30 && ly > 50 && ly < VH - 70, `the lookout in view at ${lx}, ${ly}`).toBe(true)
+  await page.mouse.move(lx * k0, (ly + 8) * k0)
+  const tip = page.locator('#tip')
+  await expect(tip).toBeVisible()
+  const label = await tip.textContent()
+  // The tag hangs from the spot pick gives for the lookout's name, 17 pixels above the point __lit reports for it.
+  const foot = async () => { const b = await tip.boundingBox(); return b ? b.y + b.height : NaN }
+  const before = await foot()
+  await page.mouse.wheel(0, -240)
+  await atRest(page)
+  const k1 = await scale(page)
+  expect(k1, 'zoomed in').toBeGreaterThan(k0 * 1.1)
+  await expect(tip).toBeVisible()
+  await expect(tip).toHaveText(label as string)
+  const ny = (((await lit(page)).lookout as [number, number])[1] - 17) * k1 - 4, after = await foot()
+  expect(Math.abs(after - before), 'the tag moved with the zoom').toBeGreaterThan(4)
+  expect(Math.abs(after - ny), 'the tag on the lookout\'s name').toBeLessThan(6)
+  expect(problems).toEqual([])
+})
+

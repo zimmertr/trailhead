@@ -1148,6 +1148,7 @@ let MONO_OY = 0;
 // the lake's stream first shows on the land; its column and its foot are read from the land.
 {
   const paint = (x, y, c) => { if (x >= 0 && y >= 0 && x < NW && y < SH) { g[px(x, y)] = c; painted[px(x, y)] = 1; } };
+  const ICY = new Set(['glac', 'snow', 'serac', 'ice', 'white']);
   for (const t of TARNS) {
     // Larger since round 8 (C4, TJ): each fills the gap between its two cleavers.
     const e = t.end, hw = Math.round(clamp(e.room * 0.46, 18, 32)), rv = Math.max(5, Math.round(hw * 0.42)), xc = MONO_OX + e.mid;
@@ -1160,6 +1161,15 @@ let MONO_OY = 0;
       // middle, and pale shallows along the shore and round the ends.
       if (f < 1) for (let y = yTop; y <= yBot; y++) { const T = R.tarn, ty = (y - yTop) / Math.max(1, yBot - yTop), shore = Math.max(f * f, ty) + 0.08 * (bayer(x, y) - 0.5);
         paint(x, y, y === yTop ? T[1] : y === yTop + 1 && hash(x, 1, 954) < 0.5 ? T[2] : shore > 0.86 ? T[5] : shore > 0.74 ? (bayer(x, y) < 0.5 ? T[5] : T[4]) : ty < 0.34 + 0.12 * vnoise(x / 5, 4, 955) ? (vnoise(x / 4 + y * 0.5, y / 2, 956) > 0.58 ? R.glac[4] : T[4]) : hash(x >> 1, y, 957) < 0.08 ? T[4] : T[3]); }
+      // Round 9, G1, after a picture of a glacier ending in its lake: the ice stands out of the water as a low
+      // wall of pale blue ice under a white lip, lower toward the lake's ends, with deeper streaks down it two
+      // pixels wide and a darker foot, in the Spires' ice cliff's colours. The lake mirrors its blues under the
+      // dark line, fading out a few rows down.
+      if (f < 1) { const h = Math.round((4 + 2 * vnoise(x / 6, 5, 958)) * Math.sqrt(1 - f * f)), streak = hash(x >> 1, 0, 959) < 0.35, deep = hash(x, 2, 959) < 0.15; let k = 1;
+        for (; k <= h; k++) { const y = yTop - k; if (y < 0 || !ICY.has(RAMP_OF[g[px(x, y)]])) break;
+          paint(x, y, k === h ? R.white[1] : k === 1 ? R.serac[1] : deep ? R.serac[1] : streak ? R.serac[2] : R.serac[3]); }
+        if (k > 2) { const len = Math.min(yBot - yTop - 1, 2 + Math.round(3 * hash(x >> 1, 1, 960)));
+          for (let j = 2; j <= len; j++) if (bayer(x, yTop + j) < 1 - (j - 1) / len) paint(x, yTop + j, deep || streak ? R.glac[2] : R.glac[3]); } }
       // The rim: a low bank of moraine along the near shore and round the ends, pale on top, and a notch
       // at the middle where the stream leaves.
       if (Math.abs(dx) <= 1) { paint(x, yBot + 1, R.water[2]); continue; }
@@ -1748,20 +1758,27 @@ for (const list of [things, RANKTREES]) for (let k = list.length - 1; k >= 0; k-
 // walker on the shore would see: in each column the volcano, from its foot up, is turned upside down along
 // the far shore and squeezed to about three quarters of the lake, mixed toward deep water. Below it the
 // water is plain deep blue, the pale shallow rim is kept, and a few broken pale ripple lines cross it.
-if (!B) { const VI = MATS.indexOf('volc'), [lcu, , lru] = C.lakes[0], REFL = mixTable(R.water[1], 0.3, ['water', 'ice', 'glac', 'snow', 'sky', 'far', 'hill', 'conifer', 'grass', 'moss', 'rock', 'tarn', 'mist', 'gold']);
+// The mirror is kept for the alpenglow (round 9, E3), which the reflection takes from the mountain as it is lit, so it
+// is worked out on a baked map too: MIRROR holds pairs, a pixel of the lake's reflection and the pixel of Monolith it
+// shows, the ripple lines left out.
+const MIRROR = [];
+{ const VI = MATS.indexOf('volc'), [lcu, , lru] = C.lakes[0], REFL = mixTable(R.water[1], 0.3, ['water', 'ice', 'glac', 'snow', 'sky', 'far', 'hill', 'conifer', 'grass', 'moss', 'rock', 'tarn', 'mist', 'gold']);
   const open = (x, y) => { const v = zb[px(x, y)]; return v < VD && lakeAt(x, v) === 'lake' && isle(x, v) >= 1 && !water[at(x, Math.round(v))]; };
   const span = x => { let top = -1, bot = -1; for (let y = 0; y < SH; y++) if (open(x, y)) { if (top < 0) top = y; bot = y; } let foot = -1, peak = -1; if (top >= 0) for (let y = top - 1; y >= 0; y--) if (mb[px(x, y)] === VI) { if (foot < 0) foot = y; peak = y; } return { top, bot, foot, peak }; };
   const mid = span(lcu), squeeze = mid.foot > 0 ? (mid.foot - mid.peak) / Math.max(4, 0.75 * (mid.bot - mid.top)) : 1;
   for (let x = Math.max(0, lcu - lru - 6); x <= Math.min(NW - 1, lcu + lru + 6); x++) {
     const { top, bot, foot } = span(x); if (top < 0) continue;
     const reach = top + (bot - top) * (0.78 + 0.14 * (vnoise(x / 7, 0, 1404) - 0.5));
-    for (let y = top; y <= Math.min(bot, reach); y++) { const i = px(x, y); if (!open(x, y) || lakeIn(x, Math.round(zb[i])) < 0.1 || RAMP_OF[g[i]] !== 'water') continue;
+    // On a baked map the water is painted already, so the colour check is the unbaked map's alone.
+    for (let y = top; y <= Math.min(bot, reach); y++) { const i = px(x, y); if (!open(x, y) || lakeIn(x, Math.round(zb[i])) < 0.1 || (!B && RAMP_OF[g[i]] !== 'water')) continue;
       const sy = foot < 0 ? -1 : Math.round(foot - (y - top) * squeeze), c = sy >= 0 && mb[px(x, sy)] === VI ? g[px(x, sy)] : 0;
       if (!c) continue;
       // At this size only the snow and the rock read: the glaciers pale, the cleavers dark, the rest water.
       const k = RAMP_OF[c], snowy = k === 'snow' || k === 'glac' || k === 'ice' || k === 'white' || k === 'serac', rocky = k === 'rock' || k === 'gold' || k === 'granite' || k === 'basalt';
       if (!snowy && !rocky) continue;
-      g[i] = (y + Math.floor(6 * hash(x >> 3, 0, 1401))) % 6 === 0 && hash(x >> 1, y, 1402) < 0.55 ? R.water[3] : snowy ? REFL[c] : R.water[0];
+      const ripple = (y + Math.floor(6 * hash(x >> 3, 0, 1401))) % 6 === 0 && hash(x >> 1, y, 1402) < 0.55;
+      if (!ripple) MIRROR.push(i, px(x, sy));
+      if (!B) g[i] = ripple ? R.water[3] : snowy ? REFL[c] : R.water[0];
     } } }
 things.sort((a, b) => b.v - a.v);
 const live = [], HAZE = [0.1, 0.18, 0.27, 0.36].map(veilTable);
@@ -1827,7 +1844,7 @@ const toY = (u, v) => Math.round(SY - v - hAt(u, v));
 // Each river's line on the picture (round 8, L6), for the flecks that run down it: its points from the source down,
 // as [x, y, half width], three pixels or more apart. They come from the routing above, which a bake skips, so the bake keeps them.
 const RIVERS = B ? B.rivers || [] : routes.map(r => { const out = []; for (const [u, v, w] of r.pts || []) { const x = Math.round(u), y = toY(u, v), l = out[out.length - 1]; if (!l || Math.hypot(x - l[0], y - l[1]) >= 3) out.push([x, y, Math.round(w * 10) / 10]); } return out; }).filter(p => p.length > 1);
-return { bog: BOG, rivers: RIVERS, mesa, eastAmt, g, depth: zb, mat: mb, bare, fogField, mouthFog, jams: JAMS, plants: STREAMSIDE, stacks: STACKS, dest, destBox, DEST, hg, mg, painted, falls: FALLS, glFall: GL.fall, monoCover: MONO_COVER, trackUp: TRACK_UP, MATS, hAt, toY, things: live, C, lookout: LOOK, hills, hillUp, hillList, forestEdge, volc: VOLC, spires: SP, peak: PF, routes, water, trail, coast, forestAmt, fogAmt, dryAmt, sageAmt, palAmt, talusAt, snowPatch, parkAmt, flowerAmt, larchAmt, burnAmt, lakeAt, slope, matAt: (u, v) => MATS[mg[at(clamp(Math.round(u), 0, NW - 1), clamp(Math.round(v), 0, VD - 1))]] };
+return { bog: BOG, rivers: RIVERS, mirror: Int32Array.from(MIRROR), mesa, eastAmt, g, depth: zb, mat: mb, bare, fogField, mouthFog, jams: JAMS, plants: STREAMSIDE, stacks: STACKS, dest, destBox, DEST, hg, mg, painted, falls: FALLS, glFall: GL.fall, monoCover: MONO_COVER, trackUp: TRACK_UP, MATS, hAt, toY, things: live, C, lookout: LOOK, hills, hillUp, hillList, forestEdge, volc: VOLC, spires: SP, peak: PF, routes, water, trail, coast, forestAmt, fogAmt, dryAmt, sageAmt, palAmt, talusAt, snowPatch, parkAmt, flowerAmt, larchAmt, burnAmt, lakeAt, slope, matAt: (u, v) => MATS[mg[at(clamp(Math.round(u), 0, NW - 1), clamp(Math.round(v), 0, VD - 1))]] };
 }
 
 // ---- for the scene --------------------------------------------------------------------------------
@@ -1871,7 +1888,15 @@ async function readBake() {
     if (w !== NW || h !== BAKE_ROWS || sig !== want) { BAKE.note = 'made from other source: ground.png ' + sig + ' ' + w + 'x' + h + ', this page ' + want + ' ' + NW + 'x' + BAKE_ROWS; if (location.hostname === 'localhost') console.warn('ground.png no longer matches the map: run ./bake.sh'); return null; }
     const px = new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
     if (px.length !== (w + 1) * h) { BAKE.note = 'ground.png is cut short'; return null; }
-    // One plane after another, each as wide as the map; every row starts with a 0 (stored as it is).
+    // Each row's first byte says how the bake stored it (bake.mjs, round 9, F7): 0 as it is, 1 as the difference from
+    // the pixel to its left, 2 as the difference from the pixel above. Undone here, in place; the bytes wrap, as PNG's do.
+    for (let y = 0, W = w + 1; y < h; y++) {
+      const o = y * W + 1, f = px[o - 1];
+      if (f === 1) for (let x = 1; x < w; x++) px[o + x] += px[o + x - 1];
+      else if (f === 2 && y) for (let x = 0; x < w; x++) px[o + x] += px[o - W + x];
+      else if (f > 2) { BAKE.note = 'ground.png has a row stored in a way this page cannot read'; return null; }
+    }
+    // One plane after another, each as wide as the map, under the byte that starts each row.
     let y0 = 0; const plane = rows => { const a = new Uint8Array(NW * rows); for (let y = 0; y < rows; y++) a.set(px.subarray((y0 + y) * (w + 1) + 1, (y0 + y + 1) * (w + 1)), y * NW); y0 += rows; return a; };
     const g = plane(SH), zh = plane(SH), zl = plane(SH), mb = plane(SH), painted = plane(SH), hh = plane(VD), hl = plane(VD), mg = plane(VD), water = plane(VD), bare = plane(SH), dest = plane(SH), fog = plane(SH), hillLight = plane(SH), deck = plane(SH), monoSnow = plane(SH), monoQ = plane(SH), mist = plane(SH);
     const zb = new Float32Array(NW * SH), hg = new Float32Array(NW * VD);

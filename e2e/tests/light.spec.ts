@@ -115,7 +115,8 @@ const toBog = (page: import('@playwright/test').Page) => page.evaluate(async (at
   ;(window.__api as unknown as { look: (x: number, y: number) => void }).look(u - i.o.x - i.VW / 2, LAND.toY(u, v) - i.o.y - i.VH / 2)
 }, '/land.js')
 test('at Dusk mist lies over the bog, and not by Day or with the Mist layer off', async ({ page }) => {
-  const problems = await open(page, '/?dusk=1&arrive=0')
+  // The slow-phone switch would drop the bog's mist on a slow runner (round 9, G9), so it is held off.
+  const problems = await open(page, '/?dusk=1&arrive=0&lite=0')
   await toBog(page)
   await expect.poll(async () => (await light(page)).bog, { timeout: 10_000 }).toBeGreaterThan(500)
   await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ mode: 'day' }))
@@ -168,6 +169,19 @@ test('the bake is read with a text chunk longer than an engine takes as argument
   expect(problems).toEqual([])
 })
 
+// Round 9, F7: the bake stores each band of rows as it is or as differences from the pixel to its left or above,
+// whichever packs smallest, so ground.png, the largest thing the first view waits for, is a quarter lighter
+// (1.63 MB in v0.8.3). The page undoes them as it reads, and the map is drawn from the bake.
+test('the baked ground is under 1.3 MB, and the map is drawn from it', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const size = await page.evaluate(async () => (await (await fetch('ground.png')).arrayBuffer()).byteLength)
+  expect(size).toBeLessThan(1_300_000)
+  const i = await info(page)
+  expect(i?.bakeNote).toBe('')
+  expect(i?.baked).toBe(true)
+  expect(problems).toEqual([])
+})
+
 // L7: the dust devil spins up only at midday, and its start button is greyed at any other hour, as the
 // debug panel greys every button whose event cannot happen now. At midday it starts and is seen.
 test('the dust devil comes only at midday, and is seen when started then', async ({ page }) => {
@@ -203,4 +217,57 @@ test('a dust devil started late in midday plays out whole after midday ends', as
   await expect.poll(async () => { const s = await devil(); if (s > 0) last = s; return s }, { timeout: 20_000, intervals: [100] }).toBe(-1)
   expect(last).toBeGreaterThan(10)
   expect(problems).toEqual([])
+})
+
+// Round 9, D5: a visit starts in the afternoon (the clock's evening), and one dust devil is let through in its first
+// minute, so a first visit sees one before the sun goes down. The start button still keeps to midday.
+test('one dust devil comes in the first minute of a visit\'s afternoon', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?arrive=0')
+  expect((await clockNow(page)).hour).toBe('evening')
+  expect(await page.evaluate(() => (window as unknown as { __api: { can: (n: string) => boolean } }).__api.can('devil'))).toBe(false)
+  const devil = () => page.evaluate(() => (window as unknown as { __events: { devil: number } }).__events.devil)
+  await expect.poll(devil, { timeout: 70_000, intervals: [250] }).toBeGreaterThan(0)
+  expect((await clockNow(page)).hour).toBe('evening')
+  expect(problems).toEqual([])
+})
+
+// Round 9, F3: with reduced motion the water steps four times a second instead of flowing. Over two seconds of
+// frames, count the frames in which more than 60 pixels of water (the water's and the sea's colours; white is
+// the flowers' too) changed from the frame before: a handful with reduced motion, nearly every frame without. The animals,
+// clouds and mist are switched off, so what moves is the water and the plants.
+const waterSteps = (page: import('@playwright/test').Page) => page.evaluate(async () => {
+  const { DAY, R } = (await import(new URL('./core.js', location.href).href)) as { DAY: number[][]; R: Record<string, number[]> }
+  const water = new Set([...(R.water ?? []), ...(R.sea ?? [])].map((k) => (DAY[k] ?? []).join()))
+  const c = document.getElementById('c') as HTMLCanvasElement, g = c.getContext('2d') as CanvasRenderingContext2D
+  let prev: Uint8ClampedArray | null = null, steps = 0, frames = 0
+  const t0 = performance.now()
+  while (performance.now() - t0 < 2000) {
+    await new Promise((r) => requestAnimationFrame(r))
+    const d = g.getImageData(0, 0, c.width, c.height).data
+    if (prev) { let n = 0; for (let i = 0; i < d.length; i += 4) if ((d[i] !== prev[i] || d[i + 1] !== prev[i + 1] || d[i + 2] !== prev[i + 2]) && (water.has(`${d[i]},${d[i + 1]},${d[i + 2]}`) || water.has(`${prev[i]},${prev[i + 1]},${prev[i + 2]}`))) n++
+      frames++; if (n > 60) steps++ }
+    prev = d
+  }
+  return { steps, frames }
+})
+test('with reduced motion the water steps a few times a second, and flows without it', async ({ browser }) => {
+  test.setTimeout(120_000)
+  for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+    const page = await browser.newPage({ reducedMotion, viewport: { width: 1280, height: 720 } })
+    const problems = await open(page, '/?arrive=0&homes=0&debug=-animals,-clouds,-mist')
+    await page.evaluate(() => (window.__api as unknown as { setClock: (c: { mode: string }) => void }).setClock({ mode: 'day' }))
+    // The light takes about two seconds to fade to Day from wherever the clock opened (dusk, at some hours),
+    // and every frame of the fade recolours the water, so the count waits for it to finish.
+    await expect.poll(() => page.evaluate(() => (window.__api as unknown as { clock: () => { mix: number } }).clock().mix), { timeout: 10_000 }).toBe(0)
+    await page.waitForTimeout(500)
+    // What the page said before the test reads the canvas frame after frame, which Chromium warns about.
+    expect(problems).toEqual([])
+    const { steps, frames } = await waterSteps(page)
+    // Four steps a second is eight in two seconds. CI counted 11 once (round 9, G1), on a change that does not
+    // touch how the water moves, so a few frames of something else are allowed; flowing water counts over 30.
+    if (reducedMotion === 'reduce') expect(steps, `${steps} steps in ${frames} frames`).toBeLessThanOrEqual(12)
+    else expect(steps, `${steps} steps in ${frames} frames`).toBeGreaterThan(Math.min(30, frames / 2))
+    await page.close()
+  }
 })

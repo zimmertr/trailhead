@@ -1,7 +1,7 @@
 // Phones (round 8, K1): the Debug button in the top bar, the scenes painted to the bottom of a
 // tall window, and every card, sheet and menu fitting with what can be tapped big enough.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, fresh, open, info, axe, found } from './support.ts'
+import { origin, fresh, open, info, axe, found, atRest } from './support.ts'
 
 // On a phone the Debug button stays in the top bar and opens its panel (round 8, note 23). The bar's planks
 // all fit across the screen at the widths phones come in.
@@ -47,7 +47,7 @@ const sceneOf = (page: Page) => page.evaluate(() => (window as unknown as Phone)
 const climbRows = async (page: Page, id: string) => {
   await page.evaluate(async (r) => { const a = (window as unknown as Phone).__api; await a.setRoute(r); await a.scrub(0.5) }, 'spire:' + id)
   await expect.poll(async () => [await sceneOf(page), (await info(page))?.route], { timeout: 15_000 }).toEqual(['climb', 'spire:' + id])
-  await page.waitForTimeout(800)
+  await atRest(page)
   return flatRows(page)
 }
 
@@ -62,7 +62,7 @@ test('on a phone every side scene and every kind of climb is painted to the bott
   for (const [address, name] of places) {
     const problems = await open(page, address)
     await expect.poll(() => sceneOf(page), { timeout: 15_000 }).toBe(name)
-    await page.waitForTimeout(800)
+    await atRest(page)
     expect(await flatRows(page), name).toBeLessThan(12)
     expect(problems).toEqual([])
   }
@@ -71,7 +71,7 @@ test('on a phone every side scene and every kind of climb is painted to the bott
   for (const name of ['larches', 'approach', 'camp']) {
     await page.evaluate((n) => (window as unknown as Phone).__api.jumpTo(n), name)
     await expect.poll(() => sceneOf(page), { timeout: 15_000 }).toBe(name)
-    await page.waitForTimeout(800)
+    await atRest(page)
     expect(await flatRows(page), name).toBeLessThan(12)
   }
   const ids = await page.evaluate(() => (window as unknown as Phone).__api.spires())
@@ -155,5 +155,87 @@ for (const [width, height] of [[320, 568], [360, 740], [390, 844], [844, 390], [
     await expect(page.locator('#music')).toBeVisible(); await note('the music menu', ['#music'])
     expect(all).toEqual([])
     expect(problems).toEqual([])
+  })
+}
+
+// Round 9, F2: the route's slider, the register's Close and the links on a card answer a tap anywhere in a 44 by 44
+// square (WCAG 2.2's enhanced size), though each is drawn as before: round a link's middle, and for the two at the
+// foot of the screen standing on their own foot, since the screen ends below them. What is under each of the square's
+// corners and edges is asked of the page itself, so something laid over a target counts against it.
+const missed = (page: Page, sel: string, foot = false) => page.locator(sel).evaluateAll((es, foot) => es.flatMap((e) => {
+  const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = foot ? r.bottom - 22 : r.top + r.height / 2
+  if (r.width === 0) return []
+  const near = [-21, 0, 21].flatMap((dx) => [-21, 0, 21].map((dy) => [dx, dy] as [number, number]))
+  return near.flatMap(([dx, dy]) => {
+    const h = document.elementFromPoint(x + dx, y + dy)
+    return h && (h === e || e.contains(h)) ? [] : [`${(e.textContent ?? '').trim().slice(0, 20) || e.id} at ${dx},${dy} (${h ? `${h.tagName.toLowerCase()}#${h.id}.${String(h.className)}` : 'off the screen'})`]
+  })
+}), foot)
+for (const [width, height] of [[390, 844], [844, 390], [1280, 720]] as [number, number][]) {
+  test(`at ${width} by ${height} the route's slider, the register's Close and a card's links are 44 pixel targets`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/')
+    const all: string[] = []
+    await expect(page.locator('#bar')).toBeVisible()
+    all.push(...await missed(page, '#thumb', true))
+    const slug = await page.evaluate(async () => {
+      const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { slug: string; links: string[] }> } }
+      return Object.values(W.CARDS).find((c) => c.slug && c.links.length)?.slug ?? ''
+    })
+    await page.goto(`${origin}/#${slug}`)
+    await expect(page.locator('#card .links a').first()).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(600)
+    all.push(...await missed(page, '#card .links a'))
+    await fresh(page, 'register')
+    await expect(page.locator('#book-x')).toBeVisible({ timeout: 20_000 })
+    all.push(...await missed(page, '#book-x', true))
+    expect(all).toEqual([])
+    expect(problems).toEqual([])
+  })
+}
+
+// Round 9, F5: words drawn in a scene (BANG!, the forecast on his phone, the binoculars' Back, the sync notice)
+// are drawn twice the size on a small screen: a phone held upright, as before, and now also wherever a scene
+// pixel is under one and a half of the page's pixels, as on a phone on its side. __info().small is that rule.
+for (const [width, height, scale, small] of [[844, 390, 1, true], [844, 390, 3, true], [390, 844, 3, true], [1280, 720, 1, false], [1280, 720, 2, false]] as [number, number, number, boolean][]) {
+  test(`at ${width} by ${height}, ${scale} device pixels a pixel, scene words are ${small ? 'twice the size' : 'one dot a pixel'}`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale })
+    const problems = await open(page, '/?arrive=0')
+    expect(await page.evaluate(() => (window.__info as unknown as { small: boolean }).small)).toBe(small)
+    expect(problems).toEqual([])
+    await page.close()
+  })
+}
+
+// Round 9, F6: on the West Ridge the camera holds on whoever is on the live end of the rope, and on a phone held
+// upright that left TJ, at his stance a pitch away, off the left edge for seconds at a time (by over a hundred
+// pixels at the widest). Walked through the climb at two phones, he is always in the picture, and on the
+// narrower view (a phone's own three device pixels a pixel) the pixels get smaller where the two cannot both fit,
+// and back to their usual size once they can.
+for (const scale of [1, 3]) {
+  test(`on a phone held upright, ${scale} device pixels a pixel, TJ stays in the picture all the way up the West Ridge`, async ({ browser }) => {
+    test.setTimeout(120_000)
+    const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: scale })
+    const problems = await open(page, '/?arrive=0')
+    await page.evaluate(async () => { await (window as unknown as Phone).__api.setRoute('stack') })
+    type At = { scene: string; fx: number; fy: number; VW: number; VH: number; S: number }
+    const off: string[] = [], sizes = new Set<number>()
+    let seen = 0, usual = 0
+    for (let p = 0.26; p <= 0.56; p += 0.004) {
+      await page.evaluate(async (q) => { await (window as unknown as Phone).__api.scrub(q) }, p)
+      await page.waitForTimeout(150)
+      const i = await info(page) as unknown as At
+      if (i.scene !== 'wall') continue
+      seen++; sizes.add(i.S); usual ||= i.S
+      if (i.fx < 5 || i.fx > i.VW - 5 || i.fy < 0 || i.fy > i.VH - 14) off.push(`at ${p.toFixed(3)} of the route he is at ${i.fx}, ${i.fy} in a view ${i.VW} by ${i.VH}`)
+    }
+    expect(seen, 'frames on the West Ridge').toBeGreaterThan(40)
+    expect(off).toEqual([])
+    if (scale === 3) expect([...sizes].sort(), 'pixel sizes').toEqual([usual - 1, usual])
+    await page.evaluate(async () => { await (window as unknown as Phone).__api.scrub(0.27) })
+    await expect.poll(async () => (await info(page) as unknown as At).S).toBe(usual)
+    expect(problems).toEqual([])
+    await page.close()
   })
 }

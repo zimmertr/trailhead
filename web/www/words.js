@@ -308,6 +308,28 @@ export const W = {
    "go": null
   }
  },
+ "WORK": [
+  {
+   "name": "Blue Medora",
+   "title": "Engineering Operations Engineer",
+   "years": "2016 to 2017"
+  },
+  {
+   "name": "Movere",
+   "title": "DevOps Engineer",
+   "years": "2017 to 2018"
+  },
+  {
+   "name": "BrainGu",
+   "title": "Senior DevSecOps Engineer",
+   "years": "2018 to 2022"
+  },
+  {
+   "name": "Empower",
+   "title": "Principal Platform Engineer",
+   "years": "2022 to now"
+  }
+ ],
  "PROJECTS": {
   "bluebird": {
    "name": "Bluebird Forecast",
@@ -788,6 +810,7 @@ export const W = {
     "ava2": "Avalanche, east face",
     "squall": "Summit squall",
     "lens": "Lenticular cloud",
+    "tarncalve": "Ice calves into a moraine lake",
     "tumble": "Tumbleweed",
     "devil": "Dust devil (Midday)",
     "star": "Shooting star (Dusk)",
@@ -842,6 +865,8 @@ export const W = {
    ],
    "music": "Music",
    "musicStyle": "Music style",
+   "volume": "Volume",
+   "effects": "Effects",
    "dusk": "Time of day",
    "clear": "Clear my flags",
    "cleared": "Flags and footprints cleared.",
@@ -857,6 +882,18 @@ export const W = {
   "kiosk": {
    "title": "Trail conditions",
    "sub": "Posted at the Trailhead kiosk",
+   "weather": {
+    "line": "Weather: {what}",
+    "join": ". ",
+    "clear": "Clear skies",
+    "rolling": "Marine layer moving in",
+    "drizzle": "Drizzle, trails slick",
+    "breaking": "Marine layer lifting",
+    "fog": "Fog in the timber",
+    "drying": "Trails drying out",
+    "squall": "Squall on the summit",
+    "banner": "High winds on the summit"
+   },
    "version": "Running version",
    "deployed": "Deployed",
    "uptime": "Uptime",
@@ -967,7 +1004,8 @@ export const W = {
      "who": {
       "serac": "serac falls",
       "avalanche": "an avalanche",
-      "lens": "a cap cloud"
+      "lens": "a cap cloud",
+      "tarncalve": "ice calving into its lakes"
      },
      "where": "on Mount Monolith"
     },

@@ -34,8 +34,9 @@ const html = (tag, attrs = {}, ...kids) => {
 }
 const grab = (re, what) => { const m = re.exec(page); if (!m) throw new Error(`www/index.html has no ${what}`); return m[1] }
 // The link preview's words are the page's own: its title, its description, and the canvas's description of the
-// opening view, which is what the picture shows (tools/pixel/preview.sh makes it).
-const title = 'TJ Zimmerman', description = esc(`TJ Zimmerman ${INTRO}`), alt = grab(/<canvas id="c" aria-label="([^"]*)"/, 'description on its canvas')
+// opening view, which is what the picture shows (tools/pixel/preview.sh makes it). The canvas is the world's landmark,
+// so its description is the text inside it (round 9, F4).
+const title = 'TJ Zimmerman', description = esc(`TJ Zimmerman ${INTRO}`), alt = grab(/<canvas id="c"[^>]*><p>([^<]*)<\/p><\/canvas>/, 'description on its canvas')
 const head = [
   '<!doctype html>',
   '<html lang="en">',

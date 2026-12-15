@@ -1,7 +1,7 @@
 // The Trailhead's register and conditions board (round 8, K1): the box and its book, the one
 // click target, the board's Observed and Reported lists, its notice and what counts as observed.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, open, info, axe, found, watch } from './support.ts'
+import { origin, open, info, axe, found, watch, atRest } from './support.ts'
 
 test('the trail register opens from its address', async ({ page }) => {
   const problems = await open(page, '/#register')
@@ -197,9 +197,9 @@ test('the panels cover the same part of the view after a zoom out and back in', 
   test.setTimeout(60_000)
   const problems = await open(page, '/?arrive=0')
   await page.keyboard.press('Minus')
-  await page.waitForTimeout(1500)
+  await atRest(page)
   await page.keyboard.press('Equal')
-  await page.waitForTimeout(2000)
+  await atRest(page)
   const got = await page.evaluate(async (path) => {
     const { COVER } = (await import(path)) as { COVER: number[][] }
     const b = (document.getElementById('bar') as HTMLElement).getBoundingClientRect(), c = (document.getElementById('c') as HTMLElement).getBoundingClientRect()
@@ -275,6 +275,7 @@ const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.ge
 
 // Round 8, K5: Clear my flags on the trail map clears the finished routes, the finds, the cairn and the note that the
 // register is open, so a visitor can start over; the entry they signed in the register is their own words and stays.
+// The pikas' haystacks (round 9, G4) start over with the cairn.
 test('Clear my flags clears the routes, the finds, the cairn and the all-done note, and keeps a signed entry', async ({ page }) => {
   const entry = JSON.stringify([{ name: 'Mel', note: 'Fine trail', date: '2026-12-01' }])
   await page.addInitScript((mine) => {
@@ -282,6 +283,7 @@ test('Clear my flags clears the routes, the finds, the cairn and the all-done no
     localStorage.setItem('trailhead.done', JSON.stringify({ lake: true, stack: true, spires: true, 'spire:bluebird': true }))
     localStorage.setItem('trailhead.found', JSON.stringify({ kiosk: 1, offroute: 1 }))
     localStorage.setItem('trailhead.cairn', '3')
+    localStorage.setItem('trailhead.hay', JSON.stringify({ larches: 4 }))
     localStorage.setItem('trailhead.told', '1')
     localStorage.setItem('trailhead.register', mine)
   }, entry)
@@ -294,7 +296,7 @@ test('Clear my flags clears the routes, the finds, the cairn and the all-done no
   await expect(page.locator('#sheet')).toBeHidden()
   await expect(page.locator('#toast')).toHaveText(w.cleared)
   expect(JSON.parse((await stored(page, 'trailhead.done')) ?? '{}')).toEqual({})
-  for (const key of ['trailhead.found', 'trailhead.cairn', 'trailhead.told']) expect(await stored(page, key), key).toBeNull()
+  for (const key of ['trailhead.found', 'trailhead.cairn', 'trailhead.hay', 'trailhead.told']) expect(await stored(page, key), key).toBeNull()
   expect(await stored(page, 'trailhead.register')).toBe(entry)
   await expect(page.locator('#names .name.done')).toHaveCount(0)
   // The board says the lake is open again, and nothing on its checklist is found.

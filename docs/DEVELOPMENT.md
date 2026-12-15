@@ -89,6 +89,8 @@ Plain ES modules with no dependencies:
 - New things are placed by rule (forest, height, water, trails), never at written positions, so they move with the land.
 - Every new timed event gets a start button in the debug menu, and every placed animal appears in its spawn menu.
 - Finds are TJ's to choose, and an existing feature stays unless TJ asks for it to go.
+- A budget (the script sent, the stylesheet, the document, the frame time) is never widened to fit a change: the change is made to fit it.
+- Nothing in the code, the docs or a log names a mechanism or a bug with a coined name. Things are called by the world's names (the West Ridge, the moraine lakes), never by real places'.
 - Generated pictures follow [`design/TRAILHEAD-ART.md`](../design/TRAILHEAD-ART.md).
 
 ## The workspaces

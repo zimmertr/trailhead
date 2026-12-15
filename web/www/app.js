@@ -20,7 +20,8 @@ const hide = n => { if (n.contains(document.activeElement)) document.activeEleme
 const audio = makeAudio();
 let api, shown = null, profile = [], toastT = 0;
 // A scene may hold him at a spot with no card (a stop whose id starts with 'wait:'), until Space or Start: one line says so.
-let waiting = false;
+// Another line that takes the toast while he is held (a find) gives it back when it goes (round 9, B1).
+let waiting = false, waitLine = '';
 const isWait = id => String(id).startsWith('wait:');
 // The junction sign and a card can each be closed with the square in their corner. A small tab is left to open them again.
 let forkShut = false, cardShut = false, tabText = '';
@@ -188,7 +189,7 @@ async function walkOut() { audio.sfx('select'); hideCard(); await api.setRoute('
 // A name on the map sends him there from wherever he is on it.
 async function send(dest) { audio.start(); const how = await api.go(dest); if (how === 'start') return travel(dest); if (how === 'home') forkShut = false; if (how) { audio.sfx('select'); if (how === 'turn') buildMarks(); } }
 async function toCamp() { await api.setRoute('spires'); buildMarks(); api.goto('base-camp'); }
-function say(text, ms = 4200) { toast.textContent = text; toast.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { toast.hidden = true; }, ms); }
+function say(text, ms = 4200) { toast.textContent = text; toast.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { if (waiting && text !== waitLine) say(waitLine, 600000); else toast.hidden = true; }, ms); }
 
 // ------------------------------------------------------------------ the route along the bottom
 
@@ -308,8 +309,8 @@ function closeSheet() {
 // planks in the corner save it or bring them back; F or Escape does too. The picture is the view, each of its pixels
 // a square as big as the window shows it, with no smoothing, and it is saved from a blob address, since the site's
 // policy allows no data: address. The canvas keeps its words for a screen reader all the while.
-// Started from the keyboard (keys: the Keys sheet's plank, pressed with Enter or Space), the focus goes to "Show the
-// panels", as it would in a dialog: it was left on a button the panels' going hid, and the next Space started him
+// Started from the keyboard (keys: F, or the Keys sheet's plank pressed with Enter or Space), the focus goes to "Show
+// the panels", as it would in a dialog: it was left on a button the panels' going hid, and the next Space started him
 // walking (round 8, K6). When the panels come back it returns to where the keyboard was before the sheet (back), as
 // closeSheet() does, and it never stays on a plank that is hidden again.
 let snap = null, photoBack = null;
@@ -346,7 +347,7 @@ function photoKey(e) {
   const on = document.documentElement.classList.contains('photo');
   if (e.repeat && (e.code === 'KeyF' || e.code === photoHeld)) { e.preventDefault(); return true; }
   if (e.code !== 'KeyF' && !(on && e.code === 'Escape')) return false;
-  photo(!on); photoHeld = e.code; e.preventDefault(); return true;
+  photo(!on, !on, document.activeElement); photoHeld = e.code; e.preventDefault(); return true;
 }
 
 // ------------------------------------------------------------------ the debug panel
@@ -390,7 +391,7 @@ function openDebug(on) {
   // What the sky is doing, in one line that keeps up with it while the panel is open (round 8, H13).
   skyLine = el('p', { class: 'legend skyline', role: 'status', text: UI.debug.skyLine(api.skyNow()) });
   // The timed events of the scene on screen (E5f): the map's, or the scene's own.
-  const SCENE_EVENTS = { world: ['breach', 'blow', 'ferry', 'tide', 'orcas', 'eagle', 'osprey', 'cubplay', 'cubclimb', 'marmot', 'serac', 'avalanche', 'ava0', 'ava1', 'ava2', 'lens', 'tumble', 'devil', 'star', 'alpenglow', 'rockfall', 'calve', 'pair', 'talus', 'band', 'calm', 'ducks', 'rainbow', 'treefall', 'hoot'], forest: ['sasquatch', 'eyeshine'], larches: ['gust'], wall: ['ridgegust', 'raven'], lakeside: ['lens'], camp: ['climbers'] };
+  const SCENE_EVENTS = { world: ['breach', 'blow', 'ferry', 'tide', 'orcas', 'eagle', 'osprey', 'cubplay', 'cubclimb', 'marmot', 'serac', 'avalanche', 'ava0', 'ava1', 'ava2', 'lens', 'tarncalve', 'tumble', 'devil', 'star', 'alpenglow', 'rockfall', 'calve', 'pair', 'talus', 'band', 'calm', 'ducks', 'rainbow', 'treefall', 'hoot'], forest: ['sasquatch', 'eyeshine'], larches: ['gust'], wall: ['ridgegust', 'raven'], lakeside: ['lens'], camp: ['climbers'] };
   const here = api.scene(), events = SCENE_EVENTS[here] || [];
   // The weather (round 8, E1): the same buttons in every scene that has a sky, since every scene shows it.
   const weather = ['world', 'forest', 'lakeside', 'larches', 'wall', 'approach', 'camp', 'climb'].includes(here) ? ['shower', 'squall', 'gustnow', 'shade', 'clear'] : [];
@@ -469,7 +470,7 @@ function trailMap() {
     // Clear my flags (L11): the finished routes and the finds, and the note that the register is open, so
     // finishing all three again says so again. A signed register entry is the visitor's own words and stays.
     el('button', { class: 'plank', onclick: () => { api.forget(); try { localStorage.removeItem('trailhead.told'); } catch { /* private window */ } buildMarks(); say(UI.map.cleared); closeSheet(); } }, el('span', { text: UI.map.clear })),
-    el('p', { class: 'legend', text: UI.map.legend }),
+    el('p', { class: 'legend names' }, UI.map.legend.before, ...UI.map.legend.places.map(p => el('span', {}, api.hasPlace([p.key]) ? el('button', { text: p.name, onclick: () => lookFor([p.key]) }) : p.name, p.then.trimEnd())).flatMap((s, i, a) => i < a.length - 1 ? [s, ' '] : [s])),
     el('button', { class: 'plank debug-sign', onclick: () => { closeSheet(); openDebug(true); } }, el('span', { text: UI.debug.title })));
   return [el('div', { class: 'band' }, el('h2', { text: UI.map.title }), el('p', { text: UI.map.sub })), el('div', { class: 'cols' }, el('div', {}, box, key), side)];
 }
@@ -495,17 +496,18 @@ function releaseLines() {
   return [UI.kiosk.release(version, commit), known ? new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : built,
     known ? UI.kiosk.up(Math.max(0, Math.round((Date.now() - at) / 1000))) : built];
 }
+// A button on a sheet that names a place (the board's lines, round 8, H9; the trail map's legend, round 9, C2):
+// it closes the sheet, goes back out to the map if the sheet was up in a side scene, and the view goes there.
+// Nothing is started. The view is asked again until the map has come in.
+async function lookFor(keys) { closeSheet(); if (api.scene() !== 'world') await home(); let n = 0; const go = () => { if (!api.showPlace(keys) && n++ < 50) setTimeout(go, 100); }; go(); }
 function kiosk() {
   api.find('kiosk');
   const done = api.done(), found = api.found(), ids = Object.keys(FINDS), [running, deployed, up] = release();
   const cell = (k, v, cls) => el('div', {}, el('dt', { text: k }), el('dd', { class: cls || '', text: v }));
   // What lives and happens here, in two lists (round 8, F2): what has been on the screen this visit, and the rest.
-  // A line of the second list is a button where the map knows a place for what it names (round 8, H9): it
-  // closes the board, goes back out to the map if the board was up in the register's scene, and the view
-  // goes there. Nothing is started. The view is asked again until the map has come in.
-  const lookFor = async keys => { closeSheet(); if (api.scene() !== 'world') await home(); let n = 0; const go = () => { if (!api.showPlace(keys) && n++ < 50) setTimeout(go, 100); }; go(); };
+  // A line of the second list is a button where the map knows a place for what it names (round 8, H9; lookFor).
   const [seen, told, names] = UI.kiosk.sightings(api.saw()), list = (cls, [head, none], lines, keys) => el('div', { class: 'wide ' + cls }, el('dt', { text: head }), el('dd', {}, lines.length ? el('ul', {}, ...lines.map((s, i) => keys && api.hasPlace(keys[i]) ? el('li', {}, el('button', { text: s, onclick: () => lookFor(keys[i]) })) : el('li', { text: s }))) : el('span', { text: none })));
-  return [el('div', { class: 'band' }, el('h2', { text: UI.kiosk.title }), el('p', { text: UI.kiosk.sub })),
+  return [el('div', { class: 'band' }, el('h2', { text: UI.kiosk.title }), el('p', { text: UI.kiosk.sub }), el('p', { class: 'weather', text: UI.kiosk.weather(api.skyNow()) })),
     el('dl', { class: 'board' }, cell(UI.kiosk.version, running), cell(UI.kiosk.deployed, deployed), cell(UI.kiosk.uptime, up), cell(UI.kiosk.status[0], UI.kiosk.status[1], 'open'),
       cell(UI.map.lake[0], done.lake ? UI.kiosk.lakeDone : UI.kiosk.open), cell(UI.map.stack[0], done.stack ? UI.kiosk.stackDone : UI.kiosk.open), cell(UI.map.spires[0], UI.kiosk.summits(SPIRE_ORDER.filter(s => done['spire:' + s]).length)), list('seen', UI.kiosk.observed, seen), list('told', UI.kiosk.reported, told, names)),
     el('h3', { text: UI.kiosk.checklist(ids.filter(k => found[k]).length, ids.length) }),
@@ -574,7 +576,8 @@ function musicMenu(open) {
   const k = audio.track(), off = audio.muted(), set = audio.set();
   const item = (text, on, act) => el('button', { class: 'plank', role: 'menuitemradio', 'aria-checked': String(!!on), onclick: () => { act(); musicMenu(false); syncTop(); b.focus(); } }, el('span', { text }));
   const play = i => () => { audio.start(); if (audio.muted()) audio.setMuted(false); audio.pick(i); };
-  music.replaceChildren(
+  // A menu may hold only its items, so the sliders sit under it in the same placard, outside the menu itself.
+  music.replaceChildren(el('div', { role: 'menu', 'aria-label': UI.map.music },
     el('p', { class: 'from', text: UI.map.music }),
     item(UI.auto(audio.autoTrack()), !off && k.auto, play(-1)),
     ...TRACK_NAMES.map((n, i) => item(n, !off && !k.auto && k.index === i, play(i))),
@@ -583,7 +586,12 @@ function musicMenu(open) {
     item(UI.auto(set.autoName), set.auto, () => { audio.start(); audio.setSet(-1); }),
     ...SET_NAMES.map((n, i) => item(n, !set.auto && set.index === i, () => { audio.start(); audio.setSet(i); audio.sfx('flag'); })),
     el('div', { class: 'rule' }),
-    item(UI.soundOff, off, () => audio.setMuted(true)));
+    item(UI.soundOff, off, () => audio.setMuted(true))),
+    // How loud the music and the effects are (round 9, F1), kept between visits. Letting go of the effects' slider
+    // plays one, so the level can be heard.
+    el('p', { class: 'from', id: 'vol', text: UI.map.volume }),
+    el('div', { role: 'group', 'aria-labelledby': 'vol' }, ...[UI.map.music, UI.map.effects].map((text, k) => el('label', { class: 'vol' }, el('span', { text }),
+      el('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(audio.volume()[k] * 100), oninput: e => { audio.start(); audio.setVolume(k, e.target.value / 100); }, onchange: () => { if (k) audio.sfx('select'); } })))));
   const r = b.getBoundingClientRect();
   music.hidden = false; music.style.cssText = 'top:' + Math.round(r.bottom + 4) + 'px;left:' + Math.round(Math.max(8, Math.min(r.left, innerWidth - 8 - music.offsetWidth))) + 'px';
   music.hidden = false; b.setAttribute('aria-expanded', 'true');
@@ -591,7 +599,7 @@ function musicMenu(open) {
   audio.sfx('open');
 }
 music.addEventListener('keydown', e => {
-  const items = [...music.querySelectorAll('button')], at = items.indexOf(document.activeElement);
+  const items = [...music.querySelectorAll('button, input')], at = items.indexOf(document.activeElement);
   if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { items[(at + (e.code === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); e.preventDefault(); e.stopPropagation(); }
   else if (e.code === 'Escape' || e.code === 'Tab') { musicMenu(false); $('b-track').focus(); e.preventDefault(); e.stopPropagation(); }
 });
@@ -645,10 +653,10 @@ try {
     theme: 'light', breakAt, arrive: fork.hidden === false && !/[?&](arrive=0|p=|stop=|sheet=)/.test(location.search),
     onEvent(e) {
       if (e.type === 'broken') washedOut(e);
-      else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; say(UI.wait[e.id.slice(5)] || UI.wait.go, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } showCard(e.id); } }
+      else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; waitLine = UI.wait[e.id.slice(5)] || UI.wait.go; say(waitLine, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } showCard(e.id); } }
       else if (e.type === 'leave') { hideCard(); if (waiting) { waiting = false; toast.hidden = true; } }
       else if (e.type === 'end') { if (e.route === 'walk') { /* he stays where the click sent him */ } else if (e.route === 'register') inBook(true); else if (e.route.startsWith('spire:')) toCamp().then(checkRegister); else home().then(() => { if (e.next) travel(e.next); }); }
-      else if (e.type === 'sfx') audio.sfx(e.name);
+      else if (e.type === 'sfx') audio.sfx(e.name, e.k);
       else if (e.type === 'walk') { hideCard(); buildMarks(); }
       else if (e.type === 'theme') { syncTop(); if (e.dark) setTimeout(() => { if (api.theme() === 'dark') api.find('dusk'); }, 2500); }
       else if (e.type === 'scene') { if (!debug.hidden) openDebug(true); audio.ambience(e.name === 'register' ? 'world' : e.name); audio.place(e.name === 'world' && lastScene !== 'world' && lastScene !== 'register' ? 'out' : e.name); lastScene = e.name; syncTop(); }
@@ -699,7 +707,7 @@ try {
   const tellCover = () => { if (!sheet.hidden || !plain.hidden) { api.cover([], true); return; } const out = []; for (const n of document.querySelectorAll(PANELS)) { const r = n.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(r); } api.cover(out, false); };
   setInterval(tellCover, 250); tellCover();
   // For screenshot scripts: the debug panel's controls (speed, start buttons) without clicking.
-  window.__api = api; window.__sound = () => audio.live(); window.__set = () => audio.set(); window.__rain = () => audio.rainLevel();
+  window.__api = api; window.__sound = () => audio.live(); window.__set = () => audio.set(); window.__volume = () => audio.volume();window.__rain = () => audio.rainLevel();
   window.__ready = true;
   try { console.log(...CONSOLE); } catch { /* no console */ }
 } catch (err) {
@@ -814,7 +822,7 @@ addEventListener('resize', () => { nameBox = null; });
   // On the walk to camp a tower tapped from afar carries its name for a moment (round 8, L21): the same tag,
   // but not a button, since the climb starts from camp.
   const labels = sheet.hidden && plain.hidden ? api.labels() : [], done = api.done(), key = labels.map(l => l.id + (done[l.id.startsWith('go:') ? l.id.slice(3) : 'spire:' + l.id] ? '+' : '')).join('|');
-  if (key !== nameKey) { nameKey = key; nameBox = null; names.replaceChildren(...labels.map(l => { const go = l.id.startsWith('go:'); if (l.tag) return el('div', { class: 'name' + (done['spire:' + l.id] ? ' done' : ''), text: l.name }); return el('button', { class: 'name' + (done[go ? l.id.slice(3) : 'spire:' + l.id] ? ' done' : ''), text: l.name, onclick: e => { e.currentTarget.blur(); if (go) send(l.id.slice(3)); else climb(l.id); } }); })); }
+  if (key !== nameKey) { nameKey = key; nameBox = null; names.replaceChildren(...labels.map(l => { const go = l.id.startsWith('go:'); if (l.sub) return el('div', { class: 'name' }, el('span', { text: l.name }), el('small', { text: l.sub })); if (l.tag) return el('div', { class: 'name' + (done['spire:' + l.id] ? ' done' : ''), text: l.name }); return el('button', { class: 'name' + (done[go ? l.id.slice(3) : 'spire:' + l.id] ? ' done' : ''), text: l.name, onclick: e => { e.currentTarget.blur(); if (go) send(l.id.slice(3)); else climb(l.id); } }); })); }
   if (!nameBox) { nameBox = { t: $('top').getBoundingClientRect().bottom + 4, b: $('bar').getBoundingClientRect().top - 6, w: innerWidth, sizes: [...names.children].map(b => [b.offsetWidth, b.offsetHeight]) }; }
   // A place that is out of view keeps its name at the nearest edge, so he can be sent there from anywhere on the map.
   const put = [];
@@ -824,6 +832,9 @@ addEventListener('resize', () => { nameBox = null; });
       x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); y = Math.min(nameBox.b, Math.max(nameBox.t + h, y));
       for (let n = 0; n < 4 && put.some(q => Math.abs(q[1] - y) < h + 3 && Math.abs(q[0] - x) < (q[2] + w) / 2 + 4); n++) y += (y > (nameBox.t + nameBox.b) / 2 ? -1 : 1) * (h + 4);
       put.push([x, y, w]); b.classList.toggle('away', Math.abs(x - l.x) > 1 || Math.abs(y - l.y) > 1);
+    } else if (l.sub) {
+      // A sign's plaque near the edge stays whole on the screen, without its pointer (round 9, H1).
+      x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); b.classList.toggle('away', Math.abs(x - l.x) > 1);
     }
     b.style.left = x + 'px'; b.style.top = y + 'px';
     // A place's tag rises and brightens as the place lifts (E5j).

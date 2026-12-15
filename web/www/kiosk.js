@@ -283,19 +283,24 @@ const TRAIL_C = { lake: R.red[1], stack: R.yellow[0], spires: R.pink[1] };
 // as the map's own picture is, and a dot where the last one took him: red, ringed white and then dark, so it
 // shows on the ice and in the trees alike. Nothing until a trail has been walked.
 function walkedOn(set, ix, iy, iw, mh, walked) {
-  const { top, cx0, f, fy } = thumbFrame(iw, mh), on = (x, y) => x >= 0 && y >= 0 && x < iw && y < mh;
-  // Edged in white a pixel either side, as a printed map draws a route (round 8, M13, after the pictures), so it
-  // stands out on the dark forest and the grey rock as well as on the snow: every trail's edge first, then the
-  // trails over them, so where two cross neither cuts the other.
-  const lines = new Map();
+  const { top, cx0, f, fy } = thumbFrame(iw, mh);
+  trailsOn((x, y, c) => set(ix + x, iy + y, c), (wx, wy) => [Math.round((wx - cx0) / f), Math.round((wy - top) / fy)], iw, mh, walked, [[0, 0], [1, 0]], 3);
+}
+// The same on any picture of the map (round 9, C3: the trail map's sheet as well as the register's wall): to turns a
+// point of the map into the picture's, brush is the pixels each point of a trail paints, and dot the size of the
+// dot where he is. Edged in white a pixel either side, as a printed map draws a route (round 8, M13, after the
+// pictures), so it stands out on the dark forest and the grey rock as well as on the snow: every trail's edge
+// first, then the trails over them, so where two cross neither cuts the other.
+export function trailsOn(set, to, w, h, walked, brush, dot) {
+  const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h, lines = new Map();
   for (const k of ['stack', 'spires', 'lake']) { const pts = walked[k]; if (!pts) continue;
-    for (const [wx, wy] of pts) { const x = Math.round((wx - cx0) / f), y = Math.round((wy - top) / fy); for (const dx of [0, 1]) if (on(x + dx, y)) lines.set((y * iw) + x + dx, TRAIL_C[k]); } }
-  for (const p of lines.keys()) { const x = p % iw, y = (p - x) / iw;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (on(x + dx, y + dy) && !lines.has(p + dy * iw + dx)) set(ix + x + dx, iy + y + dy, R.white[1]); }
-  for (const [p, c] of lines) { const x = p % iw; set(ix + x, iy + (p - x) / iw, c); }
+    for (const p of pts) { const [x, y] = to(p[0], p[1]); for (const [dx, dy] of brush) if (on(x + dx, y + dy)) lines.set((y + dy) * w + x + dx, TRAIL_C[k]); } }
+  for (const p of lines.keys()) { const x = p % w, y = (p - x) / w;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (on(x + dx, y + dy) && !lines.has(p + dy * w + dx)) set(x + dx, y + dy, R.white[1]); }
+  for (const [p, c] of lines) { const x = p % w; set(x, (p - x) / w, c); }
   if (!walked.at) return;
-  const hx = Math.round((walked.at[0] - cx0) / f), hy = Math.round((walked.at[1] - top) / fy);
-  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const r = Math.abs(dx) + Math.abs(dy); if (r <= 3 && on(hx + dx, hy + dy)) set(ix + hx + dx, iy + hy + dy, r === 3 ? INK : r === 2 ? R.white[1] : R.red[1]); }
+  const [hx, hy] = to(walked.at[0], walked.at[1]);
+  for (let dy = -dot; dy <= dot; dy++) for (let dx = -dot; dx <= dot; dx++) { const r = Math.abs(dx) + Math.abs(dy); if (r <= dot && on(hx + dx, hy + dy)) set(hx + dx, hy + dy, r === dot ? INK : r === dot - 1 ? R.white[1] : R.red[1]); }
 }
 
 // The trail conditions, pinned beside the map: a white card with a red pin, a red heading and lines of

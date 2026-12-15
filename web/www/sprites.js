@@ -551,6 +551,21 @@ function makeTent(c) {
   for (const [x, y] of [[1, 7], [0, 8], [0, 9], [0, 10], [14, 7], [15, 8], [15, 9], [15, 10]]) b.set(x, y, INK);
   return b;
 }
+// TJ and Kayti sat by their tent once the Spires walk is done (round 9, F8), seen from behind as they look up at the
+// towers: his orange cap and yellow hoody, her long brown hair over a purple puffy, both sat on navy. After a picture
+// (the style model's seed 2), at the tent's scale rather than his, so the tent is still the bigger thing. Each row is
+// a figure's pixels, lit from the upper left; a dot is nothing.
+function makeCampers() {
+  const PAL = { a: R.blaze[2], b: R.blaze[1], c: R.blaze[0], k: R.bark[1], y: R.sun[2], Y: R.sun[1], z: R.sun[0],
+    B: R.bark[3], C: R.bark[2], L: R.lupine[2], M: R.lupine[1], m: R.lupine[0], n: R.navy[1], N: R.navy[0] };
+  const fig = rows => {
+    const b = new BM(7, 8); b.ox = 3; b.oy = 7;
+    rows.forEach((r, y) => [...r].forEach((ch, x) => { if (PAL[ch] != null) b.set(x + 1, y + 1, PAL[ch]); }));
+    outline(b, INK);
+    return b;
+  };
+  return [fig(['.abc.', '.abc.', '.kkk.', 'yYYYz', 'yYYzz', 'nnnNN']), fig(['.BBC.', '.BBC.', 'LBBCm', 'LLBCm', 'LMBMm', 'nnnNN'])];
+}
 // The trail journal (art pass D09): a red notebook on a boulder.
 function makeJournal() {
   const b = makeBoulder(81, 6);
@@ -780,4 +795,4 @@ function makeFlag(f, ramp = R.red) {
 }
 
 export { makeRegister, makeMoose };
-export { makeMonkeyflower, makeMarigold, makeDevilsClub, makeDriftwood, makeSnag, makeBush, makeHuckleberry, huckClumps, makeLodgepole, makeJuniper, makeWhitebark, makeShrub, makeFlag, clump, makeMaple, makeTwisted, makeFlowers, makeFireweed, makeSkunkCabbage, swaying, makeAspen, makePonderosa, makeConifer, makeSpruce, makeFir, makeFern, makeBoulder, makeLog, makeCloud, makeSignpost, makeSmallSign, makeKiosk, makeLookout, makeTent, makeJournal, makeElk };
+export { makeMonkeyflower, makeMarigold, makeDevilsClub, makeDriftwood, makeSnag, makeBush, makeHuckleberry, huckClumps, makeLodgepole, makeJuniper, makeWhitebark, makeShrub, makeFlag, clump, makeMaple, makeTwisted, makeFlowers, makeFireweed, makeSkunkCabbage, swaying, makeAspen, makePonderosa, makeConifer, makeSpruce, makeFir, makeFern, makeBoulder, makeLog, makeCloud, makeSignpost, makeSmallSign, makeKiosk, makeLookout, makeTent, makeCampers, makeJournal, makeElk };

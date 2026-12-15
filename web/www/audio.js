@@ -112,11 +112,16 @@ const PLACE_SETS = { forest: 5, lakeside: 4, wall: 3 }, CAMP_AT_DUSK = 2;
 export function makeAudio() {
   let ctx = null, master, music, trim, tone0, fx, amb, noiseBuf, muted = false, step = 0, nextAt = 0, cur = 0, set = 0, ownSet = null, dark = false, auto = true, place = 'world', turn = 0, loops = 0, level = 0.22, swap = null, pulse = null, ambName = '', ambNodes = [], ambTimer = null, rainG = null, rainK = 0;
   // The music follows the place unless the visitor has picked a track by hand, and a pick is kept between visits.
+  // The music menu's two sliders (round 9, F1): how loud the music and the effects are, 0 to 1, kept between
+  // visits. The effects' slider takes the place's background sound with it.
+  const vol = [1, 1]; let vm = null;
+  try { (localStorage.getItem('trailhead.volume') || '').split(',').forEach((s, k) => { if (k < 2 && s !== '' && isFinite(+s)) vol[k] = Math.min(1, Math.max(0, +s)); }); } catch { /* private window */ }
   try { muted = localStorage.getItem('trailhead.muted') === '1'; const own = localStorage.getItem('trailhead.track'); if (own != null && TRACKS[+own]) { auto = false; cur = +own; } const v = localStorage.getItem('trailhead.set'); if (v != null && SETS[+v]) set = ownSet = +v; } catch { /* private window */ }
 
   // For the browser suite (round 8, K5): the last 50 effects asked for, sound on or off, and how loud the music was
   // (its gain) at the moment the tune or the set last changed, which a fade brings near 0 first.
-  const ASKED = []; let lowAt = null; if (typeof window !== 'undefined') window.__sfx = ASKED;
+  // LOUD: how loud each of those was asked for, 1 for one in the view (round 9, C6).
+  const ASKED = [], LOUD = []; let lowAt = null; if (typeof window !== 'undefined') { window.__sfx = ASKED; window.__sfxLoud = LOUD; }
 
   // held: the sound was running when the page went out of sight, and is waiting for it to come back.
   let held = false;
@@ -136,11 +141,11 @@ export function makeAudio() {
     tone0 = ctx.createBiquadFilter(); tone0.type = 'lowpass'; tone0.frequency.value = 16000; tone0.connect(master);
     music = ctx.createGain(); music.gain.setValueAtTime(0.0001, ctx.currentTime); music.gain.linearRampToValueAtTime(0.22, ctx.currentTime + 1.8);
     // Each set's own level (I4), after the fades, so a fade is the same for every set.
-    trim = ctx.createGain(); trim.gain.value = trimOf(); music.connect(trim); trim.connect(tone0);
-    fx = ctx.createGain(); fx.gain.value = 0.5; fx.connect(master);
+    trim = ctx.createGain(); trim.gain.value = trimOf(); vm = ctx.createGain(); vm.gain.value = vol[0]; music.connect(trim); trim.connect(vm); vm.connect(tone0);
+    fx = ctx.createGain(); fx.gain.value = 0.5 * vol[1]; fx.connect(master);
     // The echo of a cartridge: one short delay fed back into itself, darker on every pass.
-    { const d = ctx.createDelay(0.5), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain(), send = ctx.createGain(); d.delayTime.value = 0.19; fb.gain.value = 0.34; lp.type = 'lowpass'; lp.frequency.value = 2600; wet.gain.value = 0.2; send.gain.value = 0.6; trim.connect(d); fx.connect(send); send.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(master); }
-    amb = ctx.createGain(); amb.gain.value = 0.25; amb.connect(master);
+    { const d = ctx.createDelay(0.5), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain(), send = ctx.createGain(); d.delayTime.value = 0.19; fb.gain.value = 0.34; lp.type = 'lowpass'; lp.frequency.value = 2600; wet.gain.value = 0.2; send.gain.value = 0.6; vm.connect(d); fx.connect(send); send.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(master); }
+    amb = ctx.createGain(); amb.gain.value = 0.25 * vol[1]; amb.connect(master);
     // A narrow pulse wave (a quarter on, three quarters off): the reedy voice of a handheld.
     { const n = 32, re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) { re[k] = 2 / (k * Math.PI) * Math.sin(k * Math.PI * 0.25); im[k] = 2 / (k * Math.PI) * (1 - Math.cos(k * Math.PI * 0.25)); } pulse = ctx.createPeriodicWave(re, im); }
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -163,13 +168,15 @@ export function makeAudio() {
     music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(0.0001, ctx.currentTime, quick ? 0.06 : 0.3);
     setTimeout(() => { if (swap !== cur) step = 0; lowAt = music.gain.value; cur = swap; swap = null; set = wantSet(); trimTo(); if (out.onchange) out.onchange(); nextAt = Math.max(nextAt, ctx.currentTime + 0.05); music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(level, ctx.currentTime, quick ? 0.12 : 0.5); }, quick ? 220 : 1100);
   }
-  // One note: a square, pulse or triangle wave with a quick attack and a falling tail.
-  function tone(out, type, f0, t, dur, vol, f1) {
+  // One note: a square, pulse or triangle wave with a quick attack and a falling tail. real: a sound of the world
+  // (the ferry's horn) rather than a note, played as written whichever set is on (round 9, D3: pitched up by a
+  // set it came out 3 LU louder there).
+  function tone(out, type, f0, t, dur, vol, f1, real = false) {
     if (!f0) return;
     if (VOICES[type]) return voice(out, type, f0, t, dur, vol * VOICES[type]);
     const o = ctx.createOscillator(), g = ctx.createGain(), V = SETS[set];
     // Effects are written for the console; the other sets play them through their own voice.
-    if (out === fx) { const to = V.fx[type]; if (to) { vol *= (V.fxVol && V.fxVol[type]) || 1; type = to; } f0 *= V.pitch; if (f1) f1 *= V.pitch; if (type === 'sine') vol *= 1.5; }
+    if (out === fx && !real) { const to = V.fx[type]; if (to) { vol *= (V.fxVol && V.fxVol[type]) || 1; type = to; } f0 *= V.pitch; if (f1) f1 *= V.pitch; if (type === 'sine') vol *= 1.5; }
     if (type === 'pulse') { o.setPeriodicWave(pulse); vol *= 0.8; } else o.type = type;
     o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     if (V.pluck && out === music) { dur = Math.max(dur, 0.5); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * 1.6, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
@@ -318,6 +325,8 @@ export function makeAudio() {
     kew: t => { for (let i = 0; i < 4; i++) tone(fx, 'sine', 1800, t + i * 0.13, 0.07, 0.08, 2300); },
     // A whale's or an orca's blow: a breathy rush of air.
     blow: t => { noise(fx, t, 0.7, 0.9, 900, 0.6, 'bandpass'); noise(fx, t, 0.3, 0.45, 300, 0.8, 'lowpass'); },
+    // The ferry's horn (round 9, D3): one long, low blast, two notes a third apart over a deep hum.
+    horn: t => { tone(fx, 'sawtooth', 98, t, 1.5, 0.07, 0, true); tone(fx, 'sawtooth', 123, t, 1.5, 0.055, 0, true); tone(fx, 'triangle', 49, t, 1.6, 0.25, 0, true); },
     // A small thing slipping under the water.
     plop: t => tone(fx, 'sine', 900, t, 0.09, 0.12, 300),
     // Gulls' mewing and ravens' croaks.
@@ -354,7 +363,10 @@ export function makeAudio() {
   const out = {
     start,
     // A name with no effect is an effect that has gone silent, so it says so, and the browser suite fails on that.
-    sfx(name) { ASKED.push(name); if (ASKED.length > 50) ASKED.shift(); if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted) return; try { FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } },
+    // k: how loud, 0 to 1 (round 9, C6): one just past the view's edge comes quieter and duller, through a gain and a
+    // low-pass of its own put in place of the effects' bus for this one call (each effect takes fx as it starts).
+    sfx(name, k = 1) { ASKED.push(name); LOUD.push(k); if (ASKED.length > 50) { ASKED.shift(); LOUD.shift(); } if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted) return;
+      const bus = fx; try { if (k < 1) { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = k; lp.type = 'lowpass'; lp.frequency.value = 1200 + 10000 * k; g.connect(lp); lp.connect(bus); fx = g; } FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } finally { fx = bus; } },
     ambience,
     // Rain on the lake (round 8, H15): a soft hiss with a lower patter under it, as loud as the drizzle is
     // heavy (k, 0 to 1). It is built the first time it rains with the sound on, and is silent between showers.
@@ -370,6 +382,10 @@ export function makeAudio() {
     // with it, if it was running when it went.
     away(gone) { if (!ctx) return; if (gone) { if (ctx.state === 'running') { held = true; quietly(ctx.suspend()); } } else if (held) { held = false; quietly(ctx.resume()); } },
     setMuted(m) { muted = !!m; if (master) master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.05); try { localStorage.setItem('trailhead.muted', muted ? '1' : '0'); } catch { /* private window */ } },
+    // The sliders: 0 is the music, 1 the effects. volume() gives both.
+    volume: () => vol.slice(),
+    setVolume(k, v) { vol[k] = Math.min(1, Math.max(0, +v || 0)); try { localStorage.setItem('trailhead.volume', vol.join(',')); } catch { /* private window */ }
+      if (ctx) for (const [g, x] of k ? [[fx, 0.5], [amb, 0.25]] : [[vm, 1]]) g.gain.setTargetAtTime(x * vol[k], ctx.currentTime, 0.05); },
     track: () => ({ index: swap == null ? cur : swap, name: TRACKS[swap == null ? cur : swap].name, count: TRACKS.length, auto }),
     // The scene has changed: in Auto the music changes with it.
     place(name) { if (!PLACES[name] || name === place) return; place = name; turn = 0; fadeTo(auto ? PLACES[name][0] : swap == null ? cur : swap); },

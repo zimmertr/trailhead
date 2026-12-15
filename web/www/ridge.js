@@ -12,7 +12,7 @@ import { covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, I
 import { goat } from './fauna.js';
 import { Strip, drawStrip, baseline, shell, census } from './side.js';
 import { makeConifer, makeCloud, makeHuckleberry, huckClumps } from './sprites.js';
-import { sideFig, frontFig, backFig, FEET, HANDS, KITS } from './tj.js';
+import { sideFig, frontFig, backFig, SIDE_RUN, SIDE_STRIDE, cycle, KITS } from './tj.js';
 import { makeCragPair, PAIR } from './people.js';
 import { NAMES } from './content.js';
 import { veil, flurry } from './weather.js';
@@ -456,10 +456,27 @@ function cloudCol(fb, VW, VH, x, ys, y0, wx, yb = 1e9, mask = null) {
 }
 // A raven, seen from below and a little to the side: black, with a glint of blue on its back and
 // fingered wing tips. 'hang' rides the updraft, wings out (two frames, tips a pixel up or down);
-// 'peel' banks away with its wings half folded.
+// 'peel' banks away with its wings half folded. For its roll (round 9, G6, after a picture of a raven's barrel
+// roll): 'bank' tips its wings, one up and one down (f: which way), 'edge' has them edge-on, a short upright
+// stroke, and 'over' is on its back, wings arched down at the tips and the blue of its back to us.
 function raven(pose, f = 0) {
   const b = new BM(17, 9); b.ox = 8; b.oy = 4;
-  if (pose === 'peel') {
+  if (pose === 'bank') {
+    const s = f ? -1 : 1;
+    for (let x = 3; x <= 13; x++) b.set(x, 4, INK);
+    for (let i = -6; i <= 6; i++) { const y = 4 - s * Math.round(i * 0.5); b.set(8 + i, y, INK); if (Math.abs(i) < 3) b.set(8 + i, y + 1, INK); }
+    b.set(8, 4, R.navy[1]);
+  } else if (pose === 'edge') {
+    for (let x = 3; x <= 13; x++) { b.set(x, 4, INK); if (x > 5 && x < 11) b.set(x, 5, INK); }
+    for (let y = 0; y <= 8; y++) b.set(8, y, INK);
+    b.set(9, 4, R.navy[1]);
+  } else if (pose === 'over') {
+    for (let i = -8; i <= 8; i++) {
+      const a = Math.abs(i), y = 4 + (a > 3 ? 1 : 0) + (a > 6 ? 1 : 0);
+      b.set(8 + i, y, INK); if (a < 6) b.set(8 + i, y - 1, INK);
+    }
+    for (let i = -2; i <= 1; i++) b.set(8 + i, 3, R.navy[1]);
+  } else if (pose === 'peel') {
     for (let i = -5; i <= 5; i++) { const y = 4 + Math.round(Math.abs(i) * 0.5) * (i < 0 ? 1 : -1); b.set(8 + i, y, INK); if (Math.abs(i) < 4) b.set(8 + i, y + 1, INK); }
     b.set(9, 3, R.navy[1]);
   } else {
@@ -469,8 +486,9 @@ function raven(pose, f = 0) {
     }
     b.set(7, 4, R.navy[1]); b.set(8, 4, R.navy[1]);
   }
-  // A heavy bill out front and the wedge of the tail behind.
-  b.set(13, 3, INK); b.set(14, 3, INK); b.set(3, 5, INK); b.set(2, 5, INK); b.set(2, 6, INK); b.set(3, 6, INK); b.set(1, 6, INK);
+  // A heavy bill out front and the wedge of the tail behind (on its back, upside down too).
+  const up = pose === 'over', yy = y => up ? 8 - y : y;
+  for (const [x, y] of [[13, 3], [14, 3], [3, 5], [2, 5], [2, 6], [3, 6], [1, 6]]) b.set(x, yy(y), INK);
   return b;
 }
 function flagLarch(S, x, h, H, seed) {
@@ -906,7 +924,7 @@ const META = {
 // climbing, placing a cam (the cam in the hand going into the crack), building an anchor, cleaning
 // (a hand up at the piece, then at the harness clipping it on), and falling.
 function kitFrames(kit, cord = R.teal) {
-  const side = [0, 1, 2, 3, 4, 5].map(f => sideFig(kit, { feet: [FEET[f], FEET[(f + 3) % 6]], hands: [HANDS[f], HANDS[(f + 3) % 6]], bob: [0, -1, -1, 0, -1, -1][f] }));
+  const side = SIDE_RUN.map(o => sideFig(kit, o));
   const knot = (b, cx, y) => { b.set(cx, y + 7, R.white[1]); b.set(cx - 1, y + 7, cord[2]); b.set(cx + 1, y + 7, cord[2]); b.set(cx + 1, y + 8, cord[1]); };
   const tying = f => frontFig(kit, { held: (b, cx, y) => { knot(b, cx, y); for (const [dx, dy] of f ? [[-2, 6], [2, 7]] : [[-2, 7], [2, 6]]) { b.set(cx + dx, y + dy, R.skin[2]); b.set(cx + dx + (dx < 0 ? -1 : 1), y + dy, R.teal[1]); } } });
   const holding = cam => (b, x, y) => { if (!cam || x < 22) return; b.set(x + 1, y, R.rock[4]); b.set(x + 2, y, R.rock[3]); b.set(x + 1, y + 1, R.red[1]); b.set(x + 1, y + 2, R.red[1]); };
@@ -1259,7 +1277,12 @@ function buildRidge() {
   // The raven (H14): one in each 36 seconds it rides the updraft over the crest ahead of the camera,
   // hanging almost still for six seconds, then croaks and peels away downwind. ravenGo: a start
   // button's raven, now.
-  const RV = { slot: 36, len: 10 }, RB = { hang: [raven('hang', 0), raven('hang', 1)], peel: raven('peel') };
+  const RV = { slot: 36, len: 10 }, RB = { hang: [raven('hang', 0), raven('hang', 1)], peel: raven('peel'), bank: [raven('bank', 0), raven('bank', 1)], edge: raven('edge'), over: raven('over') };
+  // Its roll (round 9, G6), clicked or now and then on its own while it hangs: banked, edge-on, on its back for a
+  // beat, edge-on, banked the other way, and level again, over ROLL seconds, dropping a few pixels as it goes.
+  // About half its visits it rolls once, at a moment of the hang its slot picks; a start button's raven always
+  // does, three seconds in, so the button shows it.
+  const ROLL = 1.8, rollPose = r => r < 0.14 ? RB.bank[0] : r < 0.25 ? RB.edge : r < 0.75 ? RB.over : r < 0.86 ? RB.edge : RB.bank[1];
   let ravenGo = -1e9, ravenN = null, ravenAt = null, ravenHeard = null;
   // Clicks (round 6, note 10): the goat snorts and leaps on its boulder; the raven croaks and rolls over in the
   // air, as ravens do for the fun of it. Where each was drawn this frame, in view pixels, for a click to find.
@@ -1290,6 +1313,12 @@ function buildRidge() {
   const packs = [makePack(R.teal), makePack(R.red), makePack([R.mustard[0], R.mustard[1], R.mustard[2]])], dropAt = SCRIPT.dropAt;
   const ropePts = [];
   let camX = 0, camH = 0, seaSnap = null, seaTops = null;
+  // Round 9, F6: on a phone held upright the one climbing can be a whole pitch from TJ at his stance, and the
+  // camera that holds on the climber left TJ off the edge. The camera moves just far enough to keep him KEEP
+  // pixels in, and where he and the rope's ends cannot all fit (askW, the width they need), the scene asks for
+  // smaller pixels (askS) until they do, and lets them go once the pitch is done.
+  const KEEP = 12;
+  let askW = 0, askS = 0;
   // While a card is open at a belay (H17), the ridge plays on behind it at its own pace, the followers
   // climbing up, until everyone is at the anchor: ahead is how far it has got. When the visitor carries
   // on, the timeline jumps by that much (skip), so nothing is watched twice.
@@ -1365,7 +1394,16 @@ function buildRidge() {
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
-    enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; },
+    enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; askW = 0; askS = 0; },
+    // The pixel size this view asks for (F6, above): the largest whole size at which everyone on a live rope
+    // fits across the window, kept until they fit at the usual size with room to spare, so it does not
+    // flick back and forth while a climber moves about near the limit.
+    scale(scr) {
+      const wd = scr.VW * scr.S, fit = Math.max(1, Math.floor(wd / Math.max(1, askW)));
+      if (fit < scr.S0) askS = askS ? Math.min(askS, fit) : fit;
+      else if (askS && askW < 0.85 * wd / scr.S0) askS = 0;
+      return askS || scr.S0;
+    },
     focus: () => focus,
     animals: zoo.animals,
     pick(sx, sy) {
@@ -1373,7 +1411,7 @@ function buildRidge() {
       if (goatSeen && Math.abs(sx - goatSeen[0]) < 12 && sy > goatSeen[1] - 22 && sy < goatSeen[1] + 2) return { label: NAMES.ridge.goat, x: goatSeen[0], y: goatSeen[1] - 24, act: 'goat' };
       return null;
     },
-    act(id, env) { if (!(id in poked)) return false; if (env.t - poked[id] > 1.5) { poked[id] = env.t; env.sfx(id === 'raven' ? 'croak' : 'snort'); } return true; },
+    act(id, env) { if (!(id in poked)) return false; if (env.t - poked[id] > (id === 'raven' ? ROLL : 1.5)) { poked[id] = env.t; env.sfx(id === 'raven' ? 'croak' : 'snort'); } return true; },
     skip() { const a = ahead; ahead = 0; aheadAt = -1; return a; },
     trigger(name, t) { if (name === 'ridgegust') { gustGo = t; return true; } if (name === 'raven') { ravenGo = t; return true; } return false; },
     draw(scr, env, arg, q) {
@@ -1390,6 +1428,10 @@ function buildRidge() {
       const live = S.ropes.filter(r => !r.idle && !r.trail);
       const ends = live.length ? live.map(r => held(r) ? mid(posAt(S[r.a].d), posAt(S[r.b].d)) : posAt(S[r.b].d)) : [posAt(S.tj.d)], at = { x: ends.reduce((a, p) => a + p.x, 0) / ends.length, h: ends.reduce((a, p) => a + p.h, 0) / ends.length };
       const dv = tau - SCRIPT.descT;
+      if (dv < 0) {
+        const tjX = posAt(S.tj.d).x, xs = live.flatMap(r => [posAt(S[r.a].d).x, posAt(S[r.b].d).x]).concat(tjX), lean = scr.narrow ? 0.5 : 0.45;
+        askW = Math.max(...xs) - Math.min(...xs) + 2 * KEEP;        at.x = clamp(at.x, tjX + lean * VW - VW + KEEP, tjX + lean * VW - KEEP);
+      } else askW = 0;
       if (dv >= 0) { at.x = LIPX + 6; at.h = CAMD; }
       if (dv >= DESC.under) { at.x = LX + 24 + 70 * smooth(UNDER.walk + 1.4, UNDER.walk + 6, dv - DESC.under); at.h = LH + 45; }
       camX += (at.x - camX) * k; camH += (at.h - camH) * k;
@@ -1455,14 +1497,14 @@ function buildRidge() {
         if (s.pose === 'sit') { pair.snack(scr, 1, sx, sy, t, 0); return; }
         if (s.pose === 'summit') {
           const v = s.sv, wk = WALKS[w], five = FIVES.find(q => (q.a === w || q.b === w) && v > q.at - 0.5 && v < q.at + 0.5);
-          if (wk && v > wk[0] && v < wk[1]) { put(fr.side[Math.floor(t * 9) % 6], sx, sy, false); return; }
+          if (wk && v > wk[0] && v < wk[1]) { put(cycle(fr.side, t * 1.5), sx, sy, false); return; }
           if (five) { const other = P[five.a === w ? five.b : five.a]; put(fr.five, sx, sy, other.x < s.x); return; }
           if (w === 'red' && v > 4.0) { put(fr.sit, sx, sy, false); return; }
           // Before her turn, TJ and the leader face each other; after the fives they face out, east.
           put(fr.idle, sx, sy, v < 1.4 && w === 'lead' ? true : v < 4.0 && w === 'red' ? false : false); return;
         }
         if (s.pose === 'desc') {
-          if (s.dp === 'walk') { put(fr.side[Math.floor(t * 9) % 6], sx, sy, s.left); return; }
+          if (s.dp === 'walk') { put(cycle(fr.side, t * 1.5), sx, sy, s.left); return; }
           if (s.dp === 'rig') { put(fr.rig[Math.floor(t * 3) & 1], sx, sy, true); return; }
           if (s.dp === 'toss') { put(fr.toss, sx, sy, false); return; }
           if (s.dp === 'clip') { put(fr.clip[Math.floor(t * 4) & 1], sx, sy, true); return; }
@@ -1483,7 +1525,7 @@ function buildRidge() {
         if (s.pose === 'rig') { put(fr.rig[Math.floor(t * 3) & 1], sx, sy, true); return; }
         if (s.pose === 'pull') { put(fr.reach, sx, sy, true); return; }
         if (s.pose === 'heave') { put(fr.yard[u < 0.5 ? 0 : 1], sx, sy, true); return; }
-        if (s.pose === 'walk' || (s.moving && !s.steep && s.pose !== 'drop')) { put(env.moving && s.moving ? fr.side[Math.floor(s.d / 4.2) % 6] : fr.idle, sx, sy, s.dir < 0); return; }
+        if (s.pose === 'walk' || (s.moving && !s.steep && s.pose !== 'drop')) { put(env.moving && s.moving ? cycle(fr.side, s.d / SIDE_STRIDE) : fr.idle, sx, sy, s.dir < 0); return; }
         if (s.pose === 'drop') { put(u < 0.25 || u > 0.85 ? fr.idle : fr.crouch, sx, sy, true); return; }
         if (s.pose === 'rack') { put(fr.rack[Math.floor(t * 1.5) & 1], sx, sy, true); return; }
         if (s.pose === 'lid') { put(fr.lid[tau < SCRIPT.lidAt ? 0 : 1], sx, sy, false); return; }
@@ -1642,13 +1684,14 @@ function buildRidge() {
           let x = ravenAt.x, h = ravenAt.h + Math.sin(t * 1.3) * 1.5, bm = RB.hang[Math.floor(t * 1.6) & 1];
           if (u < 1.5) { const e = 1 - smooth(0, 1.5, u); x += 90 * e; h += 20 * e; }
           if (u > 7.5) { const e = (u - 7.5) / 2.5; x += 160 * e * e + 30 * e; h -= 120 * e * e; bm = RB.peel; if (ravenHeard !== n) { ravenHeard = n; env.sfx('kraa'); } }
-          // Clicked, it tips over onto its back and rights itself, dropping a few pixels as it rolls.
-          const pr = t - poked.raven, roll = pr < 1.2 ? pr / 1.2 : 1; if (roll < 1) h -= 6 * Math.sin(Math.PI * roll);
+          // Clicked, or now and then on its own while it hangs, it rolls onto its back and rights itself.
+          const own = typeof n !== 'number' ? 3 : hash(n, 1, 1270) < 0.5 ? 2.5 + 3 * hash(n, 2, 1270) : -99, pc = t - poked.raven, po = u - own;
+          const pr = pc >= 0 && pc < ROLL ? pc : po >= 0 && po < ROLL ? po : -1, roll = pr >= 0 ? pr / ROLL : 1;
+          if (roll < 1) { h -= 6 * Math.sin(Math.PI * roll); bm = rollPose(roll); }
           const rx = Math.round(x) - cx, ry = rowOf(h);
-          if (roll < 1 && roll > 0.25 && roll < 0.75) { for (let j = 0; j < bm.h; j++) for (let i = 0; i < bm.w; i++) { const c = bm.d[j * bm.w + i]; if (c) scr.set(rx - bm.ox + i, ry - bm.oy + (bm.h - 1 - j), c); } }
-          else scr.put(bm, rx, ry, roll < 1 ? roll > 0.5 : u > 7.5);
+          scr.put(bm, rx, ry, u > 7.5);
           ravenSeen = [rx, ry - Math.round(bm.oy / 2)];
-          zoo.note('raven', x, -h, bm, { col: 'flyer' });
+          zoo.note('raven', x, -h, bm, { col: 'flyer', st: roll < 1 ? 'roll' : '' });
         } else ravenSeen = null;
       } else ravenSeen = null;
       windLines(scr, t, wnd, g);
@@ -1725,4 +1768,4 @@ function rope(scr, pts, two, run = 0) {
   for (let i = 0; i < px.length; i += 2) scr.set(px[i], px[i + 1], (((i >> 1) + run) % 5 + 5) % 5 ? (two ? R.blaze[1] : R.teal[2]) : R.white[1]);
 }
 
-export const makeRidge = () => shell(META, buildRidge, ['enter', 'focus', 'pick', 'act', 'draw', 'trigger', 'skip']);
+export const makeRidge = () => shell(META, buildRidge, ['enter', 'focus', 'pick', 'act', 'draw', 'trigger', 'skip', 'scale']);

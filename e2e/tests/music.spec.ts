@@ -163,6 +163,33 @@ test('the tune, the set and Sound off are kept between visits, and the clock is 
   expect(problems).toEqual([])
 })
 
+// Round 9, F1: the music menu has a slider for the music and one for the effects, which move with the keys and are
+// kept between visits. __volume() is how loud each is, 0 to 1.
+test('the music and the effects each have a slider, kept between visits', async ({ page }) => {
+  const problems = await open(page, '/')
+  const volume = () => page.evaluate(() => (window as unknown as { __volume: () => number[] }).__volume())
+  let menu = await menuOpen(page)
+  const sliders = menu.getByRole('slider')
+  await expect(sliders).toHaveCount(2)
+  for (const k of [0, 1]) await expect(sliders.nth(k)).toHaveValue('100')
+  expect(await axe(page).then(found)).toEqual([])
+  // The effects down to 30 from the keys: Home to the bottom, then six steps of 5 up.
+  await sliders.nth(1).focus()
+  await page.keyboard.press('Home')
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight')
+  expect(await volume()).toEqual([1, 0.3])
+  // The arrows up and down still move along the placard from a slider: up twice from the effects is Sound off.
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect(menu.getByRole('menuitemradio', { name: 'Sound off' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await reload(page)
+  expect(await volume()).toEqual([1, 0.3])
+  menu = await menuOpen(page)
+  await expect(menu.getByRole('slider').nth(1)).toHaveValue('30')
+  expect(problems).toEqual([])
+})
+
 // Round 8, K5: the tune and the set change only at the bottom of a fade, never in the middle of a bar (ENGINE.md,
 // Music). __set().lowAt is how loud the music was at the moment the tune last changed: a change of place fades it
 // out first, and so does a tune picked by hand.

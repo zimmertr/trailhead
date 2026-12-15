@@ -2,7 +2,7 @@
 // pointing back the way you came.
 import { clamp, frac, hash, fbm, bayer, R, INK, BM, outline, windowPx } from './core.js';
 import { baseline } from './side.js';
-import { makeRunner, frontFig } from './tj.js';
+import { makeRunner, frontFig, SIDE_STRIDE, cycle } from './tj.js';
 import { makeSmallSign } from './sprites.js';
 import { NAMES } from './content.js';
 
@@ -141,7 +141,7 @@ export function makeOffroute() {
       for (let i = 0; i < 11; i++) { const h = 4 - (i >> 2) - (i > 8 ? 1 : 0), w = Math.round(Math.sin(t * 9 - i * 0.7) * i / 8); for (let j = 0; j < h; j++) scr.set(cx + 28 + i, my - 25 + j + w + (i >> 2), R.blaze[j ? (j === h - 1 ? 0 : 1) : 2]); }
       scr.put(sign, cx - 34, my - 1, false);
       scr.shadow(mx, my, 5, 1);
-      scr.put(q < 1 && env.moving ? run.side[Math.floor(q * 70 / 4.2) % 6] : idle, mx, my, false);
+      scr.put(q < 1 && env.moving ? cycle(run.side, q * 70 / SIDE_STRIDE) : idle, mx, my, false);
       // Spindrift blowing through, in front of everything.
       for (let k = 0; k < 150; k++) {
         const sp = 40 + hash(k, 1, 402) * 70, x = Math.floor(frac(hash(k, 2, 402) + t * sp / (VW + 40)) * (VW + 40)) - 20, y = Math.floor(frac(hash(k, 3, 402) + t * 0.05 * (1 + hash(k, 4, 402))) * VH);

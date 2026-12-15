@@ -125,7 +125,40 @@ test('the orca calf keeps beside its mother in deep water through a whole pass',
   expect(problems).toEqual([])
 })
 
-type Bird = { home: number; pool: boolean; kind: string; x: number; y: number; down: boolean; room: number }
+// Round 9, D1: the pod passes in open water, clear of the map's west edge, where the view cannot centre it. On v0.8.3
+// it came onto the map at the edge and crept down along it for a quarter of the pass. The calf's mother stands for
+// the pod; the calf test above keeps the depth.
+test('the orca pod passes clear of the map\'s west edge', async ({ page }) => {
+  const problems = await open(page, '/')
+  expect(await page.evaluate(() => (window as unknown as Pod).__api.trigger('orcas'))).toBe(true)
+  const xs = await page.evaluate(() => { const w = window as unknown as Pod, t0 = w.__api.now(); return Array.from({ length: 480 }, (_, k) => w.__crit.calf(t0 + k * 0.25)?.mum?.[0]).filter((x): x is number => x != null) })
+  expect(xs.length).toBeGreaterThan(100)
+  expect(Math.min(...xs)).toBeGreaterThan(56)
+  expect(problems).toEqual([])
+})
+
+// Round 9, D2: once a pass, after the grown orcas have done their spyhop, breach and tail slap, the calf tries a leap
+// of its own. At eight times speed, with the view following the pod, the page notes every 30 ms what each is at.
+test('the orca calf leaps once a pass, after the grown ones have done theirs', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Watch = { __crit: { podDoes: () => (string | null)[]; calfDoes?: () => string | null }; __api: { trigger: (id: string) => boolean; showPlace: (k: string[]) => boolean }; __log: { pod: (string | null)[]; calf: string | null }[] }
+  const problems = await open(page, '/?arrive=0&speed=8')
+  await page.locator('#fork-x').click()
+  expect(await page.evaluate(() => (window as unknown as Watch).__api.trigger('orcas'))).toBe(true)
+  await page.evaluate(() => { const w = window as unknown as Watch; w.__log = []; setInterval(() => w.__log.push({ pod: w.__crit.podDoes(), calf: w.__crit.calfDoes ? w.__crit.calfDoes() : null }), 30) })
+  await expect.poll(() => page.evaluate(() => (window as unknown as Watch).__api.showPlace(['orca'])), { timeout: 10_000 }).toBe(true)
+  await page.waitForTimeout(16_000)
+  const log = await page.evaluate(() => (window as unknown as Watch).__log)
+  const acts = ['spyhop', 'breach', 'slap'], first = log.findIndex((l) => l.calf === 'leap'), lastAct = log.map((l) => l.pod.some((p) => acts.includes(p ?? ''))).lastIndexOf(true)
+  expect(first, 'the calf leaps').toBeGreaterThanOrEqual(0)
+  expect(lastAct, 'the grown ones did their acts in sight').toBeGreaterThanOrEqual(0)
+  expect(first, 'after the last of theirs').toBeGreaterThan(lastAct)
+  // Once: one run of looks at it leaping, not two.
+  expect(log.filter((l, i) => l.calf === 'leap' && log[i - 1]?.calf !== 'leap')).toHaveLength(1)
+  expect(problems).toEqual([])
+})
+
+type Bird = { home: number; pool: boolean; kind: string; x: number; y: number; down: boolean; up?: boolean; room: number }
 type Flats = {
   __crit: { shore: (t: number) => Bird[]; shoreHomes: () => { birds: number }[]; tideAt: (t: number) => number; pick: (wx: number, wy: number, ox: number, oy: number) => unknown }
   __api: { now: () => number; showEvent: (id: string) => number; spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number | 'all') => boolean }
@@ -164,6 +197,46 @@ test('the spawn menu puts shorebirds on every home and brings the low water', as
   expect(await page.evaluate(() => (window as unknown as Flats).__api.spawn('shore', 'all'))).toBe(true)
   expect((await page.evaluate(() => (window as unknown as Flats).__crit.shoreHomes())).every((h) => h.birds > 0)).toBe(true)
   await expect.poll(async () => page.evaluate(() => { const w = window as unknown as Flats; return w.__crit.shore(w.__api.now()).filter((b) => b.down).length }), { timeout: 20_000 }).toBeGreaterThan(4)
+  expect(problems).toEqual([])
+})
+
+// Round 9, D3: the ferry sounds its horn as it passes the flats, and the sandpipers feeding there go up together and
+// settle further along their channel.
+test('the ferry sounds its horn and the sandpipers lift together and settle further along', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?homes=0&arrive=0')
+  // The ferry sets out from the west end, and the view goes with it past the first run of channel edge.
+  await page.evaluate(() => (window as unknown as Flats).__api.showEvent('ferry'))
+  await page.waitForTimeout(8000)
+  // The water goes out and the birds come down on every home, so they are on the sand as it passes.
+  await page.evaluate(() => (window as unknown as Flats).__api.spawn('shore', 'all'))
+  const look = () => page.evaluate(() => { const w = window as unknown as Flats & { __sfx: string[] }; return { birds: w.__crit.shore(w.__api.now()).filter((b) => b.kind === 'sand'), horn: w.__sfx.includes('horn') } })
+  await expect.poll(async () => (await look()).birds.filter((b) => b.down).length, { timeout: 10_000 }).toBeGreaterThan(4)
+  const before = (await look()).birds
+  // Watch until it has sounded and a flock has been up and come down again.
+  const most: Record<number, number> = {}
+  let horn = false
+  for (let k = 0; k < 150; k++) {
+    const now = await look()
+    horn ||= now.horn
+    for (const b of now.birds) if (b.up) most[b.home] = Math.max(most[b.home] ?? 0, now.birds.filter((o) => o.home === b.home && o.up).length)
+    if (Object.keys(most).length && now.birds.every((b) => !b.up)) break
+    await page.waitForTimeout(200)
+  }
+  expect(horn, 'the horn sounded').toBe(true)
+  const homes = Object.keys(most).map(Number)
+  expect(homes.length, 'a flock went up').toBeGreaterThan(0)
+  const after = (await look()).birds
+  for (const h of homes) {
+    const was = before.filter((b) => b.home === h), now = after.filter((b) => b.home === h)
+    // Together: every one of them in the air at once.
+    expect(most[h], `home ${h} together`).toBe(was.length)
+    // Further along: the flock's middle has moved, and each is down on a spot of its own.
+    const mid = (l: Bird[]): [number, number] => [l.reduce((a, b) => a + b.x, 0) / l.length, l.reduce((a, b) => a + b.y, 0) / l.length]
+    const [x0, y0] = mid(was), [x1, y1] = mid(now)
+    expect(Math.hypot(x1 - x0, y1 - y0), `home ${h} moved`).toBeGreaterThan(12)
+    for (const b of now) expect(b.down && b.room >= 0, `${Math.round(b.x)}, ${Math.round(b.y)} down`).toBe(true)
+  }
   expect(problems).toEqual([])
 })
 

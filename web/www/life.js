@@ -2,10 +2,10 @@
 // Peak, Reflection Lake and the rainforest, as Mount Monolith has its avalanches and its cap cloud. Each runs
 // on the scenes' clock (so the speed buttons work on it), has a start button in the debug panel and a line on
 // the conditions board. Where each happens is read off the land (spots.life in land.js, the lakes' own water).
-import { covered, TAU, smooth, hash, bayer, frac, lerp, rng, gustOver, R, INK, BM, outline, DEBUG, saw } from './core.js';
-import { makeClock, inView, inClear, blitA } from './events.js';
+import { covered, TAU, smooth, hash, bayer, frac, lerp, rng, gustOver, R, RAMP_OF, INK, BM, outline, DEBUG, saw } from './core.js';
+import { makeClock, inView, inClear, blitA, hearAt } from './events.js';
 import { goat } from './fauna.js';
-import { NH, LAND } from './land.js';
+import { NW, NH, LAND } from './land.js';
 import { NAMES } from './content.js';
 
 // A soaring raven seen from the side and a little below: a black bar of wing with the tips fingered and
@@ -17,14 +17,24 @@ function raven(f) {
   return b;
 }
 
+// When the evening's alpenglow starts to climb off the summits, in seconds after it starts (round 9, E2).
+const CLIMB = 8;
+
 // The rainbow's six bands, outside in (the forest's bow in the spray takes them too, round 8, L10).
 export const BOW = [R.red[1], R.blaze[2], R.yellow[1], R.kit[2], R.jay[3], R.lupine[1]];
 
 export function makeLife(W, STILL) {
   const { spots } = W, L = spots.life;
   const SILT = STILL.find(l => l.kind === 'silt'), wetAt = (l, x, y) => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1 && l.m[(y - l.y0) * l.w + x - l.x0] === 1;
-  // Where the glacier calves: columns in the middle half of its lake whose top water pixel has ice above it.
-  const CALVE = SILT ? (() => { const out = []; for (let x = Math.round(lerp(SILT.x0, SILT.x1, 0.3)); x <= lerp(SILT.x0, SILT.x1, 0.7); x += 6) { let y = SILT.y0; while (y <= SILT.y1 && !wetAt(SILT, x, y)) y++; if (y <= SILT.y1) out.push([x, y]); } return out; })() : [];
+  // Where a glacier calves: columns in the middle of its lake, every so many pixels, at the top water pixel, which
+  // has the ice above it. As [x, y, lake].
+  const fronts = (l, step) => { const out = []; for (let x = Math.round(lerp(l.x0, l.x1, 0.3)); x <= lerp(l.x0, l.x1, 0.7); x += step) { let y = l.y0; while (y <= l.y1 && !wetAt(l, x, y)) y++; if (y <= l.y1) out.push([x, y, l]); } return out; };
+  const CALVE = SILT ? fronts(SILT, 6) : [];
+  // And Mount Monolith's two moraine lakes (round 9, G7), whose glaciers end in a low wall of ice (G1): only where
+  // the wall stands three high all across the block that falls, as rock comes down to the water toward the ends;
+  // shuffled, so one after another they come at either lake.
+  const walled = ([x, y]) => { for (let dx = -4; dx <= 1; dx++) for (let dy = 1; dy <= 3; dy++) { const r = RAMP_OF[W.g[(y - dy) * NW + x + dx]]; if (r !== 'serac' && r !== 'white') return false; } return true; };
+  const TARNCALVE = STILL.filter(l => l.kind === 'moraine').flatMap(l => fronts(l, 3).filter(walled)).sort((a, b) => hash(a[0], a[1], 7330) - hash(b[0], b[1], 7330));
   // The towers the ravens ride beside: the two highest of the six summits.
   const TOWERS = [...(spots.spireTops || [])].sort((a, b) => a[1] - b[1]).slice(0, 2);
   // A line of picture points as a path: how long it is, and the point a distance along it.
@@ -85,10 +95,11 @@ export function makeLife(W, STILL) {
   const EV = {
     rockfall: { slot: 75, first: 26, dur: 6.5, ok: () => L.rock.length > 0 },
     calve: { slot: 95, first: 48, dur: 12, ok: () => CALVE.length > 0 },
+    tarncalve: { slot: 110, first: 58, dur: 12, ok: () => TARNCALVE.length > 0 },
     pair: { slot: 85, first: 34, dur: 17, ok: () => TOWERS.length > 0 },
     // The alpenglow has no slots of its own either (TJ, 25 November): it comes as the light turns to Dusk, by the
     // clock's sunset or the Dusk button, and before sunrise by the clock (alpenglow() below). Its button plays it now.
-    alpenglow: { slot: 1e9, first: 2e9, dur: 42, ok: () => mix > 0.5 },
+    alpenglow: { slot: 1e9, first: 2e9, dur: 60, ok: () => mix > 0.5 },
     talus: { slot: 65, first: 40, dur: 5.5, ok: () => SCREE.length > 0 },
     band: { slot: 150, first: 70, dur: CROSS ? (CROSS.len + (BAND.length - 1) * GAP) / PACE + 0.5 : 1, ok: () => !!CROSS },
     calm: { slot: 160, first: 62, dur: 28, ok: () => !!LAKE },
@@ -102,8 +113,9 @@ export function makeLife(W, STILL) {
   // One started by its button happens where the debug panel looks (where() below): its count is below 0 then,
   // a different one for each press, so a second press makes its sound again (round 8 review).
   const on = (k, t) => { const e = now(k, t); if (e && e[2]) e[0] = -1 - e[0]; return e; }, nth = (n, len) => n < 0 ? 0 : n % len;
-  // A sound once for each happening of an event, and only when it is in the view.
-  const sound = (env, key, n, name, inSight) => { if (inSight && heard[key] !== n) { heard[key] = n; env.sfx(name); } };
+  // A sound once for each happening of an event, as loud as hearAt says (round 9, C6: in the view, or just past its edge
+  // and quieter); one too far off to hear is not counted as heard, so it sounds if the view comes near while it lasts.
+  const sound = (env, key, n, name, k) => { if (k > 0.03 && heard[key] !== n) { heard[key] = n; env.sfx(name, k); } };
   const RAVEN = [raven(0), raven(1)], G = R.granite, ROCKDUST = [R.white[0], R.sand[2], R.sand[1]];
 
   // A puff of rock dust: pale specks in a round patch that spreads and thins. a: how much is left of it.
@@ -115,7 +127,7 @@ export function makeLife(W, STILL) {
     const [x0, y0, len] = L.rock[nth(n, L.rock.length)], fall = Math.min(3.2, 1.6 + len / 50), q = Math.min(1, s / fall), d = len * q * q;
     const wob = k => Math.round(2.5 * Math.sin(d / 9 + k * 2.1) + k * 2 - 2), sx = x0 - ox, sy = y0 - oy, seen = inView(scr, sx, sy + len / 2, 4);
     if (seen && s > 0.3 && !covered(sx, sy + len / 2)) saw('rockfall');
-    sound(env, 'rockfall', n, 'clack', seen); if (q >= 1) sound(env, 'rockfall2', n, 'rumble', seen);
+    { const ear = hearAt(scr, sx, sy + len / 2); sound(env, 'rockfall', n, 'clack', ear); if (q >= 1) sound(env, 'rockfall2', n, 'rumble', ear); }
     // The trail: a puff every 5 down the face behind the block, each older than the one below it.
     for (let k = 0; k * 5 < d; k++) { const at = Math.sqrt(k * 5 / len) * fall, age = s - at, a = smooth(3.3, 0.6, age); if (a > 0.02) puff(scr, sx + wob(1) + Math.round(age * 5 + 2 * Math.sin(k)), sy + k * 5 - Math.round(age * 2), 2 + Math.min(4, Math.round(age * 2.5)), a, 7301 + k); }
     if (q < 1) {
@@ -126,23 +138,27 @@ export function makeLife(W, STILL) {
 
   // The glacier calves: a crack opens in the ice above the lake, a slab tips out and drops, a column of
   // spray, a ring that spreads over the water, and a new berg that rocks where it fell and drifts out.
-  function calve(scr, ox, oy, n, s, env) {
-    const [x0, y0] = CALVE[nth(n, CALVE.length)], sx = x0 - ox, sy = y0 - oy, seen = inView(scr, sx, sy, 6), ICE = [R.white[1], R.serac[4], R.serac[3], R.serac[2]];
-    if (seen && s > 0.6 && !covered(sx, sy)) saw('calve');
-    sound(env, 'calve', n, 'crack', seen); if (s > 1.5) sound(env, 'calve2', n, 'splash', seen);
-    const slab = (x, y, lean) => { for (let j = 0; j < 8; j++) for (let i = 0; i < 6; i++) scr.set(x + i + Math.round(lean * (7 - j) / 3), y - 7 + j, j === 0 ? ICE[0] : i < 2 ? ICE[1] : i < 4 ? ICE[2] : ICE[3]); };
-    if (s < 0.9) { for (let j = 0; j < 9; j++) if (j < s * 14) scr.set(sx - 4, sy - 2 - j, R.serac[0]); slab(sx - 3, sy - 2, 0); }
-    else if (s < 1.5) { const q = (s - 0.9) / 0.6; slab(sx - 3, sy - 2 + Math.round(9 * q * q), 2 * q); for (let j = 0; j < 9; j++) scr.set(sx - 4 + (j & 1), sy - 2 - j, R.serac[0]); }
+  // Round 9, G7: the same at Mount Monolith's moraine lakes, smaller, as their wall of ice is only four to six
+  // high: a block 4 by 5 off it, the crack as tall as the wall, and the spray, ring, berg and sound in proportion.
+  const CALVING = { calve: { pts: CALVE, w: 6, h: 8, crack: 9, k: 1 }, tarncalve: { pts: TARNCALVE, w: 4, h: 5, crack: 5, k: 0.6 } };
+  function calve(scr, ox, oy, n, s, env, key) {
+    const Z = CALVING[key], [x0, y0, l] = Z.pts[nth(n, Z.pts.length)], { w: SW, h: SH, crack: CR, k: K } = Z;
+    const sx = x0 - ox, sy = y0 - oy, seen = inView(scr, sx, sy, 6), ICE = [R.white[1], R.serac[4], R.serac[3], R.serac[2]];
+    if (seen && s > 0.6 && !covered(sx, sy)) saw(key);
+    { const ear = hearAt(scr, sx, sy) * (K < 1 ? 0.7 : 1); sound(env, key, n, 'crack', ear); if (s > 1.5) sound(env, key + '2', n, 'splash', ear); }
+    const slab = (x, y, lean) => { for (let j = 0; j < SH; j++) for (let i = 0; i < SW; i++) scr.set(x + i + Math.round(lean * (SH - 1 - j) / 3), y - (SH - 1) + j, j === 0 ? ICE[0] : i < SW / 3 ? ICE[1] : i < SW * 2 / 3 ? ICE[2] : ICE[3]); };
+    if (s < 0.9) { for (let j = 0; j < CR; j++) if (j < s * 14) scr.set(sx - 4, sy - 2 - j, R.serac[0]); slab(sx - 3, sy - 2, 0); }
+    else if (s < 1.5) { const q = (s - 0.9) / 0.6; slab(sx - 3, sy - 2 + Math.round(CR * q * q), 2 * q); for (let j = 0; j < CR; j++) scr.set(sx - 4 + (j & 1), sy - 2 - j, R.serac[0]); }
     // The hollow it left stays darker for a while.
-    if (s >= 1.5) for (let j = 0; j < 8; j++) for (let i = 0; i < 6; i++) if (!((i === 0 || i === 5) && (j === 0 || j === 7)) && hash(x0 + i, y0 + j, 7320) > 0.18 && bayer(x0 + i, y0 + j) < smooth(12, 6, s) * 0.85) scr.set(sx - 3 + i, sy - 9 + j, j < 2 || i === 0 ? R.serac[1] : R.serac[0]);
+    if (s >= 1.5) for (let j = 0; j < SH; j++) for (let i = 0; i < SW; i++) if (!((i === 0 || i === SW - 1) && (j === 0 || j === SH - 1)) && hash(x0 + i, y0 + j, 7320) > 0.18 && bayer(x0 + i, y0 + j) < smooth(12, 6, s) * 0.85) scr.set(sx - 3 + i, sy - 1 - SH + j, j < 2 || i === 0 ? R.serac[1] : R.serac[0]);
     const w = s - 1.5; if (w < 0) return;
     // Spray: up fast, falling back.
-    if (w < 1.2) for (let k = 0; k < 14; k++) { const a = w - hash(k, n, 7321) * 0.2; if (a < 0) continue; const vx = (hash(k, 1, 7322) - 0.5) * 16, up = (9 + 9 * hash(k, 2, 7322)) * a - 16 * a * a; if (up < 0) continue; scr.set(sx + Math.round(vx * a), sy + 2 - Math.round(up), k & 3 ? R.white[1] : R.glac[4]); }
+    if (w < 1.2) for (let k = 0; k < Math.round(14 * K); k++) { const a = w - hash(k, n, 7321) * 0.2; if (a < 0) continue; const vx = (hash(k, 1, 7322) - 0.5) * 16 * K, up = K * ((9 + 9 * hash(k, 2, 7322)) * a - 16 * a * a); if (up < 0) continue; scr.set(sx + Math.round(vx * a), sy + 2 - Math.round(up), k & 3 ? R.white[1] : R.glac[4]); }
     // The wave: a ring on the water only, broken more as it spreads.
-    if (w < 6) { const rx = 5 + 13 * w, ry = 1.5 + 2.6 * w, thin = w / 6; for (let k = 0; k < 120; k++) { if (hash(k, Math.floor(w * 5), 7323) < thin) continue; const an = k / 120 * TAU, x = Math.round(x0 + Math.cos(an) * rx), y = Math.round(y0 + 3 + Math.sin(an) * ry); if (wetAt(SILT, x, y)) scr.set(x - ox, y - oy, w < 2 ? R.white[1] : R.glac[5]); } }
+    if (w < 6) { const rx = K * (5 + 13 * w), ry = K * (1.5 + 2.6 * w), thin = w / 6; for (let k = 0; k < 120; k++) { if (hash(k, Math.floor(w * 5), 7323) < thin) continue; const an = k / 120 * TAU, x = Math.round(x0 + Math.cos(an) * rx), y = Math.round(y0 + 3 * K + Math.sin(an) * ry); if (wetAt(l, x, y)) scr.set(x - ox, y - oy, w < 2 ? R.white[1] : R.glac[5]); } }
     // The berg: up through the spray, then low in the water, rocking, drifting out, and gone by the end.
-    const bob = Math.round(1.5 * Math.exp(-w / 2) * Math.sin(w * 5)), bx = sx - 2 + Math.round(w * 0.6), by = sy + 3 + Math.round(w * 0.35) + bob, left = smooth(10.5, 8.5, w);
-    if (wetAt(SILT, bx + ox + 2, by + oy + 1)) for (let i = 0; i < 5; i++) { if (bayer(bx + i, by) >= left) continue; scr.set(bx + i, by, R.white[1]); scr.set(bx + i, by + 1, i < 3 ? R.serac[4] : R.serac[2]); if (i > 0 && i < 4) scr.set(bx + i, by - 1, R.white[1]); }
+    const BW = SW - 1, bob = Math.round(1.5 * K * Math.exp(-w / 2) * Math.sin(w * 5)), bx = sx - 2 + Math.round(w * 0.6), by = sy + Math.round(3 * K) + Math.round(w * 0.35) + bob, left = smooth(10.5, 8.5, w);
+    if (wetAt(l, bx + ox + 2, by + oy + 1)) for (let i = 0; i < BW; i++) { if (bayer(bx + i, by) >= left) continue; scr.set(bx + i, by, R.white[1]); scr.set(bx + i, by + 1, i < BW * 0.6 ? R.serac[4] : R.serac[2]); if (i > 0 && i < BW - 1) scr.set(bx + i, by - 1, R.white[1]); }
   }
 
   // A pair of ravens rides the updraft beside a tower: round and round, climbing, one a half turn behind the
@@ -155,7 +171,7 @@ export function makeLife(W, STILL) {
       const x = Math.round(cx + Math.cos(an) * r + away * away * 9), y = Math.round(base - ride * 4.6 + Math.sin(an) * r * 0.35 - away * 3);
       const a = smooth(0, 0.8, u) * smooth(4.2, 3.2, away); if (bayer(x, y) >= a) continue;
       const seen = inView(scr, x - ox, y - oy, 4); if (seen && u > 1 && !covered(x - ox, y - oy)) saw('pair');
-      if (away > 0) sound(env, 'pair', n, 'croak', seen);
+      if (away > 0) sound(env, 'pair', n, 'croak', hearAt(scr, x - ox, y - oy));
       scr.put(RAVEN[frac(u / 2.3 + k * 0.4) < 0.18 || away > 0 ? 1 : 0], x - ox, y - oy, Math.sin(an) > 0);
     }
   }
@@ -169,7 +185,7 @@ export function makeLife(W, STILL) {
       const q = Math.min(1, u), d = P.len * (0.15 * q + 0.85 * q * q * (k ? 0.8 + 0.1 * k : 1)), [px, py] = P.at(d), ph = q * HOPS, hop = q < 1 ? Math.abs(Math.sin(ph * Math.PI)) * (k ? 3 : 5) * (1 - 0.6 * q) : 0;
       const x = Math.round(px) - ox, y = Math.round(py - hop) - oy, seen = inView(scr, x, y, 4);
       if (!k && seen && s > 0.4 && !covered(x, y)) saw('talus');
-      if (!k && q < 1) sound(env, 'talus' + Math.floor(ph), n, Math.floor(ph) % 2 ? 'tink' : 'clack', seen && Math.floor(ph) > 0);
+      if (!k && q < 1) sound(env, 'talus' + Math.floor(ph), n, Math.floor(ph) % 2 ? 'tink' : 'clack', Math.floor(ph) > 0 ? hearAt(scr, x, y) : 0);
       // The dust of the last landing, left behind where it hit.
       if (!k) for (let h = Math.max(1, Math.floor(ph) - 1); h <= Math.floor(ph) && h < HOPS; h++) { const qh = h / HOPS, [hx, hy] = P.at(P.len * (0.15 * qh + 0.85 * qh * qh)), age = (ph - h) / HOPS * FALL; if (age < 1.7) puff(scr, Math.round(hx) - ox + Math.round(age * 2), Math.round(hy) - 2 - Math.round(age * 3) - oy, 3 + Math.round(age * 2.5), smooth(1.7, 0.2, age), 7330 + h); }
       const left = smooth(1.55, 1.2, u); if (bayer(x, y) >= left) continue;
@@ -187,7 +203,7 @@ export function makeLife(W, STILL) {
       const d = s * PACE - k * GAP; if (d < 0 || d > CROSS.len) return;
       const [px, py] = CROSS.at(east ? d : CROSS.len - d), x = Math.round(px) - ox, y = Math.round(py) - oy, a = smooth(0, 8, d) * smooth(CROSS.len, CROSS.len - 8, d), bm = GOAT[kid ? 1 : 0][Math.floor(d / 3 + k) & 1];
       const seen = inView(scr, x, y, 4); if (seen && a > 0.9 && !covered(x, y)) saw('band');
-      if (k === 1 && d > CROSS.len / 2) sound(env, 'band', n, 'bleat', seen);
+      if (k === 1 && d > CROSS.len / 2) sound(env, 'band', n, 'bleat', hearAt(scr, x, y));
       if (a > 0.9) scr.shadow(x, y, kid ? 3 : 5, 1);
       blitA(scr, bm, east ? x - bm.ox : x - (bm.w - 1 - bm.ox), y - bm.oy, a, !east);
     });
@@ -268,7 +284,7 @@ export function makeLife(W, STILL) {
       if (seen && !up && !covered(sx, sy)) saw('ducks');
       // What is heard: wings on the water as they go up, the splash as the drake comes down, and a quack from the
       // hen once both are settled. On the water the drake quacks now and then.
-      if (u >= 0) { if (!k) { sound(env, 'ducks', d.t0, 'slap', seen); if (u >= FL.inn) sound(env, 'ducks2', d.t0, 'splash', seen); } else if (u >= FL.skid - 0.2) sound(env, 'ducks3', d.t0, 'quack', seen); }
+      if (u >= 0) { const ear = hearAt(scr, sx, sy); if (!k) { sound(env, 'ducks', d.t0, 'slap', ear); if (u >= FL.inn) sound(env, 'ducks2', d.t0, 'splash', ear); } else if (u >= FL.skid - 0.2) sound(env, 'ducks3', d.t0, 'quack', ear); }
       else if (!k && seen && t >= quackAt) { env.sfx('quack'); quackAt = t + 16 + rnd() * 16; }
       if (!up && !(u >= 0 && u < FL.inn)) {
         // On the water: its own dark reflection under it, a ring round a duck that has tipped up, and a wake that
@@ -381,7 +397,8 @@ export function makeLife(W, STILL) {
   function treefall(scr, ox, oy, n, s, env) {
     const [fx, fy] = spot(n, 7350), dir = hash(n, 2, 7350) < 0.5 ? -1 : 1, seen = inView(scr, fx - ox, fy - oy - 10, 8), DOWN = 3.5;
     if (seen && s > 1.7 && s < 5 && !covered(fx - ox, fy - oy - 10)) saw('treefall');
-    if (s > 0.4) sound(env, 'tree', n, 'creak', seen); if (s > 1.7) sound(env, 'tree2', n, 'crack', seen); if (s > DOWN) sound(env, 'tree3', n, 'bang', seen);
+    const ear = hearAt(scr, fx - ox, fy - oy - 10);
+    if (s > 0.4) sound(env, 'tree', n, 'creak', ear); if (s > 1.7) sound(env, 'tree2', n, 'crack', ear); if (s > DOWN) sound(env, 'tree3', n, 'bang', ear);
     if (s < DOWN) {
       const q = Math.max(0, (s - 1.7) / (DOWN - 1.7)), an = 1.54 * q * q, sn = Math.sin(an), cs = Math.cos(an), shake = s > 0.6 && s < 1.7 ? Math.round(Math.sin(s * 34) * 0.8) : 0, a = smooth(0, 0.5, s) * smooth(1.5, 1.05, an), sink = 12 * smooth(0.7, 1.5, an);
       for (const [i, j, c] of FIR) for (let h = 0; h < 2; h++) { const jj = j + h * 0.5, X = Math.round(fx + dir * jj * sn + i * cs + (j > 12 ? shake : 0)), up = jj * cs - dir * i * sn; if (up < sink || bayer(X, Math.round(fy - up)) >= a) continue; scr.set(X - ox, Math.round(fy - up) - oy, c); }
@@ -408,7 +425,7 @@ export function makeLife(W, STILL) {
   function hoot(scr, ox, oy, n, s, env) {
     const A = spot(n, 7360), B = perchFrom(A), EYE = R.lamp[1], P = [R.snow[4], R.snow[3], R.snow[2]];
     const eyes = (x, y) => { if (frac(s * 0.45) < 0.9) { scr.set(x - 1 - ox, y - oy, EYE); scr.set(x + 1 - ox, y - oy, EYE); } scr.set(x - ox, y - oy, INK); };
-    if (s > 0.3) sound(env, 'hoot', n, 'hoot', inView(scr, A[0] - ox, A[1] - oy, 8)); if (s > 5.8) sound(env, 'hoot2', n, 'hoot', inView(scr, B[0] - ox, B[1] - oy, 8));
+    if (s > 0.3) sound(env, 'hoot', n, 'hoot', hearAt(scr, A[0] - ox, A[1] - oy)); if (s > 5.8) sound(env, 'hoot2', n, 'hoot', hearAt(scr, B[0] - ox, B[1] - oy));
     if (s < 1.4) return eyes(A[0], A[1] - 6);
     if (s > 4.8) return eyes(B[0], B[1] - 6);
     const q = smooth(1.4, 4.8, s), x = Math.round(lerp(A[0], B[0], q)), y = Math.round(lerp(A[1], B[1], q) - 6 + 7 * Math.sin(q * Math.PI)), flap = q < 0.2 || q > 0.85 ? Math.floor(s * 6) & 1 : 0, sx = x - ox, sy = y - oy;
@@ -429,7 +446,8 @@ export function makeLife(W, STILL) {
       turn(t, env.mix);
       let e;
       if ((e = on('rockfall', t))) rockfall(scr, ox, oy, e[0], e[1], env);
-      if ((e = on('calve', t))) calve(scr, ox, oy, e[0], e[1], env);
+      if ((e = on('calve', t))) calve(scr, ox, oy, e[0], e[1], env, 'calve');
+      if ((e = on('tarncalve', t))) calve(scr, ox, oy, e[0], e[1], env, 'tarncalve');
       if ((e = on('pair', t))) pair(scr, ox, oy, e[0], e[1], env);
       if ((e = on('talus', t))) talus(scr, ox, oy, e[0], e[1], env);
       if ((e = on('band', t))) band(scr, ox, oy, e[0], e[1], env);
@@ -440,10 +458,15 @@ export function makeLife(W, STILL) {
       // fades as the light turns to Dusk rather than going out whole at the middle of the sunset (round 8, K6).
       if (ARC && mix < 0.5) { e = on('rainbow', t); const bow = Math.max(e ? smooth(0, 4, e[1]) * smooth(EV.rainbow.dur, EV.rainbow.dur - 6, e[1]) : 0, sky ? smooth(66, 75, sky.s) * smooth(99, 88, sky.s) : 0) * smooth(0.5, 0.3, mix); if (bow > 0.02) rainbow(scr, ox, oy, bow); }
     },
-    // How strong the alpenglow is now, 0 to 1. In the evening it comes up over a few seconds as the light turns,
-    // holds and fades. dawn: seconds since the clock's sunrise began, or null when no sunrise is coming (Dusk held
-    // by its button). It comes up again over the 22 seconds before sunrise and goes as the day comes.
-    alpenglow(t, dawn) { const e = on('alpenglow', t); return Math.max(e ? smooth(0, 7, e[1]) * smooth(EV.alpenglow.dur, EV.alpenglow.dur - 12, e[1]) : 0, dawn == null ? 0 : smooth(-22, -12, dawn) * smooth(14, 0, dawn)); },
+    // How strong the alpenglow is now, 0 to 1. In the evening it comes up over a few seconds as the light turns
+    // and holds; it goes out by climbing off the summits (climb below), not by fading. dawn: seconds since the
+    // clock's sunrise began, or null when no sunrise is coming (Dusk held by its button). It comes up again over
+    // the 22 seconds before sunrise and goes as the day comes.
+    alpenglow(t, dawn) { const e = on('alpenglow', t); return Math.max(e ? smooth(0, 7, e[1]) : 0, dawn == null ? 0 : smooth(-22, -12, dawn) * smooth(14, 0, dawn)); },
+    // How far the evening's alpenglow has climbed, 0 to 1 (round 9, E2): from CLIMB seconds in, the shadow comes up
+    // the snow under it, and the lit band shrinks toward each summit until the last goes out at the end. See
+    // glowLeft in weather.js for how much of a summit's band is left.
+    climb(t) { const e = on('alpenglow', t); return e ? Math.min(1, Math.max(0, (e[1] - CLIMB) / (EV.alpenglow.dur - CLIMB))) : 0; },
     // How still Reflection Lake lies, 0 to 1: the wind drops over a few seconds, the water is glass, and it picks up again.
     calm(t) { const e = on('calm', t); return e ? smooth(0, 5, e[1]) * smooth(EV.calm.dur, EV.calm.dur - 5, e[1]) : 0; },
     lake: LAKE,
@@ -459,7 +482,8 @@ export function makeLife(W, STILL) {
     // Where each happens, for the debug panel to look there first.
     where(name) {
       if (name === 'rockfall') return L.rock.length ? [L.rock[0][0], L.rock[0][1] + 20] : null;
-      if (name === 'calve') return CALVE.length ? CALVE[0] : null;
+      if (name === 'calve') return CALVE.length ? CALVE[0].slice(0, 2) : null;
+      if (name === 'tarncalve') return TARNCALVE.length ? TARNCALVE[0].slice(0, 2) : null;
       if (name === 'pair') return TOWERS.length ? [TOWERS[0][0], TOWERS[0][1] + 30] : null;
       if (name === 'talus') return SCREE.length ? SCREE[0].at(SCREE[0].len / 2) : null;
       if (name === 'band') return CROSS ? CROSS.at(CROSS.len / 2) : null;

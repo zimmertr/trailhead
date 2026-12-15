@@ -245,6 +245,23 @@ for (const route of ['lake', 'stack'] as const) {
   })
 }
 
+// Round 9, B1: a find made while the West Ridge holds him at the belay takes the toast for its few seconds, and the
+// line that says how to go on comes back after it. It used to be gone for good, and he stood there with no word.
+test('the belay\'s line comes back after a find\'s toast', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  const words = await said(page)
+  type Hold = { setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> | void; stops: () => { id: string; at: number }[]; find: (id: string) => void }
+  await page.evaluate(async () => { const a = window.__api as unknown as Hold; await a.setRoute('stack'); const s = a.stops().find((x) => x.id === 'wait:belay'); if (s) await a.scrub(s.at) })
+  const toast = page.locator('#toast')
+  await expect(toast).toHaveText(words.wait.belay!, { timeout: 15_000 })
+  await page.evaluate(() => (window.__api as unknown as Hold).find('offroute'))
+  await expect(toast).not.toHaveText(words.wait.belay!)
+  await expect(toast).toBeVisible()
+  await expect(toast).toHaveText(words.wait.belay!, { timeout: 10_000 })
+  expect(problems).toEqual([])
+})
+
 // The Spires walked end to end: up the trail to base camp, whose card is the end of the walk, then the last of
 // the summits on its menu climbed and the glissade back down, which finishes it: he is at camp, the summit and the
 // Spires are kept as done, the flag sound plays once (the summit's card has its own before it), the summit's
@@ -488,4 +505,76 @@ test('he walks back in from the foot of the map when he leaves the off-route pag
   await expect.poll(async () => (await info(page))?.fy ?? 0, { timeout: 5_000 }).toBeGreaterThan(rest + 40)
   await expect.poll(async () => { const i = await info(page); return i?.pose === 'down' && i.fy === rest }, { timeout: 20_000 }).toBe(true)
   expect(problems).toEqual([])
+})
+
+// Round 9, F9: the run is eight frames from the side and six from the front and the back, in every kit, where it was
+// six and four. From the side each frame changes about as much as the next: in v0.8.3 a frame that moved only the legs
+// (about 100 pixels) came between two that moved the whole body (about 200), which read as a stutter. And a frame is
+// still an eighth of the same stride, so he covers the ground at the same pace.
+test('the run is eight frames from the side and six from the front and back, evenly', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const runs = await page.evaluate(async () => {
+    type BM = { d: Uint8Array }
+    const tj = (await import(new URL('./tj.js', location.href).href)) as { makeRunner: (k: string) => Record<string, BM[]>; cycle?: (set: BM[], k: number) => BM; SIDE_STRIDE?: number }
+    const out: Record<string, { n: number; changes: number[]; byStride: number[] }> = {}
+    for (const kit of ['trail', 'wall', 'plunge', 'alpine']) for (const set of ['side', 'down', 'up']) {
+      const f = tj.makeRunner(kit)[set] ?? []
+      const changes = f.map((a, i) => { const b = f[(i + 1) % f.length]!; let n = 0; for (let k = 0; k < a.d.length; k++) if (a.d[k] !== b.d[k]) n++; return n })
+      // The frame drawn at each eighth of a stride, by its place in the set.
+      const byStride = set === 'side' && tj.cycle && tj.SIDE_STRIDE ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => f.indexOf(tj.cycle!(f, k / 8))) : []
+      out[`${kit} ${set}`] = { n: f.length, changes, byStride }
+    }
+    return out
+  })
+  for (const [name, r] of Object.entries(runs)) {
+    expect(r.n, name).toBe(name.endsWith('side') ? 8 : 6)
+    expect(Math.min(...r.changes), `${name}: every frame differs from the next`).toBeGreaterThan(0)
+    if (name.endsWith('side')) {
+      expect(Math.max(...r.changes) / Math.min(...r.changes), `${name}: the most a frame changes against the least`).toBeLessThan(1.4)
+      expect(r.byStride, `${name}: one frame for each eighth of a stride`).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    }
+  }
+  expect(problems).toEqual([])
+})
+
+// Round 9, F8: once the Spires walk is done, TJ and Kayti sit by their tent on the glacier island on the map. The view
+// is aimed at the tent, and Kayti's purple puffy is counted in a box round it: no flowers grow on the island, so
+// before the walk is done there is none.
+type Aim = { look: (x: number, y: number) => void; setClock: (c: object) => void }
+const purpleByTent = async (page: Page) => {
+  const tent = await page.evaluate(async () => { const m = (await import(new URL('./land.js', location.href).href)) as { LAND: { C: { isle: number[] }; toY: (u: number, v: number) => number } }; const c = m.LAND.C.isle; return [c[0]! - 3, m.LAND.toY(c[0]! - 3, c[1]! - 2)] as [number, number] })
+  await page.evaluate(() => (window.__api as unknown as Aim).setClock({ mode: 'day' }))
+  // look() is from where the view rests, so the aim is corrected by where the view ends up.
+  let lx = 0, ly = 0
+  for (let k = 0; k < 3; k++) {
+    await page.evaluate(([x, y]) => (window.__api as unknown as Aim).look(x!, y!), [lx, ly])
+    await page.waitForTimeout(800)
+    const i = (await info(page)) as unknown as { o: { x: number; y: number }; VW: number; VH: number }
+    lx += Math.round(tent[0] - i.VW / 2 - i.o.x); ly += Math.round(tent[1] - i.VH / 2 - i.o.y)
+  }
+  return page.evaluate(async ([tx, ty]) => {
+    const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][] }
+    const want = (core.R.lupine ?? []).map((k) => (core.DAY[k] ?? []).join())
+    const i = window.__info as unknown as { o: { x: number; y: number }; VW: number; VH: number }, x0 = tx - i.o.x - 4, y0 = ty - i.o.y - 14
+    const copy = document.createElement('canvas'); copy.width = 32; copy.height = 20
+    const g = copy.getContext('2d') as CanvasRenderingContext2D
+    g.drawImage(document.querySelector('#c') as HTMLCanvasElement, x0, y0, 32, 20, 0, 0, 32, 20)
+    const d = g.getImageData(0, 0, 32, 20).data
+    let n = 0
+    for (let p = 0; p < d.length; p += 4) if (want.includes(`${d[p]},${d[p + 1]},${d[p + 2]}`)) n++
+    return n
+  }, tent)
+}
+test('once the Spires walk is done, TJ and Kayti sit by their tent on the map', async ({ browser }) => {
+  test.setTimeout(60_000)
+  for (const done of [false, true]) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' })
+    if (done) await page.addInitScript(() => { localStorage.setItem('trailhead.done', JSON.stringify({ spires: true })) })
+    const problems = await open(page, '/?arrive=0')
+    const n = await purpleByTent(page)
+    if (done) expect(n, 'her purple by the tent once the walk is done').toBeGreaterThan(4)
+    else expect(n, 'purple by the tent before the walk is done').toBe(0)
+    expect(problems).toEqual([])
+    await page.close()
+  }
 })

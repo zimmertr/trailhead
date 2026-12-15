@@ -30,6 +30,31 @@ test('the events at the Spires, the Peak, the lake and the rainforest start from
   expect(problems).toEqual([])
 })
 
+// Round 9, G7: ice calves into Mount Monolith's moraine lakes as it does into the Spires' lake, where the wall of
+// ice (G1) meets the water. It has a start button among Monolith's, and counts as seen for the conditions board.
+test('ice calves into the moraine lakes below Mount Monolith, from its start button too', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  type Calve = { __api: { saw: () => Set<string>, trigger: (id: string) => boolean, showEvent: (id: string) => number }, __life: { where: (id: string) => number[] | null } }
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as Calve).__life), { timeout: 15_000 }).toBe(true)
+  // Where it happens: water painted into the mountain's picture, with the blue of the ice wall just above it.
+  const spot = await page.evaluate(async () => {
+    const p = (window as unknown as Calve).__life.where('tarncalve'); if (!p) return null
+    const land = (await import(new URL('./land.js', location.href).href)) as { NW: number; LAND: { g: Uint8Array; painted: Uint8Array } }
+    const core = (await import(new URL('./core.js', location.href).href)) as { RAMP_OF: Record<number, string> }
+    const at = (x: number, y: number) => y * land.NW + x, [x, y] = p as [number, number]
+    return { painted: land.LAND.painted[at(x, y)] === 1, water: core.RAMP_OF[land.LAND.g[at(x, y)]!], above: core.RAMP_OF[land.LAND.g[at(x, y - 1)]!] }
+  })
+  expect(spot, 'a place for it').not.toBeNull()
+  expect(spot).toEqual({ painted: true, water: 'tarn', above: 'serac' })
+  const saw = () => page.evaluate(() => (window as unknown as Calve).__api.saw().has('tarncalve'))
+  expect(await saw()).toBe(false)
+  expect(await page.evaluate(() => { const a = (window as unknown as Calve).__api; a.showEvent('tarncalve'); return a.trigger('tarncalve') })).toBe(true)
+  await expect.poll(saw, { timeout: 15_000 }).toBe(true)
+  await page.locator('#b-debug').click()
+  await expect(page.locator('#debug .plank').filter({ hasText: 'Ice calves into a moraine lake' })).toHaveCount(1)
+  expect(problems).toEqual([])
+})
+
 // TJ, 25 November: the alpenglow lights every mountain, so it is a button of its own and not one of the
 // Spires'; it comes with the light, not on a clock of its own; and a start button whose event cannot happen
 // at this time of day is greyed out, and comes back when the light turns.
@@ -217,6 +242,36 @@ test('a rockfall is heard once, and only when it is in the view', async ({ page 
   expect(problems).toEqual([])
 })
 
+// Round 9, C6: an event just past the view's edge is heard before it is seen, quieter the farther off. A rockfall is
+// started with the view moved so the block falls a tenth of a view's width past its right edge; on v0.8.3 it was not
+// heard at all. window.__sfxLoud keeps how loud each effect in window.__sfx was asked for.
+test('a rockfall just past the edge of the view is heard, quieter', async ({ page }) => {
+  test.setTimeout(60_000)
+  type Near = { __sfx: string[]; __sfxLoud?: number[]; __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean; look: (x: number, y: number) => void } }
+  type View = { VW: number; VH: number; o: { x: number; y: number } }
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  const view = async () => (await info(page)) as unknown as View
+  const ms = await page.evaluate(() => (window as unknown as Near).__api.showEvent('rockfall'))
+  await page.waitForTimeout(ms + 800)
+  // The view is centred on where the block falls; then, from the view at rest, it is moved to put that spot past the right edge.
+  const there = await view(), at = { x: there.o.x + there.VW / 2, y: there.o.y + there.VH / 2 }
+  await page.evaluate(() => (window as unknown as Near).__api.look(0, 0))
+  await page.waitForTimeout(300)
+  const rest = await view()
+  await page.evaluate(([x, y]) => (window as unknown as Near).__api.look(x ?? 0, y ?? 0), [at.x - 1.1 * rest.VW - rest.o.x, at.y - rest.VH / 2 - rest.o.y])
+  await page.waitForTimeout(300)
+  const now = await view()
+  expect(at.x - now.o.x, 'the spot is past the right edge').toBeGreaterThan(now.VW)
+  expect(await page.evaluate(() => (window as unknown as Near).__api.trigger('rockfall'))).toBe(true)
+  const loud = () => page.evaluate(() => { const w = window as unknown as Near; return w.__sfx.map((n, i) => [n, w.__sfxLoud?.[i] ?? 1] as const).filter(([n]) => n === 'clack').map(([, k]) => k) })
+  await expect.poll(loud, { timeout: 5_000 }).toHaveLength(1)
+  const [k = 0] = await loud()
+  expect(k).toBeGreaterThan(0.2)
+  expect(k).toBeLessThan(0.95)
+  expect(problems).toEqual([])
+})
+
 // Round 8, K5: the side scenes' own start buttons, and words on every debug button in every scene. Each scene's
 // events start (the eyes in the dark wait for Dusk) and draw for a second and a half with nothing complaining, and
 // no button in the panel is without a name, as one whose words are missing from interface.yaml would be. On the
@@ -254,5 +309,41 @@ test('the side scenes\' start buttons start their events, and every debug button
   await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.can('eyeshine')), { timeout: 15_000 }).toBe(true)
   await expect.poll(() => start('eyeshine'), { timeout: 5_000 }).toBe(true)
   await page.waitForTimeout(1500)
+  expect(problems).toEqual([])
+})
+
+// Round 9, C5: the view sent to a thing that moves follows it until it ends, then eases back to him. On v0.8.3 it
+// stayed where it was sent: the middle of the ferry's crossing, or where a tumbleweed's roll began.
+type Roll = { __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+const where = async (page: Page) => { const i = await info(page); if (!i) throw new Error('the game gave no view'); return i.o }
+test('the view sent to the ferry keeps to it as it sails', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  await page.waitForTimeout(1500)
+  // The ferry is out from the start, a little way in from the west end, at 7 map pixels a second.
+  await page.evaluate(() => (window as unknown as Roll).__api.showEvent('ferry'))
+  await page.waitForTimeout(3000)
+  const a = await where(page)
+  await page.waitForTimeout(6000)
+  const b = await where(page)
+  expect(Math.hypot(b.x - a.x, b.y - a.y), 'the view moves on with the ferry').toBeGreaterThan(20)
+  expect(problems).toEqual([])
+})
+// A tumbleweed rolls for 8 seconds, toward the map's east edge, where the view is as far east as it goes.
+test('the view sent to a tumbleweed comes back to him once it has gone', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  await page.waitForTimeout(1500)
+  const rest = await where(page)
+  // As the debug panel's start button does: the view goes first, and the event starts once it is there.
+  const wait = await page.evaluate(() => (window as unknown as Roll).__api.showEvent('tumble'))
+  await page.waitForTimeout(wait + 100)
+  expect(await page.evaluate(() => (window as unknown as Roll).__api.trigger('tumble'))).toBe(true)
+  await page.waitForTimeout(2000)
+  const away = await where(page)
+  expect(Math.hypot(away.x - rest.x, away.y - rest.y), 'the view went to it').toBeGreaterThan(100)
+  await expect.poll(async () => { const o = await where(page); return Math.hypot(o.x - rest.x, o.y - rest.y) }, { timeout: 20_000 }).toBeLessThan(2)
   expect(problems).toEqual([])
 })

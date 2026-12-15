@@ -6,7 +6,7 @@ import { clamp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, B
 import { census } from './side.js';
 import { makeCloud, makeFlag, makeBoulder } from './sprites.js';
 import { ell, speck } from './fauna.js';
-import { makeRunner, sideFig } from './tj.js';
+import { makeRunner, sideFig, SIDE_STRIDE, cycle } from './tj.js';
 import { makeKayti } from './people.js';
 import { NAMES } from './content.js';
 import { veil, flurry, spindrift, shadow, alpenglow } from './weather.js';
@@ -32,6 +32,13 @@ export function dome(c) {
   for (let y = 6; y < 14; y++) for (let x = Math.ceil(13 - (y - 6) * 0.45); x <= 15 + (y - 6) * 0.45; x++) b.set(x, y + 1, y === 6 ? R[c][0] : R.navy[0]);
   for (let y = 1; y < 14; y++) b.set(Math.round(6 + sq((13 - y) / 13) * 7), y + 1, R[c][0]);
   outline(b, INK);
+  return b;
+}
+// The tent at Dusk, glowing from inside as the map's does (round 8, E1): the fabric warm, brightest low down
+// and at the door. Camp and the walk to it both draw it (round 9, G3).
+export function litTent() {
+  const b = dome('tent');
+  for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) { const k = j * b.w + i, v = b.d[k]; if (v && v !== INK) b.d[k] = v === R.navy[0] || (j > b.h * 0.55 && bayer(i, j) < (j / b.h - 0.4) * 1.6) ? R.lamp[1] : R.lamp[0]; }
   return b;
 }
 
@@ -92,7 +99,9 @@ function climber(helmet, jacket) {
 // The rope is drawn whole, a pixel a row (round 8, M6), and bows out to the east further the slacker it hangs, so
 // its line swings across the rock and never runs straight down it as a crack or a snow runnel does.
 const PITCH = 22, LEAD = 13;
-function party(scr, g, u, who) {
+// At Dusk each wears a headlamp (round 9, E4): a dot of light on the helmet in the glacier party's colours
+// (headlamps() in world.js), coming on as the light turns and dimming now and then as a lamp turned away does.
+function party(scr, g, u, who, mix = 0, t = 0) {
   const foot = g.by - g.h * 0.3, end = g.top + g.h * 0.2, len = (foot - end) / 4, n = Math.floor(u / PITCH), f = u / PITCH - n;
   const lead = Math.min(foot - end, len * (n + smooth(0, LEAD / PITCH, f))), second = Math.min(foot - end - 8, Math.max(0, len * (n - 1 + smooth(LEAD / PITCH, 1, f)) + len - 8));
   const at = d => [Math.round(g.x - g.w * 0.13 + 3 * Math.sin((foot - d) / 17)), Math.round(foot - d)];
@@ -100,6 +109,9 @@ function party(scr, g, u, who) {
   const rows = Math.max(1, sy - ly), sag = 2 + 3 * (1 - clamp((rows - 8) / Math.max(1, len), 0, 1));
   for (let k = 1; k < rows; k++) { const q = k / rows; scr.set(Math.round(lx + (sx - lx) * q + sag * Math.sin(Math.PI * q)), ly + k, R.blaze[2]); }
   scr.put(who[0][lead < foot - end && !moving ? beat : 0], lx, ly, false); scr.put(who[1][lead < foot - end && moving ? beat : 1], sx, sy, false);
+  // The helmet is two rows over the climber's anchor in both frames.
+  const lit = smooth(0.5, 0.75, mix);
+  if (lit > 0) [[lx, ly], [sx, sy]].forEach(([x, y], k) => { if (bayer(x, y - 2) <= lit) scr.set(x, y - 2, hash(k, Math.floor(t * 1.3), 4902) < 0.12 ? R.lamp[0] : R.lamp[1]); });
   return [lx, ly];
 }
 
@@ -353,9 +365,7 @@ export function makeCamp() {
   const pair = [climber(R.white[1], R.red[1]), climber(R.yellow[1], R.jay[2])];
   const sendClimbers = () => ({ k: Math.floor(Math.random() * SPIRES.length), at: null });
   let climbers = Math.random() < 0.4 ? sendClimbers() : null;
-  // At Dusk the tent glows from inside, as the map's does (round 8, E1): the fabric warm, brightest low down
-  // and at the door.
-  const tentLit = dome('tent'); for (let j = 0; j < tentLit.h; j++) for (let i = 0; i < tentLit.w; i++) { const k = j * tentLit.w + i, v = tentLit.d[k]; if (v && v !== INK) tentLit.d[k] = v === R.navy[0] || (j > tentLit.h * 0.55 && bayer(i, j) < (j / tentLit.h - 0.4) * 1.6) ? R.lamp[1] : R.lamp[0]; }
+  const tentLit = litTent();
   const goats = { stand: farGoat('stand'), look: farGoat('look'), graze: farGoat('graze'), kid: farGoat('stand', true) }, bird = [speck(0), speck(1)];
   const clouds = [0, 1, 2, 3].map(i => ({ bm: makeCloud(630 + i), x: i * 170, y: 0.1 + (i % 3) * 0.22 + i * 0.04, v: 3 + i * 1.6 }));
   const focus = { x: 0, y: 0 };
@@ -417,7 +427,7 @@ export function makeCamp() {
         if (age < 0.55 || bayer(x, y) > (age - 0.55) / 0.45) scr.set(x, y, age < 0.3 ? R.snow[4] : R.snow[3]);
       }
       // The pair are a line on the conditions board: observed once the leader is on the screen clear of the page's panels.
-      if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; const [lx, ly] = party(scr, g, t - climbers.at, pair); if (lx > 0 && lx < VW && ly > 0 && ly < scr.VH && !covered(lx, ly)) saw('climbers'); }
+      if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; const [lx, ly] = party(scr, g, t - climbers.at, pair, env.mix, t); if (lx > 0 && lx < VW && ly > 0 && ly < scr.VH && !covered(lx, ly)) saw('climbers'); }
       // The tent, the stove and its smoke, flags on the tops he has stood on.
       const [cx, cy] = camp;
       scr.put(env.mix > 0.5 ? tentLit : tent, cx - 12, cy, false); scr.put(pot, cx + 9, cy + 3, false);
@@ -439,7 +449,7 @@ export function makeCamp() {
       if (q < 1) sat = null; else if (sat == null) sat = t;
       const u = sat == null ? -1 : t - sat;
       scr.shadow(mx, my, 5, 1);
-      if (q < 1) scr.put(env.moving ? run.side[Math.floor(q * WALK / 4.2) % 6] : run.sideIdle[0], mx, my, false);
+      if (q < 1) scr.put(env.moving ? cycle(run.side, q * WALK / SIDE_STRIDE) : run.sideIdle[0], mx, my, false);
       else scr.put(sitting[u < 0.16 ? 0 : 1], mx, my + (u < 0.16 ? 0 : 2), true);
       // A heart goes up between the two of them, once, and thins out as it rises.
       if (u > 0.5 && u < 3.2) {
