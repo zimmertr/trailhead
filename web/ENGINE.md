@@ -95,6 +95,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 
 ## Side Scenes
 
+- Words drawn in a scene (`letters()` in `climb.js`, and anything drawn with words in it, as his phone's screen) are drawn twice the size when `scr.small` (`core.js`): a phone held upright, or a scene pixel under one and a half of the page's pixels, as on a phone on its side. A new word in a scene follows it.
 - Water is drawn on `env.wt`, not `env.t`: the same time, except that under reduced motion it steps four times a second. Lakes, rivers, falls, the sea's surface and the glint colours `present()` cycles all take it, on the map and in every scene; what lives on the water keeps `env.t`. A new piece of water takes it too.
 - A side scene's ground is painted as deep as a tall, narrow window sees. On a narrow window the trail sits at 62% of the height (`baseline()` in `side.js`), so more than a third of the window is below it, and `drawStrip()` fills whatever lies below a strip with one flat colour. `tools/pixel/sweep.sh` on a phone notes a picture that ends in such a band, and a browser test fails on one in every side scene and in every kind of climb (the knife-edge at three phone sizes).
 - Air drawn below a crest (the haze under the knife-edge) uses only the paler steps of the sky (`skyband` 7 and up, `sky` 2 and up). The deeper ones are `SKY` in `core.js`, and the night's stars and the aurora land on them.

@@ -326,6 +326,9 @@ class Screen {
     // A tall, narrow view (a phone held upright) has its panels across the bottom, so scenes
     // keep the action in the upper part.
     this.narrow = VW < VH;
+    // Words drawn in a scene are too small to read at one dot a pixel when a scene pixel is about one screen pixel
+    // (a phone on its side), or on a phone held upright, so there they are drawn twice the size (round 9, F5).
+    this.small = this.narrow || S / dpr < 1.5;
   }
   setScale(s) { const want = s === this.S0 ? 0 : s; if (want !== (this.want || 0) || s !== this.S) { this.want = want; this.resize(); } }
   set(x, y, c) { if (x >= 0 && y >= 0 && x < this.VW && y < this.VH) this.fb[y * this.VW + x] = c; }

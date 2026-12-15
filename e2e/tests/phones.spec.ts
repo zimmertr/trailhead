@@ -194,3 +194,16 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720]] as [number, 
     expect(problems).toEqual([])
   })
 }
+
+// Round 9, F5: words drawn in a scene (BANG!, the forecast on his phone, the binoculars' Back, the sync notice)
+// are drawn twice the size on a small screen: a phone held upright, as before, and now also wherever a scene
+// pixel is under one and a half of the page's pixels, as on a phone on its side. __info().small is that rule.
+for (const [width, height, scale, small] of [[844, 390, 1, true], [844, 390, 3, true], [390, 844, 3, true], [1280, 720, 1, false], [1280, 720, 2, false]] as [number, number, number, boolean][]) {
+  test(`at ${width} by ${height}, ${scale} device pixels a pixel, scene words are ${small ? 'twice the size' : 'one dot a pixel'}`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale })
+    const problems = await open(page, '/?arrive=0')
+    expect(await page.evaluate(() => (window.__info as unknown as { small: boolean }).small)).toBe(small)
+    expect(problems).toEqual([])
+    await page.close()
+  })
+}

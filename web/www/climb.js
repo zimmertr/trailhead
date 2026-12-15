@@ -1246,12 +1246,12 @@ export function makeClimb() {
       focus.x = sx; focus.y = sy - 14;
       // After a set on hevy-garmin-sync's bench, the workout goes over from Hevy to Garmin in a notice over his
       // head: syncing for two seconds, then done, with a chime, for two more.
-      if (kind === 'couloir' && me.ph === 'up' && u > 4.4 && u < 8.6) { const k = scr.narrow ? 2 : 1, v = (u - 4.4) / 2;
+      if (kind === 'couloir' && me.ph === 'up' && u > 4.4 && u < 8.6) { const k = scr.small ? 2 : 1, v = (u - 4.4) / 2;
         syncNotice(scr, sx, sy - 24 - 11 * k, v, t, k); if (v >= 1 && st.synced < egg) { st.synced = t; env.sfx('chime'); } }
       // His phone's screen, shown large beside him while he reads it, with a line down to the phone itself.
       if (me.mode === 'wait' && me.u > 0.1 && me.u < 0.93) {
-        // On a narrow screen a scene pixel is too small to read letters by, so it is drawn at twice the size.
-        const k = scr.narrow ? 2 : 1, px = clamp(sx + 24, 3, VW - PHONE.w * k - 3), py = clamp(sy - PHONE.h * k - 26, 22, VH - PHONE.h * k - 4);
+        // On a small screen (scr.small) a scene pixel is too small to read letters by, so it is drawn at twice the size.
+        const k = scr.small ? 2 : 1, px = clamp(sx + 24, 3, VW - PHONE.w * k - 3), py = clamp(sy - PHONE.h * k - 26, 22, VH - PHONE.h * k - 4);
         for (let n = 1; n < 9; n++) scr.set(Math.round(lerp(sx + 8, px + 4, n / 9)), Math.round(lerp(sy - 15, py + PHONE.h * k, n / 9)), n & 1 ? INK : R.white[1]);
         phoneApp(k === 1 ? scr : { set: (i, j, c) => { const x = px + (i - px) * 2, y = py + (j - py) * 2; scr.set(x, y, c); scr.set(x + 1, y, c); scr.set(x, y + 1, c); scr.set(x + 1, y + 1, c); } }, px, py, (me.u - 0.1) / 0.83, t);
       }
@@ -1282,11 +1282,12 @@ export function makeClimb() {
           if (k % 2 === 0) for (let i = 6; i < len * 0.6; i++) ink(x0 + i + 8, y0 + 4 + 1.4 * Math.sin(i / 8 + k));
         }
       }
-      // The burst over the rack when he hits it: a spiked star with the word in it.
+      // The burst over the rack when he hits it: a spiked star with the word in it, both twice the size on a small
+      // screen (scr.small, round 9, F5).
       if (kind === 'icefall' && me.ph === 'up' && t - st.banged < 0.8) {
-        const a = t - st.banged, grow = Math.min(1, a / 0.07) * (a > 0.68 ? 1 - (a - 0.68) / 0.12 : 1), bx = X(tx - 24) + Math.round(Math.sin(a * 60)), by = Y(ty - 70), rx = 25 * grow, ry = 14 * grow, word = UI.bang;
-        for (let y = -18; y <= 18; y++) for (let x = -30; x <= 30; x++) { const ang = Math.atan2(y / 14, x / 25), spike = 0.74 + 0.26 * Math.abs(frac(ang * 11 / 6.2832 + 0.25) * 2 - 1), dd = Math.hypot(x / Math.max(1, rx), y / Math.max(1, ry)) / spike; if (dd < 1) scr.set(bx + x, by + y, dd > 0.86 ? INK : dd > 0.7 ? R.blaze[1] : dd > 0.5 ? R.yellow[1] : R.white[1]); }
-        if (grow > 0.9) { const x0 = bx - Math.floor(word.length * 3) + 1; [...word].forEach((ch, i) => (GLYPH[ch] || []).forEach((bits, j) => { for (let b = 0; b < 5; b++) if (bits & (16 >> b)) scr.set(x0 + i * 6 + b, by - 3 + j, INK); })); }
+        const k = scr.small ? 2 : 1, a = t - st.banged, grow = Math.min(1, a / 0.07) * (a > 0.68 ? 1 - (a - 0.68) / 0.12 : 1), bx = X(tx - 24) + Math.round(Math.sin(a * 60)), by = Y(ty - 70), rx = 25 * k * grow, ry = 14 * k * grow, word = UI.bang;
+        for (let y = -18 * k; y <= 18 * k; y++) for (let x = -30 * k; x <= 30 * k; x++) { const ang = Math.atan2(y / 14, x / 25), spike = 0.74 + 0.26 * Math.abs(frac(ang * 11 / 6.2832 + 0.25) * 2 - 1), dd = Math.hypot(x / Math.max(1, rx), y / Math.max(1, ry)) / spike; if (dd < 1) scr.set(bx + x, by + y, dd > 0.86 ? INK : dd > 0.7 ? R.blaze[1] : dd > 0.5 ? R.yellow[1] : R.white[1]); }
+        if (grow > 0.9) letters(scr, word, bx - word.length * 3 * k + k, by - 3 * k, INK, k);
       }
       // The world's weather (round 8, E1), wherever the climb's own sky is clear (each climb has a storm, a
       // whiteout or a sea of cloud of its own, told by its route): the map's gusts take spindrift off the snow
@@ -1313,7 +1314,7 @@ export function makeClimb() {
           env.lookBox = VIEW;
           if (env.mapStill) env.mapStill(Math.round(JUNCTION.x + 12 - vx + clamp(L.x, VIEW.x0, VIEW.x1) + 2 * Math.sin(u * 0.9)), Math.round(JUNCTION.y - 10 - vy + clamp(L.y, VIEW.y0, VIEW.y1) + Math.cos(u * 0.7))); else fb.fill(R.navy[0]);
           scr.iris(vx, vy, r * Math.min(smooth(1.05, VIEW.open, u), shut < 0 ? 1 : 1 - smooth(0, 0.3, shut)) - 2);
-          if (u > VIEW.open && shut < 0) last.back = viewerUI(scr, vx, Math.round(vy + r) + 7, scr.narrow ? 2 : 1);
+          if (u > VIEW.open && shut < 0) last.back = viewerUI(scr, vx, Math.round(vy + r) + 7, scr.small ? 2 : 1);
         } else scr.iris(ex, ey, all * smooth(0.3, 0.65, shut) - 4);
       }
     }

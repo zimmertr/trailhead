@@ -488,7 +488,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     const f = drawn.scene.focus(), o = drawn.s === 'world' ? world.at(0, 0) : null;
     const key = [drawn.s, scr.S, scr.VW, scr.VH, Math.round(f.x), Math.round(f.y), o ? o.x : '', o ? o.y : '', o ? world.camKey() : '', look.x.toFixed(2), look.y.toFixed(2)].join();
     if (key !== restKey || tr || glide || panTo || dragging || env.moving) { restKey = key; restAt = now; }
-    window.__info = { p, route, running, baked: BAKE.used, bakeNote: BAKE.note, scene: drawn.s, VW: scr.VW, VH: scr.VH, S: scr.S, fx: f.x, fy: f.y, o, pose: drawn.s === 'world' ? world.pose() : null };
+    window.__info = { p, route, running, baked: BAKE.used, bakeNote: BAKE.note, scene: drawn.s, VW: scr.VW, VH: scr.VH, S: scr.S, small: scr.small, fx: f.x, fy: f.y, o, pose: drawn.s === 'world' ? world.pose() : null };
   }
   drawn.scene.enter(scr, drawn.arg, 0);
   requestAnimationFrame(draw);
