@@ -10,7 +10,7 @@ import { makeCritters } from './critters.js';
 import { checkRules } from './rules.js';
 import { makeEvents, drawLens, startLens, inClear, hearAt } from './events.js';
 import { makeLife } from './life.js';
-import { makeRunner } from './tj.js';
+import { makeRunner, SIDE_STRIDE, FRONT_STRIDE, cycle } from './tj.js';
 import { buildTerrain, NW as WW, NH as WH, T } from './land.js';
 import { LAND } from './land.js';
 import { faceSnow } from './monolith.js';
@@ -1186,7 +1186,7 @@ export function makeWorld() {
         const dl = liftAt(th.x, th.y), oy = OY + dl;
         if (th.me) {
           const set = (env.moving || env.arrive) && !(leg.walkTo && q > leg.walkTo) ? (facing === 'side' ? runner.side : facing === 'up' ? runner.up : runner.down) : (facing === 'side' ? runner.sideIdle : facing === 'up' ? runner.upIdle : runner.downIdle);
-          const bm = set[Math.floor(Math.abs(leg.to - leg.from) * q * here.P.len / (facing === 'side' ? 4.2 : 5)) % set.length];
+          const bm = cycle(set, Math.abs(leg.to - leg.from) * q * here.P.len / (facing === 'side' ? SIDE_STRIDE : FRONT_STRIDE));
           // Ground nearer the camera than he is stands in front of him: what was there is put back over him.
           const X = Math.round(th.x - ox), Y = Math.round(th.y - oy), vMe = vOn(leg.path, th.x, th.y), x0 = Math.max(0, X - 12), x1 = Math.min(VW - 1, X + 12), y0 = Math.max(0, Y - 30), y1 = Math.min(VH - 1, Y + 3);
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) saved[n++] = fb[y * VW + x]; }

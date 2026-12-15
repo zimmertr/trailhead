@@ -6,7 +6,7 @@ import { clamp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, B
 import { census } from './side.js';
 import { makeCloud, makeFlag, makeBoulder } from './sprites.js';
 import { ell, speck } from './fauna.js';
-import { makeRunner, sideFig } from './tj.js';
+import { makeRunner, sideFig, SIDE_STRIDE, cycle } from './tj.js';
 import { makeKayti } from './people.js';
 import { NAMES } from './content.js';
 import { veil, flurry, spindrift, shadow, alpenglow } from './weather.js';
@@ -444,7 +444,7 @@ export function makeCamp() {
       if (q < 1) sat = null; else if (sat == null) sat = t;
       const u = sat == null ? -1 : t - sat;
       scr.shadow(mx, my, 5, 1);
-      if (q < 1) scr.put(env.moving ? run.side[Math.floor(q * WALK / 4.2) % 6] : run.sideIdle[0], mx, my, false);
+      if (q < 1) scr.put(env.moving ? cycle(run.side, q * WALK / SIDE_STRIDE) : run.sideIdle[0], mx, my, false);
       else scr.put(sitting[u < 0.16 ? 0 : 1], mx, my + (u < 0.16 ? 0 : 2), true);
       // A heart goes up between the two of them, once, and thins out as it rises.
       if (u > 0.5 && u < 3.2) {

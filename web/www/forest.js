@@ -6,7 +6,7 @@ import { covered, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, ba
 import { Strip, drawStrip, blitTall, baseline, shell, puffs, census } from './side.js';
 import { makeMaple, makeSpruce, makeFir, makeConifer, makeBoulder } from './sprites.js';
 import { elk, sasquatch, jay, slug, owl } from './fauna.js';
-import { makeRunner, sideFig } from './tj.js';
+import { makeRunner, sideFig, SIDE_STRIDE, cycle } from './tj.js';
 import { NAMES } from './content.js';
 import { DREW } from './weather.js';
 import { paintMonolith, faceSnow, MW as PMW, MH as PMH, TOPY as PTOPY } from './monolith.js';
@@ -942,7 +942,7 @@ function buildForest() {
       for (const th of list) {
         const sx = th.x - camX;
         if (th.me) {
-          const bm = snack ? sit[Math.floor(t * 1.5) & 1] : env.moving ? (hop ? run.side[3] : run.side[Math.floor(d / 4.2) % 6]) : run.sideIdle[0];
+          const bm = snack ? sit[Math.floor(t * 1.5) & 1] : env.moving ? (hop ? run.side[4] : cycle(run.side, d / SIDE_STRIDE)) : run.sideIdle[0];
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
           scr.shadow(Math.round(sx), Math.round(base + my), 5, 1);
           scr.put(bm, sx, base + my - hop + (snack ? 2 : 0), face < 0);

@@ -6,7 +6,7 @@
 import { covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, DAY, INK, pick, BM, outline, windAt, saw } from './core.js';
 import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } from './side.js';
 import { makeConifer, makeBoulder, makeCloud, makeHuckleberry, huckClumps, swaying } from './sprites.js';
-import { makeRunner, sideFig } from './tj.js';
+import { makeRunner, sideFig, SIDE_STRIDE, cycle } from './tj.js';
 import { goat, pika, shyPika } from './fauna.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
@@ -510,7 +510,7 @@ function buildLarches() {
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
           if (me.low || me.rung >= 0.94) scr.shadow(Math.round(sx), Math.round(base + my), 5, 1);
           if (!me.low && me.rung < 0.94) { scr.put(rungFig[Math.floor(up / RUNG.step) & 1], Math.round(sx) - 4, Math.round(base + my) + 1, false); const k = Math.floor(up / (2 * RUNG.step)); if (env.moving && k > st.rung) env.sfx('tink'); st.rung = k; }
-          else scr.put(env.moving ? run.side[Math.floor(d / 4.2) % 6] : run.sideIdle[0], sx, base + my, false);
+          else scr.put(env.moving ? cycle(run.side, d / SIDE_STRIDE) : run.sideIdle[0], sx, base + my, false);
         } else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway * (1 + 2.5 * ge)); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
         } else { scr.put(th.bm, sx, sy, !!th.flip); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }

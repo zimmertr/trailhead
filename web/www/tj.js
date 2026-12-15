@@ -174,22 +174,36 @@ function backFig(kitName, o) {
   return b;
 }
 
-const FEET = [[4, 8], [1, 8.5], [-2, 8], [-5, 5], [-2, 3], [3, 5.5]];
-const HANDS = [[-3, 5], [-2, 6], [1, 6], [3, 4], [2, 5], [-1, 6]];
+// The run from the side in eight frames (round 9, F9; six before): one foot's path and one hand's through a whole
+// stride, the other foot and hand half a stride behind. The six earlier points are kept and the path between them
+// sampled again along a smooth curve, so the foot stays down through the stance and comes through without a jump.
+// Each step lands (0), sinks a pixel onto the bent knee (1, after a picture of a run cycle), passes (2) and
+// leaves the ground (3).
+const FEET = [[4, 8], [2, 8.5], [-0.5, 8.5], [-3, 7.5], [-5, 5], [-3, 3], [0.5, 4], [3.5, 6]];
+const HANDS = [[-3, 5], [-2.5, 6], [-0.5, 6], [1.5, 5.5], [3, 4], [2.5, 4.5], [0.5, 5.5], [-1.5, 6]];
+const STEP = [{}, { crouch: 1 }, {}, { bob: -1 }];
+const SIDE_RUN = FEET.map((_, f) => ({ feet: [FEET[f], FEET[(f + 4) % 8]], hands: [HANDS[f], HANDS[(f + 4) % 8]], ...STEP[f % 4] }));
+// From the front or the back in six frames (four before): each foot rises a pixel a frame to three and comes down
+// again as the other rises, the arms swinging opposite, and he is a pixel higher between footfalls.
+const FRONT_RUN = [0, 1, 2, 3, 4, 5].map(f => ({ lift: [[0, 3], [1, 2], [2, 1], [3, 0], [2, 1], [1, 2]][f], swing: [1, 1, 0, -1, -1, 0][f], bob: [0, -1, -1, 0, -1, -1][f] }));
+// How far a whole stride carries him, in scene pixels, from the side and from the front or back: the same as six frames
+// of 4.2 and four of 5 did, so he covers the ground at the same pace whatever the number of frames.
+const SIDE_STRIDE = 25.2, FRONT_STRIDE = 20;
+// The frame of a cycle after k cycles (k may be any number, distance over a stride or seconds times cycles a second).
+const cycle = (set, k) => { const n = set.length; return set[((Math.floor(k * n) % n) + n) % n]; };
 const cache = {};
-// The run and idle frames for a kit: six from the side, four each from the front and the back.
+// The run and idle frames for a kit: eight from the side, six each from the front and the back.
 function makeRunner(kit = 'trail') {
   if (cache[kit]) return cache[kit];
-  const side = f => sideFig(kit, { feet: [FEET[f], FEET[(f + 3) % 6]], hands: [HANDS[f], HANDS[(f + 3) % 6]], bob: [0, -1, -1, 0, -1, -1][f] });
-  const front = (f, back) => frontFig(kit, { bob: [0, -1, 0, -1][f], lift: [[0, 2], [1, 1], [2, 0], [1, 1]][f], swing: [1, 0, -1, 0][f], back });
+  const front = back => FRONT_RUN.map(o => frontFig(kit, { ...o, back }));
   return cache[kit] = {
-    side: [0, 1, 2, 3, 4, 5].map(side), sideIdle: [sideFig(kit, { lean: 0 })],
-    down: [0, 1, 2, 3].map(f => front(f, false)), downIdle: [frontFig(kit)],
-    up: [0, 1, 2, 3].map(f => front(f, true)), upIdle: [frontFig(kit, { back: true })]
+    side: SIDE_RUN.map(o => sideFig(kit, o)), sideIdle: [sideFig(kit, { lean: 0 })],
+    down: front(false), downIdle: [frontFig(kit)],
+    up: front(true), upIdle: [frontFig(kit, { back: true })]
   };
 }
 
-export { KITS, ik, sideFig, frontFig, backFig, head, makeRunner, FEET, HANDS };
+export { KITS, ik, sideFig, frontFig, backFig, head, makeRunner, SIDE_RUN, SIDE_STRIDE, FRONT_STRIDE, cycle };
 
 // Round 3, scenes: two poses for the swim out to the island in the lake.
 

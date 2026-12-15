@@ -11,7 +11,7 @@ import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } fro
 import { paintSpires, dome, stove, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
 import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
-import { makeRunner } from './tj.js';
+import { makeRunner, SIDE_STRIDE, cycle } from './tj.js';
 import { marmot, shyPika } from './fauna.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
@@ -595,7 +595,7 @@ function buildApproach() {
         if (th.me) {
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
           scr.shadow(Math.round(sx), Math.round(base + g(mx)), 5 - Math.min(2, hop), 1);
-          scr.put(env.moving ? run.side[hop ? 1 : Math.floor(d / 4.2) % 6] : run.sideIdle[0], sx, base + my, false);
+          scr.put(env.moving ? (hop ? run.side[3] : cycle(run.side, d / SIDE_STRIDE)) : run.sideIdle[0], sx, base + my, false);
         } else if (th.kayti) kayti.draw(scr, Math.round(sx), Math.round(sy), t, t - waved < 1.6);
         else if (th.gear) gear(scr, axe, rope, Math.round(sx), Math.round(sy + 0.5));
         else if (th.tree) {

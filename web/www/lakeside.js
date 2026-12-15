@@ -7,7 +7,7 @@ import { makeTrunk, makeLimb, swordFern } from './forest.js';
 import { makeConifer, makeFir, makeSpruce, makeBoulder, makeCloud, makeSmallSign, makeBush, makeMaple } from './sprites.js';
 import { marmot, speck } from './fauna.js';
 import { callMarks, CALL } from './calls.js';
-import { makeRunner, sideFig, cheerFig, swimFig } from './tj.js';
+import { makeRunner, sideFig, cheerFig, swimFig, SIDE_STRIDE, cycle } from './tj.js';
 import { NAMES } from './content.js';
 import { drawLens, startLens } from './events.js';
 import { paintMonolith, moraineLakes, faceSnow, MW as PMW, MH as PMH, TOPY as PTOPY } from './monolith.js';
@@ -604,9 +604,9 @@ function buildLakeside() {
             for (const [at0, p] of [[T_WADE, IN], [T_WADE + swimT, LAND]]) { const e = (swim - at0) * dir / 0.45; if (e > 0 && e < 1) spray(p[0], base + p[1], e); }
             // He walks away from the camera on the way out and towards it on the way back.
             const walk = out ? dip.up : dip.down;
-            if (at.k === 'strip') { scr.shadow(ax, ay, 5, 1); scr.put((swim < 0.25 ? run : dip).down[Math.floor(t * 12) % 4], ax, ay, false); if (!out) drip(); }
-            else if (at.k === 'walk') { scr.shadow(ax, ay, 5, 1); scr.put(walk[Math.floor(t * 10) % 4], ax, ay, false); if (!out) drip(); }
-            else if (at.k === 'wade') { if (at.depth < 1) scr.shadow(ax, ay, 5, 1); wade(walk[Math.floor(t * 8) % 4], at.depth); }
+            if (at.k === 'strip') { scr.shadow(ax, ay, 5, 1); scr.put(cycle((swim < 0.25 ? run : dip).down, t * 3), ax, ay, false); if (!out) drip(); }
+            else if (at.k === 'walk') { scr.shadow(ax, ay, 5, 1); scr.put(cycle(walk, t * 2.5), ax, ay, false); if (!out) drip(); }
+            else if (at.k === 'wade') { if (at.depth < 1) scr.shadow(ax, ay, 5, 1); wade(cycle(walk, t * 2), at.depth); }
             else if (at.k === 'swim') {
               // Facing the way he is going, with a wake spreading behind him and his kick throwing up water.
               const sg = (LAND[0] >= IN[0]) === out ? 1 : -1;
@@ -623,7 +623,7 @@ function buildLakeside() {
             continue;
           }
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
-          const bm = snack ? sit[Math.floor(t * 1.5) & 1] : env.moving ? run.side[Math.floor(d / 4.2) % 6] : env.shown === 'mountains' ? mapFig : env.shown === 'note' ? writeFig[Math.floor(t * 3) & 1] : run.sideIdle[0];
+          const bm = snack ? sit[Math.floor(t * 1.5) & 1] : env.moving ? cycle(run.side, d / SIDE_STRIDE) : env.shown === 'mountains' ? mapFig : env.shown === 'note' ? writeFig[Math.floor(t * 3) & 1] : run.sideIdle[0];
           scr.shadow(Math.round(sx), Math.round(base + my), 5, 1);
           scr.put(bm, sx, base + my + (snack ? 2 : 0), false);
         } else if (th.tree) {

@@ -413,7 +413,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 ## The Runner and Other People
 
 - **TJ's Own Drawing of Himself** (pixel MVP). The runner is 22 pixels tall and reads well, but a larger portrait on the junction sign, drawn at the same pixel size as the world, would give the first screen a face.
-- **Smoother Walking** (pixel MVP). Six frames for the run and four for the walk. Eight and six would take the stutter out at the cost of an hour of pose work.
 - **Other Hikers** (round 4). A tiny party walks a trail or crosses the glacier roped up, and waves if he passes.
 - **A Hood That Reads as a Hood** (round 4). Seen side-on at this size a hood up under the helmet can read as long hair; a hood that stands a pixel proud of the head at the back, with its own outline, would read as fabric.
 - **A Party on Monolith at Dusk** (round 4). The plan once had headlamps on Monolith too. A second party, on the mountain's own glacier, would show at the lake and on the map alike, so they would stay in step.

@@ -507,6 +507,36 @@ test('he walks back in from the foot of the map when he leaves the off-route pag
   expect(problems).toEqual([])
 })
 
+// Round 9, F9: the run is eight frames from the side and six from the front and the back, in every kit, where it was
+// six and four. From the side each frame changes about as much as the next: in v0.8.3 a frame that moved only the legs
+// (about 100 pixels) came between two that moved the whole body (about 200), which read as a stutter. And a frame is
+// still an eighth of the same stride, so he covers the ground at the same pace.
+test('the run is eight frames from the side and six from the front and back, evenly', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const runs = await page.evaluate(async () => {
+    type BM = { d: Uint8Array }
+    const tj = (await import(new URL('./tj.js', location.href).href)) as { makeRunner: (k: string) => Record<string, BM[]>; cycle?: (set: BM[], k: number) => BM; SIDE_STRIDE?: number }
+    const out: Record<string, { n: number; changes: number[]; byStride: number[] }> = {}
+    for (const kit of ['trail', 'wall', 'plunge', 'alpine']) for (const set of ['side', 'down', 'up']) {
+      const f = tj.makeRunner(kit)[set] ?? []
+      const changes = f.map((a, i) => { const b = f[(i + 1) % f.length]!; let n = 0; for (let k = 0; k < a.d.length; k++) if (a.d[k] !== b.d[k]) n++; return n })
+      // The frame drawn at each eighth of a stride, by its place in the set.
+      const byStride = set === 'side' && tj.cycle && tj.SIDE_STRIDE ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => f.indexOf(tj.cycle!(f, k / 8))) : []
+      out[`${kit} ${set}`] = { n: f.length, changes, byStride }
+    }
+    return out
+  })
+  for (const [name, r] of Object.entries(runs)) {
+    expect(r.n, name).toBe(name.endsWith('side') ? 8 : 6)
+    expect(Math.min(...r.changes), `${name}: every frame differs from the next`).toBeGreaterThan(0)
+    if (name.endsWith('side')) {
+      expect(Math.max(...r.changes) / Math.min(...r.changes), `${name}: the most a frame changes against the least`).toBeLessThan(1.4)
+      expect(r.byStride, `${name}: one frame for each eighth of a stride`).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    }
+  }
+  expect(problems).toEqual([])
+})
+
 // Round 9, F8: once the Spires walk is done, TJ and Kayti sit by their tent on the glacier island on the map. The view
 // is aimed at the tent, and Kayti's purple puffy is counted in a box round it: no flowers grow on the island, so
 // before the walk is done there is none.

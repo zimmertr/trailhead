@@ -12,7 +12,7 @@ import { covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, I
 import { goat } from './fauna.js';
 import { Strip, drawStrip, baseline, shell, census } from './side.js';
 import { makeConifer, makeCloud, makeHuckleberry, huckClumps } from './sprites.js';
-import { sideFig, frontFig, backFig, FEET, HANDS, KITS } from './tj.js';
+import { sideFig, frontFig, backFig, SIDE_RUN, SIDE_STRIDE, cycle, KITS } from './tj.js';
 import { makeCragPair, PAIR } from './people.js';
 import { NAMES } from './content.js';
 import { veil, flurry } from './weather.js';
@@ -906,7 +906,7 @@ const META = {
 // climbing, placing a cam (the cam in the hand going into the crack), building an anchor, cleaning
 // (a hand up at the piece, then at the harness clipping it on), and falling.
 function kitFrames(kit, cord = R.teal) {
-  const side = [0, 1, 2, 3, 4, 5].map(f => sideFig(kit, { feet: [FEET[f], FEET[(f + 3) % 6]], hands: [HANDS[f], HANDS[(f + 3) % 6]], bob: [0, -1, -1, 0, -1, -1][f] }));
+  const side = SIDE_RUN.map(o => sideFig(kit, o));
   const knot = (b, cx, y) => { b.set(cx, y + 7, R.white[1]); b.set(cx - 1, y + 7, cord[2]); b.set(cx + 1, y + 7, cord[2]); b.set(cx + 1, y + 8, cord[1]); };
   const tying = f => frontFig(kit, { held: (b, cx, y) => { knot(b, cx, y); for (const [dx, dy] of f ? [[-2, 6], [2, 7]] : [[-2, 7], [2, 6]]) { b.set(cx + dx, y + dy, R.skin[2]); b.set(cx + dx + (dx < 0 ? -1 : 1), y + dy, R.teal[1]); } } });
   const holding = cam => (b, x, y) => { if (!cam || x < 22) return; b.set(x + 1, y, R.rock[4]); b.set(x + 2, y, R.rock[3]); b.set(x + 1, y + 1, R.red[1]); b.set(x + 1, y + 2, R.red[1]); };
@@ -1474,14 +1474,14 @@ function buildRidge() {
         if (s.pose === 'sit') { pair.snack(scr, 1, sx, sy, t, 0); return; }
         if (s.pose === 'summit') {
           const v = s.sv, wk = WALKS[w], five = FIVES.find(q => (q.a === w || q.b === w) && v > q.at - 0.5 && v < q.at + 0.5);
-          if (wk && v > wk[0] && v < wk[1]) { put(fr.side[Math.floor(t * 9) % 6], sx, sy, false); return; }
+          if (wk && v > wk[0] && v < wk[1]) { put(cycle(fr.side, t * 1.5), sx, sy, false); return; }
           if (five) { const other = P[five.a === w ? five.b : five.a]; put(fr.five, sx, sy, other.x < s.x); return; }
           if (w === 'red' && v > 4.0) { put(fr.sit, sx, sy, false); return; }
           // Before her turn, TJ and the leader face each other; after the fives they face out, east.
           put(fr.idle, sx, sy, v < 1.4 && w === 'lead' ? true : v < 4.0 && w === 'red' ? false : false); return;
         }
         if (s.pose === 'desc') {
-          if (s.dp === 'walk') { put(fr.side[Math.floor(t * 9) % 6], sx, sy, s.left); return; }
+          if (s.dp === 'walk') { put(cycle(fr.side, t * 1.5), sx, sy, s.left); return; }
           if (s.dp === 'rig') { put(fr.rig[Math.floor(t * 3) & 1], sx, sy, true); return; }
           if (s.dp === 'toss') { put(fr.toss, sx, sy, false); return; }
           if (s.dp === 'clip') { put(fr.clip[Math.floor(t * 4) & 1], sx, sy, true); return; }
@@ -1502,7 +1502,7 @@ function buildRidge() {
         if (s.pose === 'rig') { put(fr.rig[Math.floor(t * 3) & 1], sx, sy, true); return; }
         if (s.pose === 'pull') { put(fr.reach, sx, sy, true); return; }
         if (s.pose === 'heave') { put(fr.yard[u < 0.5 ? 0 : 1], sx, sy, true); return; }
-        if (s.pose === 'walk' || (s.moving && !s.steep && s.pose !== 'drop')) { put(env.moving && s.moving ? fr.side[Math.floor(s.d / 4.2) % 6] : fr.idle, sx, sy, s.dir < 0); return; }
+        if (s.pose === 'walk' || (s.moving && !s.steep && s.pose !== 'drop')) { put(env.moving && s.moving ? cycle(fr.side, s.d / SIDE_STRIDE) : fr.idle, sx, sy, s.dir < 0); return; }
         if (s.pose === 'drop') { put(u < 0.25 || u > 0.85 ? fr.idle : fr.crouch, sx, sy, true); return; }
         if (s.pose === 'rack') { put(fr.rack[Math.floor(t * 1.5) & 1], sx, sy, true); return; }
         if (s.pose === 'lid') { put(fr.lid[tau < SCRIPT.lidAt ? 0 : 1], sx, sy, false); return; }
