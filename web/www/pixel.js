@@ -2,7 +2,7 @@
 // that says how far along a route he is, and the cut from one scene to the next. Each scene lives
 // in its own file and only has to draw itself for a given place along its stretch of the route.
 
-import { clamp, lerp, Screen, DEBUG, R, SAW, COVER, covered } from './core.js';
+import { clamp, lerp, Screen, DEBUG, LITE, R, SAW,COVER, covered } from './core.js';
 import { makeWorld } from './world.js';
 import { BAKE } from './land.js';
 import { trailsOn } from './kiosk.js';
@@ -344,10 +344,25 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // above), one scene to a turn so a click in between is not kept waiting for both. Arriving while he runs,
   // each is made as he enters it, behind the closed window, as the other scenes are.
   const warm = names => { const s = scenes[names[0]]; if (s && s.warm) s.warm(); if (names.length > 1) setTimeout(warm, 0, names.slice(1)); };
+  // The slow-phone switch (round 9, G9). cost: how long a drawn frame takes, in ms, smoothed over about a third of a
+  // second. Over the frame's budget (16.7) for two seconds, LITE goes on, and the costliest layers are dropped; under
+  // 11 for four seconds, it goes off again. A machine that keeps up never comes near the budget, so on it nothing
+  // changes. With it on, the map zoomed out further than the travelling size is drawn every other frame, 30 a second;
+  // a skipped frame is not timed. lite=1 or lite=0 in the address holds it on or off.
+  const held = typeof location !== 'undefined' ? /[?&]lite=([01])/.exec(location.search) : null;
+  if (held) { LITE.on = held[1] === '1'; LITE.held = true; }
+  let cost = 0, overFor = 0, underFor = 0, skip = false, timedAt = null;
   function draw(now) {
     if (!alive) return;
     requestAnimationFrame(draw);
+    if (LITE.on && drawn.s === 'world' && scr.S < scr.S0 - 0.01 && (skip = !skip)) return;
+    const a = performance.now();
     try { frame(now); } catch (err) { fail({ s: 'renderer' }, err); }
+    const ms = performance.now() - a, secs = timedAt == null ? 0 : Math.min(0.1, (now - timedAt) / 1000); timedAt = now;
+    cost += (ms - cost) * 0.05;
+    if (LITE.held) return;
+    overFor = cost > 16.7 ? overFor + secs : 0; underFor = cost < 11 ? underFor + secs : 0;
+    if (!LITE.on && overFor > 2) { LITE.on = true; underFor = 0; } else if (LITE.on && underFor > 4) { LITE.on = false; overFor = 0; }
   }
   function frame(now) {
     if (sabotage === 'renderer') throw new Error('Broken on purpose: the renderer');
@@ -494,7 +509,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     const f = drawn.scene.focus(), o = drawn.s === 'world' ? world.at(0, 0) : null;
     const key = [drawn.s, scr.S, scr.VW, scr.VH, Math.round(f.x), Math.round(f.y), o ? o.x : '', o ? o.y : '', o ? world.camKey() : '', look.x.toFixed(2), look.y.toFixed(2)].join();
     if (key !== restKey || tr || glide || panTo || dragging || env.moving) { restKey = key; restAt = now; }
-    window.__info = { p, route, running, baked: BAKE.used, bakeNote: BAKE.note, scene: drawn.s, VW: scr.VW, VH: scr.VH, S: scr.S, small: scr.small, fx: f.x, fy: f.y, o, pose: drawn.s === 'world' ? world.pose() : null };
+    window.__info = { p, route, running, baked: BAKE.used, bakeNote: BAKE.note, scene: drawn.s, VW: scr.VW, VH: scr.VH, S: scr.S, small: scr.small, fx: f.x, fy: f.y, o, pose: drawn.s === 'world' ? world.pose() : null, lite: LITE.on, cost: Math.round(cost * 10) / 10 };
   }
   drawn.scene.enter(scr, drawn.arg, 0);
   requestAnimationFrame(draw);

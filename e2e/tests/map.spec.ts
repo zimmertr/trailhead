@@ -551,3 +551,23 @@ test('the glaciers end in a wall of blue ice at both moraine lakes', async ({ pa
   for (const w of walls) expect(w, 'share of the middle columns with blue ice over the water').toBeGreaterThan(0.5)
   expect(problems).toEqual([])
 })
+
+// Round 9, G9: on a slow machine the game drops its costliest layers by itself, and brings them back when there
+// is room. Here the processor is slowed twenty times with the map zoomed all the way out: the switch goes on.
+// Zoomed back in at full speed it goes off again. Before any of that, at full speed, it stays off.
+test('on a slow machine the map drops its costliest layers, and brings them back when there is room', async ({ page }) => {
+  type Lite = { __api: { zoom: (d: number) => boolean }, __info: { lite: boolean } }
+  const lite = () => page.evaluate(() => (window as unknown as Lite).__info.lite)
+  const zoom = (d: number) => page.evaluate((k) => { for (let i = 0; i < 6; i++) (window as unknown as Lite).__api.zoom(k) }, d)
+  const cdp = await page.context().newCDPSession(page)
+  const problems = await open(page, '/?arrive=0')
+  await page.waitForTimeout(3000)
+  expect(await lite(), 'off at full speed').toBe(false)
+  await zoom(-1)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 })
+  await expect.poll(lite, { timeout: 30_000, message: 'on, slowed twenty times' }).toBe(true)
+  await zoom(1)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+  await expect.poll(lite, { timeout: 30_000, message: 'off again at full speed' }).toBe(false)
+  expect(problems).toEqual([])
+})

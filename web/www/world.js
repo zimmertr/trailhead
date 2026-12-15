@@ -1,7 +1,7 @@
 // The world map: the top-down view of the Trailhead and its three destinations.
 import { covered, DEBUG, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, RAMP_OF, STEP_OF, INK, SHADE, LIGHT, KIND, BM, makePath } from './core.js';
 import { breeze, gustOver, askGust, veilTable, saw, glowLeft, glowCut, warmSky, SKYW } from './core.js';
-import { DUSK, N } from './core.js';
+import { DUSK, N, LITE } from './core.js';
 import { makeCloud, makeSmallSign, makeKiosk, makeLookout, makeTent, makeCampers, makeJournal, makeFlag, makeRegister } from './sprites.js';
 import { speck } from './fauna.js';
 import { SIGNS, NAMES, DEST_NAMES, UI } from './content.js';
@@ -1222,8 +1222,9 @@ export function makeWorld() {
       for (const [x, y, c] of trackPix) scr.set(x - ox, y - oy, c);
       if (DEBUG.mist && sky.fog > 0.01) fogPass(fb, VW, VH, ox, oy, W.fog, gNow, gWet, wetOn, VEIL, sky, env.hideMe ? null : here, sky.fog * 8 / 255, FX0, FX1);
       if (DEBUG.clouds && sky.deck > 0.06) deckPass(fb, VW, VH, ox, oy, W.deck, VEIL, CHURN, sky, t, sky.deck * 7.4 / 255 / 255, DX0, DX1);
-      if (DEBUG.mist) crit.mist(scr, ox, oy, t, env.hideMe ? null : here);
-      DREW.bog = DEBUG.mist && env.mix > 0.3 && bogT && spots.bog ? bogMist(fb, VW, VH, ox, oy, spots.bog, bogT, BOGV, smooth(0.3, 0.9, env.mix), t) : 0;
+      // The drifting mist and the bog's are the slow-phone switch's to drop (G9); the fog itself stays, as it is weather.
+      if (DEBUG.mist && !LITE.on) crit.mist(scr, ox, oy, t, env.hideMe ? null : here);
+      DREW.bog = DEBUG.mist && !LITE.on && env.mix > 0.3 && bogT && spots.bog ? bogMist(fb, VW, VH, ox, oy, spots.bog, bogT, BOGV, smooth(0.3, 0.9, env.mix), t) : 0;
       if (DEBUG.clouds && sky.rain > 0.02) drizzle(scr, ox, oy, t, sky, W.fog, W.deck, frontAt, STREAK);
       // The conditions board's weather, the tide and the cats, when they are in the view (round 8, F2).
       if (DEBUG.clouds && frontAt(oy + VH / 2, sky) > ox + 40) { if (sky.deck > 0.5) saw('marine'); if (sky.rain > 0.5) saw('rain'); }

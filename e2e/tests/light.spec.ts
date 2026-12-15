@@ -115,7 +115,8 @@ const toBog = (page: import('@playwright/test').Page) => page.evaluate(async (at
   ;(window.__api as unknown as { look: (x: number, y: number) => void }).look(u - i.o.x - i.VW / 2, LAND.toY(u, v) - i.o.y - i.VH / 2)
 }, '/land.js')
 test('at Dusk mist lies over the bog, and not by Day or with the Mist layer off', async ({ page }) => {
-  const problems = await open(page, '/?dusk=1&arrive=0')
+  // The slow-phone switch would drop the bog's mist on a slow runner (round 9, G9), so it is held off.
+  const problems = await open(page, '/?dusk=1&arrive=0&lite=0')
   await toBog(page)
   await expect.poll(async () => (await light(page)).bog, { timeout: 10_000 }).toBeGreaterThan(500)
   await page.evaluate(() => (window as unknown as ClockApi).__api.setClock({ mode: 'day' }))

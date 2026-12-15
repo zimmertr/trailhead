@@ -436,6 +436,10 @@ const BLACK = 255;
 
 // What the hidden debug panel has switched: the first five are layers that can be turned off, the
 // rest are outlines that can be turned on. The scenes read it as they draw.
+// The slow-phone switch (round 9, G9): on while frames run over their budget on a slow machine, and then the
+// costliest layers are dropped (the map's drifting mist and bog mist, and every other redraw of the map zoomed
+// out). pixel.js turns it on and off; `lite=1` or `lite=0` in the address holds it on or off.
+const LITE = { on: false, held: false };
 const DEBUG = { snap: true, trees: true, clouds: true, mist: true, labels: true, animals: true, roam: false, taps: false, trails: false, camera: false, signs: false, homes: false, collide: '' };
 
 // What has been on the screen since the page opened, by the names the conditions board lists them under
@@ -447,7 +451,7 @@ const SAW = new Set(), saw = id => { SAW.add(id); };
 const COVER = [], covered = (x, y) => { for (const r of COVER) if (x >= r[0] && y >= r[1] && x < r[2] && y < r[3]) return true; return false; };
 
 export {
-  SAW, saw, COVER, covered, DEBUG, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, glowLeft, glowCut, warmSky, SKYW,
+  SAW, saw, COVER, covered, DEBUG, LITE, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, glowLeft, glowCut, warmSky, SKYW,
   DAY, DUSK, R, RAMP_OF, STEP_OF, INK, N, SHADE, LIGHT, KIND, BLACK, pick, ramp,
   BM, outline, litBack, disc, thick, catmull, makePath, windAt, breeze, gustOver, askGust, Screen
 };
