@@ -456,10 +456,27 @@ function cloudCol(fb, VW, VH, x, ys, y0, wx, yb = 1e9, mask = null) {
 }
 // A raven, seen from below and a little to the side: black, with a glint of blue on its back and
 // fingered wing tips. 'hang' rides the updraft, wings out (two frames, tips a pixel up or down);
-// 'peel' banks away with its wings half folded.
+// 'peel' banks away with its wings half folded. For its roll (round 9, G6, after a picture of a raven's barrel
+// roll): 'bank' tips its wings, one up and one down (f: which way), 'edge' has them edge-on, a short upright
+// stroke, and 'over' is on its back, wings arched down at the tips and the blue of its back to us.
 function raven(pose, f = 0) {
   const b = new BM(17, 9); b.ox = 8; b.oy = 4;
-  if (pose === 'peel') {
+  if (pose === 'bank') {
+    const s = f ? -1 : 1;
+    for (let x = 3; x <= 13; x++) b.set(x, 4, INK);
+    for (let i = -6; i <= 6; i++) { const y = 4 - s * Math.round(i * 0.5); b.set(8 + i, y, INK); if (Math.abs(i) < 3) b.set(8 + i, y + 1, INK); }
+    b.set(8, 4, R.navy[1]);
+  } else if (pose === 'edge') {
+    for (let x = 3; x <= 13; x++) { b.set(x, 4, INK); if (x > 5 && x < 11) b.set(x, 5, INK); }
+    for (let y = 0; y <= 8; y++) b.set(8, y, INK);
+    b.set(9, 4, R.navy[1]);
+  } else if (pose === 'over') {
+    for (let i = -8; i <= 8; i++) {
+      const a = Math.abs(i), y = 4 + (a > 3 ? 1 : 0) + (a > 6 ? 1 : 0);
+      b.set(8 + i, y, INK); if (a < 6) b.set(8 + i, y - 1, INK);
+    }
+    for (let i = -2; i <= 1; i++) b.set(8 + i, 3, R.navy[1]);
+  } else if (pose === 'peel') {
     for (let i = -5; i <= 5; i++) { const y = 4 + Math.round(Math.abs(i) * 0.5) * (i < 0 ? 1 : -1); b.set(8 + i, y, INK); if (Math.abs(i) < 4) b.set(8 + i, y + 1, INK); }
     b.set(9, 3, R.navy[1]);
   } else {
@@ -469,8 +486,9 @@ function raven(pose, f = 0) {
     }
     b.set(7, 4, R.navy[1]); b.set(8, 4, R.navy[1]);
   }
-  // A heavy bill out front and the wedge of the tail behind.
-  b.set(13, 3, INK); b.set(14, 3, INK); b.set(3, 5, INK); b.set(2, 5, INK); b.set(2, 6, INK); b.set(3, 6, INK); b.set(1, 6, INK);
+  // A heavy bill out front and the wedge of the tail behind (on its back, upside down too).
+  const up = pose === 'over', yy = y => up ? 8 - y : y;
+  for (const [x, y] of [[13, 3], [14, 3], [3, 5], [2, 5], [2, 6], [3, 6], [1, 6]]) b.set(x, yy(y), INK);
   return b;
 }
 function flagLarch(S, x, h, H, seed) {
@@ -1259,7 +1277,12 @@ function buildRidge() {
   // The raven (H14): one in each 36 seconds it rides the updraft over the crest ahead of the camera,
   // hanging almost still for six seconds, then croaks and peels away downwind. ravenGo: a start
   // button's raven, now.
-  const RV = { slot: 36, len: 10 }, RB = { hang: [raven('hang', 0), raven('hang', 1)], peel: raven('peel') };
+  const RV = { slot: 36, len: 10 }, RB = { hang: [raven('hang', 0), raven('hang', 1)], peel: raven('peel'), bank: [raven('bank', 0), raven('bank', 1)], edge: raven('edge'), over: raven('over') };
+  // Its roll (round 9, G6), clicked or now and then on its own while it hangs: banked, edge-on, on its back for a
+  // beat, edge-on, banked the other way, and level again, over ROLL seconds, dropping a few pixels as it goes.
+  // About half its visits it rolls once, at a moment of the hang its slot picks; a start button's raven always
+  // does, three seconds in, so the button shows it.
+  const ROLL = 1.8, rollPose = r => r < 0.14 ? RB.bank[0] : r < 0.25 ? RB.edge : r < 0.75 ? RB.over : r < 0.86 ? RB.edge : RB.bank[1];
   let ravenGo = -1e9, ravenN = null, ravenAt = null, ravenHeard = null;
   // Clicks (round 6, note 10): the goat snorts and leaps on its boulder; the raven croaks and rolls over in the
   // air, as ravens do for the fun of it. Where each was drawn this frame, in view pixels, for a click to find.
@@ -1388,7 +1411,7 @@ function buildRidge() {
       if (goatSeen && Math.abs(sx - goatSeen[0]) < 12 && sy > goatSeen[1] - 22 && sy < goatSeen[1] + 2) return { label: NAMES.ridge.goat, x: goatSeen[0], y: goatSeen[1] - 24, act: 'goat' };
       return null;
     },
-    act(id, env) { if (!(id in poked)) return false; if (env.t - poked[id] > 1.5) { poked[id] = env.t; env.sfx(id === 'raven' ? 'croak' : 'snort'); } return true; },
+    act(id, env) { if (!(id in poked)) return false; if (env.t - poked[id] > (id === 'raven' ? ROLL : 1.5)) { poked[id] = env.t; env.sfx(id === 'raven' ? 'croak' : 'snort'); } return true; },
     skip() { const a = ahead; ahead = 0; aheadAt = -1; return a; },
     trigger(name, t) { if (name === 'ridgegust') { gustGo = t; return true; } if (name === 'raven') { ravenGo = t; return true; } return false; },
     draw(scr, env, arg, q) {
@@ -1661,13 +1684,14 @@ function buildRidge() {
           let x = ravenAt.x, h = ravenAt.h + Math.sin(t * 1.3) * 1.5, bm = RB.hang[Math.floor(t * 1.6) & 1];
           if (u < 1.5) { const e = 1 - smooth(0, 1.5, u); x += 90 * e; h += 20 * e; }
           if (u > 7.5) { const e = (u - 7.5) / 2.5; x += 160 * e * e + 30 * e; h -= 120 * e * e; bm = RB.peel; if (ravenHeard !== n) { ravenHeard = n; env.sfx('kraa'); } }
-          // Clicked, it tips over onto its back and rights itself, dropping a few pixels as it rolls.
-          const pr = t - poked.raven, roll = pr < 1.2 ? pr / 1.2 : 1; if (roll < 1) h -= 6 * Math.sin(Math.PI * roll);
+          // Clicked, or now and then on its own while it hangs, it rolls onto its back and rights itself.
+          const own = typeof n !== 'number' ? 3 : hash(n, 1, 1270) < 0.5 ? 2.5 + 3 * hash(n, 2, 1270) : -99, pc = t - poked.raven, po = u - own;
+          const pr = pc >= 0 && pc < ROLL ? pc : po >= 0 && po < ROLL ? po : -1, roll = pr >= 0 ? pr / ROLL : 1;
+          if (roll < 1) { h -= 6 * Math.sin(Math.PI * roll); bm = rollPose(roll); }
           const rx = Math.round(x) - cx, ry = rowOf(h);
-          if (roll < 1 && roll > 0.25 && roll < 0.75) { for (let j = 0; j < bm.h; j++) for (let i = 0; i < bm.w; i++) { const c = bm.d[j * bm.w + i]; if (c) scr.set(rx - bm.ox + i, ry - bm.oy + (bm.h - 1 - j), c); } }
-          else scr.put(bm, rx, ry, roll < 1 ? roll > 0.5 : u > 7.5);
+          scr.put(bm, rx, ry, u > 7.5);
           ravenSeen = [rx, ry - Math.round(bm.oy / 2)];
-          zoo.note('raven', x, -h, bm, { col: 'flyer' });
+          zoo.note('raven', x, -h, bm, { col: 'flyer', st: roll < 1 ? 'roll' : '' });
         } else ravenSeen = null;
       } else ravenSeen = null;
       windLines(scr, t, wnd, g);

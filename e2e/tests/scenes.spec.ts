@@ -533,3 +533,22 @@ test('the pikas\' haystacks take a stem each time he passes, and keep it', async
   expect(sizes.diff).toBeGreaterThan(0)
   expect(problems).toEqual([])
 })
+
+// Round 9, G6: now and then the West Ridge's raven rolls onto its back and rights itself while it hangs on the
+// updraft. The start button's raven always does, three seconds in: level as it comes in, then rolling unasked.
+test('the West Ridge raven rolls on its own while it hangs', async ({ page }) => {
+  test.setTimeout(60_000)
+  type Rv = { __api: { trigger: (n: string) => boolean }; __animals: () => { k: string; st: string }[] }
+  const problems = await open(page, '/?route=stack&p=0.3')
+  await clear(page)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe('wall')
+  await page.waitForTimeout(1000)
+  expect(await page.evaluate(() => (window as unknown as Rv).__api.trigger('raven'))).toBe(true)
+  const raven = () => page.evaluate(() => (window as unknown as Rv).__animals().find((a) => a.k === 'raven')?.st ?? null)
+  await raven()
+  await page.waitForTimeout(1500)
+  expect(await raven(), 'the raven comes in level').toBe('')
+  await expect.poll(raven, { timeout: 5_000, intervals: [100], message: 'the raven rolls unasked' }).toBe('roll')
+  await expect.poll(raven, { timeout: 5_000, intervals: [100], message: 'and rights itself' }).toBe('')
+  expect(problems).toEqual([])
+})
