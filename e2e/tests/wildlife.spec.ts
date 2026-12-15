@@ -355,9 +355,11 @@ test('the osprey stoops on a trout that has jumped and takes it', async ({ page 
   const hang = log.filter((p) => p.a >= 0 && p.a < 0.45), strike = log.filter((p) => p.a > take + 0.05 && p.a < take + 0.45)
   expect(hang.length, 'seen while it hangs').toBeGreaterThan(0)
   expect(strike.length, 'seen at the strike').toBeGreaterThan(0)
-  for (const p of hang) expect(dive[1] - p.y, `high over the water at ${p.a.toFixed(2)}`).toBeGreaterThan(12)
+  // It hangs 18 rows over the dive point. The strike is at most 7 over the water, but the water it strikes may lie up
+  // to 4 rows above the dive point, where the ducks leave room (troutTake() in critters.js), so up to 11 over it.
+  for (const p of hang) expect(dive[1] - p.y, `high over the water at ${p.a.toFixed(2)}`).toBeGreaterThan(15)
   for (const p of strike) {
-    expect(dive[1] - p.y, `down at the water at ${p.a.toFixed(2)}`).toBeLessThan(10)
+    expect(dive[1] - p.y, `down at the water at ${p.a.toFixed(2)}`).toBeLessThan(13)
     expect(Math.abs(p.x - dive[0]), `a little way on at ${p.a.toFixed(2)}`).toBeGreaterThan(7)
   }
   expect(problems).toEqual([])

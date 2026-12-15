@@ -114,7 +114,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 
 ## Phones
 
-- The world's pixels (`--px`) are 1 wide on a phone, so a size written in them is half or a third of what it is on a desktop. Anything that can be tapped has a floor: `min-height: max(calc(var(--px) * 9), 24px)`. Nothing to tap is under 24 by 24.
+- The world's pixels (`--px`) are 1 wide on a phone, so a size written in them is half or a third of what it is on a desktop. Anything that can be tapped has a floor: `min-height: max(calc(var(--px) * 9), 24px)`. Nothing to tap is under 24 by 24. The route's slider, the register's Close and links answer a tap in 44 by 44, drawn no bigger: a `::before` laid past the element (`style.css`), as the trail map's dots do.
 - What sits under the top bar is placed with `--under`, never with a count of pixels: the page measures the bar (`topHeight()` in `app.js` sets `--top`), which can be two lines tall on a phone.
 - A card, a placard or a page that is too tall scrolls. Nothing in it shrinks to make room (`flex-shrink: 0` on what it holds).
 - A new card, sheet or menu is added to the browser test "on a phone ... every card, sheet and menu fits", which opens each at five phone sizes.

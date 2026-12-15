@@ -157,3 +157,40 @@ for (const [width, height] of [[320, 568], [360, 740], [390, 844], [844, 390], [
     expect(problems).toEqual([])
   })
 }
+
+// Round 9, F2: the route's slider, the register's Close and the links on a card answer a tap anywhere in a 44 by 44
+// square (WCAG 2.2's enhanced size), though each is drawn as before: round a link's middle, and for the two at the
+// foot of the screen standing on their own foot, since the screen ends below them. What is under each of the square's
+// corners and edges is asked of the page itself, so something laid over a target counts against it.
+const missed = (page: Page, sel: string, foot = false) => page.locator(sel).evaluateAll((es, foot) => es.flatMap((e) => {
+  const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = foot ? r.bottom - 22 : r.top + r.height / 2
+  if (r.width === 0) return []
+  const near = [-21, 0, 21].flatMap((dx) => [-21, 0, 21].map((dy) => [dx, dy] as [number, number]))
+  return near.flatMap(([dx, dy]) => {
+    const h = document.elementFromPoint(x + dx, y + dy)
+    return h && (h === e || e.contains(h)) ? [] : [`${(e.textContent ?? '').trim().slice(0, 20) || e.id} at ${dx},${dy} (${h ? `${h.tagName.toLowerCase()}#${h.id}.${String(h.className)}` : 'off the screen'})`]
+  })
+}), foot)
+for (const [width, height] of [[390, 844], [844, 390], [1280, 720]] as [number, number][]) {
+  test(`at ${width} by ${height} the route's slider, the register's Close and a card's links are 44 pixel targets`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/')
+    const all: string[] = []
+    await expect(page.locator('#bar')).toBeVisible()
+    all.push(...await missed(page, '#thumb', true))
+    const slug = await page.evaluate(async () => {
+      const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { slug: string; links: string[] }> } }
+      return Object.values(W.CARDS).find((c) => c.slug && c.links.length)?.slug ?? ''
+    })
+    await page.goto(`${origin}/#${slug}`)
+    await expect(page.locator('#card .links a').first()).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(600)
+    all.push(...await missed(page, '#card .links a'))
+    await fresh(page, 'register')
+    await expect(page.locator('#book-x')).toBeVisible({ timeout: 20_000 })
+    all.push(...await missed(page, '#book-x', true))
+    expect(all).toEqual([])
+    expect(problems).toEqual([])
+  })
+}

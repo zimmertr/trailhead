@@ -156,8 +156,13 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 .draft { font-family: var(--small); font-size: 15px; color: var(--dim); align-self: flex-start; padding: 0 calc(var(--px) * 2); border: var(--px) dashed var(--dim); }
 .tools, .links { display: flex; flex-wrap: wrap; gap: calc(var(--px) * 2); }
 .tools li { font-family: var(--small); font-size: 15px; padding: 0 calc(var(--px) * 2); border: var(--px) solid var(--paper-ink); background: var(--paper-2); }
-.links a { display: inline-flex; align-items: center; min-height: 24px; gap: calc(var(--px) * 2); text-decoration: none; border-bottom: var(--px) solid var(--blaze); }
+.links a { position: relative; display: inline-flex; align-items: center; min-height: 24px; gap: calc(var(--px) * 2); text-decoration: none; border-bottom: var(--px) solid var(--blaze); }
 .links a:hover { background: var(--sun); }
+/* What answers a tap reaches 44 by 44 (round 9, F2), drawn the same size as before: round a link's middle, and
+   upward from the two at the foot of the screen, which would otherwise reach past it. It is laid out from inside a
+   link's border, so it is 48 across there to be 44 counting the border. It stays under a card's sticky foot. */
+#thumb::before, #book-x::before, .links a::before { content: ""; position: absolute; inset: min(0px, calc(50% - 24px)); }
+#thumb::before, #book-x::before { top: auto; bottom: 0; height: max(100%, 44px); }
 .facts { display: grid; grid-template-columns: repeat(3, auto); gap: 0 calc(var(--px) * 5); justify-content: start; }
 .facts dt { font-family: var(--small); font-size: 15px; color: var(--dim); }
 .facts dd { grid-row: 2; }
