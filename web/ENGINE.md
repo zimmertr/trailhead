@@ -126,6 +126,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - On Auto the tune and the set of instruments both follow the place: `PLACES` and `PLACE_SETS` in `audio.js`, with the scene's name as the key. A new scene gets a line in `PLACES`, and one in `PLACE_SETS` if it should not play the first set.
 - The tune and the set change only at the bottom of a fade (`fadeTo()`), never in the middle of a bar.
 - A tune or a set the visitor picked by hand stays until they pick Auto again, and is kept between visits.
+- The music menu's two sliders set how loud the music and the effects are (the effects' takes the place's background sound with it), and are kept between visits. They scale gains after the measured balance, so the loudness checks below measure them at full.
 
 ## Loudness
 

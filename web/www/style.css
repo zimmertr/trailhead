@@ -221,6 +221,8 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 #music .plank { justify-content: flex-start; min-height: 24px; padding: 0 calc(var(--px) * 3); white-space: nowrap; }
 #music .plank[aria-checked="true"] { background: #3d6c2a; }
 #music .rule { margin: calc(var(--px) * 2) 0; }
+#music > div { display: flex; flex-direction: column; gap: var(--px); }
+#music .vol { display: grid; grid-template-columns: 5em 1fr; align-items: center; padding: 0 calc(var(--px) * 3); }
 .name { position: fixed; z-index: 1; transform: translate(-50%, calc(-100% - var(--lift, 0) * 1px)); filter: brightness(calc(1 + var(--lift, 0) * 0.035)); padding: 0 calc(var(--px) * 2); font-family: var(--small); font-size: 15px; line-height: 1.2; white-space: nowrap; color: var(--routed); background: var(--wood-2); border: var(--px) solid var(--ink); box-shadow: 0 var(--px) 0 var(--shade); pointer-events: none; }
 .name::after { content: ""; position: absolute; left: 50%; top: 100%; width: var(--px); height: calc(var(--px) * 3); margin-left: calc(var(--px) * -.5); background: var(--ink); }
 button.name { pointer-events: auto; }
@@ -238,7 +240,7 @@ button.name { pointer-events: auto; }
 #debug .row .plank { width: auto; min-width: 24px; justify-content: center; }
 #debug .tune { align-items: center; } #debug .tune > span { flex: 1; font-family: var(--small); font-size: 15px; }
 #debug .chips { display: flex; flex-wrap: wrap; gap: calc(var(--px) * 1.5); } #debug .chips .plank { width: auto; min-height: 24px; min-width: 24px; padding: var(--px) calc(var(--px) * 2); font-size: 13px; }
-#debug input[type=range] { display: block; width: 100%; min-height: 24px; margin: 0; accent-color: var(--wood-3); }
+#debug input[type=range], #music input { display: block; width: 100%; min-height: 24px; margin: 0; accent-color: var(--wood-3); }
 #debug .row:has(select + select) { flex-wrap: wrap; } #debug .row:has(select + select) select { flex-basis: 40%; }
 #debug .speeds { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--px) * 1.5); }
 .debug-sign { margin-top: calc(var(--px) * 4); opacity: .55; }

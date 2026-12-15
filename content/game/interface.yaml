@@ -294,6 +294,10 @@ UI:
       - off
     music: Music
     musicStyle: Music style
+    # The music menu's two sliders (round 9, F1): a heading, then the music's is labelled with `music` above and
+    # the effects' with this.
+    volume: Volume
+    effects: Effects
     dusk: Time of day
     clear: Clear my flags
     cleared: Flags and footprints cleared.

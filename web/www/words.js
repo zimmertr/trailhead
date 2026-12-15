@@ -842,6 +842,8 @@ export const W = {
    ],
    "music": "Music",
    "musicStyle": "Music style",
+   "volume": "Volume",
+   "effects": "Effects",
    "dusk": "Time of day",
    "clear": "Clear my flags",
    "cleared": "Flags and footprints cleared.",

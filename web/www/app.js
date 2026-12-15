@@ -576,7 +576,8 @@ function musicMenu(open) {
   const k = audio.track(), off = audio.muted(), set = audio.set();
   const item = (text, on, act) => el('button', { class: 'plank', role: 'menuitemradio', 'aria-checked': String(!!on), onclick: () => { act(); musicMenu(false); syncTop(); b.focus(); } }, el('span', { text }));
   const play = i => () => { audio.start(); if (audio.muted()) audio.setMuted(false); audio.pick(i); };
-  music.replaceChildren(
+  // A menu may hold only its items, so the sliders sit under it in the same placard, outside the menu itself.
+  music.replaceChildren(el('div', { role: 'menu', 'aria-label': UI.map.music },
     el('p', { class: 'from', text: UI.map.music }),
     item(UI.auto(audio.autoTrack()), !off && k.auto, play(-1)),
     ...TRACK_NAMES.map((n, i) => item(n, !off && !k.auto && k.index === i, play(i))),
@@ -585,7 +586,12 @@ function musicMenu(open) {
     item(UI.auto(set.autoName), set.auto, () => { audio.start(); audio.setSet(-1); }),
     ...SET_NAMES.map((n, i) => item(n, !set.auto && set.index === i, () => { audio.start(); audio.setSet(i); audio.sfx('flag'); })),
     el('div', { class: 'rule' }),
-    item(UI.soundOff, off, () => audio.setMuted(true)));
+    item(UI.soundOff, off, () => audio.setMuted(true))),
+    // How loud the music and the effects are (round 9, F1), kept between visits. Letting go of the effects' slider
+    // plays one, so the level can be heard.
+    el('p', { class: 'from', id: 'vol', text: UI.map.volume }),
+    el('div', { role: 'group', 'aria-labelledby': 'vol' }, ...[UI.map.music, UI.map.effects].map((text, k) => el('label', { class: 'vol' }, el('span', { text }),
+      el('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(audio.volume()[k] * 100), oninput: e => { audio.start(); audio.setVolume(k, e.target.value / 100); }, onchange: () => { if (k) audio.sfx('select'); } })))));
   const r = b.getBoundingClientRect();
   music.hidden = false; music.style.cssText = 'top:' + Math.round(r.bottom + 4) + 'px;left:' + Math.round(Math.max(8, Math.min(r.left, innerWidth - 8 - music.offsetWidth))) + 'px';
   music.hidden = false; b.setAttribute('aria-expanded', 'true');
@@ -593,7 +599,7 @@ function musicMenu(open) {
   audio.sfx('open');
 }
 music.addEventListener('keydown', e => {
-  const items = [...music.querySelectorAll('button')], at = items.indexOf(document.activeElement);
+  const items = [...music.querySelectorAll('button, input')], at = items.indexOf(document.activeElement);
   if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { items[(at + (e.code === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); e.preventDefault(); e.stopPropagation(); }
   else if (e.code === 'Escape' || e.code === 'Tab') { musicMenu(false); $('b-track').focus(); e.preventDefault(); e.stopPropagation(); }
 });
@@ -701,7 +707,7 @@ try {
   const tellCover = () => { if (!sheet.hidden || !plain.hidden) { api.cover([], true); return; } const out = []; for (const n of document.querySelectorAll(PANELS)) { const r = n.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(r); } api.cover(out, false); };
   setInterval(tellCover, 250); tellCover();
   // For screenshot scripts: the debug panel's controls (speed, start buttons) without clicking.
-  window.__api = api; window.__sound = () => audio.live(); window.__set = () => audio.set(); window.__rain = () => audio.rainLevel();
+  window.__api = api; window.__sound = () => audio.live(); window.__set = () => audio.set(); window.__volume = () => audio.volume();window.__rain = () => audio.rainLevel();
   window.__ready = true;
   try { console.log(...CONSOLE); } catch { /* no console */ }
 } catch (err) {

@@ -112,6 +112,10 @@ const PLACE_SETS = { forest: 5, lakeside: 4, wall: 3 }, CAMP_AT_DUSK = 2;
 export function makeAudio() {
   let ctx = null, master, music, trim, tone0, fx, amb, noiseBuf, muted = false, step = 0, nextAt = 0, cur = 0, set = 0, ownSet = null, dark = false, auto = true, place = 'world', turn = 0, loops = 0, level = 0.22, swap = null, pulse = null, ambName = '', ambNodes = [], ambTimer = null, rainG = null, rainK = 0;
   // The music follows the place unless the visitor has picked a track by hand, and a pick is kept between visits.
+  // The music menu's two sliders (round 9, F1): how loud the music and the effects are, 0 to 1, kept between
+  // visits. The effects' slider takes the place's background sound with it.
+  const vol = [1, 1]; let vm = null;
+  try { (localStorage.getItem('trailhead.volume') || '').split(',').forEach((s, k) => { if (k < 2 && s !== '' && isFinite(+s)) vol[k] = Math.min(1, Math.max(0, +s)); }); } catch { /* private window */ }
   try { muted = localStorage.getItem('trailhead.muted') === '1'; const own = localStorage.getItem('trailhead.track'); if (own != null && TRACKS[+own]) { auto = false; cur = +own; } const v = localStorage.getItem('trailhead.set'); if (v != null && SETS[+v]) set = ownSet = +v; } catch { /* private window */ }
 
   // For the browser suite (round 8, K5): the last 50 effects asked for, sound on or off, and how loud the music was
@@ -137,11 +141,11 @@ export function makeAudio() {
     tone0 = ctx.createBiquadFilter(); tone0.type = 'lowpass'; tone0.frequency.value = 16000; tone0.connect(master);
     music = ctx.createGain(); music.gain.setValueAtTime(0.0001, ctx.currentTime); music.gain.linearRampToValueAtTime(0.22, ctx.currentTime + 1.8);
     // Each set's own level (I4), after the fades, so a fade is the same for every set.
-    trim = ctx.createGain(); trim.gain.value = trimOf(); music.connect(trim); trim.connect(tone0);
-    fx = ctx.createGain(); fx.gain.value = 0.5; fx.connect(master);
+    trim = ctx.createGain(); trim.gain.value = trimOf(); vm = ctx.createGain(); vm.gain.value = vol[0]; music.connect(trim); trim.connect(vm); vm.connect(tone0);
+    fx = ctx.createGain(); fx.gain.value = 0.5 * vol[1]; fx.connect(master);
     // The echo of a cartridge: one short delay fed back into itself, darker on every pass.
-    { const d = ctx.createDelay(0.5), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain(), send = ctx.createGain(); d.delayTime.value = 0.19; fb.gain.value = 0.34; lp.type = 'lowpass'; lp.frequency.value = 2600; wet.gain.value = 0.2; send.gain.value = 0.6; trim.connect(d); fx.connect(send); send.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(master); }
-    amb = ctx.createGain(); amb.gain.value = 0.25; amb.connect(master);
+    { const d = ctx.createDelay(0.5), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain(), send = ctx.createGain(); d.delayTime.value = 0.19; fb.gain.value = 0.34; lp.type = 'lowpass'; lp.frequency.value = 2600; wet.gain.value = 0.2; send.gain.value = 0.6; vm.connect(d); fx.connect(send); send.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(master); }
+    amb = ctx.createGain(); amb.gain.value = 0.25 * vol[1]; amb.connect(master);
     // A narrow pulse wave (a quarter on, three quarters off): the reedy voice of a handheld.
     { const n = 32, re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) { re[k] = 2 / (k * Math.PI) * Math.sin(k * Math.PI * 0.25); im[k] = 2 / (k * Math.PI) * (1 - Math.cos(k * Math.PI * 0.25)); } pulse = ctx.createPeriodicWave(re, im); }
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -378,6 +382,10 @@ export function makeAudio() {
     // with it, if it was running when it went.
     away(gone) { if (!ctx) return; if (gone) { if (ctx.state === 'running') { held = true; quietly(ctx.suspend()); } } else if (held) { held = false; quietly(ctx.resume()); } },
     setMuted(m) { muted = !!m; if (master) master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.05); try { localStorage.setItem('trailhead.muted', muted ? '1' : '0'); } catch { /* private window */ } },
+    // The sliders: 0 is the music, 1 the effects. volume() gives both.
+    volume: () => vol.slice(),
+    setVolume(k, v) { vol[k] = Math.min(1, Math.max(0, +v || 0)); try { localStorage.setItem('trailhead.volume', vol.join(',')); } catch { /* private window */ }
+      if (ctx) for (const [g, x] of k ? [[fx, 0.5], [amb, 0.25]] : [[vm, 1]]) g.gain.setTargetAtTime(x * vol[k], ctx.currentTime, 0.05); },
     track: () => ({ index: swap == null ? cur : swap, name: TRACKS[swap == null ? cur : swap].name, count: TRACKS.length, auto }),
     // The scene has changed: in Auto the music changes with it.
     place(name) { if (!PLACES[name] || name === place) return; place = name; turn = 0; fadeTo(auto ? PLACES[name][0] : swap == null ? cur : swap); },
