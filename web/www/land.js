@@ -1748,20 +1748,27 @@ for (const list of [things, RANKTREES]) for (let k = list.length - 1; k >= 0; k-
 // walker on the shore would see: in each column the volcano, from its foot up, is turned upside down along
 // the far shore and squeezed to about three quarters of the lake, mixed toward deep water. Below it the
 // water is plain deep blue, the pale shallow rim is kept, and a few broken pale ripple lines cross it.
-if (!B) { const VI = MATS.indexOf('volc'), [lcu, , lru] = C.lakes[0], REFL = mixTable(R.water[1], 0.3, ['water', 'ice', 'glac', 'snow', 'sky', 'far', 'hill', 'conifer', 'grass', 'moss', 'rock', 'tarn', 'mist', 'gold']);
+// The mirror is kept for the alpenglow (round 9, E3), which the reflection takes from the mountain as it is lit, so it
+// is worked out on a baked map too: MIRROR holds pairs, a pixel of the lake's reflection and the pixel of Monolith it
+// shows, the ripple lines left out.
+const MIRROR = [];
+{ const VI = MATS.indexOf('volc'), [lcu, , lru] = C.lakes[0], REFL = mixTable(R.water[1], 0.3, ['water', 'ice', 'glac', 'snow', 'sky', 'far', 'hill', 'conifer', 'grass', 'moss', 'rock', 'tarn', 'mist', 'gold']);
   const open = (x, y) => { const v = zb[px(x, y)]; return v < VD && lakeAt(x, v) === 'lake' && isle(x, v) >= 1 && !water[at(x, Math.round(v))]; };
   const span = x => { let top = -1, bot = -1; for (let y = 0; y < SH; y++) if (open(x, y)) { if (top < 0) top = y; bot = y; } let foot = -1, peak = -1; if (top >= 0) for (let y = top - 1; y >= 0; y--) if (mb[px(x, y)] === VI) { if (foot < 0) foot = y; peak = y; } return { top, bot, foot, peak }; };
   const mid = span(lcu), squeeze = mid.foot > 0 ? (mid.foot - mid.peak) / Math.max(4, 0.75 * (mid.bot - mid.top)) : 1;
   for (let x = Math.max(0, lcu - lru - 6); x <= Math.min(NW - 1, lcu + lru + 6); x++) {
     const { top, bot, foot } = span(x); if (top < 0) continue;
     const reach = top + (bot - top) * (0.78 + 0.14 * (vnoise(x / 7, 0, 1404) - 0.5));
-    for (let y = top; y <= Math.min(bot, reach); y++) { const i = px(x, y); if (!open(x, y) || lakeIn(x, Math.round(zb[i])) < 0.1 || RAMP_OF[g[i]] !== 'water') continue;
+    // On a baked map the water is painted already, so the colour check is the unbaked map's alone.
+    for (let y = top; y <= Math.min(bot, reach); y++) { const i = px(x, y); if (!open(x, y) || lakeIn(x, Math.round(zb[i])) < 0.1 || (!B && RAMP_OF[g[i]] !== 'water')) continue;
       const sy = foot < 0 ? -1 : Math.round(foot - (y - top) * squeeze), c = sy >= 0 && mb[px(x, sy)] === VI ? g[px(x, sy)] : 0;
       if (!c) continue;
       // At this size only the snow and the rock read: the glaciers pale, the cleavers dark, the rest water.
       const k = RAMP_OF[c], snowy = k === 'snow' || k === 'glac' || k === 'ice' || k === 'white' || k === 'serac', rocky = k === 'rock' || k === 'gold' || k === 'granite' || k === 'basalt';
       if (!snowy && !rocky) continue;
-      g[i] = (y + Math.floor(6 * hash(x >> 3, 0, 1401))) % 6 === 0 && hash(x >> 1, y, 1402) < 0.55 ? R.water[3] : snowy ? REFL[c] : R.water[0];
+      const ripple = (y + Math.floor(6 * hash(x >> 3, 0, 1401))) % 6 === 0 && hash(x >> 1, y, 1402) < 0.55;
+      if (!ripple) MIRROR.push(i, px(x, sy));
+      if (!B) g[i] = ripple ? R.water[3] : snowy ? REFL[c] : R.water[0];
     } } }
 things.sort((a, b) => b.v - a.v);
 const live = [], HAZE = [0.1, 0.18, 0.27, 0.36].map(veilTable);
@@ -1827,7 +1834,7 @@ const toY = (u, v) => Math.round(SY - v - hAt(u, v));
 // Each river's line on the picture (round 8, L6), for the flecks that run down it: its points from the source down,
 // as [x, y, half width], three pixels or more apart. They come from the routing above, which a bake skips, so the bake keeps them.
 const RIVERS = B ? B.rivers || [] : routes.map(r => { const out = []; for (const [u, v, w] of r.pts || []) { const x = Math.round(u), y = toY(u, v), l = out[out.length - 1]; if (!l || Math.hypot(x - l[0], y - l[1]) >= 3) out.push([x, y, Math.round(w * 10) / 10]); } return out; }).filter(p => p.length > 1);
-return { bog: BOG, rivers: RIVERS, mesa, eastAmt, g, depth: zb, mat: mb, bare, fogField, mouthFog, jams: JAMS, plants: STREAMSIDE, stacks: STACKS, dest, destBox, DEST, hg, mg, painted, falls: FALLS, glFall: GL.fall, monoCover: MONO_COVER, trackUp: TRACK_UP, MATS, hAt, toY, things: live, C, lookout: LOOK, hills, hillUp, hillList, forestEdge, volc: VOLC, spires: SP, peak: PF, routes, water, trail, coast, forestAmt, fogAmt, dryAmt, sageAmt, palAmt, talusAt, snowPatch, parkAmt, flowerAmt, larchAmt, burnAmt, lakeAt, slope, matAt: (u, v) => MATS[mg[at(clamp(Math.round(u), 0, NW - 1), clamp(Math.round(v), 0, VD - 1))]] };
+return { bog: BOG, rivers: RIVERS, mirror: Int32Array.from(MIRROR), mesa, eastAmt, g, depth: zb, mat: mb, bare, fogField, mouthFog, jams: JAMS, plants: STREAMSIDE, stacks: STACKS, dest, destBox, DEST, hg, mg, painted, falls: FALLS, glFall: GL.fall, monoCover: MONO_COVER, trackUp: TRACK_UP, MATS, hAt, toY, things: live, C, lookout: LOOK, hills, hillUp, hillList, forestEdge, volc: VOLC, spires: SP, peak: PF, routes, water, trail, coast, forestAmt, fogAmt, dryAmt, sageAmt, palAmt, talusAt, snowPatch, parkAmt, flowerAmt, larchAmt, burnAmt, lakeAt, slope, matAt: (u, v) => MATS[mg[at(clamp(Math.round(u), 0, NW - 1), clamp(Math.round(v), 0, VD - 1))]] };
 }
 
 // ---- for the scene --------------------------------------------------------------------------------

@@ -164,13 +164,15 @@ export function makeAudio() {
     music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(0.0001, ctx.currentTime, quick ? 0.06 : 0.3);
     setTimeout(() => { if (swap !== cur) step = 0; lowAt = music.gain.value; cur = swap; swap = null; set = wantSet(); trimTo(); if (out.onchange) out.onchange(); nextAt = Math.max(nextAt, ctx.currentTime + 0.05); music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(level, ctx.currentTime, quick ? 0.12 : 0.5); }, quick ? 220 : 1100);
   }
-  // One note: a square, pulse or triangle wave with a quick attack and a falling tail.
-  function tone(out, type, f0, t, dur, vol, f1) {
+  // One note: a square, pulse or triangle wave with a quick attack and a falling tail. real: a sound of the world
+  // (the ferry's horn) rather than a note, played as written whichever set is on (round 9, D3: pitched up by a
+  // set it came out 3 LU louder there).
+  function tone(out, type, f0, t, dur, vol, f1, real = false) {
     if (!f0) return;
     if (VOICES[type]) return voice(out, type, f0, t, dur, vol * VOICES[type]);
     const o = ctx.createOscillator(), g = ctx.createGain(), V = SETS[set];
     // Effects are written for the console; the other sets play them through their own voice.
-    if (out === fx) { const to = V.fx[type]; if (to) { vol *= (V.fxVol && V.fxVol[type]) || 1; type = to; } f0 *= V.pitch; if (f1) f1 *= V.pitch; if (type === 'sine') vol *= 1.5; }
+    if (out === fx && !real) { const to = V.fx[type]; if (to) { vol *= (V.fxVol && V.fxVol[type]) || 1; type = to; } f0 *= V.pitch; if (f1) f1 *= V.pitch; if (type === 'sine') vol *= 1.5; }
     if (type === 'pulse') { o.setPeriodicWave(pulse); vol *= 0.8; } else o.type = type;
     o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     if (V.pluck && out === music) { dur = Math.max(dur, 0.5); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * 1.6, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
@@ -320,7 +322,7 @@ export function makeAudio() {
     // A whale's or an orca's blow: a breathy rush of air.
     blow: t => { noise(fx, t, 0.7, 0.9, 900, 0.6, 'bandpass'); noise(fx, t, 0.3, 0.45, 300, 0.8, 'lowpass'); },
     // The ferry's horn (round 9, D3): one long, low blast, two notes a third apart over a deep hum.
-    horn: t => { tone(fx, 'sawtooth', 98, t, 1.5, 0.07); tone(fx, 'sawtooth', 123, t, 1.5, 0.055); tone(fx, 'triangle', 49, t, 1.6, 0.25); },
+    horn: t => { tone(fx, 'sawtooth', 98, t, 1.5, 0.07, 0, true); tone(fx, 'sawtooth', 123, t, 1.5, 0.055, 0, true); tone(fx, 'triangle', 49, t, 1.6, 0.25, 0, true); },
     // A small thing slipping under the water.
     plop: t => tone(fx, 'sine', 900, t, 0.09, 0.12, 300),
     // Gulls' mewing and ravens' croaks.

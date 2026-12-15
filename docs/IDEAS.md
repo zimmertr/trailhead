@@ -217,7 +217,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Rain on the Sea** (round 8, H6). The drizzle falls on the sea under the deck, and the sea shows no rings. The lake's rings could fall there between the swells.
 - **Wet Rock in Every Scene** (round 8, H6). The wall, the larches and the approach show the drizzle too. Their granite could darken and dry from the top down as the lakeside's boulders do, from one shared helper.
 - **Drizzle Past the Deck's Edge** (round 8, H6). The map's lake shows rings while no streak of rain falls over it. A few thin streaks could carry past the deck's edge as far as the lake.
-- **The Sky Turns With the Glow** (round 8, J14). While the peaks are lit the band of sky behind them could warm for the same seconds, and the lakes could carry the lit summits in their reflections.
 
 ## The Rainforest
 

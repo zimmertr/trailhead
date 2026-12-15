@@ -2,7 +2,7 @@
 // scene). The map and the forest draw their own. What is here is laid over a part of the frame that is already
 // drawn, in screen pixels, and costs nothing while its strength k is 0. What the weather is comes from
 // world.js (sky): the marine layer, the squall, the map's gusts and its fair-weather clouds.
-import { covered, saw, clamp, lerp, frac, hash, vnoise, bayer, glowLeft, glowCut,R, DAY, RAMP_OF, SHADE, LIGHT, veilTable, mixTable } from './core.js';
+import { covered, saw, clamp, lerp, frac, hash, vnoise, bayer, glowLeft, glowCut, warmSky, SKYW, R, DAY, RAMP_OF, SHADE, LIGHT, veilTable, mixTable } from './core.js';
 
 const pale = c => { const p = DAY[c] || [0, 0, 0]; return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] > 150; };
 // Made when first wanted: each table takes a millisecond or two, and a clear day needs none of them.
@@ -152,6 +152,11 @@ export function alpenglow(scr, env, y1, share, w, flip = false) {
   const { VW, fb } = scr; if (TOP.length !== VW) TOP = new Int16Array(VW);
   let lo = 1e9, hi = -1;
   for (let x = 0; x < VW; x++) { const f = typeof y1 === 'number' ? y1 : y1[x]; TOP[x] = -1; for (let y = 0, i = x; y < f; y++, i += VW) if (SUMMIT[fb[i]]) { TOP[x] = y; lo = Math.min(lo, y); hi = Math.max(hi, y); break; } }
+  // The sky behind the lit summits warms with them (round 9, E3), as on the map: a level band over the highest
+  // summit in view (warmSky in core.js), fading as the last summit's light goes. Hugging each summit, it read as a
+  // halo.
+  const sk = mix * a * glowLeft(q, 1);
+  if (sk > 0) for (let x = 0; x < VW; x++) for (let y = Math.max(0, lo - SKYW), i = y * VW + x, f = typeof y1 === 'number' ? y1 : y1[x]; y < f; y++, i += VW) fb[i] = warmSky(x, y, fb[i], sk, lo);
   let seen = a <= 0.5;
   for (let x = 0; x < VW; x++) {
     const own = TOP[x]; if (own < 0) continue;

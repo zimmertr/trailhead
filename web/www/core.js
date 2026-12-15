@@ -147,6 +147,13 @@ for (let i = 1; i < N; i++) KIND[i] = Math.max(0, KINDS.indexOf(RAMP_OF[i] === '
 // The dark upper part of a sky, where stars can show.
 const SKY = new Uint8Array(256);
 for (let i = 1; i < N; i++) SKY[i] = (RAMP_OF[i] === 'sky' && STEP_OF[i] <= 1) || (RAMP_OF[i] === 'skyband' && STEP_OF[i] <= 6) ? 1 : 0;
+// The sky behind summits the alpenglow lights warms with them (round 9, E3), as the band of rose sky does over a lit
+// range: a step of the sky's band goes two steps toward the horizon's peach. The band is level, as a sky's is: from
+// SKYW rows over the highest summit (top), thickening through a dither to its fullest SKYW rows below that, and so
+// on down to the skyline. k: how strong it is, 0 to 1. The map and the side scenes both lay it on.
+const WARMSKY = new Uint8Array(256).map((_, c) => c && RAMP_OF[c] === 'skyband' ? R.skyband[Math.min(R.skyband.length - 1, STEP_OF[c] + 2)] : c);
+const SKYW = 40;
+const warmSky = (x, y, c, k, top) => bayer(x + 1, y + 2) < k * Math.min(1, (y - top + SKYW) / (2 * SKYW)) ? WARMSKY[c] : c;
 
 function pick(name, v, x, y, dith = 0.9) {
   const r = R[name], s = clamp(v, 0, 1) * (r.length - 1) + (bayer(x, y) - 0.5) * dith;
@@ -437,7 +444,7 @@ const SAW = new Set(), saw = id => { SAW.add(id); };
 const COVER = [], covered = (x, y) => { for (const r of COVER) if (x >= r[0] && y >= r[1] && x < r[2] && y < r[3]) return true; return false; };
 
 export {
-  SAW, saw, COVER, covered, DEBUG, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, glowLeft, glowCut,
+  SAW, saw, COVER, covered, DEBUG, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, glowLeft, glowCut, warmSky, SKYW,
   DAY, DUSK, R, RAMP_OF, STEP_OF, INK, N, SHADE, LIGHT, KIND, BLACK, pick, ramp,
   BM, outline, litBack, disc, thick, catmull, makePath, windAt, breeze, gustOver, askGust, Screen
 };

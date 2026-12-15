@@ -114,6 +114,75 @@ test('the alpenglow climbs off camp\'s towers and goes out on the lowest first',
   expect(problems).toEqual([])
 })
 
+// Round 9, E3: while the summits are lit the band of sky behind them warms, and Reflection Lake on the map carries
+// Monolith's lit snow. Each is looked at during the glow and again once it has gone, at Dusk both times.
+type E3 = { __api: { now: () => number; setSpeed: (k: number) => void; zoom: (d: number) => void; look: (x: number, y: number) => void } }
+// How warm the sky in the top half of the view is: the mean step of its pixels on the sky's band (higher is nearer
+// the horizon's peach), at Dusk.
+const skyWarmth = (page: Page) => page.evaluate(async () => {
+  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DUSK: number[][] }
+  const steps = new Map((core.R.skyband ?? []).map((c, k) => [(core.DUSK[c] ?? []).join(), k]))
+  const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }, h = Math.floor(v.VH * 0.45)
+  const copy = document.createElement('canvas'); copy.width = v.VW; copy.height = h
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(c, 0, 0, v.VW, h, 0, 0, v.VW, h)
+  const d = g.getImageData(0, 0, v.VW, h).data
+  let n = 0, sum = 0
+  for (let o = 0; o < d.length; o += 4) { const k = steps.get([d[o], d[o + 1], d[o + 2]].join()); if (k !== undefined) { n++; sum += k } }
+  return n ? sum / n : 0
+})
+// How many pixels on the lake are the alpenglow's orange and ochre a shade darker, as the mirror paints them. The
+// lake's box is a share of the view, as the view is aimed below (the box is the lake's, at 1280 by 720).
+const lakeGlow = (page: Page) => page.evaluate(async () => {
+  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DUSK: number[][]; SHADE: Uint8Array }
+  const want = [core.R.lamp?.[0] ?? 0, core.R.ochre?.[3] ?? 0].map((i) => (core.DUSK[core.SHADE[i] ?? 0] ?? []).join())
+  const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }
+  const x0 = Math.floor(v.VW * 0.16), y0 = Math.floor(v.VH * 0.31), w = Math.floor(v.VW * 0.17), h = Math.floor(v.VH * 0.08)
+  const copy = document.createElement('canvas'); copy.width = w; copy.height = h
+  const g = copy.getContext('2d') as CanvasRenderingContext2D
+  g.drawImage(c, x0, y0, w, h, 0, 0, w, h)
+  const d = g.getImageData(0, 0, w, h).data
+  let n = 0
+  for (let o = 0; o < d.length; o += 4) if (want.includes([d[o], d[o + 1], d[o + 2]].join())) n++
+  return n
+})
+// Waits until the glow has been going a while (at), then until it has gone, measuring at both.
+const duringAndAfter = async (page: Page, measure: () => Promise<number>, at: number): Promise<[number, number]> => {
+  const now = () => page.evaluate(() => (window as unknown as E3).__api.now())
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
+  await expect.poll(() => sawGlow(page), { timeout: 15_000 }).toBe(true)
+  const t0 = await now()
+  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
+  await expect.poll(now, { timeout: 30_000 }).toBeGreaterThan(t0 + at)
+  const during = await measure()
+  await page.evaluate(() => (window as unknown as E3).__api.setSpeed(8))
+  await expect.poll(now, { timeout: 30_000 }).toBeGreaterThan(t0 + 62)
+  await page.waitForTimeout(500)
+  return [during, await measure()]
+}
+test('the sky behind camp\'s towers warms while they are lit', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?arrive=0')
+  await clear(page)
+  await goTo(page, 'camp')
+  await page.waitForTimeout(2000)
+  const [during, after] = await duringAndAfter(page, () => skyWarmth(page), 4)
+  expect(during, `the sky's mean step during the glow (${during}) and after it (${after})`).toBeGreaterThan(after + 0.15)
+  expect(problems).toEqual([])
+})
+test('Reflection Lake on the map carries Monolith\'s alpenglow', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const problems = await open(page, '/?arrive=0')
+  await clear(page)
+  // The lake in view, below the summit, as close as it reads well.
+  await page.evaluate(() => { const a = (window as unknown as E3).__api; for (let i = 0; i < 6; i++) a.zoom(-1); a.zoom(2); a.look(560, 400) })
+  await page.waitForTimeout(2000)
+  const [during, after] = await duringAndAfter(page, () => lakeGlow(page), 4)
+  expect(during - after, `the glow's colours in the lake during the glow (${during}) and after it (${after})`).toBeGreaterThan(15)
+  expect(problems).toEqual([])
+})
+
 // How many pixels of the picture in a box (shares of the canvas) are one of these Day colours. The canvas is copied
 // first, so the game's own canvas is never read back more than once (Chromium warns when it is).
 const count = (page: Page, rgb: number[][], box: number[]) => page.evaluate(([cols, b]) => {

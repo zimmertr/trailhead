@@ -1,6 +1,6 @@
 // The world map: the top-down view of the Trailhead and its three destinations.
 import { covered, DEBUG, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, RAMP_OF, STEP_OF, INK, SHADE, LIGHT, KIND, BM, makePath } from './core.js';
-import { breeze, gustOver, askGust, veilTable, saw, glowLeft, glowCut } from './core.js';
+import { breeze, gustOver, askGust, veilTable, saw, glowLeft, glowCut, warmSky, SKYW } from './core.js';
 import { DUSK, N } from './core.js';
 import { makeCloud, makeSmallSign, makeKiosk, makeLookout, makeTent, makeJournal, makeFlag, makeRegister } from './sprites.js';
 import { speck } from './fauna.js';
@@ -370,6 +370,15 @@ export function makeWorld() {
   // to dusky rose; below them, lit rock to peach, half-lit to rose and shade to dusky rose. All are colours with a
   // Dusk of their own (the lamp's orange, the snow's evening steps): a ramp without one goes dark at Dusk.
   const ALPEN = [[R.lamp[0], R.ochre[3], R.snow[1]], [R.snow[3], R.snow[2], R.snow[1]]].map(to => new Uint8Array(256).map((_, c) => { const r = c && R[RAMP_OF[c]]; if (!r || c === INK) return c; const f = STEP_OF[c] / Math.max(1, r.length - 1); return to[f > 0.5 ? 0 : f > 0.2 ? 1 : 2]; }));
+  // The skyline's alpenglow on one pixel of the map (see the draw): the colour it paints over c there, or c. A function
+  // of the pixel, so Reflection Lake's mirror can ask it of Monolith's snow out of view (round 9, E3).
+  const skyGlowAt = (x, y, c, glow, climb, mix) => {
+    if (skyTop[x] < 0 || !PEAK[c] || W.dest[y * WW + x] >= 6) return c;
+    const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow), cut = y0 + H * glowLeft(climb, glowR[x]);
+    if (y < y0 || y >= y0 + H || !glowCut(x, y, cut)) return c;
+    const d = (y - y0) / H;
+    return bayer(x, y) < mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow ? ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][c] : c;
+  };
   // The lenticular cloud (E3) over Mount Monolith's summit: its clock and its drawing are in events.js,
   // shared with the lake scene.
   const lenticular = (scr, ox, oy, t) => drawLens(scr, spots.summit[0], spots.summit[1], t, 1, ox, oy);
@@ -549,7 +558,7 @@ export function makeWorld() {
   const BOGV = FOGV.slice(0, 4); let bogT = null; const makeBog = () => { bogT = bogTex(); };
   if (window.requestIdleCallback) requestIdleCallback(makeBog, { timeout: 2000 }); else setTimeout(makeBog, 300);
   // The rivers' lines a pixel apart, for the flecks that run down them (round 8, L6).
-  const RIVP = riverPaths(LAND.rivers);
+  const RIVP = riverPaths(LAND.rivers), MIR = LAND.mirror;
   // How many pixels the headlamp, the mist over the bog and the rivers' flecks drew in the last frame, for the browser suite.
   const DREW = { pool: 0, cap: 0, bog: 0, flecks: 0 }; window.__light = DREW;
   // A drizzle streak's colour over each colour: grey over light ones, pale over dark ones.
@@ -1123,9 +1132,24 @@ export function makeWorld() {
       // through a dither (TJ, 25 November: on Mount Monolith it ended on a straight line, too shallow for so
       // tall a mountain).
       if (glow > 0.02 && env.mix > 0.02) {
-        for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { if (skyTop[x] < 0) continue; const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow), left = glowLeft(climb, glowR[x]), cut = y0 + H * left; if (left <= 0) continue;
-          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { const i = (y - oy) * VW + (x - ox); if (!PEAK[fb[i]] || W.dest[y * WW + x] >= 6 || !glowCut(x, y, cut)) continue; const d = (y - y0) / H; if (bayer(x, y) < env.mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow) fb[i] = ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][fb[i]]; } } }
+        for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { if (skyTop[x] < 0 || glowLeft(climb, glowR[x]) <= 0) continue; const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow);
+          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { const i = (y - oy) * VW + (x - ox); fb[i] = skyGlowAt(x, y, fb[i], glow, climb, env.mix); } } }
+      // And the sky behind the lit summits warms with them (round 9, E3): a level band from SKYW rows over the map's
+      // highest summit, at its warmest SKYW rows below that and on down to the skyline (warmSky in core.js). It
+      // fades as the last summit's light goes. Measured from each column's own summit it rose in a plume over every
+      // peak, and fading column by column it broke into stripes.
+      const sk = env.mix * glow * glowLeft(climb, 1);
+      // It only turns the sky's own colours, so it runs down every column to where the sky can end (330).
+      if (glow > 0.02 && sk > 0) for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++)
+        for (let y = Math.max(skyLo - SKYW, oy, 0); y < Math.min(330, oy + VH); y++) { const i = (y - oy) * VW + (x - ox); fb[i] = warmSky(x, y, fb[i], sk, skyLo); }
       crit.sea(via('sea', scr), ox, oy, t, env); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, t); stillWater(fb, VW, VH, ox, oy, STILL, t, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, t);
+      // Reflection Lake mirrors Monolith, so where the alpenglow lights its snow the mirror takes the lit colour a shade
+      // darker (round 9, E3). The summit is usually out of view when the lake is in it, so the glow is asked of
+      // Monolith's own pixel. Only the lake's own picture takes it: whatever has been drawn on the water (ice, a
+      // glint) stays.
+      if (glow > 0.02 && env.mix > 0.02) for (let n = 0; n < MIR.length; n += 2) { const i = MIR[n], x = i % WW - ox, y = ((i / WW) | 0) - oy;
+        if (x < 0 || x >= VW || y < 0 || y >= VH) continue; const s = MIR[n + 1], o = y * VW + x;
+        if (fb[o] !== gNow[i]) continue; const c = skyGlowAt(s % WW, (s / WW) | 0, gNow[s], glow, climb, env.mix); if (c !== gNow[s]) fb[o] = SHADE[c]; }
       DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, t, env.mix);
       crit.update(dt, t, env.hideMe ? null : here, env.hour);
       if (DEBUG.clouds) for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (WW + 120)) - 60 - ox, c.y - oy);
