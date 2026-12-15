@@ -1,6 +1,6 @@
 # admin
 
-The private panel, reachable from the home network only. For now it answers its probes and version and shows one placeholder page; the summit register's review comes later (https://github.com/zimmertr/trailhead/issues/3).
+The private panel, reachable from the home network only. For now it answers its probes and version and shows one placeholder page; the summit register's review comes later (https://github.com/zimmertr/trailhead/issues/56).
 
 | Module | Owns |
 |---|---|
