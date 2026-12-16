@@ -6,7 +6,7 @@
 
 # The build stage bundles the service with esbuild into one file and writes
 # the license text of every package in that bundle beside it.
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS build
+FROM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS build
 WORKDIR /repo
 COPY package.json package-lock.json .npmrc ./
 # Every workspace's manifest, so npm can read the whole lock; only the ones
@@ -29,7 +29,7 @@ RUN npm run build -w content && node tools/bundle.ts fetcher fetcher/src/main.ts
 
 # Alpine over Debian, and the bundle over node_modules, by measured findings
 # (record 0006).
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+FROM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
 LABEL org.opencontainers.image.title="trailhead-fetcher" \
       org.opencontainers.image.description="Reads the project numbers from GitHub into Postgres; also runs the migrations" \
       org.opencontainers.image.source="https://github.com/zimmertr/trailhead" \
