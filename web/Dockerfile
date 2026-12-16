@@ -6,7 +6,7 @@
 
 # The build stage writes dist/ from the game in web/www (web/build.mjs): the
 # files as they are, the page's head, and the fonts' licences.
-FROM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS build
+FROM mirror.gcr.io/library/node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS build
 WORKDIR /repo
 COPY package.json package-lock.json .npmrc tsconfig.base.json ./
 # Every workspace's manifest, so npm can read the whole lock; only the ones
@@ -29,7 +29,7 @@ RUN npm run build -w web
 
 # The unprivileged nginx build, which listens on 8080 and needs no root.
 # Alpine, by measured findings (record 0006).
-FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+FROM mirror.gcr.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 LABEL org.opencontainers.image.title="trailhead-web" \
       org.opencontainers.image.description="The pixel world of tjzimmerman.com" \
       org.opencontainers.image.source="https://github.com/zimmertr/trailhead" \
