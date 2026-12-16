@@ -6,7 +6,7 @@
 
 # The build stage writes dist/ from the game in web/www (web/build.mjs): the
 # files as they are, the page's head, and the fonts' licences.
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS build
+FROM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS build
 WORKDIR /repo
 COPY package.json package-lock.json .npmrc tsconfig.base.json ./
 # Every workspace's manifest, so npm can read the whole lock; only the ones
