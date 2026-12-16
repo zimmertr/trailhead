@@ -22,9 +22,9 @@ describe('the Dockerfiles', () => {
 
   it('build on one Node image, whose major is .node-version', () => {
     const major = read('.node-version').trim()
-    const nodes = new Set(SERVICES.flatMap((s) => froms(dockerfile(s))).filter((image) => image.startsWith('node:')))
+    const nodes = new Set(SERVICES.flatMap((s) => froms(dockerfile(s))).filter((image) => image.startsWith('mirror.gcr.io/library/node:')))
     expect(nodes.size).toBe(1)
-    expect([...nodes][0]).toMatch(new RegExp(`^node:${major}-alpine@`))
+    expect([...nodes][0]).toMatch(new RegExp(`^mirror\\.gcr\\.io/library/node:${major}-alpine@`))
   })
 
   it.each(SERVICES)('%s upgrades its packages after the build arguments, and ends as a numbered unprivileged user', (service) => {

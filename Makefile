@@ -4,14 +4,14 @@
 
 # The Node major lives in .node-version alone; tests/dockerfiles.test.ts holds
 # the Dockerfiles to it.
-NODE_IMAGE := node:$(shell cat .node-version)-alpine
-POSTGRES_IMAGE := postgres:19-alpine
+NODE_IMAGE := mirror.gcr.io/library/node:$(shell cat .node-version)-alpine
+POSTGRES_IMAGE := mirror.gcr.io/library/postgres:19-alpine
 # Read off @playwright/test in e2e/package.json, so a Renovate bump moves the
 # image too: each release pins its own Chromium.
 PLAYWRIGHT_VERSION := $(shell sed -n 's/.*"@playwright\/test": "\([0-9.]*\)".*/\1/p' e2e/package.json)
 PLAYWRIGHT_IMAGE := mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble
-HADOLINT_IMAGE := hadolint/hadolint:v2.15.1-alpine
-TRIVY_IMAGE := aquasec/trivy:0.76.2
+HADOLINT_IMAGE := mirror.gcr.io/hadolint/hadolint:v2.15.1-alpine
+TRIVY_IMAGE := mirror.gcr.io/aquasec/trivy:0.76.2
 
 # The repo mounted at /repo, in UTC, as CI runs it.
 NODE := docker run --rm -v "$(CURDIR)":/repo -w /repo -e TZ=UTC $(NODE_IMAGE) sh -c
@@ -126,7 +126,7 @@ lighthouse-run:
 	@set -e; name=trailhead-lh-$$(od -An -N4 -tu4 /dev/urandom | tr -d ' '); \
 	trap 'docker stop $$name >/dev/null 2>&1' EXIT; \
 	docker run -d --rm --name $$name --read-only --tmpfs /tmp trailhead-web:pr-scan >/dev/null; \
-	docker run --rm --user root --network container:$$name -v "$(CURDIR)":/repo -w /repo -e CHROME_PATH=/usr/bin/chromium-browser --entrypoint sh zenika/alpine-chrome:with-node \
+	docker run --rm --user root --network container:$$name -v "$(CURDIR)":/repo -w /repo -e CHROME_PATH=/usr/bin/chromium-browser --entrypoint sh mirror.gcr.io/zenika/alpine-chrome:with-node \
 		-c "npx -y @lhci/cli@0.15.1 autorun --config=.github/lighthouserc.json"
 
 # The whole thing, from docker-compose.yml, checked from outside. The

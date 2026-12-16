@@ -1,6 +1,6 @@
 # CI/CD
 
-How a change gets from a PR to a release. The pipeline is zimmertr/yggdrasil's reusable workflows, pinned by commit SHA with the version in a comment; Renovate moves the pins.
+How a change gets from a PR to a release. The pipeline is zimmertr/yggdrasil's reusable workflows, pinned by commit SHA with the version in a comment; Renovate moves the pins. Every Docker Hub image, the services' bases and the Makefile's tools, is pulled through `mirror.gcr.io`, Google's cache of Docker Hub, so a Docker Hub outage or rate limit doesn't fail CI, and Renovate still reads its tags and publish dates from Docker Hub (zimmertr/yggdrasil record 0070).
 
 ```mermaid
 flowchart LR
