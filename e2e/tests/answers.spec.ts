@@ -57,10 +57,15 @@ test('the pointer on the tide pool at low water lights a ring round it', async (
   await page.evaluate(() => window.__api.trigger('tide'))
   await speed(page, 8)
   await page.evaluate(() => (window.__api as unknown as Api).showPlace(['tide']))
-  await expect.poll(async () => (await lit(page)).pool, { timeout: 40_000 }).not.toBeNull()
-  // The clock held at low water, and the view come to rest on the pool.
-  await speed(page, 0)
   await atRest(page)
+  // The clock held at low water, on a frame with nothing over the pool. The eagle's flight crosses it on some visits
+  // and an animal answers before the ground does, so a clock stopped with her there kept the pool from ever lighting.
+  await page.waitForFunction(() => {
+    const api = window.__api as unknown as Api, at = (window as unknown as Lit).__lit().pool, k = (window.__info as unknown as { S: number }).S / (window.devicePixelRatio || 1)
+    if (!at || api.pickAt(at[0] * k, at[1] * k) !== 'pool') return false
+    api.setSpeed(0)
+    return true
+  }, undefined, { timeout: 40_000 })
   const k = await scale(page), pool = (await lit(page)).pool as [number, number]
   await page.mouse.move(pool[0] * k, pool[1] * k)
   await expect.poll(async () => { const l = await lit(page); return l.key === 'pool' && l.lit > 0.9 }, { timeout: 10_000 }).toBe(true)

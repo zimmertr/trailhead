@@ -82,37 +82,42 @@ const glowTops = (page: Page) => page.evaluate(async ({ cols: want, rows }) => {
   for (let x = 0; x < v.VW; x++) { top[x] = -1; for (let y = 0; y < h; y++) { const o = (y * v.VW + x) * 4; if (cols.some((k) => d[o] === k[0] && d[o + 1] === k[1] && d[o + 2] === k[2])) { top[x] = y; break } } }
   return top
 }, GLOW.camp as Glow)
+// Stops the scenes' clock on the first frame where the glow (alpenglow) or its climb off the summits (climb) has come
+// this far, 0 to 1, as life.js has it. Both are looked at on the page's own frames: a poll from here lands up to a
+// second late, which at four times the speed is four seconds of the glow.
+const holdAt = (page: Page, what: 'alpenglow' | 'climb', far: number) => page.waitForFunction(([w, k]) => {
+  const { __api: api, __life: life } = window as unknown as { __api: { now: () => number; setSpeed: (k: number) => void }; __life: Record<'alpenglow' | 'climb', (t: number) => number> }
+  if (life[w](api.now()) < k) return false
+  api.setSpeed(0)
+  return true
+}, [what, far] as ['alpenglow' | 'climb', number], { timeout: 30_000 })
 test('the alpenglow climbs off camp\'s towers and goes out on the lowest first', async ({ page }) => {
   test.setTimeout(90_000)
-  type Clock = { __api: { now: () => number; setSpeed: (k: number) => void } }
-  const now = () => page.evaluate(() => (window as unknown as Clock).__api.now())
+  const speed = (k: number) => page.evaluate((v) => (window as unknown as { __api: { setSpeed: (k: number) => void } }).__api.setSpeed(v), k)
   const problems = await open(page, '/?arrive=0')
   await goTo(page, 'camp')
   // Settled in the scene first: the test reads each column of the view twice and takes it for the same tower both
-  // times, so the view must have stopped moving. A fixed two seconds (so it could be run against v0.8.3, which has
-  // no atRest) was too short on a cold start in CI, where a third of the lowest summits read as still lit.
+  // times, so the view must have stopped moving.
   await atRest(page)
   await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
-  await expect.poll(() => sawGlow(page), { timeout: 15_000 }).toBe(true)
-  const t0 = await now()
-  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
-  // Before it climbs (8 seconds in), every tower is lit to its tip.
+  // At its full strength (7 seconds in) and before it climbs (8 seconds in), every tower is lit to its tip.
+  await holdAt(page, 'alpenglow', 1)
+  expect(await mixNow(page)).toBe(1)
+  expect(await sawGlow(page)).toBe(true)
   const start = await glowTops(page)
-  expect(await now() - t0, 'still whole when first looked at').toBeLessThan(4)
   const lit = start.map((y, x): [number, number] => [y, x]).filter(([y]) => y >= 0).sort((a, b) => a[0] - b[0])
   expect(lit.length).toBeGreaterThan(120)
-  // Some 40 seconds in, the lowest third of the summits have gone out and the highest third are still lit.
-  await page.evaluate(() => (window as unknown as Clock).__api.setSpeed(4))
-  await expect.poll(now, { timeout: 30_000 }).toBeGreaterThan(t0 + 37)
-  await page.evaluate(() => (window as unknown as Clock).__api.setSpeed(0))
+  // With the climb 0.72 of the way (45 seconds in), the lowest third of the summits have gone out and the highest
+  // third are still lit. The lowest go out by 0.66 and the highest hold past 0.85, so this is well inside both.
+  await speed(4)
+  await holdAt(page, 'climb', 0.72)
   const mid = await glowTops(page), third = Math.floor(lit.length / 3)
   const share = (part: [number, number][]) => part.filter(([, x]) => (mid[x] ?? -1) >= 0).length / part.length
   expect(share(lit.slice(-third)), 'the lowest summits still lit').toBeLessThan(0.1)
   expect(share(lit.slice(0, third)), 'the highest summits still lit').toBeGreaterThan(0.3)
   // And by the end it has gone from all of them.
-  await page.evaluate(() => (window as unknown as Clock).__api.setSpeed(4))
-  await expect.poll(now, { timeout: 30_000 }).toBeGreaterThan(t0 + 60)
-  await expect.poll(async () => (await glowTops(page)).filter((y) => y >= 0).length, { timeout: 15_000 }).toBeLessThan(5)
+  await speed(4)
+  await expect.poll(async () => (await glowTops(page)).filter((y) => y >= 0).length, { timeout: 30_000 }).toBeLessThan(5)
   expect(problems).toEqual([])
 })
 
