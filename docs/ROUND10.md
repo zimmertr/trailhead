@@ -1,0 +1,225 @@
+# Round 10 of the Pixel World
+
+The 81 ideas TJ picked on 2026-12-22, the forest's trail network (https://github.com/zimmertr/trailhead/issues/40) and the old tags (https://github.com/zimmertr/trailhead/issues/41), as the checklist a loop works through. This file stands alone: an agent with no memory of the conversation reads it on every firing. It lives until round 10 merges; its lasting rules then move to the permanent docs and it is deleted.
+
+## 1. Why This Round Exists
+
+Round 9 is released (`v0.9.0`; main is at `v0.9.19`). TJ then asked for an audit of `docs/IDEAS.md`: the 100 ideas most worth building, ranked (https://claude.ai/artifact/G9cHmw79MW65qYmaM6SqYy). He ticked 81, dropped one of them when it was explained (A Drawn Night), and added one that round 9 had held (Footprints That Stay). He also put two open issues into the round: the forest becomes a network of trails (issue 40), and the old round tags leave the repo (issue 41).
+
+His server is down for this round. Nothing here needs his cluster, and no picture can be generated. The site is still not ready to go live, so nothing in this round deploys anything.
+
+## 2. Ground Rules
+
+**Where Things Are**
+
+- Repo: https://github.com/zimmertr/trailhead. Work only in a clone under `~/claude-scratch` (the round's clone is `~/claude-scratch/r10-5062507d/trailhead`; clone it again there if it is gone). Never in `~/git`, never in `/tmp`, never under `~/.claude`.
+- Branch `round10`, cut from `main` at `854bf2f` (`v0.9.19`). One draft PR for the whole round, linked in section 6. Never merge it and never push to `main`: TJ reviews and merges.
+- Renovate merges its own PRs into `main`. Merge `main` into `round10` when it has moved, before starting an item.
+- Read CI after every push (`gh pr checks <n>`) and fix a failure before the next item.
+- The floor to compare with is release `v0.9.19`. Render it from `git archive v0.9.19 web/www` in its own folder (`WWW=<folder>` for the tools).
+- One game artifact for the round, created at the first item that changes the look and linked in section 6. Publish it from a folder under `~/claude-scratch`. Never publish over an earlier round's.
+- The repo's rules are in `CLAUDE.md`; the tools and the bar in `docs/DEVELOPMENT.md`; the engine rules in `web/ENGINE.md`; how drawings are made in `design/TRAILHEAD-ART.md`.
+- The ranked ideas page (https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw) is generated from a folder named `ideas-rank` (`scores.json`, `rank.py`, `gen.py`, run in Docker). Its last copy is under `~/.claude/tmp/claude-501/-Users-tj-git-personal-trailhead/8d20dfc8-98bd-4ded-b290-e61cac2c390c/scratchpad/`. Copy it to `~/claude-scratch/r10-5062507d/ideas-rank` once and work there. If it is gone, read the artifact and rebuild from it.
+
+**How One Item Goes**
+
+1. Read the item, the idea's note in `docs/IDEAS.md` and the code it names. If the idea is already built, tick it, say so in the log and delete the idea. Otherwise render the "before" from `v0.9.19`: Day, Dusk and phone; film anything that moves (`frames.sh`).
+2. **A new or changed drawing is made in code, without a picture.** The R9700 cannot be reached this round. An item marked (drawing) below needs one. Draw it after the drawings round it in the game, review it up close at Day, at Dusk and on a phone, and add a comment to https://github.com/zimmertr/trailhead/issues/37 naming the drawing and its item, so it can be remade from a picture later. Never try to reach the cluster or the R9700.
+3. Build it. Place things by rule (`habitat()` in `land.js`), never by written positions. Behaviour every animal should share goes into the shared system in `critters.js`, as data.
+4. Give it a browser test where it has behaviour a test can read. Chromium only: Firefox, WebKit and the lab run only when TJ asks.
+5. Compare with the before, side by side, up close, Day, Dusk and phone. Anything worse than `v0.9.19` is fixed before the item is ticked, and is never described as "rough". Round 3's look is still the bar.
+6. `tools/pixel/bake.sh` after any change to `land.js`, `core.js` or what `land.js` imports, and commit `ground.png` when the bake rewrites it. Then `tools/pixel/check.sh`: every browser test, frame time under 16.7 ms, nothing moved that should not have. `soak.sh` after any change to how an animal moves or where it lives. Lint in Docker.
+7. Tick the item, log every call in section 7 in one line, delete the built idea from `docs/IDEAS.md`, move it to the Built list of the ranked page, add new ideas to `docs/IDEAS.md` under Newest, commit, push, read CI, republish the game artifact with a short label.
+
+**Rules That Must Not Be Broken**
+
+- Everything builds, runs and tests in Docker. Nothing is attributed to an AI. No em dash or en dash in anything committed or published.
+- Never widen a budget. Script sent: 520,000 B. Stylesheet: 12,850 B. Document: 5,500 B. Largest paint: 3,000 ms. Frame time: under 16.7 ms. Before item A1, read the current numbers from the last Lighthouse run on `main` and write them in section 7.
+- Colours come from the palette in `core.js` (254 at most).
+- New user-facing words are drafts for TJ. They live in `content/game/*.yaml` and are listed in section 5 when their item is built. Never put a word in a `.js` file.
+- Finds are TJ's choice: never invent one. Clicking an animal is not a find. The one find in this round is E16.
+- Never switch off or remove a feature, except the forest's switchback climb, which TJ asked to be replaced (part I). Never build an idea that is not on this checklist: ideas that come up go into `docs/IDEAS.md`.
+- Never build a dropped idea under another name. Dropped on 2026-12-22: A Drawn Night ("Dusk is fine"). The ideas dropped on 2026-12-10 are listed folded on the ranked page.
+- Every new timed event gets a start button in the debug panel.
+- Every animal lives in `critters.js`, moves and asks `collide.js`; every plant sways; every solid thing is known to `collide.js`.
+- One stream of work, in order, done by the loop itself. No subagents, no forks (TJ, 2026-12-22: "The loop itself").
+- Never run the whole suite several times over to hunt a flaky test. CI's runs on the branch are the repeats.
+- One plain step per shell command, and file edits through the edit tools.
+- Never name a mechanism or a bug with a coined name. Use the world's names, never real place names.
+- Never force-push, and never delete anything on GitHub but the tags item J1 names.
+- For anything that cannot wait, make the call, log it and carry on. An item that turns out to need TJ is marked held with one line saying why, and the loop goes on to the next. When he gives feedback, report findings and ask before changing anything.
+
+## 3. Decisions TJ Has Made
+
+- **2026-12-22, the picks.** 81 ideas ticked on the audit page. "We will defer/skip the unchecked items": the 19 he did not tick stay in `docs/IDEAS.md` and are not built.
+- **2026-12-22, the server.** "The server is down at the moment so you will not be able to use it. So plan for that."
+- **2026-12-22, how it runs.** The loop builds every item itself. TJ starts the loop; nobody else does.
+- **2026-12-22, A Drawn Night.** "Oh, we don't need that. Drop that idea. Dusk is fine." It leaves `docs/IDEAS.md` in item K2.
+- **2026-12-22, the goats.** Ledges join the land: the way-finder reads a ledge as ground a goat may walk, so a goat can step between a ledge and the land beside it (item E2).
+- **2026-12-22, The Ferry's Horn.** It is a find, with one line drafted for him (item E16).
+- **2026-12-22, the mountain's names.** The loop drafts three joke names for Mount Monolith's features, and he approves or changes them at review (item D6).
+- **2026-12-22, issue 41.** "Delete the old tags": every `archive/*` and `pixel-r4-*` tag is saved in one git bundle in `~/Documents` first, then deleted on GitHub. Main and the `v0.x` tags are untouched and nothing is force-pushed (item J1).
+- **2026-12-22, the forest.** "Ultimately I want this to replace the switchbacks at the end though. Which were introduced to solve the problem where we enter the forest from the right and leave from the left, and then approach the lake from the left an leave from the right which feels a bit disjointed. The 'lost woods' approach should fix that. Think trail running though, like on Tiger Mountain. Lots of single track that you can follow for miles takin differnet turns here and there to get to differnet places". And at a sign: "He stops at a sign and must click a left or right arrow. There is no auto or space".
+- **2026-12-22, the forest's layout** (his answers on https://claude.ai/artifact/2uyuJ1qPrCFMhCbxe12QNx): layout A first, grown into layout B in the same round. One arm of every sign names Reflection Lake and its distance. The left and right arrow keys choose as the buttons do. The idle tour waits at sign 1.
+- **2026-12-22, the beach.** "I like the idea of one of the forks ending at the beach, since nothingtakes us there now. With a view of the ferry, whales, orca pod, tide pools, etc". It is seen on the map, not in a new side scene. Where it sits was left to the plan: it is the far point of Infinite Loop. Footprints That Stay joins the round.
+- **Still in force from earlier rounds.** Chromium only on a PR. The stylesheet's limit stays 12,850 B. A visit starts in the afternoon. https://github.com/zimmertr/trailhead/issues/87 and the `issue-assets` branch stay as they are.
+
+## 4. The Checklist
+
+The name in bold is the idea's name in `docs/IDEAS.md`, where its note says more. Each item is done as section 2 says. Parts run in order; inside a part, items run in order unless one says what it needs.
+
+### A. Ground Work
+
+Done first, because later items lean on them.
+
+- [ ] **A1. Comments Stripped in the Image.** `web/build.mjs` strips the comments from `style.css` as it writes `dist/`, so they stay in the repo and cost a visitor nothing. Write down how many bytes the stylesheet has left under 12,850 B before and after: items B1, C6, C7 and I2 spend them.
+- [ ] **A2. A Film That Repeats Exactly.** `frames.sh` holds the page's clock still while the page loads and seeds the few real-time choices (a `seed=` value in the address), so two runs of the same code give the same pixels. The seed must change nothing in the game when it is not given.
+- [ ] **A3. Their Own Dice.** Each placement in `habitat()` draws from dice of its own, seeded by its name, so growing a lake no longer moves the whale. Everything placed moves once: bake, run the soak, and fix every test that knew an old place.
+- [ ] **A4. Types Without a Port.** `// @ts-check` and a few JSDoc types on the modules the page talks to (`pixel.js` first, then `app.js`), and fix what it finds. No build step is added.
+- [ ] **A5. The Whale's Blow Gets Its Test Back.** Not in `docs/IDEAS.md`: round 9 built its item B4 (a blow keeps clear of the junction sign and the cards) without its test, which failed about one run in four. With the board's view at the map's west edge the only open water is narrower than a blow's spray. Give the blow a rule for that case (the widest open water, or no blow in that view) and put the test back. Read its result from CI's runs, never from repeats by hand.
+- [ ] **A6. The Water Audit as a Check.** `check.sh` walks every stream's line and fails when a point of it is not water in the baked picture.
+- [ ] **A7. An Audit Test.** The audit's measures become rules in `rules.js`: a plant on snow, ice or sheer rock, and a sign on ground its name does not match.
+- [ ] **A8. Every Cut Ends in a Slope, Checked.** A rule in `rules.js` finds any column where the ground drops more than a few units between two meadow pixels, and says where.
+
+### B. The Site and Its Speed
+
+- [ ] **B1. Real Addresses.** Addresses become paths (`/reflection-lake/who`) written by `setAddress()`. One nginx rule sends every known path to the page, built from the slugs in the content files, and a bad path still gets the off-route page. Every old `#name` address keeps working, and the game artifact (which can only pass a plain `#name`) still opens every place. Write a decision record.
+- [ ] **B2. A Link Preview per Card.** The build writes a small page per address with its own title, sentence and picture, so a shared link to a project shows that project. The pictures come from `shot.sh`. Needs B1. The sentences are the cards' own words; anything new is a draft.
+- [ ] **B3. One Address for the Page.** `#/page` behaves as `#page` does: Back from the page of text returns to where he was. Fold it into B1's addresses.
+- [ ] **B4. Cache the Game for Good.** `build.mjs` puts a short content hash in each module's name and rewrites the imports, and nginx marks those files immutable. A return visit loads only the page. The files in `web/www/` stay as written. Add a line to the decision record that says the game is served as plain JavaScript.
+- [ ] **B5. Harder Compression in nginx.** `gzip_comp_level 6;` in `web/nginx.conf`. Correct the line in `docs/DEVELOPMENT.md` that says level 1.
+- [ ] **B6. Preload Only What the First View Uses.** Preload only the junction sign's fonts. Read Lighthouse after, and check no font flashes on the first card.
+- [ ] **B7. The Late Scenes Arrive Early.** Fetch the forest's and the lake's code when the browser is idle, once the junction is up.
+- [ ] **B8. The Sea Row by Row.** `seaRow` in `critters.js` draws only the rows in view.
+- [ ] **B9. Build the World Off the Main Thread.** The largest item. Profile what is left at the start after the bake's picture is read, then build the land in a worker or in slices between frames, whichever the profile supports. Done when Lighthouse's largest paint has clear room under 3,000 ms across CI's runs and nothing looks different.
+- [ ] **B10. When the Numbers Were Read.** A project card says when its numbers were read: from the API's `fetchedAt`, or from the date in the YAML when the API cannot be reached. The words are drafts.
+
+### C. Phones, Keys and Access
+
+- [ ] **C1. The Trail Map Passes Axe.** Fix the trail map sheet's low contrast in its intro band and its project buttons under 24 pixels, then run axe with the sheet open in the tests.
+- [ ] **C2. Reduced Motion.** With reduced motion set, the glissade's burst of snow and the whiteout on the Kubernetes-Manifests climb fade instead of filling the screen.
+- [ ] **C3. Touch Gestures.** A swipe along the bottom scrubs the route and a swipe up on a card closes it. The page's own scrolling must still work.
+- [ ] **C4. The Book's Outline Follows the Book.** The register scene draws the keyboard's outline round the book's slanted shape itself.
+- [ ] **C5. Keys for Every Scene.** The register and the conditions board take the arrow keys, as the scenes do.
+- [ ] **C6. Summit Marks on a Phone.** On a narrow screen with no marks on the timeline, the summit's name shows above the bar.
+- [ ] **C7. A Card Says It Scrolls.** A card that holds more than the screen shows it in its own material: a fade at the scroller's foot while there is more to see.
+
+### D. The Projects and the Mountain
+
+- [ ] **D1. The Workout Synced.** On hevy-garmin-sync's summit a tap on the watch shows the climb as a workout card (sets, rests, total time), laid out after what the project really writes. Read https://github.com/zimmertr/hevy-garmin-sync for that. A sample, never live data. The words are drafts.
+- [ ] **D2. Read the Forecast.** On Bluebird Forecast's summit a tap on the weather station shows the forecast card the app would give for that window, laid out after the real app (https://github.com/zimmertr/bluebird). A sample, never live weather. The words are drafts.
+- [ ] **D3. The Massif Seen From Each Summit.** Each climb's background towers come from camp's `SPIRES`: the other five in their real order, with the one he is on left out.
+- [ ] **D4. The Other Summits by Name.** From a summit, each of the other five has its own shape and the thing on its top (drawing). Needs D3.
+- [ ] **D5. Trace the Route.** At camp, holding on a summit draws its climb's line up the wall as a faint dotted line before he sets off. The line must match the climb's real route.
+- [ ] **D6. Name the Features on the Mountain.** A tap on Mount Monolith from the lake puts three small labels on it: the summit's cap, the crater and the tooth on its shoulder. Draft three joke names in the style of Off By One Peak, each with one line, and list them in section 5. Never a real place's name.
+- [ ] **D7. Bluebirds on the Map in Fair Weather.** When the map's weather is clear, a bluebird sits on the Spires' signpost, with the drawing the climb already has. It is gone when the weather turns.
+
+### E. Animals
+
+- [ ] **E1. The Way-Finder for Everyone.** A fleeing animal and the sow going to her trunk use `routeFind()` in place of a straight line that gives up when blocked.
+- [ ] **E2. Young That Find Their Way.** Round 9 held this. `routeFind()`, `seen()` and `wayOn()` read the wall's ledges as goat ground, so a kid that falls behind finds a way back to its nanny. The way-finder stays capped. The soak gains a check on a young animal's distance from its mother. Ends with a soak of the map and the crowded map.
+- [ ] **E3. More Ledges, More Goats.** The wall's other long ledges become homes the dice can draw, and the debug panel lists them. Needs E2.
+- [ ] **E4. Animals Step Aside for TJ.** An animal whose way crosses the trail waits at the edge while he is coming.
+- [ ] **E5. Elk on the Move.** Now and then the herd crosses the bottom trail in single file ahead of him, and he stops to let them pass. Needs E4. His stop must not break the route's one progress number.
+- [ ] **E6. The Sow Stands Up When He Passes.** As he passes the bears' clearing the sow stands up to look and the cubs bolt up the nearest trunk until he has gone. Not on every pass.
+- [ ] **E7. A Marmot That Ducks.** After its whistle at him, the marmot drops flat for a moment and sits up again.
+- [ ] **E8. The Whistle Sends the Squirrels Running.** A marmot's whistle at him makes any squirrel within 80 pixels bolt.
+- [ ] **E9. Rows for the Rest.** Rows in `HOURS` for the squirrels, the eagle, the osprey and the whales.
+- [ ] **E10. More Kinds of Place.** New kinds in `PLACES`: shade at midday, the ridge for the goats in the morning sun, a bed ground the herd returns to at night.
+- [ ] **E11. The Hours in the Side Scenes.** The lakeside's marmot, the larches' pika and the approach's goats read the part of the day as the map's animals do.
+- [ ] **E12. Sheep on the Skyline.** At Dusk one sheep stands at the very lip of the bench, by a row in `HOURS`.
+- [ ] **E13. The Bull Answers Back.** The herd's bull bugles again at the far bull's answer, and the two trade two or three calls as the light goes.
+- [ ] **E14. A Herd That Spreads Out to Drink.** At the water the herd faces it and lowers heads in turn, one always looking up.
+- [ ] **E15. A Cub Falls Off.** One climb in ten the cub slips the last two pixels, lands on its rump and shakes itself (drawing).
+- [ ] **E16. The Ferry's Horn.** A tap on the ferry sounds its horn and counts as a find. Draft its one line, for the Seattle commute, and list it in section 5.
+
+### F. Light and Weather
+
+- [ ] **F1. Events That Answer the Weather.** More events follow the sky: the calm in the hour after sunrise, rockfall after rain, the sunbreak as the marine layer burns off, calving on a warm afternoon.
+- [ ] **F2. The Lenticular Cloud Becomes the Squall.** When the cloud stands as a squall is due, it thickens, sinks onto the summit and becomes the squall's cloud.
+- [ ] **F3. The Squall Darkens the Meadow.** While the squall sits on the summit, its shadow dims the flower parkland below.
+- [ ] **F4. Wet Rock in Every Scene.** The granite on the wall, in the larches and on the approach darkens in the drizzle and dries from the top down, from one helper shared with the lakeside. It takes **Wet Rock That Dries** (the Bluebird Forecast climb's slabs) with it: delete both ideas.
+- [ ] **F5. Rain on the Sea.** The drizzle leaves rings on the sea between the swells, as it does on the lake.
+- [ ] **F6. Alpenglow on the Fin.** Proficiency Peak's granite is the last thing lit at Dusk, a step pinker than the grey crest behind.
+- [ ] **F7. Couloir Light at Sunset.** The crests' snow couloirs catch the sunset a step pinker than the rock round them.
+- [ ] **F8. Fresh Snow on the Tent.** After a squall at camp the tent and the boulders keep a dusting that melts over a minute.
+- [ ] **F9. Aspen Groves That Flicker.** When the breeze is up the aspens swap their lit and mid leaves a pixel at a time.
+
+### G. Sound
+
+Measure every new sound in the sound lab (`sound.sh`). Nobody listens until TJ does at review, so say so in the PR.
+
+- [ ] **G1. Sounds From Where They Happen.** An effect at the edge of the view plays quieter and to that side.
+- [ ] **G2. A Set for the Rest of the Places.** The larch basin, the walk to camp and the Spires climb get their own sets of instruments on Auto.
+- [ ] **G3. Footsteps and Gear.** Quiet footsteps that change with the ground: dirt, rock, snow. They must not wear thin at three steps a second.
+- [ ] **G4. The Sound of the Shower.** While the rain in the west is on screen, a soft hiss of rain on leaves that swells and dies with the front, quieter the farther off the view is.
+- [ ] **G5. Wind as the Squall Arrives.** When a squall starts while he is at camp or on a climb, the wind rises a few seconds before the first flakes.
+
+### H. Scenes
+
+- [ ] **H1. A Kit Change at the Packs.** He arrives at the packs in his trail cap and swaps it for his helmet (drawing).
+- [ ] **H2. A Shivering Belayer.** TJ's own idea of 2026-11-15. When the West Ridge looks windy and cold, whoever is belaying shivers while waiting (drawing). It must read at 22 pixels tall.
+- [ ] **H3. The Camera Leads the Climber.** The view looks a little ahead of whoever is moving.
+- [ ] **H4. The Camera Pulls Back for the Haul.** The camera eases out to hold him and the two hauling in one frame, then closes in again at the anchor. Check it on a phone.
+- [ ] **H5. The Far Crest Kept Under the Six.** Lower the crest behind the Spires that shows between the second and third summits, so only the six break the skyline. Bake after.
+- [ ] **H6. Straight On Where Trails Share.** Sent from the peak's trail to the Spires' on the stretch they share, he carries on to where they part.
+- [ ] **H7. The Map Behind Glass, Up Close.** A tap on the little map in the register box opens the trail map sheet.
+- [ ] **H8. A Flag on the Register.** Once a visitor has finished all three routes, a small red flag is up on the register's post (drawing).
+- [ ] **H9. Crampons at the Ice's Edge.** Where the moraine meets the ice he stops for a second and puts on crampons, and his steps crunch from there to camp (drawing).
+- [ ] **H10. The Pot Boils.** The stove's smoke at camp becomes puffs of steam, and the lid rattles now and then with a small sound.
+- [ ] **H11. Stones Knocked Off the Knife-Edge.** While he shuffles astride, a stone goes from under his hand and falls a long way into the haze, with a late clatter.
+- [ ] **H12. Cloud Filling the Gap.** On some visits a bank of cloud lies under the knife-edge in place of the haze.
+- [ ] **H13. Zoom in the Binoculars.** Plus and minus, or a pinch, bring the view twice as close.
+- [ ] **H14. Places in the Binoculars.** Panned over a named place, the binoculars show its name under the round view.
+
+### I. The Forest, Issue 40
+
+Done last of the building parts, because it changes the most. The mockups and TJ's answers are at https://claude.ai/artifact/2uyuJ1qPrCFMhCbxe12QNx, and section 5 has the layout in words. The forest becomes a network of single track joined at signs, and the switchback climb goes. Every trail is a side scene built in code from what `forest.js` already has: the giants, the limbs and their moss, the ferns, the nurse log, the stream's mirror, the fog, the shafts of light. No find is added.
+
+- [ ] **I1. A Leg May End in a Choice.** Write the decision record first: a route's leg may end at a sign where the visitor picks the next leg, each trail keeps its one progress number, and scrubbing back stops at the last sign. Then the scene manager (`pixel.js`): the lake route's forest part becomes legs chosen one sign at a time.
+- [ ] **I2. The Sign and Its Two Buttons.** At a junction he stops at a wooden sign with two arms (drawing). Two buttons, left and right, carry the arms' words. A click, a tap, or the left or right arrow key chooses. Space, Start and Auto do nothing at a sign, and the idle tour waits at sign 1. A line under the sign says to pick a trail. One arm of every sign names Reflection Lake and its distance. Every junction is a meeting of three trails: he arrives on one, and the other two are the left arm and the right arm, where left means he runs off to the left of the screen and right to the right. A screen reader hears the sign as two buttons. All of its words are drafts.
+- [ ] **I3. Layout A.** Five trails and two signs, as section 5 lays them out: the Trail In (today's forest run, with the About TJ card before sign 1 so every visitor passes it), Cache Creek, Happy Path, Fallback Falls and Infinite Loop (drawing). Every way to the lake ends heading east, so he comes onto the lakeshore from the left. Each trail looks at least as good as today's forest, side by side, and holds 16.7 ms.
+- [ ] **I4. The Beach.** A new trail on the map from the forest's west edge down to the sand, routed by the land's own rules (a bake). Infinite Loop comes out of the fog onto it: the view goes back to the map at the coast, he stops on the sand for the view of the ferry, the whales, the orca pod and the tide pools, and Space or Start carries him on, back into the trees and round to the Trail In before sign 1. The stop has no card.
+- [ ] **I5. Footprints That Stay.** His prints show on the bared sand at low tide, fade after a while, and are washed out when the tide comes in. Needs I4.
+- [ ] **I6. The Trail Taken, on the Timeline and the Trail Map.** The timeline names the trail he is on, and the forest's part of the bar grows as he chooses. The trail map sheet draws the forest as its network in place of one hidden stretch, with this visit's trails inked in, as it does for the map's trails.
+- [ ] **I7. The Switchback Climb Goes.** Remove the three legs of steps and their landings from `forest.js`, and everything that only they used. The fall stays, as where Cache Creek and Fallback Falls lead. Delete **A Rest on the Landing** and **Spray on the Steps** from `docs/IDEAS.md`, and correct every doc and test that knew the climb.
+- [ ] **I8. Layout B.** On top of A: sign 3 half way up Happy Path, sign 4 at the top of the fall, Long-Lived Branches along the high ground between them, Fallback Falls now ending at sign 4, the short spur to a viewpoint over the fall, and the last stretch to the lake (drawing). A sign met from a different side offers different arms.
+- [ ] **I9. The Fall's Roar.** A waterfall sound that grows as he nears the fall, on the trails that reach it, over the forest's own ambience.
+- [ ] **I10. A Beam on the Runner.** When he runs through a shaft of sun he is lit a step for the moment he is in it, on every trail that has shafts.
+- [ ] **I11. The Stop's View by Window Width.** Where the last trail meets the lake, the forest edge's giants clear the view by the window's width. Check at 2560 wide.
+- [ ] **I12. Scenes Named on the Trail Map.** The trail map's forest and lakeshore carry small labels. With I6 the forest's label names its network. The labels are drafts.
+
+### J. The Old Tags, Issue 41
+
+- [ ] **J1. Bundle, Then Delete.** In a fresh clone that has every tag, write all `archive/*` and `pixel-r4-*` tags (29 on 2026-12-22) into one bundle, `~/Documents/trailhead-archive/trailhead-old-tags-2026-12.bundle`. Check it with `git bundle verify`, and check that a clone made from the bundle lists the same 29 tags at the same commits. Only then delete those tags on GitHub, one plain `git push origin --delete <tag>` at a time. Measure a fresh clone before and after (71 MiB before, about 18 MiB expected after), check the tree once more for leftover working files, write the numbers and the bundle's path in a comment on the issue, and close it. Never touch `main`, a `v0.x` tag or the `issue-assets` branch. `pixel-r3-final` is the same history as `archive/pixel-round3` and keeps about 6 MiB: it is not in what TJ approved, so leave it and say so in the comment.
+
+### K. Closing
+
+- [ ] **K1.** A soak of the map and the crowded map. Read the branch's CI history for tests that failed and later passed, and list them in the PR.
+- [ ] **K2.** Delete **A Drawn Night** from `docs/IDEAS.md` and move it to Dropped on the ranked page. The lasting rules move to `web/ENGINE.md` and `docs/DEVELOPMENT.md`. `docs/IDEAS.md` and the ranked page agree. A review page shows every change of look, before and after. The PR's description says what was built, what was not and why, what waits for TJ (every draft in section 5, every drawing listed on issue 37, and that nobody has listened to the new sounds), and closes issue 40. Delete this file and mark the PR ready.
+
+## 5. What TJ Gave, and the Drafts That Wait for Him
+
+**The forest's layout, in words.** Seen from the side, east is to the right and uphill is up. He comes in from the Trailhead low on the right, running west.
+
+- **Sign 1**, in the middle of the forest floor. Right: Happy Path, which doubles back and climbs east through the giants and the shafts of light to Reflection Lake. Left: Cache Creek, which runs on west along the stream.
+- **Sign 2**, at the pool under the fall, at the end of Cache Creek. Right: Fallback Falls, which climbs east beside the fall to the lake. Left: Infinite Loop, which runs west through the fog hollow where the owl is, out onto the sand at the beach, and back into the trees to join the Trail In before sign 1.
+- **Layout B adds** sign 3 half way up Happy Path (left: Long-Lived Branches, west along the high ground; right: Edge Case Rim, the last stretch east to the lake) and sign 4 at the top of the fall, where Fallback Falls now ends, Long-Lived Branches arrives, and a short spur named Log Rotation leads to a viewpoint.
+
+**Drafts for TJ to approve before the merge** (each is added here when its item is built):
+
+- The trail names, all drafts: Cache Creek, Happy Path, Fallback Falls, Infinite Loop, Long-Lived Branches, Edge Case Rim, Log Rotation.
+
+## 6. Links
+
+- The audit TJ answered: https://claude.ai/artifact/G9cHmw79MW65qYmaM6SqYy
+- The forest mockups and his answers: https://claude.ai/artifact/2uyuJ1qPrCFMhCbxe12QNx
+- The ranked ideas page: https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw
+- The drawings to remake from pictures: https://github.com/zimmertr/trailhead/issues/37
+- The draft PR, the game artifact and the review page: added when each exists.
+
+## 7. Log
+
+One line per call, newest last.
+
+- 2026-12-22. The plan is written from TJ's picks and answers. Nothing is built. The loop has not been started: TJ starts it.
