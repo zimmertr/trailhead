@@ -216,7 +216,8 @@ Done last of the building parts, because it changes the most. The mockups and TJ
 - The forest mockups and his answers: https://claude.ai/artifact/2uyuJ1qPrCFMhCbxe12QNx
 - The ranked ideas page: https://claude.ai/artifact/6Pd19D6BQVGtWrFeKFguhw
 - The drawings to remake from pictures: https://github.com/zimmertr/trailhead/issues/37
-- The draft PR, the game artifact and the review page: added when each exists.
+- The draft PR: https://github.com/zimmertr/trailhead/pull/139
+- The game artifact and the review page: added when each exists.
 
 ## 7. Log
 
