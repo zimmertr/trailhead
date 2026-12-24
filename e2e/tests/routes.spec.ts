@@ -380,6 +380,60 @@ test('stopped with the Stop button on the way to the Spires, he carries on to th
   expect(problems).toEqual([])
 })
 
+// Round 10, H6: sent from the peak's trail to the Spires', he goes to where the two part and never turns back on
+// himself. Since round 8 moved the peak's trail to leave the Trailhead due east, the two share nothing but the
+// Trailhead, so where they part is the junction, where a send already takes him. Both halves are held here. The
+// trails run together (within the 3 pixels the walk's own rule counts as one trail) for only a few pixels. And
+// stood on the peak's trail and sent to the Spires, he goes back down it to the junction, never up it and never
+// out along another trail, and from the junction only ever away up the Spires' trail. A change to the land that
+// brings a shared stretch back fails the first half, and the walk then needs a rule for that stretch.
+const PEAK = 2
+test('sent from the peak\'s trail to the Spires\', he turns where the two part and never back on himself', async ({ page }) => {
+  const problems = await open(page, '/')
+  if (await page.locator('#fork').isVisible()) await page.locator('#fork-x').click()
+  // How far from the Trailhead the peak's trail still runs within 3 map pixels of the Spires' trail.
+  const together = await page.evaluate(() => {
+    const k = ((window.__info as unknown as { S?: number } | undefined)?.S ?? 1) / (window.devicePixelRatio || 1), at = (path: string, s: number) => window.__api.trailAt(path, s).map((v) => v / k) as [number, number]
+    const spires = Array.from({ length: 801 }, (_, n) => at('spires', n / 4000)), home = at('stack', 0)
+    let far = 0
+    for (let n = 0; n <= 800; n++) { const q = at('stack', n / 4000); if (Math.min(...spires.map((r) => Math.hypot(r[0] - q[0], r[1] - q[1]))) > 3) break; far = Math.hypot(q[0] - home[0], q[1] - home[1]) }
+    return far
+  })
+  expect(together, 'the two trails part at the Trailhead').toBeLessThan(8)
+  // A point a little way along the peak's trail, clear of the kiosk and well inside the window.
+  const size = page.viewportSize() ?? { width: 1280, height: 720 }
+  let spot: [number, number] | null = null
+  for (let k = 30; k >= 8 && !spot; k--) { const q = await page.evaluate((f) => window.__api.trailAt('stack', f), k / 100); if (q[0] > 80 && q[0] < size.width - 80 && q[1] > 100 && q[1] < size.height - 140) spot = q }
+  if (!spot) throw new Error('no point of the peak\'s trail is in the window')
+  await page.mouse.click(spot[0], spot[1])
+  await expect.poll(() => page.evaluate(() => window.__api.running()), { timeout: 2_000 }).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.__api.running()), { timeout: 20_000 }).toBe(false)
+  const at = await page.evaluate(() => window.__api.onTrail())
+  if (!at || at.i !== PEAK || at.s < 0.05) throw new Error(`not stopped out on the peak's trail: ${JSON.stringify(at)}`)
+  // Where he is at every frame from the send until he is well up the Spires' trail, read in the page itself: asked
+  // for from here, a busy machine answers too seldom to see him pass the junction.
+  const watching = page.evaluate(() => new Promise<({ i: number; s: number } | null)[]>((done) => {
+    const seen: ({ i: number; s: number } | null)[] = [], t0 = performance.now()
+    const frame = () => { const now = window.__api.onTrail(); seen.push(now); if (!now || (now.i === 3 && now.s >= 0.04) || performance.now() - t0 > 25_000) done(seen); else requestAnimationFrame(frame) }
+    requestAnimationFrame(frame)
+  }))
+  await page.locator('#names button', { hasText: 'Sideproject Spires' }).click()
+  // Down the peak's trail to the junction, then up the Spires' trail: one turn, at the place where they part.
+  let down = at.s, up = -1
+  for (const now of await watching) {
+    if (!now) throw new Error('he left the map')
+    const home = now.s < 0.001 || (now.i === 1 && now.s > 0.999)
+    if (now.i === PEAK && up < 0) { expect(now.s, 'never back up the peak\'s trail').toBeLessThanOrEqual(down + 0.0005); down = now.s }
+    else if (now.i === SPIRES) {
+      if (up < 0) { expect(down, 'down the peak\'s trail to where they part').toBeLessThan(0.03); expect(now.s, 'and out from there, not across to the Spires\' trail').toBeLessThan(0.03) }
+      expect(now.s, 'never back down the Spires\' trail').toBeGreaterThanOrEqual(up - 0.0005); up = now.s
+    }
+    else expect(home, `off both trails at ${JSON.stringify(now)}`).toBe(true)
+  }
+  expect(up, 'gone on up the Spires\' trail').toBeGreaterThanOrEqual(0.04)
+  expect(problems).toEqual([])
+})
+
 // A scene that fails puts him in the fog (PRD): he is put on the off-route page, and a toast says the stretch has
 // washed out. It is not the off-route find, which is for an address that goes nowhere. Three ways a scene fails:
 // it throws as it draws (break=forest), its code cannot be loaded (break=load:forest), and the debug panel's
