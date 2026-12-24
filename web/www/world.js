@@ -258,8 +258,34 @@ function cloudShade(fb, VW, VH, ox, oy, cx, cy, rx, ry, seed, a) {
 }
 
 const RING_W = 7, RING_H = 4;
-// What the rain did to the lakes in the last frame, for the checks: the rings it drew, and whether a fish may jump.
-const WET = { rings: 0, fish: true };
+// What the rain did to the water in the last frame, for the checks: the rings' pixels it drew on the lakes and on the
+// sea, and whether a fish may jump.
+const WET = { rings: 0, sea: 0, fish: true };
+// Rain rings on water in the box x0 to x1, y0 to y1: each drop lands in its own patch of it (RING_W by RING_H), a white
+// dot that opens to a pale pair two apart, then four apart, thinner and dimmer, and is gone in half a second. k: how
+// hard it rains. edge(y): the column the rain reaches in a row. wet(x, y, v, i): whether water lies there, v being the
+// colour drawn there now and i its place in fb. tint(r, v): the ring's colour over v, r pixels from where the drop fell. Answers how many
+// pixels it drew.
+function rainRings(fb, VW, VH, ox, oy, x0, x1, y0, y1, t, k, edge, wet, tint) {
+  let n = 0;
+  for (let gy = Math.floor(Math.max(y0, oy) / RING_H); gy * RING_H <= Math.min(y1, oy + VH - 1); gy++) { const far = edge(gy * RING_H); for (let gx = Math.floor(Math.max(x0, ox) / RING_W); gx * RING_W <= Math.min(x1, ox + VW - 1, far); gx++) {
+    const id = gy * 311 + gx, age = t / 0.5 + hash(id, 1, 6150), c = Math.floor(age); if (hash(id, c, 6151) > k * 0.55) continue;
+    const q = age - c, x = gx * RING_W + Math.floor(hash(id, c, 6152) * RING_W), y = gy * RING_H + Math.floor(hash(id, c, 6153) * RING_H), r = q < 0.3 ? 0 : q < 0.65 ? 1 : 2; if (x + 2 >= far) continue;
+    for (let dx = -r; dx <= r; dx += 2 * r || 1) { const X = x + dx, sx = X - ox, sy = y - oy;
+      if (X < x0 || X > x1 || y < y0 || y > y1 || sx < 0 || sy < 0 || sx >= VW || sy >= VH) continue;
+      const i = sy * VW + sx, v = fb[i]; if (!wet(X, y, v, i) || (r === 2 && hash(X, c, 6154) < 0.4)) continue;
+      fb[i] = tint(r, v); n++; } } }
+  return n;
+}
+// Rain on the sea (round 10, F5), under the drizzle the marine layer brings: the lakes' rings, on the water between the
+// swells. That is told by the colour there, so nothing that swims, floats or breaks in the sea takes one: its four
+// darker steps, and in the pale shallows the fifth, which is also a swell's own colour, only where it lies two rows
+// deep both ways, as a swell never does. The open sea is far wider than a lake, so it takes two rings where a lake
+// takes three, and none of them opens from white on dark water: that many read as snow.
+const DARK_SEA = new Uint8Array(256); for (let s = 0; s < 4; s++) DARK_SEA[R.sea[s]] = 1;
+const seaRings = (fb, VW, VH, ox, oy, S, t, k, edge) => rainRings(fb, VW, VH, ox, oy, 0, S.w - 1, S.y0, S.y0 + S.h - 1, t, k * 0.67, edge,
+  (x, y, v, i) => DARK_SEA[v] || (v === R.sea[4] && fb[i - 2 * VW] === v && fb[i + 2 * VW] === v),
+  (r, v) => v === R.sea[4] ? (r ? R.sea[5] : R.white[1]) : r < 2 ? R.sea[4] : LIGHT[LIGHT[v]]);
 // Still water moves too (round 8, C6, TJ), drawn over the ground each frame after pictures of a calm alpine
 // lake in a breeze: short level ripples that drift east and come and go, a few glints in patches where the
 // light catches, now and then a gust that crosses from the west as a darker, ruffled band and wipes the
@@ -289,14 +315,8 @@ function stillWater(fb, VW, VH, ox, oy, L, t, glint, fish, calmL, calm, rain) {
       if (h < 0.065 && (xs & 3) < 2 + (h * 1000 & 1) && frac(h * 211 + t * 0.3) < 0.55) fb[i] = lake ? (wet ? W[3] : W[2]) : LIGHT[c];
       else if (glint > 0 && hash(x, y, 6120 + beat) < (x < edge ? dull : glint) * 0.012 && vnoise(x / 13, y / 4, 6121 + n) > 0.62) fb[i] = WHITE;
     }
-    // Rain rings: each drop lands in its own patch of the lake (RING_W by RING_H), a white dot that opens to
-    // a pale pair two apart, then four apart, thinner and dimmer, and is gone in half a second.
-    if (rk > 0.05) for (let gy = Math.floor(Math.max(l.y0, oy) / RING_H); gy * RING_H <= Math.min(l.y1, oy + VH - 1); gy++) for (let gx = Math.floor(Math.max(l.x0, ox) / RING_W); gx * RING_W <= Math.min(l.x1, ox + VW - 1, edge); gx++) {
-      const id = gy * 311 + gx, age = t / 0.5 + hash(id, 1, 6150), c = Math.floor(age), q = age - c; if (hash(id, c, 6151) > rk * 0.55) continue;
-      const x = gx * RING_W + Math.floor(hash(id, c, 6152) * RING_W), y = gy * RING_H + Math.floor(hash(id, c, 6153) * RING_H), r = q < 0.3 ? 0 : q < 0.65 ? 1 : 2; if (x + 2 >= edge) continue;
-      for (const dx of r ? [-r, r] : [0]) { const X = x + dx, a = X - l.x0, b = y - l.y0, sx = X - ox, sy = y - oy;
-        if (a < 0 || a >= w || b < 0 || y > l.y1 || !l.m[b * w + a] || sx < 0 || sy < 0 || sx >= VW || sy >= VH || (r === 2 && hash(X, c, 6154) < 0.4)) continue;
-        const i = sy * VW + sx, v = fb[i]; WET.rings++; fb[i] = !r ? WHITE : lake ? (r === 1 ? W[4] : RAMP_OF[v] === 'water' ? W[3] : W[2]) : r === 1 ? LIGHT[LIGHT[v]] : LIGHT[v]; } }
+    if (rk > 0.05) WET.rings += rainRings(fb, VW, VH, ox, oy, l.x0, l.x1, l.y0, l.y1, t, rk, () => edge, (X, y) => l.m[(y - l.y0) * w + X - l.x0],
+      (r, v) => !r ? WHITE : lake ? (r === 1 ? W[4] : RAMP_OF[v] === 'water' ? W[3] : W[2]) : r === 1 ? LIGHT[LIGHT[v]] : LIGHT[v]);
     if (rk > 0.3) WET.fish = false;
     if (!fish || !l.spots.length || rk > 0.3) continue;
     // The fish: every 9 to 20 s it leaves the water at one of the lake's spots, arcs five pixels up and six
@@ -1175,7 +1195,7 @@ export function makeWorld() {
         for (let y = Math.max(skyLo - SKYW, oy, 0); y < Math.min(330, oy + VH); y++) { const i = (y - oy) * VW + (x - ox); fb[i] = warmSky(x, y, fb[i], sk, skyLo); }
       // The water takes env.wt, which steps under reduced motion (round 9, F3).
       const wt = env.wt ?? t;
-      crit.sea(via('sea', scr), ox, oy, t, env); if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, wt); stillWater(fb, VW, VH, ox, oy, STILL, wt, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, wt);
+      crit.sea(via('sea', scr), ox, oy, t, env); WET.sea = DEBUG.clouds && sky.rain > 0.05 ? seaRings(fb, VW, VH, ox, oy, W.sea, wt, sky.rain, y => frontAt(y, sky)) : 0; if (WWP) whiteWater(fb, VW, VH, ox, oy, WWP, WWF, wt); stillWater(fb, VW, VH, ox, oy, STILL, wt, 1 - 0.8 * env.mix, DEBUG.animals, life.lake, calm, DEBUG.clouds && sky.rain > 0.05 ? { k: sky.rain, front: y => frontAt(y, sky), light: life.lake } : null); life.ice(scr, ox, oy, t); crit.falls(scr, ox, oy, wt);
       // Reflection Lake mirrors Monolith, so where the alpenglow lights its snow the mirror takes the lit colour a shade
       // darker (round 9, E3). The summit is usually out of view when the lake is in it, so the glow is asked of
       // Monolith's own pixel. Only the lake's own picture takes it: whatever has been drawn on the water (ice, a

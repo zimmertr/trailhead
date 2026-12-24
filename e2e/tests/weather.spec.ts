@@ -226,6 +226,24 @@ test('the map\'s ground is a step darker while it is wet', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
+// Round 10, F5: the drizzle leaves rings on the sea, as many as it is hard, and they go with it. window.__wet counts
+// the pixels they took. The ferry's button sends the view to the coast.
+test('rain rings the sea while it drizzles, and leaves it alone when it clears', async ({ page }) => {
+  type Sea = { __wet: { sea: number }; __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean; skyNow: () => string[] } }
+  await page.clock.install({ time: 0 })
+  await page.clock.pauseAt(1000)
+  const problems = await open(page, '/?arrive=0&seed=1&rain=35')
+  const sea = () => page.evaluate(() => (window as unknown as Sea).__wet.sea)
+  await page.evaluate(() => (window as unknown as Sea).__api.showEvent('ferry'))
+  await page.clock.runFor(2500)
+  expect(await page.evaluate(() => (window as unknown as Sea).__api.skyNow())).toContain('drizzle')
+  expect(await sea()).toBeGreaterThan(200)
+  expect(await page.evaluate(() => (window as unknown as Sea).__api.trigger('clear'))).toBe(true)
+  await page.clock.runFor(200)
+  expect(await sea()).toBe(0)
+  expect(problems).toEqual([])
+})
+
 // Round 10, F3: while the squall sits on the summit its shadow lies on the flower parkland below, and nowhere else: it
 // comes as the cloud builds, holds, and goes as the cloud lifts off. window.__light counts the pixels it darkened.
 test('the squall darkens the parkland under the summit, and the light comes back', async ({ page }) => {
