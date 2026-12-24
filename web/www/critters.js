@@ -1,7 +1,7 @@
 // The animals of the world map and the water that moves: herds that graze and wander, a moose and its calf, bears with cubs, squirrels
 // and chipmunks that dart, marmots that sit up and whistle, birds that circle, a whale, jellyfish, the
 // ferry, the mist, and the swells and the wash on the beach. The world scene draws them; so does the block-in page, at time 0.
-import { TAU, clamp, lerp, smooth, frac, hash, vnoise, bayer, rng, R, INK, SHADE, KIND, RAMP_OF, BM, outline, litBack, thick, pick, veilTable, DEBUG, saw, covered, whenIdle } from './core.js';
+import { TAU, clamp, lerp, smooth, frac, hash, vnoise, bayer, rng, R, INK, SHADE, KIND, RAMP_OF, BM, outline, litBack, thick, pick, veilTable, DEBUG, saw, COVER, whenIdle } from './core.js';
 import { makeElk, makeMoose } from './sprites.js';
 import { ell, goat, marmot, speck } from './fauna.js';
 import { NW, NH } from './land.js';
@@ -814,23 +814,34 @@ export function makeCritters(W, opts = {}) {
       if (edge && hash(i, beat, 66) < 0.45) scr.set(px, y - 1, R.white[1]);
     }
   }
-  // Where it comes up (E6a): a different spot for each breach and each blow, picked by rule from open
-  // water in view (clear of the page's buttons along the top and the timeline along the bottom): well out
-  // past the low-water line, clear of the stacks, with room for the spray. Of those, one whose spray box is clear
-  // of the page's other panels too, the junction's sign and a card (round 9, B4): only what is clear of them is
-  // observed, so a breach or a blow started from the board came up under the sign and never counted.
+  // Where it comes up (E6a): a different spot for each breach and each blow, picked by rule from open water in
+  // view: well out past the low-water line, clear of the stacks, with room for all that is drawn of it. That room
+  // is clear of every panel of the page (round 9, B4), since only what is clear of them is observed.
   // LOW: the lowest tide, so a spot picked is deep enough whenever the whale comes up.
   let OPEN = null; const LOW = { ebb: EBB };
   const openWater = () => OPEN || (OPEN = (() => { const out = []; for (let y = SEA.y0 + 30; y < SEA.y0 + SEA.h - 12; y += 6) for (let x = 60; x < SEA.w - 16; x += 6) {
     if (!col.canBe('whale', x, y, LOW, 8) || [-56, -28, 12].some(d => !col.canBe('whale', x + d, y, LOW)) || stacks.some(s => Math.abs(s.x - x) < 70 && Math.abs(s.y - y) < 26)) continue; out.push([x, y]); } return out; })());
-  // The spot itself and its spray box, corners and middles: the sign's planks are panels apart, with gaps between.
-  const bare = (x, y) => [[0, 0], [-60, -46], [16, -46], [-60, 10], [16, 10], [-22, -46], [-22, 10], [-60, -18], [16, -18], [-22, -18]].every(([dx, dy]) => !covered(x + dx, y + dy));
-  const pickOpen = (key, ox, oy, VW, VH) => { const all = openWater(); if (!all.length) return spots.whale; const seen = all.filter(([x, y]) => x - 60 > ox && x + 16 < ox + VW && y - 46 > oy + 40 && y + 10 < oy + VH - 130), clear = seen.filter(([x, y]) => bare(x - ox, y - oy)), from = clear.length ? clear : seen.length ? seen : all; return from[Math.floor(hash(key, 7, 6201) * from.length)]; };
+  // The room each thing it does takes up round its spot: left, up, right and down, in pixels. A blow is far smaller
+  // than a breach, so it still fits in a strip of sea a breach does not. Ten below in each, so that its spot is
+  // never too near the view's edge to be observed.
+  const WHALE_ROOM = { blow: [16, 14, 16, 10], breach: [60, 46, 16, 10], slap: [21, 22, 17, 10], pec: [11, 20, 12, 10], fluke: [27, 22, 14, 10] };
+  // Three answers (round 10, A5): a spot; false where the view has open water but no room in it, and then the
+  // whale stays under, since a blow cut off by a sign looks broken and is not observed; or null where the view has
+  // no open water at all. A breach always gets a spot, the best there is, as that is also the whale's own place
+  // for the rest of its slot.
+  const pickOpen = (key, kind, [ox, oy, VW, VH]) => {
+    const all = openWater(), [l, u, r, d] = WHALE_ROOM[kind], one = from => from[Math.floor(hash(key, 7, 6201) * from.length)];
+    const whole = all.filter(([x, y]) => x - l >= ox && x + r <= ox + VW && y - u >= oy && y + d <= oy + VH);
+    const clear = whole.filter(([x, y]) => !COVER.some(c => x - l - ox < c[2] && x + r - ox > c[0] && y - u - oy < c[3] && y + d - oy > c[1]));
+    if (clear.length) return one(clear);
+    if (kind === 'breach') return one(whole) || one(all) || spots.whale;
+    return all.some(([x, y]) => x >= ox && x < ox + VW && y >= oy && y < oy + VH) ? false : null;
+  };
   function drawWhale(scr, a, ox, oy, t) {
     const T = t + whaleAhead + T0, n = Math.floor(T / SLOT), u = T - n * SLOT - starts(n);
     // ub: seconds into the breach, or long before one in a slot that has none, so that nothing of it is drawn.
     const ub = breaches(n) ? u : -99;
-    if (a.slot !== n) { a.slot = n; [a.x, a.y] = n ? pickOpen(n, ox, oy, scr.VW, scr.VH) : spots.whale; a.blows = [null, null, null]; a.up = null; }
+    if (a.slot !== n) { a.slot = n; [a.x, a.y] = n ? pickOpen(n, 'breach', [ox, oy, scr.VW, scr.VH]) : spots.whale; a.blows = [null, null, null]; a.up = null; }
     // a.up: where it last came up for a blow, a slap, a flipper or its flukes, each at a spot of its own (round 9, C4).
     // A click, the board's ring and an asked act find it there; its own place, a.x, stays put for the rest of the map.
     const wx = a.x - ox, wy = a.y - oy, [ux, uy] = a.up || [a.x, a.y];
@@ -910,7 +921,8 @@ export function makeCritters(W, opts = {}) {
       } };
     for (const [b, at] of breaches(n) ? [[0, 17], [1, 31]] : [[2, 3], [0, 17], [1, 31]]) {
       const kind = b ? ['slap', 'pec', 'fluke'][Math.floor(hash(n, 5 + b * 2, 63) * 3)] : 'blow', v = u - at; if (v <= 0 || v >= WHALE_DOES[kind]) { if (v > 0) a.blows[b] = null; continue; }
-      const P = a.blows[b] || (a.blows[b] = pickOpen(n * 3 + b + 1, ox, oy, scr.VW, scr.VH)); minor(kind, v, P[0], P[1], n * 10 + b * 4); if (inClear(scr, P[0] - ox, P[1] - oy)) saw('whale');
+      // No room is settled once, as it begins, so that it never pops up half way through when a card closes.
+      const P = a.blows[b] ?? (a.blows[b] = pickOpen(n * 3 + b + 1, kind, [ox, oy, scr.VW, scr.VH])); if (!P) continue; minor(kind, v, P[0], P[1], n * 10 + b * 4); if (inClear(scr, P[0] - ox, P[1] - oy)) saw('whale');
       a.up = [P[0] + 10, P[1]]; whaleUp = true;
     }
     // One asked for by a click, where the whale was last seen.
@@ -1774,7 +1786,8 @@ export function makeCritters(W, opts = {}) {
   // Where the view was when the whale, the pod and the osprey were last drawn, so that what seen holds of them can
   // be put back on the map for the ring that follows them (round 9, C4); tNow is the page's time at the last frame.
   // whaleUp: something of the whale shows this frame (a breach, a blow, a slap, a flipper or its flukes).
-  const seenO = { whale: [0, 0], orca: [0, 0], osprey: [0, 0] }; let tNow = 0, whaleUp = false;
+  // viewNow: the last frame's view of the map, its corner and its size, for a start button to ask what is in it.
+  const seenO = { whale: [0, 0], orca: [0, 0], osprey: [0, 0] }; let tNow = 0, whaleUp = false, viewNow = [0, 0, 0, 0];
   // An orca's five things, in the order a click steps through them, and the seconds each lasts: it comes up and blows, spyhops, breaches, slaps its tail, porpoises.
   const ORCA_DOES = { blow: 2.3, spyhop: 3.2, breach: 1.7, slap: 3.3, porpoise: 4.4 }, ORCA_TURN = Object.keys(ORCA_DOES);
   // The name the conditions board knows an animal by (round 8, F2): the clearing's bears and the family that
@@ -2119,7 +2132,13 @@ export function makeCritters(W, opts = {}) {
     // The debug panel's start buttons (E5f): the humpback breaches now, or rolls and blows now (its first
     // blow after a breach), or the ferry sets out from the west end now.
     trigger(name, t) {
-      if (name === 'breach' || name === 'blow') { const n0 = Math.floor((t + whaleAhead + T0) / SLOT), n = name === 'breach' ? nextBreach(n0) : n0; whaleAhead = n * SLOT + starts(n) + (name === 'blow' ? 16.6 : 0) - t - T0; return true; }
+      if (name === 'breach' || name === 'blow') { const n0 = Math.floor((t + whaleAhead + T0) / SLOT), n = name === 'breach' ? nextBreach(n0) : n0;
+        // With sea in the view and no room for a blow it says no, and the whale's clock is left alone (round 10, A5).
+        // The spot is settled here, so that yes means it comes up, and the whale's own place goes with it, since the
+        // map draws the whale only while that place is near the view.
+        if (name === 'blow') { const P = pickOpen(n * 3 + 1, 'blow', viewNow); if (P === false) return false;
+          if (P) Object.assign(items.find(a => a.critter === 'whale'), { slot: n, x: P[0] + 10, y: P[1], up: null, blows: [P, null, null] }); }
+        whaleAhead = n * SLOT + starts(n) + (name === 'blow' ? 17 : 0) - t - T0; return true; }
       if (name === 'eagle') { eagAhead += startNow(EAG, t + eagAhead); return true; }
       if (name === 'marmot') { let n = 0; for (const a of items) if (a.critter === 'marmot') { a.call = t; n++; } return n > 0; }
       // In each bear family: the cubs play now, or the first cub with a trunk near climbs it now.
@@ -2198,7 +2217,7 @@ export function makeCritters(W, opts = {}) {
       ...(eagle() ? [{ kind: 'eagle', x: eagle().C[0], y: eagle().C[1], rx: eagle().RX, ry: eagle().RY }] : []), ...(OSPREY ? [{ kind: 'osprey', x: OSPREY.lake[0], y: OSPREY.lake[1], rx: OSPREY.lake[2] * 0.55, ry: OSPREY.lake[3] * 0.5 }] : [])],
     // What flies over everything else.
     over(scr, ox, oy, t) {
-      const { VW, VH, fb } = scr; tNow = t;
+      const { VW, VH, fb } = scr; tNow = t; viewNow = [ox, oy, VW, VH];
       eagleFlies(scr, ox, oy, t); ospreyFlies(scr, ox, oy, t);
       FLOCKS.forEach((F, i) => { seen.flock[i] = []; }); let fi = -1;
       for (const F of FLOCKS) for (let k = 0; k < F.n; k++) {

@@ -202,6 +202,84 @@ test('the sea\'s and the sky\'s start buttons start their events where the view 
   for (const [id, names] of [['breach', ['whale']], ['blow', ['whale']], ['ferry', ['ferry']], ['orcas', ['orca']], ['eagle', ['eagle']], ['osprey', ['osprey']]] as [string, string[]][]) await startAndSee(page, id, names)
   expect(problems).toEqual([])
 })
+// Round 9, B4 and round 10, A5: the humpback comes up clear of every panel of the page, and a blow does not come up at
+// all in a view whose sea has no room for one. Nothing here is left to chance: the whale is on its first home
+// (homes=0), the page's clock moves only when the test moves it, and the sign is at its full size and at rest before
+// anything is asked. Round 9's test drew the home by lot, and one of the five put all the open water in view under the sign.
+test('the humpback comes up clear of the junction\'s sign, and a blow stays down where there is no room for one', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Whale = { __crit: { now: (key: string) => number[] | null }; __api: { look: (x: number, y: number) => void; coveredAt: (x: number, y: number) => boolean } }
+  type View = { VW: number; VH: number; o: { x: number; y: number } }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.clock.install({ time: 0 })
+  await page.clock.pauseAt(1000)
+  const problems = await open(page, '/?arrive=0&homes=0&seed=1')
+  // Each of the sign's three planks gets its second line as that route's scenes arrive, and the sign drops in by an
+  // animation on the browser's own clock.
+  await expect(page.locator('#signs small br')).toHaveCount(3)
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    for (const a of document.querySelector('#fork')!.getAnimations({ subtree: true })) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish()
+  })
+  const view = async () => (await info(page)) as unknown as View
+  const start = (id: string) => page.evaluate((n) => { const a = (window as unknown as Board).__api; a.saw().clear(); return a.trigger(n) }, id)
+  const seen = () => page.evaluate(() => (window as unknown as Board).__api.saw().has('whale'))
+  // Where the whale shows now, on the map, or null while it is under.
+  const up = () => page.evaluate(() => (window as unknown as Whale).__crit.now('whale'))
+  // How many pixels of a box of the map, by its left, top, right and bottom, lie under a panel or outside the view.
+  const hidden = (box: number[]) => page.evaluate(([x0, y0, x1, y1]) => {
+    const { VW, VH, o } = window.__info as unknown as View, k = innerWidth / VW
+    let n = 0
+    for (let y = y0!; y < y1!; y++) for (let x = x0!; x < x1!; x++) {
+      const vx = x - o.x, vy = y - o.y
+      if (vx < 0 || vy < 0 || vx >= VW || vy >= VH || (window as unknown as Whale).__api.coveredAt((vx + 0.5) * k, (vy + 0.5) * k)) n++
+    }
+    return n
+  }, box)
+
+  // Where the board sends the view, at the map's west edge with the sign up. Each breach begins a new slot of the
+  // whale's clock, so each round picks its two spots afresh.
+  await page.clock.runFor(1000)
+  expect(await page.evaluate(() => (window as unknown as Board).__api.showEvent('blow'))).toBeGreaterThan(0)
+  await page.clock.runFor(3000)
+  // What is drawn of each, round the spot now() answers: the breach falls away to the left.
+  for (let k = 1; k <= 4; k++) for (const [id, l, u, r, d] of [['breach', 50, 42, 26, 14], ['blow', 15, 9, 15, 6]] as const) {
+    expect(await start(id), `${id} ${k} starts`).toBe(true)
+    await page.clock.runFor(800)
+    const at = await up()
+    expect(at, `${id} ${k} is up`).not.toBeNull()
+    const [x, y] = at as [number, number]
+    expect(await hidden([x - l, y - u, x + r, y + d]), `${id} ${k} at ${x}, ${y} is clear of the panels`).toBe(0)
+    expect(await seen(), `${id} ${k} is observed`).toBe(true)
+  }
+
+  // Further up the coast all the open water in view is behind the sign. The view's corner is put at 26, 460 on the map;
+  // the same is true 30 pixels up or down from there.
+  const look = (x: number, y: number) => page.evaluate(([a, b]) => (window as unknown as Whale).__api.look(a!, b!), [x, y])
+  await look(0, 0)
+  await page.clock.runFor(500)
+  const { o } = await view()
+  await look(26 - o.x, 460 - o.y)
+  // The last blow asked for ends too, three seconds after it began.
+  await page.clock.runFor(3000)
+  const there = (await view()).o
+  expect(Math.abs(there.x - 26) + Math.abs(there.y - 460), `the view is at ${there.x}, ${there.y}`).toBeLessThan(10)
+  // The start button's event says no, nothing shows for as long as a blow lasts, and nothing is observed.
+  expect(await start('blow'), 'a blow with no room starts').toBe(false)
+  for (let k = 0; k < 16; k++) {
+    await page.clock.runFor(200)
+    expect(await up(), `the whale ${(k + 1) * 0.2} s after a blow with no room`).toBeNull()
+  }
+  expect(await seen()).toBe(false)
+  // With the sign closed there is room, in the same view, and the whale is as ready to blow as it was.
+  await page.locator('#fork-x').click()
+  await page.clock.runFor(500)
+  expect(await start('blow'), 'a blow with the sign closed starts').toBe(true)
+  await page.clock.runFor(800)
+  expect(await up()).not.toBeNull()
+  expect(await seen()).toBe(true)
+  expect(problems).toEqual([])
+})
 test('the mountain\'s and the land\'s start buttons start their events where the view is sent, and the board sees them', async ({ page }) => {
   test.setTimeout(150_000)
   const problems = await openMap(page, '/?arrive=0')
