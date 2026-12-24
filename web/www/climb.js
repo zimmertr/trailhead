@@ -817,19 +817,26 @@ function phoneApp(scr, x, y, u, t) {
 // bench with its bar racked, the binoculars, the world tree and the cairn, each about a third of the size it is
 // (TOPS). Only what tells them apart at a dozen pixels is kept, a little larger than it would be, and each has the
 // dark outline of the ones up close, which keeps the grey ones clear of the grey rock.
+// The station, the rack and the cairn were drawn again after a picture of all six (round 10, K0; design/art/R10-D4/).
+// The station's cups stand on a thin arm (a '+' is ink put in after the outline, so it stays one pixel thick): under
+// one thick bar it read as a signpost. Its box is louvred and its panel leans. The rack stands as tall as the station,
+// since up close it is the taller of the two, with its snow mounded. The cairn is stones told apart, one on one on two, the top one to the east as
+// on the full-size pile: three even tiers with ink between them read as a bell.
 const SMALL = {
-  bluebird: ['r...M...r', 'rMMMMMMMr', '....M....', '....M....', 'wwwwM....', 'wwwwM....', 'wwwwMNNN.', '....MNNN.', '....M....', '....M....', '....M....', '...mMm...'],
-  tks: ['sssssss', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nnnnnnN', 'm....m.'],
+  bluebird: ['....+....', 'r+++.+++r', '....M....', '....M....', 'wwwwM....', 'WWWWM....', 'wwwwM....', 'WWWWMNN..', '....MNNN.', '....M.NN.', '....M....', '...mMm...'],
+  tks: ['.ssss..', 'ssssssS', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'm....m.'],
   'hevy-garmin-sync': ['.n...........n.', 'rn...........nr', 'rnMMMMMMMMMMMnr', 'rn.M.......M.nr', '.n.M.......M.n.', '...M.......M...', '...M.......M...', '...MNNNNNNNM...', '...M.......M...', '...M.......M...'],
   trailhead: ['..M...M....', 'MTttttttt..', 'MTtttttttw.', '..TTTTTTTTw', '....MMm....', '.....Mm....', '.....Mm....', '.....Mm....', '....MMmm...'],
   yggdrasil: ['....GGGG.......', '..GLLLGGGGG....', '.GLLLGGLLGGGD..', 'GGLLGGGLGGGGDD.', 'GGGGDGGGGDGGDDD', '.GGDDbGGDDbDDD.', '..DD.bbDbb.D...', '......bbb......', '......bb.......', '......bb.......', '......bb.......', '.....bbbb......'],
-  'kubernetes-manifests': ['....cM...', '...cMMd..', '....oo...', '..cMMMd..', '..cMMdd..', '...ooo...', '.cMMMMMd.', 'cMMMMMMdd', '.MMMdddd.']
+  'kubernetes-manifests': ['.....cM...', '....cMMd..', '.....kk...', '..cMMMMd..', '.cMMMMdd..', '...kkkkk..', '.cMMkcMMMd', 'cMMdkMMMdd', '.ddd.dddd.']
 };
 function smallTop(id) {
-  const rows = SMALL[id], b = new BM(rows[0].length + 2, rows.length + 2), C = { m: R.rock[1], M: R.rock[3], c: R.rock[4], d: R.rock[2], o: INK, r: R.red[1], w: R.white[1], s: R.snow[4], n: R.navy[0], N: R.navy[2], t: R.teal[2], T: R.teal[1], G: R.moss[3], L: R.moss[5], D: R.moss[1], b: R.bark[1] };
-  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') b.set(x + 1, y + 1, C[ch]); }));
+  const rows = SMALL[id], b = new BM(rows[0].length + 2, rows.length + 2), C = { '+': INK, k: R.rock[0], m: R.rock[1], M: R.rock[3], c: R.rock[4], d: R.rock[2], r: R.red[1], w: R.white[1], W: R.white[0], s: R.snow[4], S: R.snow[3], n: R.navy[0], N: R.navy[2], t: R.teal[2], T: R.teal[1], G: R.moss[3], L: R.moss[5], D: R.moss[1], b: R.bark[1] };
+  const put = thin => rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.' && (ch === '+') === thin) b.set(x + 1, y + 1, C[ch]); }));
+  put(false);
   b.ox = b.w >> 1; b.oy = b.h - 2;
   outline(b, INK);
+  put(true);
   return b;
 }
 // The massif behind a climb (round 10, D3): camp's own wall (SPIRES and paintSpires in camp.js) with the summit he is on
