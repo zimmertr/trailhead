@@ -468,6 +468,66 @@ test('an elk is not stopped by a corner its line crosses', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
+// Round 10, E4: an animal whose way crosses the trail lets him by. One of every kind that walks, and a cub, is put nine
+// pixels above the trail that runs east from the junction, each on its way straight down over it. While he runs
+// toward them none sets foot on the trail, and each goes on once he has passed. When he stops short of them instead,
+// they go on while he stands there, so that none waits for ever.
+type Crosser = { critter: string; walker?: boolean; cub?: boolean; mum?: unknown; spots?: unknown; fx: number; fy: number; st: string }
+type Lane = { __crit: { items: Crosser[]; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __api: { trailAt: (path: string, s: number) => [number, number]; setRoute: (r: string) => Promise<void>; start: () => void; stop: () => void }; __info: { S: number; fx: number; o: { x: number; y: number } } }
+test('every animal on its way over the trail lets him by, and goes on when he has passed or stops', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=100')
+  await page.evaluate(() => (window as unknown as Lane).__api.setRoute('stack'))
+  // Each at a column of its own, with ground all the way down it. Answers each one's number and the trail's row there.
+  const put = () => page.evaluate(() => {
+    const w = window as unknown as Lane, c = w.__crit, i = w.__info, k = 1 / i.S, taken: number[] = []
+    const trail = Array.from({ length: 200 }, (_, n) => w.__api.trailAt('stack', n / 400)).map(([x, y]) => [Math.round(x * k + i.o.x), Math.round(y * k + i.o.y)] as [number, number])
+    const kinds: ((a: Crosser) => boolean)[] = [(a) => a.critter === 'elk', (a) => a.critter === 'goat' && !a.mum && !a.spots, (a) => a.critter === 'sheep', (a) => a.critter === 'moose' && !a.mum, (a) => a.critter === 'bear' && !!a.walker, (a) => !!a.cub]
+    return kinds.map((is) => {
+      const n = c.items.findIndex(is), at = trail.find(([x, y]) => x > 1230 && x < 1370 && taken.every((t) => Math.abs(t - x) >= 14) && Array.from({ length: 40 }, (_, d) => y - 14 + d).every((q) => c.collide.canBe('land', x, q, 0)))
+      if (n < 0 || !at) return null
+      const [x, y] = at
+      taken.push(x)
+      Object.assign(c.items[n] as Crosser, { fx: x, fy: y - 9, x, y: y - 9, tx: x, ty: y + 22, st: 'walk', goal: null, path: null, legs: null, homing: false, fast: 0 })
+      return { n, x, y }
+    })
+  })
+  type Spot = { n: number; x: number; y: number }
+  // How far each is above (under 0) or below the middle of the trail, and how far he still has to run to it.
+  const look = (who: Spot[]) => page.evaluate((all) => { const w = window as unknown as Lane, i = w.__info; return all.map(({ n, x, y }) => ({ kind: (w.__crit.items[n] as Crosser).critter, off: (w.__crit.items[n] as Crosser).fy - y, left: x - (i.fx + i.o.x) })) }, who)
+  const who = (await put()).filter((p): p is Spot => !!p)
+  expect(who.length, 'an elk, a goat, a sheep, a moose, a bear and a cub').toBe(6)
+  await page.evaluate(() => (window as unknown as Lane).__api.start())
+  const early = new Set<string>()
+  for (let f = 0; f < 60; f++) {
+    await page.clock.runFor(64)
+    for (const a of await look(who)) if (a.left > 4 && a.off > -3) early.add(a.kind)
+  }
+  expect((await look(who)).every((a) => a.left < 0), 'he has passed them all').toBe(true)
+  expect([...early], 'on the trail while he was still coming').toEqual([])
+  // He runs on, and is stopped 120 pixels past the last of them: half a second after the slowest is over he would be off
+  // the map, where the map's animals stand still until he is back.
+  for (let s = 0; s < 24; s++) {
+    const now = await look(who)
+    if (now.every((a) => a.off >= 8)) break
+    if (now.every((a) => a.left < -120)) await page.evaluate(() => (window as unknown as Lane).__api.stop())
+    await page.clock.runFor(500)
+  }
+  for (const a of await look(who)) expect(a.off, `how far past the trail the ${a.kind} is once he has gone`).toBeGreaterThanOrEqual(8)
+  // Again, and he stops when he is still short of the first of them.
+  await page.evaluate(() => (window as unknown as Lane).__api.setRoute('stack'))
+  await page.clock.runFor(200)
+  const again = (await put()).filter((p): p is Spot => !!p)
+  await page.evaluate(() => (window as unknown as Lane).__api.start())
+  await page.clock.runFor(800)
+  await page.evaluate(() => (window as unknown as Lane).__api.stop())
+  expect(Math.min(...(await look(again)).map((a) => a.left)), 'he is short of them all').toBeGreaterThan(20)
+  for (let s = 0; s < 24 && (await look(again)).some((a) => a.off < 8); s++) await page.clock.runFor(500)
+  for (const a of await look(again)) expect(a.off, `how far past the trail the ${a.kind} is while he stands on it`).toBeGreaterThanOrEqual(8)
+  expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  expect(problems).toEqual([])
+})
+
 // Round 10, E1: an animal with something in its way goes round it. Each is put where every straight line it could take
 // is blocked (found by asking the whole country round it), and the page's clock moves only when the test moves it.
 type Rounder = { critter: string; walker?: boolean; sow?: boolean; does?: string[]; turn?: number; fx: number; fy: number; st: string; act?: string; goal?: string | null }

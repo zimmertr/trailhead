@@ -951,6 +951,12 @@ export function makeWorld() {
   let past = 0, low = -1, nowT = 0, sized = '', seenKey = null, born = null;
   // walkTo: a leg that is walked over that part of its time and then stood still (the register, L2).
   const where = (leg, q) => { if (leg.walkTo) q = Math.min(1, q / leg.walkTo); const P = paths[leg.path], a = P.at(lerp(leg.from, leg.to, q)), s = leg.to < leg.from ? -1 : 1; return { x: a.x, y: a.y, dx: a.dx * s, dy: a.dy * s, P }; };
+  // The trail still ahead of him on this leg, for the animals that let him by (round 10, E4): asked for a spot of the map,
+  // it answers how far along the trail he is from the place nearest it, in pixels, or null where the trail ahead does not
+  // come within 9 of it. Its points are worked out only when something asks: in most frames nothing is near a trail.
+  const roadOf = (leg, q) => { let pts = null; return (x, y) => {
+    if (!pts) { const P = paths[leg.path], s = leg.to < leg.from ? -1 : 1, u = lerp(leg.from, leg.to, leg.walkTo ? Math.min(1, q / leg.walkTo) : q), far = Math.min(640, Math.abs(leg.to - u) * P.len); pts = []; for (let d = 0; d <= far; d += 6) { const a = P.at(u + s * d / P.len); pts.push([a.x, a.y, d]); } }
+    let best = null, bd = 9; for (const p of pts) { const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = p[2]; } } return best; }; };
   // Which way he faces (T37): from where the trail takes him over the next 32 pixels (and the 8 behind), not
   // the step under his feet, since a trail drawn on a diagonal steps sideways and up in turn, and the zigzag
   // up a cliff is one climb. Then with some give: he turns to
@@ -1269,7 +1275,7 @@ export function makeWorld() {
         if (x < 0 || x >= VW || y < 0 || y >= VH) continue; const s = MIR[n + 1], o = y * VW + x;
         if (fb[o] !== gNow[i]) continue; const c = skyGlowAt(s % WW, (s / WW) | 0, gNow[s], glow, climb, env.mix); if (c !== gNow[s]) fb[o] = SHADE[c]; }
       DREW.flecks = riverFlecks(fb, VW, VH, ox, oy, RIVP, wt, env.mix);
-      crit.update(dt, t, env.hideMe ? null : here, env.hour);
+      crit.update(dt, t, env.hideMe ? null : here, env.hour, !env.hideMe && (env.running || env.arrive) ? roadOf(leg, q) : null);
       if (DEBUG.clouds) for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (WW + 120)) - 60 - ox, c.y - oy);
       if (DEBUG.clouds) lenticular(scr, ox, oy, t);
       seracFall(scr, ox, oy, t, env);

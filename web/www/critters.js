@@ -391,6 +391,7 @@ export function makeCritters(W, opts = {}) {
       if (a.goal === 'mum') { if (!M.ok(M.fx + a.off[0], M.fy + a.off[1])) a.off = besideHer(a, 22, 4); a.tx = M.fx + a.off[0]; a.ty = M.fy + a.off[1]; }
       const dx = a.tx - a.fx, dy = a.ty - a.fy, d = Math.hypot(dx, dy);
       if (d >= 0.8) {
+        if (letsHimBy(a, t)) { a.bm = a.f.look; return; }
         const st = Math.min(d, CUB.v * dt), nx = a.fx + dx / d * st, ny = a.fy + dy / d * st;
         // Water or a cliff ahead: it goes round to her, or makes straight for her along the way she came, or waits.
         if (!land(nx, ny) && land(a.fx, a.fy)) { if (a.goal === 'mum' && dM > CUB.near && wayBack(a, t)) { a.goal = 'round'; return; } if (a.goal === 'mum' && Math.abs(a.off[0]) > 5) a.off = [side * 5, 6]; else { a.pose = 'look'; rest(a, t, 1.5); a.bm = a.f.look; } return; }
@@ -607,6 +608,25 @@ export function makeCritters(W, opts = {}) {
   // Off from a point (a click, the runner), round what is in the way: the nearest spot on foot that will do (fits), at
   // least d0 off and on the far side of it from there.
   const roundFrom = (a, px, py, d0, reach, fits) => { const ux = a.fx - px, uy = a.fy - py, P = routeFind(a.fx, a.fy, (x, y) => { const dx = x - a.fx, dy = (y - a.fy) / 0.6, d = Math.hypot(dx, dy); return d >= d0 && dx * ux + dy * uy >= 0.35 * d * Math.hypot(ux, uy) && fits(x, y) ? [x, y] : null; }, reach, true); return !!P && setOut(a, P); };
+  // Every animal that walks lets him by (round 10, E4). One whose next steps would put it on a trail stops at the trail's
+  // edge while he is running toward that spot, its head up, and goes on once he has passed it, or at once when he stops
+  // or turns off. One already on the trail keeps going, so it is off it before he comes. road: how far along his trail he
+  // still is from a spot of it, in pixels, or null when he is not coming to it (roadOf in world.js), and itself null while
+  // he stands still.
+  //   soon:  how near he must be. An elk's walk over the trail takes about four seconds, and he runs 78 pixels in one.
+  //   tread: how near the trail's middle ground counts as the trail.
+  //   edge:  how far short of that an animal walking up or down stops. One that walks across stops half its own length
+  //          sooner, so that its head is not over the trail.
+  //   most:  the longest it waits, in seconds, whatever he does, so that none is ever left standing there.
+  const LET = { soon: 300, tread: 3, edge: 5, most: 8 };
+  let road = null;
+  const onTread = (x, y) => W.nearTrail(Math.round(x), Math.round(y), LET.tread);
+  const letsHimBy = (a, t) => {
+    const dx = a.tx - a.fx, dy = a.ty - a.fy, d = Math.hypot(dx, dy); let left = null;
+    if (road && d > 0 && !onTread(a.fx, a.fy)) for (let k = 1, n = Math.min(d, LET.edge + Math.abs(dx / d) * a.bm.w / 2); k <= n; k++) { const x = a.fx + dx / d * k, y = a.fy + dy / d * k; if (onTread(x, y)) { left = road(x, y); break; } }
+    if (left == null || left > LET.soon) { a.letFrom = null; return false; }
+    if (a.letFrom == null) a.letFrom = t;
+    return t - a.letFrom < LET.most; };
   // Two of a kind meet head to head (a nanny and her kid): the other comes to a spot in front of this one,
   // which waits, and both begin when it is there.
   const meet = (a, name, t) => {
@@ -703,6 +723,7 @@ export function makeCritters(W, opts = {}) {
     if (a.st === 'walk') {
       const dx = a.tx - a.fx, dy = a.ty - a.fy, d = Math.hypot(dx, dy);
       if (d < 0.6) { arrive(a, t); return; }   // it stops on the spot it chose, which is ground it may stand on
+      if (letsHimBy(a, t)) { a.bm = a.f.look; return; }
       // It walks the straight line it looked along before it set off (way), slower up and down the
       // picture than across it. Until round 8 (D1) only its speed up and down was cut, which bent the line,
       // and a bent line could cross ground the straight one did not: a sheep stepped off its bench's edge.
@@ -1993,8 +2014,9 @@ export function makeCritters(W, opts = {}) {
     // plays them and empties the list.
     sounds,
     // hour: the part of the day (morning, midday, evening or dusk), for what each kind does by the hour (HOURS).
-    update(dt, t, here, hour) {
-      nowT = t; looks = LOOKS; if (eagleItem) eagleSits(t); if (bbItem) bbStep(t); for (const a of items) if (a.spots) { if (here) watchBelow(a, t, here); else a.watch = false; }
+    // ahead: the trail still ahead of him while he runs, or null (road, above).
+    update(dt, t, here, hour, ahead = null) {
+      nowT = t; looks = LOOKS; road = ahead; if (eagleItem) eagleSits(t); if (bbItem) bbStep(t); for (const a of items) if (a.spots) { if (here) watchBelow(a, t, here); else a.watch = false; }
       if (hour && hour !== part) { const first = part === null; part = hour; for (const a of items) byHour(a, t, first); }
       for (const a of items) {
         if (a.walker) walk(a, dt, t);
