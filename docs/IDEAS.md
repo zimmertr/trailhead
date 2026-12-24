@@ -156,7 +156,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Marmot Flattens for the Eagle** (round 5, E11). If the eagle's shadow ever crosses the parkland, the marmots could drop flat and stay down until it has gone.
 - **A Burrow** (round 5, E11). A dark hole beside each boulder that the marmot dives into when TJ comes within 20 px, and peers out of.
 - **Pika Calls From the Talus** (round 5, E11). The same list of animal sounds could carry a pika's "eep" from the larch talus on the map.
-- **Bluebirds on the Map in Fair Weather** (round 5, H3). When the map's weather is clear, one sits on the Spires' signpost, and it is gone when the weather turns.
 - **Woodpeckers in the Burn** (art pass, A13; round 8, C2). Black-backed woodpeckers come to burned forest for the beetles. One could work one of the dead trees, drumming as he passes, and fly to the next when clicked.
 - **A Marmot That Ducks** (art pass, A17). When the runner passes close, the marmot sitting up could whistle and drop flat for a moment, as they do when a hiker comes near, before it sits up again.
 - **A Banana Slug on the Cabbage** (round 6, C3). A tiny yellow slug could cross a skunk cabbage leaf now and then, as the forest scene's slug does at its own pace.
@@ -234,7 +233,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Name for the Lake Peak** (pixel MVP). The lake scene's peak could carry its name on a sign.
 - **A Marmot Across the Lake** (pixel MVP). A marmot could answer the first marmot from across the lake.
 - **Morning Mist That Burns Off** (round 4). On the lake's wooded shore the mist could be thick on the first visit of the day and thinner on each later one, the way valley mist lifts as the sun gets onto the water.
-- **Name the Features on the Mountain** (round 4). Tapping Monolith from the lake could put small labels on Liberty Cap, the crater and Little Tahoma, each with a line on what it is, the way a summit panorama board does.
 - **A Longer Swim** (round 5, D2). The lake is bigger now, so the swim to the island could pass a loon or a floating log on the way.
 - **The Squall From the Lake** (round 5, E7). The lake scene could show the cloud bank on the far summit and the snow falling from it, and its reflection going grey on the water.
 - **The Moraine Lakes From the Shore** (round 5, F3). A notch in the far forest under each glacier, so a sliver of each milky moraine lake shows from the lakeshore.
@@ -323,9 +321,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 - **A Glissade You Steer** (pixel MVP). Left and right during the slide down from each summit, with nothing to win or lose.
 - **Carry On Along the Ridge** (round 4). After a Spires summit, offer the ridge to the next summit as well as the glissade to camp, so a keen visitor can link all six as one traverse.
-- **Read the Forecast** (round 4). On Bluebird Forecast's summit a tap on the weather station could show the real forecast card the app would have given for that window (wind dropping, cloud base below the summit), so a visitor sees what the app does before reading about it.
 - **Drop Something In** (round 4). On TJs-Kubernetes-Service a tap on a crevasse could have him drop a chip of ice, and the sound of it hitting comes a long second later.
-- **The Workout Synced** (round 4). On hevy-garmin-sync's summit, a tap on the watch could show the climb as a workout card the way the app writes it to Garmin (sets, rests, total time), which explains the project in one look.
 - **Spot Yourself** (round 4). On trailhead's knife-edge a tap on the map far below could ring the place a visitor has been to most (or has not found yet) with a small blinking marker, the way you pick out your own house from a plane.
 - **Clip In Yourself** (round 4). On yggdrasil a visitor could tap to move the lanyards past each anchor themselves, and he will not climb on until they have, never letting both come off at once.
 - **Probe the Bridge** (round 4). On Kubernetes-Manifests he could prod the snow bridge with his axe before stepping on, the pole going in further than it should, the way a glacier party tests a bridge.
@@ -510,6 +506,11 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **A Bluebird Drawn for the Map** (round 10, D7). The bluebird on the Scope Creep Glacier sign is the climb's own drawing, 12 by 15 pixels, as big as the sign it sits on and bigger than the eagle. A small drawing of its own at the map's size, after a picture, would put it in scale; the climb keeps the large one.
+- **Names on the Other Skylines** (round 10, D6). The tap that names Mount Monolith's cap, crater and tooth from the lake could name three features of Proficiency Peak from the larches and of the Spires from camp. The placing in `app.js` already takes any scene's labels.
+- **The Bird Leaves When He Comes By** (round 10, D7). As he passes the sign on the Spires' trail the bluebird lifts off, and it settles again behind him, by the same sense of him coming that makes animals wait at a trail's edge.
+- **The Forecast Follows the Map's Sky** (round 10, D2). The sample forecast's best stretch could begin where the map's own weather next clears. Still game data and never live weather, but it changes "a sample only", so it is TJ's call.
+- **A Toast That Keeps Off the Labels** (round 10, D6). The first time Dusk is found, its "Found" toast lies over the crater's name for five seconds. A toast could take the side of the view that has no label up.
 - **Moved Nothing, as a Check** (round 10, A2). A film with `seed=` now repeats exactly. `check.sh` could film a fixed set of views from the last release and from this build and compare the files, so a change that should move nothing proves it without anyone looking at a sheet.
 - **The Other Tools on the Stopped Clock** (round 10, A2). `sweep.sh`, `walk.sh` and the soak still let the page's clock run while the page loads, as `frames.sh` did. Loading them the way `frames.sh` now does, from one shared helper, would make a sweep of two builds differ only where the builds do.
 - **Slow Fonts on Film** (round 10, B6). `frames.mjs` reads `SLOWFONT`, but `frames.sh` passes only `CALM` into the container, so the setting does nothing through the script, and the film waits for the fonts anyway. Passing it through and not waiting for font files would let a film show a face swapping.
