@@ -226,6 +226,34 @@ test('the map\'s ground is a step darker while it is wet', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
+// Round 10, F3: while the squall sits on the summit its shadow lies on the flower parkland below, and nowhere else: it
+// comes as the cloud builds, holds, and goes as the cloud lifts off. window.__light counts the pixels it darkened.
+test('the squall darkens the parkland under the summit, and the light comes back', async ({ page }) => {
+  type Shade = { __light: { shade: number }; __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean } }
+  await page.clock.install({ time: 0 })
+  await page.clock.pauseAt(1000)
+  const problems = await open(page, '/?arrive=0&seed=1&rain=125')
+  const shade = () => page.evaluate(() => (window as unknown as Shade).__light.shade)
+  await page.evaluate(() => (window as unknown as Shade).__api.showEvent('calm'))
+  await page.clock.runFor(2500)
+  expect(await shade()).toBe(0)
+  expect(await page.evaluate(() => (window as unknown as Shade).__api.trigger('squall'))).toBe(true)
+  await page.clock.runFor(3000)
+  const early = await shade()
+  await page.clock.runFor(7000)
+  const full = await shade()
+  expect(early).toBeGreaterThan(0)
+  expect(full, 'the parkland under the summit lies in it').toBeGreaterThan(15_000)
+  expect(full).toBeGreaterThan(early * 2)
+  await page.clock.runFor(16_000)
+  const late = await shade()
+  expect(late).toBeGreaterThan(0)
+  expect(late).toBeLessThan(full * 0.8)
+  await page.clock.runFor(5000)
+  expect(await shade()).toBe(0)
+  expect(problems).toEqual([])
+})
+
 // Round 10, F2: the lenticular cloud over the summit becomes the squall's cloud. drawLens in events.js is drawn into a
 // small picture of the test's own, sixty times a second, from before the squall takes the cloud to its next round.
 test('the squall takes the lenticular cloud: it thickens, sinks and is gone, with no jump on the way', async ({ page }) => {

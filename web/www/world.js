@@ -245,6 +245,18 @@ function whiteWater(fb, VW, VH, ox, oy, P, F, t) {
     for (let d = 0; d < 3; d++) { const h = hash(F.x[k] * 3 + d, beat, 5201); if (h < 0.45) fb[(sy + (d >> 1)) * VW + sx + (d === 1 ? 1 : d === 2 ? -1 : 0)] = h < 0.3 ? W1 : W4; } }
 }
 
+// A cloud's shadow on the ground: everything in an oval round cx, cy, rx by ry, goes a step darker, with an uneven,
+// checkered edge. seed: its own shape. a: how much of it is there, 0 to 1, through a dither. Answers how many pixels it darkened.
+function cloudShade(fb, VW, VH, ox, oy, cx, cy, rx, ry, seed, a) {
+  const y0 = Math.max(0, Math.round(cy - ry - oy)), y1 = Math.min(VH - 1, Math.round(cy + ry - oy)), x0 = Math.max(0, Math.round(cx - rx - ox)), x1 = Math.min(VW - 1, Math.round(cx + rx - ox));
+  let n = 0;
+  for (let y = y0; y <= y1; y++) { const wy = y + oy, ny = (wy - cy) / ry, wave = 0.22 * Math.sin(ny * 5 + seed * 2); for (let x = x0; x <= x1; x++) {
+    const nx = (x + ox - cx) / rx, d = nx * nx + ny * ny + wave * Math.sin(nx * 7 + seed);
+    if ((d < 0.82 || (d < 1 && ((x + ox + wy) & 1))) && (a >= 1 || bayer(x + ox, wy) < a)) { const i = y * VW + x; fb[i] = SHADE[fb[i]]; n++; }
+  } }
+  return n;
+}
+
 const RING_W = 7, RING_H = 4;
 // What the rain did to the lakes in the last frame, for the checks: the rings it drew, and whether a fish may jump.
 const WET = { rings: 0, fish: true };
@@ -505,6 +517,14 @@ export function makeWorld() {
     const p = q - SQ.clear + 2; if (p > 0) { const head = Math.min(1, p / 4), al = smooth(0, 1.2, p) * smooth(SQ.end - SQ.clear + 2, SQ.end - SQ.clear - 1, p);
       for (let k = 0; k <= 20; k++) { const u = k / 20; if (u > head) break; puffAt(fb, VW, VH, ox, oy, sx + 6 + 120 * u + p * 3, sy - 4 + 14 * u * u + 2 * Math.sin(u * 9 + p), 2 + 6 * u, al * (0.9 - 0.45 * u), 2.4); } }
   }
+  // The squall's shadow (round 10, F3): while its cloud sits on the summit, the flower parkland below is a step darker,
+  // in the same shade the fair-weather clouds cast (PARK, below, is where). It comes a moment after the cloud has
+  // begun to build, and as the cloud lifts off east it thins and goes east with it.
+  function squallShade(fb, VW, VH, ox, oy, t) {
+    if (AVA.squall < 0) return 0;
+    const q = t - AVA.squall, fade = smooth(SQ.end, SQ.clear, q), a = smooth(1, SQ.build + 1, q) * fade; if (a <= 0.02) return 0;
+    return cloudShade(fb, VW, VH, ox, oy, PARK.x + 34 * (1 - fade), (PARK.y0 + PARK.y1) / 2, 165, (PARK.y1 - PARK.y0) / 2 + 6, 5, a);
+  }
   // ---- the weather in the west: the marine layer (E5e) ----
   // Rain in the Northwest seldom comes as a storm. A low grey deck rolls in off the sea ten seconds after
   // the page opens and settles onto the rainforest's hills, hiding their tops and their trees, with a
@@ -517,6 +537,9 @@ export function makeWorld() {
   // Reflection Lake's water (the core of its country): the deck never reaches it.
   let lx0 = WW, lx1 = 0, ly0 = WH, ly1 = 0;
   for (let i = 0; i < W.dest.length; i++) if (W.dest[i] === 5) { const x = i % WW, y = (i / WW) | 0; if (x < lx0) lx0 = x; if (x > lx1) lx1 = x; if (y < ly0) ly0 = y; if (y > ly1) ly1 = y; }
+  // The flower parkland the squall's shadow falls on (F3), read off the land: under the summit, from the lowest row of
+  // the mountain's picture down to Reflection Lake's far shore.
+  const PARK = (() => { if (!spots.summit || !AVS.length) return null; const [x, top] = spots.summit; let y = ly0; while (y > top && !LAND.painted[y * WW + x]) y--; return { x, y0: y, y1: ly0 }; })();
   const weather = t => {
     const T = t + rainAhead + RAIN.cycle - 10, n = Math.floor(T / RAIN.cycle), s = T - n * RAIN.cycle, reach = lx0 - 50 - 50 * hash(n, 1, 5101);
     return { n, s, reach,
@@ -562,8 +585,9 @@ export function makeWorld() {
   if (window.requestIdleCallback) requestIdleCallback(makeBog, { timeout: 2000 }); else setTimeout(makeBog, 300);
   // The rivers' lines a pixel apart, for the flecks that run down them (round 8, L6).
   const RIVP = riverPaths(LAND.rivers), MIR = LAND.mirror;
-  // How many pixels the headlamp, the mist over the bog and the rivers' flecks drew in the last frame, for the browser suite.
-  const DREW = { pool: 0, cap: 0, bog: 0, flecks: 0 }; window.__light = DREW;
+  // How many pixels the headlamp, the mist over the bog, the rivers' flecks and the squall's shadow drew in the last
+  // frame, for the browser suite.
+  const DREW = { pool: 0, cap: 0, bog: 0, flecks: 0, shade: 0 }; window.__light = DREW;
   // A drizzle streak's colour over each colour: grey over light ones, pale over dark ones.
   const STREAK = new Uint8Array(256).map((_, c) => { const p = DAY[c] || [0, 0, 0]; return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] > 150 ? R.nebel[1] : R.fog[1]; });
   // A snowflake's colour over each colour (the summit squall): grey-blue over light ones, white over dark ones.
@@ -1215,13 +1239,9 @@ export function makeWorld() {
       // Cloud shadows cross the meadow: everything under one goes a step darker, with a soft edge. Each is
       // cast by a small fair-weather cloud drifting above it (E5a), drawn after the mist.
       for (let k = 0; DEBUG.clouds && k < 4; k++) {
-        const { cw, chh } = FAIR[k], cxw = fairX(k, t) + 8, cyw = fairY(k, t);
-        const y0 = Math.max(0, Math.round(cyw - chh - oy)), y1 = Math.min(VH - 1, Math.round(cyw + chh - oy)), x0 = Math.max(0, Math.round(cxw - cw - ox)), x1 = Math.min(VW - 1, Math.round(cxw + cw - ox));
-        for (let y = y0; y <= y1; y++) { const wy = y + oy; for (let x = x0; x <= x1; x++) {
-          const nx = (x + ox - cxw) / cw, ny = (wy - cyw) / chh, d = nx * nx + ny * ny + 0.22 * Math.sin(nx * 7 + k) * Math.sin(ny * 5 + k * 2);
-          if (d < 0.82 || (d < 1 && ((x + ox + wy) & 1))) { const i = y * VW + x; fb[i] = SHADE[fb[i]]; }
-        } }
+        cloudShade(fb, VW, VH, ox, oy, fairX(k, t) + 8, fairY(k, t), FAIR[k].cw, FAIR[k].chh, k, 1);
       }
+      DREW.shade = DEBUG.clouds && PARK ? squallShade(fb, VW, VH, ox, oy, t) : 0;
       // The boot track on the glacier, then the mist over the forest and the fog bank off the coast.
       for (const [x, y, c] of trackPix) scr.set(x - ox, y - oy, c);
       if (DEBUG.mist && sky.fog > 0.01) fogPass(fb, VW, VH, ox, oy, W.fog, gNow, gWet, wetOn, VEIL, sky, env.hideMe ? null : here, sky.fog * 8 / 255, FX0, FX1);
