@@ -68,6 +68,78 @@ for (const [width, height] of [[1440, 900], [390, 844]] as [number, number][]) {
   })
 }
 
+// Round 10, C5: the arrows and W, A, S and D go from one thing to press to the next in the register and on the board,
+// round and back again. They used to reach the route behind it: Left shut the box with its buttons still over it.
+const focusOf = (page: Page) => page.evaluate(() => { const a = document.activeElement as HTMLElement; return a.id || a.className })
+test('the arrow keys go round the register and the conditions board, and leave its box open', async ({ page }) => {
+  // Short enough that the board holds more than it shows.
+  await page.setViewportSize({ width: 1440, height: 640 })
+  const problems = await open(page, '/#register')
+  const inBox = async () => { const i = (await info(page))!; return [i.route, i.p, i.running] }
+  await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 15_000 })
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  const box = ['spot map', 'spot open', 'notice', 'book-x']
+  for (const want of [...box, 'spot map']) { await page.keyboard.press('ArrowRight'); expect(await focusOf(page), 'Right').toBe(want) }
+  for (const want of ['book-x', 'notice']) { await page.keyboard.press('ArrowLeft'); expect(await focusOf(page), 'Left').toBe(want) }
+  for (const [key, want] of [['KeyA', 'spot open'], ['KeyD', 'notice'], ['ArrowUp', 'spot open'], ['ArrowDown', 'notice'], ['KeyW', 'spot open'], ['KeyS', 'notice']] as [string, string][]) { await page.keyboard.press(key); expect(await focusOf(page), key).toBe(want) }
+  // Space with nothing focused does nothing: it used to swing the box's front open again.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await page.keyboard.press('Space')
+  expect(await inBox()).toEqual(['register', 1, false])
+  // The notice opens the board, where they go from Close through the lines the map can show, and Up and Down scroll it.
+  await page.locator('#book .notice').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#sheet .board')).toBeVisible()
+  await expect(page.locator('#close')).toBeFocused()
+  const scrolled = () => page.locator('#sheet > section').evaluate((e) => e.scrollTop), text = () => page.evaluate(() => document.activeElement?.textContent)
+  const y = await scrolled()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(scrolled).toBeGreaterThan(y)
+  await expect(page.locator('#close')).toBeFocused()
+  const lines = await page.locator('#sheet .told button').allInnerTexts()
+  expect(lines.length).toBeGreaterThan(2)
+  for (const want of [lines[0], lines[1]]) { await page.keyboard.press('ArrowRight'); expect(await text()).toBe(want) }
+  await page.keyboard.press('ArrowLeft'); expect(await text()).toBe(lines[0])
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); expect(await text()).toBe(lines.at(-1))
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#book .notice')).toBeFocused()
+  expect(await inBox()).toEqual(['register', 1, false])
+  expect(problems).toEqual([])
+})
+
+test('in the open book the arrow keys scroll a long page, go from page to page, and stay in a field', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const problems = await open(page, '/#register')
+  await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 15_000 })
+  await page.locator('#book .spot.open').focus()
+  await page.keyboard.press('Enter')
+  const left = page.locator('#book .page.left.long'), right = page.locator('#book .page.right.long')
+  await expect(right).toBeVisible()
+  await expect(page.locator('#book-x')).toBeFocused()
+  await page.keyboard.press('ArrowRight'); await expect(left).toBeFocused()
+  await page.keyboard.press('ArrowRight'); await expect(right).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  // A page rests with a paragraph at its top, the first a few pixels down.
+  await expect.poll(() => right.evaluate((e) => e.scrollTop)).toBeGreaterThan(12)
+  await expect(right).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(() => right.evaluate((e) => e.scrollTop)).toBeLessThan(6)
+  await page.keyboard.press('ArrowLeft'); await expect(left).toBeFocused()
+  // Once it may be signed, the arrows and the letters in a field are the field's.
+  await page.goto(`${origin}/?done=lake,stack,spires#register`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.locator('#book .spot.open').click({ timeout: 15_000 })
+  const name = page.locator('#book input.field')
+  await name.focus()
+  await page.keyboard.type('Sad')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.type('w')
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('Sawd')
+  expect((await info(page))!.p).toBe(1)
+  expect(problems).toEqual([])
+})
+
 // Round 8, F1: the register's box and the conditions board beside it are one thing to click on the map. Either
 // end of it carries the register's name and opens the register's scene, where the notebook, the conditions
 // and the map open from.

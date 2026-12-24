@@ -808,6 +808,22 @@ $('b-debug').addEventListener('click', e => { pressed(e).blur(); openDebug(debug
 $('close').addEventListener('click', closeSheet);
 sheet.addEventListener('pointerdown', e => { if (e.target === sheet) closeSheet(); });
 
+// The arrows and W, A, S and D in the register and on the conditions board (round 10, C5). As they take him from one
+// milestone to the next on a route, they take the focus from one thing to press to the next here, in the order Tab has
+// them. On the board, and on a page of the book with more written on it than it holds, Up and Down are the browser's,
+// which scrolls; so are the keys of an open menu or panel, and Space, which presses or scrolls what has the focus.
+// None of them reaches the route while the register is up: the way in is a route too, and Left shut the box on it.
+const STEPS = { ArrowRight: 1, ArrowDown: 1, KeyD: 1, KeyS: 1, ArrowLeft: -1, ArrowUp: -1, KeyA: -1, KeyW: -1 };
+function boxKey(e) {
+  const board = !sheet.hidden && !!sheet.querySelector('.board'), d = STEPS[e.code];
+  if (!plain.hidden || !(board || sheet.hidden && document.documentElement.classList.contains('in-book')) || e.metaKey || e.ctrlKey || e.altKey || !d && e.code !== 'Space') return false;
+  const on = /** @type {HTMLElement} */ (document.activeElement);
+  if (!d || on.closest('#debug, #music') || /Up|Down/.test(e.code) && (board || on.matches('.long'))) return true;
+  const all = board ? [...allIn(sheet, 'button')] : [...allIn(book, 'button, .long'), $('book-x')], i = all.indexOf(on);
+  all[i < 0 ? (d > 0 ? 0 : all.length - 1) : (i + d + all.length) % all.length].focus();
+  e.preventDefault(); return true;
+}
+
 addEventListener('keydown', e => {
   if (worldDown) return;
   const on = /** @type {Element} */ (e.target);
@@ -817,6 +833,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Backquote' && !e.metaKey && !e.ctrlKey && !e.altKey) { openDebug(debug.hidden); e.preventDefault(); return; }
   if (e.code === 'Escape' && !book.hidden && sheet.hidden && plain.hidden) { closeBook(); e.preventDefault(); return; }
   if (e.code === 'Escape') { if (!plain.hidden) leavePlain(); else if (!sheet.hidden) closeSheet(); else if (!debug.hidden) openDebug(false); else openSheet('map'); e.preventDefault(); return; }
+  if (boxKey(e)) return;
   if (!sheet.hidden || !plain.hidden) return;
   // A key held with Command, Control or Alt belongs to the browser.
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -884,6 +901,7 @@ addEventListener('resize', () => { nameBox = null; });
   if (!debug.hidden) syncEvents();
   if (!atFork || forkShut) hide(fork); else fork.hidden = false;
   lightPlank(fork.hidden ? null : api.resting());
+  if (!book.hidden) api.lightBook(!!book.querySelector('.open:focus-visible'));
   { const text = shown && cardShut ? LABELS[shown] || (PROJECTS[shown] ? PROJECTS[shown].name : CARDS[shown].title) : atFork && forkShut ? DEST_NAMES.trailhead : '';
     if (!text || !sheet.hidden || !plain.hidden) hide(tab); else tab.hidden = false; if (text && text !== tabText) { tabText = text; tab.querySelector('span').textContent = text; } }
   // The six summits carry their names at base camp, and the four places carry theirs on the map. The tags
@@ -901,7 +919,6 @@ addEventListener('resize', () => { nameBox = null; });
       x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); y = Math.min(nameBox.b, Math.max(nameBox.t + h, y));
       for (let n = 0; n < 4 && put.some(q => Math.abs(q[1] - y) < h + 3 && Math.abs(q[0] - x) < (q[2] + w) / 2 + 4); n++) y += (y > (nameBox.t + nameBox.b) / 2 ? -1 : 1) * (h + 4);
       put.push([x, y, w]); b.classList.toggle('away', Math.abs(x - l.x) > 1 || Math.abs(y - l.y) > 1);
-  if (!book.hidden) api.lightBook(!!book.querySelector('.open:focus-visible'));
     } else if (l.sub) {
       // A sign's plaque near the edge stays whole on the screen, without its pointer (round 9, H1).
       x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); b.classList.toggle('away', Math.abs(x - l.x) > 1);
