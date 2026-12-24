@@ -50,7 +50,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Two Free Colours** (round 5, D10). The palette has two colours left. A hazed grey pair for far rock would let the distant ranges sit further back without the dithered haze.
 - **An Outlet for the Lone Tarn** (round 5, D4). The small lake above the two far moraine lakes has no stream. A thread of water down to the nearer lake would tie the whole plateau into one chain.
 - **A Swimming Hole** (round 5, D4). The pond on the east creek is now a level pool above a fall, the kind of place people swim. A rope swing on a branch, or a towel on a rock, would say so.
-- **The Far Crest Kept Under the Six** (round 5, H1). On the map a crest behind the Spires shows over the wall between the second and third summits and reads as a seventh top. Lower it there so only the six break the skyline.
 - **Fellfield on the Map Under hevy-garmin-sync** (round 5, H5). On the map the spire's south side could show the same turf and the zigzag of the trail, so the climb is announced before he starts it.
 - **Seracs Off the New Icefall** (art pass, A01). The Spires' icefall is rows of serac columns now; the serac that falls on the map could break off one of those columns, leaving a gap that fills again over a minute.
 - **Waterfalls Down the Corners** (art pass, A06). The streams that leave the benches could fall down a corner of the wall, where water would run, rather than wherever their course meets the lip.
@@ -75,7 +74,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Wands Across the Ice** (round 5, D14). The boot track from the moraine to the island could be marked with a few bamboo wands with small flags, as a real glacier crossing is, so the way reads at a glance.
 - **The Legs on the Map** (round 5, F5). The map's trail climbing beside the outflow fall in a small zig-zag, so the map shows the switchbacks the scene walks.
 - **Tumbleweeds Pile on the Fence** (round 6, C4). A short run of fence at the Palouse's edge could catch the tumbleweeds that roll into it, two or three heaped against the wire, and a gust could free one now and then.
-- **Straight On Where Trails Share** (round 6, G2). On the stretch where the peak's trail and the Spires' trail run together, sent from one to the other he could carry on to where they part instead of walking back to the Trailhead.
 - **The Old Trail's Trace** (round 8, C1). Where the old trail climbed through the meadow there could be a faint, grown-over tread and a "trail closed for restoration" stake, as rerouted trails have. The words would be TJ's.
 - **A Climbers' Path to the Col** (round 8, C9). Merge Conflict Col now stands on a real saddle. A faint boot path up the meadow to it, as cols have, would lead the eye there.
 - **A Plank for the Lake** (round 8, C10). Feature Creep Lake is a sign on its shore. It could have a plank like Reflection Lake's that shows only while the lake is hovered or when the view is close, so it reads as a named lake without looking like a fourth route.
@@ -248,7 +246,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 - **The Fall, Driven** (pixel MVP). The lead fall on pitch two always happens. Letting the visitor pick a hold (one solid, one that breaks) would make the catch land harder, and the reliability card with it.
 - **Taking Turns on the West Ridge** (round 4). Who leads each pitch, and which follower climbs second, drawn at random per visit. TJ's first wish; set aside in round 4 so only the black-haired man needs the leading and falling drawings.
-- **A Shivering Belayer** (round 4, TJ, 2026-11-15). On the West Ridge, when the scene looks windy and cold, whoever is belaying visibly shivers while waiting for the climber.
 - **Lean Back on the Anchor** (round 4). At a hanging belay the three could lean out on their tethers, feet on the rock, the way people really wait on a big face, instead of standing; it shows the anchor holding them.
 - **Shout Over the Wind** (round 4). At the windiest belays a short speech bubble could be torn away downwind mid-word ("OFF BEL..."), the way calls really get lost up high, and it teaches the calls climbers use.
 - **Point Out the Camp** (round 4). From the summit a tiny tent and a wisp of stove steam could show on a bench by a tarn far below, the camp they walked out of that morning, tying the climb back to the larch basin scene.
@@ -270,7 +267,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Trailed Rope Snags** (round 5, I6). Once on the crest the orange rope catches behind a horn, and the woman flicks it free before TJ can follow.
 - **A Speed Control for the Climb** (round 5, I7). The boost key cycles the climb through 1, 2 and 4 times its pace, with the number shown beside the timeline.
 - **Chalk Puffs at Speed** (round 5, I7). A small puff of chalk each time a hand goes to a new hold, so fast climbing reads as effort and not as sliding.
-- **The Camera Leads the Climber** (round 5, I7). At this pace the view looks a little ahead of whoever is moving, so the next piece and the belay come into the picture before they are reached.
 - **Glints on the Far Tarn** (round 5, I8). A few pixels of the big tarn's water sparkle on and off, more when a gust crosses the ridge.
 - **The Tarn on the Map** (round 5, I8). The same tarn, with its island and outlet, drawn below Proficiency Peak on the world map, so the view from the climb is a place he can also see from above.
 - **Cloud Shadows on the Basin** (round 5, I8). The shadows of the three fair-weather clouds drift slowly over the benches and darken the tarn as they pass.
@@ -287,7 +283,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **One Block Language** (art pass, C03). The ridge's mass now bevels its blocks from all four sides, but the landmark blocks and the knob's heap still use the older two-planes-and-a-top shading. Giving `block()` the same rounded top edge and black crack would make every block on the ridge read alike.
 - **Larches on the Slabs** (art pass, C04). The benches are humps now, so the mini larches could stand in the creases between slabs and in groves on the flatter backs, as in the picture, rather than wherever the old skyline put them.
 - **A Grunt on Each Heave** (round 6, F2). The haul and the stuck rope could have a small effort sound from the two hauling on each heave, as the summit has its cheer.
-- **The Camera Pulls Back for the Haul** (round 6, F2). The camera could ease out to hold TJ and the two hauling in one frame while he is hauled, then close in again at the anchor.
 - **Snow Off the Axes** (round 6, F3). Each swing of an axe on the walk-off could throw a puff of snow, as the ice chips fly on the icefall.
 - **A Far Layer for the Dry Side** (round 8, C2). If the larch scene's far layer could cross-fade, the burn could open under a big dry-country sky with no snowy range, and the range could rise as he climbs.
 - **The Mesa Sheds Talus** (round 8, I1). The mesa in the burn now steps down bed by bed. A fan of fallen blocks at the foot of each step would tie it to the ground it stands on.
@@ -342,9 +337,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Cut the Switchback** (round 5, H5). Tapping a corner makes him cut straight up to the next straight, and a marmot whistles at him for it.
 - **Other Runners on the Trail** (round 5, H5). Now and then a runner comes down the switchbacks the other way, and they pass on a straight.
 - **A Trail Kit for Every Fair-Weather Scene** (round 5, H5). The kit he wears could follow the weather: shorts on dry ground, the alpine kit on snow, changed at camp.
-- **Stones Knocked Off the Knife-Edge** (round 5, H6). While he shuffles astride, a stone goes from under his hand and falls a long way into the haze, with a late clatter.
 - **A Raven Under the Knife-Edge** (round 5, H6). A raven soars past below the crest, small against the haze, so the depth has something to measure it.
-- **Cloud Filling the Gap** (round 5, H6). On some visits a bank of cloud lies under the knife-edge in place of the haze, level with the far ridges.
 - **A Coin for the Binoculars** (round 5, H7). They are coin-operated: he drops a coin in with a clink before the view opens, and a small timer dial runs down without ever closing it.
 - **Zoom in the Binoculars** (round 5, H7). The plus and minus keys (or a pinch) bring the cats twice as close.
 - **Other Things to Find Through Them** (round 5, H7). Panned to its edge, the view shows something that is only there through the binoculars: the bear at the berries, or the elk in the meadow.
@@ -506,6 +499,13 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **Breath in the Cold** (round 10, H2). Between shivers a cold belayer's breath could show as a small pale puff by the hood that the wind takes, so the cold is said on the frames where nothing else moves.
+- **Tops Out of the Bank** (round 10, H12). On a visit with the bank of cloud under the knife-edge, the far ridges' highest tops could stand out of it with a lit edge and a thin shadow on the cloud behind, to give the bank a depth.
+- **The Bank Seen From Camp** (round 10, H12). On such a visit base camp's picture could show the same cloud lying in the gap behind that summit, so one throw of the dice is seen from two places.
+- **The Bank Where a Desktop Sees It** (round 10, H12). The bank lies level with the far ridges, 148 rows under his feet, and a 1440 by 900 window shows about 80, so only phones and tall windows see it. It could lie higher, or the view could dip for a moment as he shuffles astride.
+- **The View Leads on the Spires Too** (round 10, H3). The six climbs could look a little ahead of him as the West Ridge now does, so each crux comes into the picture before he reaches it, with the same limit that keeps him clear of the panels.
+- **A Second Knock From the Far Wall** (round 10, H11). On a visit with haze a fainter clatter could come back half a second after the first, off the far ridge, to say how wide the gap is as the first says how deep.
+- **One Pixel of Crest Between the Fifth and Sixth** (round 10, H5). At 1145,325 on the map one pixel of the crest behind the Spires shows between the fifth and sixth summits. It does not read as a top, but it is the same geometry H5 mended between the second and third.
 - **A Bluebird Drawn for the Map** (round 10, D7). The bluebird on the Scope Creep Glacier sign is the climb's own drawing, 12 by 15 pixels, as big as the sign it sits on and bigger than the eagle. A small drawing of its own at the map's size, after a picture, would put it in scale; the climb keeps the large one.
 - **Names on the Other Skylines** (round 10, D6). The tap that names Mount Monolith's cap, crater and tooth from the lake could name three features of Proficiency Peak from the larches and of the Spires from camp. The placing in `app.js` already takes any scene's labels.
 - **The Bird Leaves When He Comes By** (round 10, D7). As he passes the sign on the Spires' trail the bluebird lifts off, and it settles again behind him, by the same sense of him coming that makes animals wait at a trail's edge.
