@@ -94,6 +94,47 @@ test('the lake\'s scenes stand in on the timeline until he sets off, and match o
   expect(problems).toEqual([])
 })
 
+// The lake's two scenes have their code fetched at the junction once the visitor first moves the pointer, before any
+// route is chosen, and not run: they still stand in, and weather.js (window.__weather) has made nothing. Setting off
+// then asks the server for no script at all, so a module the scenes import that AHEAD in pixel.js does not name fails
+// here (round 10, B7). With no input at all nothing is fetched, nor is it on a page opened on another route.
+const LAKE_CODE = ['/forest.js', '/lakeside.js', '/side.js', '/weather.js']
+test('with no input the lake\'s code is not fetched', async ({ page }) => {
+  const scripts: string[] = []
+  page.on('request', (request) => scripts.push(new URL(request.url()).pathname))
+  const problems = await open(page, '/')
+  // The fetch would follow within half a second (whenIdle's timeout in core.js).
+  await page.waitForTimeout(3000)
+  expect(scripts.filter((s) => LAKE_CODE.includes(s))).toEqual([])
+  expect(problems).toEqual([])
+})
+test('the lake\'s code is fetched once the pointer moves, and nothing is left to fetch when he sets off', async ({ page }) => {
+  const scripts: string[] = []
+  page.on('request', (request) => { const { pathname } = new URL(request.url()); if (pathname.endsWith('.js')) scripts.push(pathname) })
+  const problems = await open(page, '/')
+  await page.mouse.move(700, 300)
+  const arrived = () => page.evaluate(() => ['forest', 'lakeside', 'side', 'weather'].filter((n) => performance.getEntriesByType('resource').some((r) => r.name.endsWith(`/${n}.js`) && (r as PerformanceResourceTiming).responseEnd > 0)))
+  await expect.poll(arrived, { timeout: 10_000 }).toEqual(['forest', 'lakeside', 'side', 'weather'])
+  type Teller = { __api: { facts: (n: string) => { later: boolean } }; __weather?: object }
+  const state = () => page.evaluate(() => { const w = window as unknown as Teller; return { forest: w.__api.facts('forest').later, lakeside: w.__api.facts('lakeside').later, run: w.__weather !== undefined } })
+  await watch(page)
+  expect(await state()).toEqual({ forest: true, lakeside: true, run: false })
+  const before = scripts.length
+  await page.locator('#run').click()
+  await expect.poll(state, { timeout: 10_000 }).toEqual({ forest: false, lakeside: false, run: true })
+  expect(scripts.slice(before)).toEqual([])
+  expect(problems).toEqual([])
+})
+test('a page opened on the peak\'s route does not fetch the lake\'s code', async ({ page }) => {
+  const scripts: string[] = []
+  page.on('request', (request) => scripts.push(new URL(request.url()).pathname))
+  const problems = await open(page, '/?route=stack')
+  await page.mouse.move(700, 300)
+  await watch(page)
+  for (const scene of ['forest', 'lakeside']) expect(scripts).not.toContain(`/${scene}.js`)
+  expect(unfonted(problems)).toEqual([])
+})
+
 // A stop inside a scene that has not loaded opens from its address all the same: the scene is fetched first.
 test('an address inside the lake\'s scenes opens before they have loaded', async ({ page }) => {
   const problems = await open(page, '/#reflection-lake/who')

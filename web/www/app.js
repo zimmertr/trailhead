@@ -1,7 +1,7 @@
 // @ts-check
 // The page around the world: the junction sign, the cards, the route along the bottom, and the
 // sheets that open over it (trail map, kiosk, register, keys, plain page).
-import { mount } from './pixel.js';
+import { mount, fetchAhead } from './pixel.js';
 import { makeAudio } from './audio.js';
 import { LINKS, INTRO, DESTINATIONS, CARDS, PROJECTS, SPIRE_ORDER, LABELS, ENDS, REGISTER, HELP, CONSOLE, FINDS, UI, NAMES, DEST_NAMES, TRACK_NAMES, SET_NAMES, ago } from './content.js';
 import { HANDS, INKS, shortDate } from './kiosk.js';
@@ -718,6 +718,7 @@ try {
   // For screenshot scripts: the debug panel's controls (speed, start buttons) without clicking.
   window.__api = api; window.__sound = () => audio.live(); window.__set = () => audio.set(); window.__volume = () => audio.volume();window.__rain = () => audio.rainLevel();
   window.__ready = true;
+  if (!fork.hidden) fetchAhead();
   try { console.log(...CONSOLE); } catch { /* no console */ }
 } catch (err) {
   // Nothing could be drawn at all: the whole site as a page of text takes the world's place.

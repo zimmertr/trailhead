@@ -4,7 +4,7 @@
 // in its own file and only has to draw itself for a given place along its stretch of the route.
 /** @import { Api, ClockMode, GameEvent, Leg, Scene } from '../types.ts' */
 
-import { clamp, lerp, Screen, DEBUG, LITE, R, SAW,COVER, covered } from './core.js';
+import { clamp, lerp, Screen, DEBUG, LITE, R, SAW,COVER, covered, whenIdle } from './core.js';
 import { makeWorld } from './world.js';
 import { BAKE } from './land.js';
 import { trailsOn } from './kiosk.js';
@@ -23,6 +23,18 @@ const MAKERS = {
   approach: () => import('./approach.js').then(m => m.makeApproach()),
   register: () => import('./register.js').then(m => m.makeRegisterScene())
 };
+// The forest's and the lake's code, fetched and parsed at the junction so he seldom waits at the forest's edge for it
+// (round 10, B7): once the visitor has first moved the pointer, pressed or typed, and the browser is then idle. A visitor
+// who looks and leaves pays for neither scene, and the first view's script stays what it was. It is not run: run,
+// weather.js makes its tables, 8 to 24 ms in one go, which would cost the junction a frame. The browser fetches only the
+// files named, not what they import, so every file of theirs that the page has not loaded already is named here. A
+// browser test fails when one is missing.
+const AHEAD = ['./forest.js', './lakeside.js', './side.js', './weather.js'];
+export function fetchAhead() {
+  const heard = new AbortController();
+  const first = () => { heard.abort(); whenIdle(() => { for (const href of AHEAD) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href })); }); };
+  for (const type of ['pointermove', 'pointerdown', 'keydown', 'touchstart']) addEventListener(type, first, { capture: true, passive: true, signal: heard.signal });
+}
 const READY = ['forest', 'lakeside', 'wall', 'camp', 'climb', 'offroute', 'larches', 'approach', 'register'];
 // How long the scenes the junction signs time take, in seconds, so a sign can say how long its route is
 // without loading the scene (asking them loaded every scene with the page, a fifth of its script). A
