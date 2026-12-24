@@ -863,6 +863,12 @@ function massif(id) {
     for (const [dx, kh, kw, j] of [[0.62, 0.72, 0.7, 3], [-0.62, 0.45, 0.8, 4], [0, 1, 1, 0]]) tower(b, k + j, Math.round(x + (k === 7 ? 1 : -1) * dx * w), foot, foot - yb + BACK.face * h * kh, Math.round(w * kw), null);
   const others = paintSpires(b, at[0] - 50, at[n - 1] + 50, yb, BACK.face, null, { me, at, gap: [BACK.x - BACK.gap[0], BACK.x + BACK.gap[1]], deep: foot - yb }).filter(g => g.id !== id);
   outline(b, R.rock[1]);
+  // The wall stands off across the air, so its rock is a step bluer than the rock under his feet (round 10, K0, after a
+  // picture of the towers behind a climb, R10-checked/emassif-s1.png): in the same greys the two ran together, most of
+  // all on the two dry summits. Each grey goes to the blue-grey as light as it; the snow, the ice and the things on the
+  // tops keep their colours. Done here and not in paintSpires, so camp's own wall is as it was.
+  const off = new Uint8Array(256).map((_, c) => c); R.rock.forEach((c, k) => { off[c] = k < 4 ? R.nebel[k] : R.shoe[1]; });
+  for (let i = 0; i < b.d.length; i++) b.d[i] = off[b.d[i]];
   const back = Object.assign(new Strip(1, 0, 0), { w: b.w, up: BACK.up, h: b.h, d: b.d, others });
   // Each stands in the snow on its tower's highest few pixels.
   for (const g of others) back.stamp(smallTop(g.id), g.x, g.top + 2 - BACK.up);
