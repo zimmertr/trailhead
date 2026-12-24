@@ -168,6 +168,9 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 /* 44 by 44 to tap (ENGINE.md, Phones) */
 #thumb::before, #book-x::before, .links :is(a, button)::before { content: ""; position: absolute; inset: min(0px, calc(50% - 24px)); }
 #thumb::before, #book-x::before { top: auto; bottom: 0; height: max(100%, 44px); }
+/* On a phone the slider's target stands up over the lowest rows of a card, the junction sign or a card's tab. Those
+   rows are theirs: the target is cut back across whichever is up, from --la to --lb along it and --lh down (app.js). */
+#thumb::before { clip-path: polygon(0 0, var(--la, 0) 0, var(--la, 0) var(--lh, 0), var(--lb, 0) var(--lh, 0), var(--lb, 0) 0, 100% 0, 100% 100%, 0 100%); }
 .facts { display: grid; grid-template-columns: repeat(3, auto); gap: 0 calc(var(--px) * 5); justify-content: start; }
 .facts dt { font-family: var(--small); font-size: 15px; color: var(--dim); }
 .facts dd { grid-row: 2; }

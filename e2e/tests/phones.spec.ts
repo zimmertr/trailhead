@@ -148,10 +148,9 @@ for (const [width, height] of [[320, 568], [360, 740], [390, 844], [844, 390], [
     await note('the junction', ['#fork'])
     let samples = 0
     for (const [slug, title] of slugs) { await jump(page, slug); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await expect(page.locator('#card')).toBeVisible(); await note('card ' + slug, ['#card', '#tab'])
-      // A project's sample (round 10, D1 and D2) takes the summit card's place, and its square gives it back. The square, not the
-      // card's own button: on a phone on its side the route's slider answers a tap on the lower half of that button.
+      // A project's sample (round 10, D1 and D2) takes the summit card's place, and the card's button gives it back.
       const show = page.locator('#card-links button')
-      if (await show.isVisible()) { await show.click(); await expect(page.locator('#card table')).toBeVisible(); samples++; await note('the sample at ' + slug, ['#card', '#tab']); await page.locator('#card-x').click(); await expect(page.locator('#card-title')).toHaveText(title) } }
+      if (await show.isVisible()) { await show.click(); await expect(page.locator('#card table')).toBeVisible(); samples++; await note('the sample at ' + slug, ['#card', '#tab']); await page.locator('#card-go').click(); await expect(page.locator('#card-title')).toHaveText(title) } }
     expect(samples, 'how many projects show a sample').toBe(2)
     await jump(page, 'nowhere-at-all'); await expect(page.locator('#toast')).toBeVisible({ timeout: 20_000 }); await note('off route', ['#card', '#tab', '#toast'])
     for (const sheet of ['map', 'keys', 'kiosk']) { await jump(page, sheet); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await note('sheet ' + sheet, ['#sheet']) }
@@ -188,6 +187,10 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720]] as [number, 
     const problems = await open(page, '/')
     const all: string[] = []
     await expect(page.locator('#bar')).toBeVisible()
+    // With the junction sign shut: on a phone the sign's lowest rows are its own, so over them the slider answers no
+    // higher than its line (round 10, the test after this one).
+    await page.locator('#fork-x').click()
+    await expect(page.locator('#fork')).toBeHidden()
     all.push(...await missed(page, '#thumb', true))
     const slug = await page.evaluate(async () => {
       const { W } = await import(new URL('./words.js', location.origin).href) as { W: { CARDS: Record<string, { slug: string; links: string[] }> } }
@@ -201,6 +204,69 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720]] as [number, 
     await expect(page.locator('#book-x')).toBeVisible({ timeout: 20_000 })
     all.push(...await missed(page, '#book-x', true))
     expect(all).toEqual([])
+    expect(problems).toEqual([])
+  })
+}
+
+// Round 10: on a phone the slider's 44 pixel target stood up over the lowest rows of whatever stands just above the bar,
+// a card and its button, the junction sign's last plank, a card's tab. On a phone on its side a tap on the lower half
+// of a card's button moved him along the route and pressed nothing. Those rows are theirs now: the slider answers in
+// none of them, its target is whole beside them, and under them its line still answers.
+const barOver = (page: Page, sel: string) => page.locator(sel).evaluate((e) => {
+  const r = e.getBoundingClientRect(), out: string[] = []
+  for (let y = Math.floor(r.bottom) - 1; y > r.bottom - 24 && y > r.top; y--) {
+    const xs = Array.from({ length: Math.floor(r.width / 6) }, (_, i) => r.left + 3 + i * 6).filter((x) => document.elementFromPoint(x, y)?.closest('#bar'))
+    if (xs.length) out.push(`row ${y}: the bar answers from ${Math.round(xs[0]!)} to ${Math.round(xs[xs.length - 1]!)} across`)
+  }
+  return out
+})
+for (const [width, height] of [[844, 390], [568, 320], [390, 844]] as [number, number][]) {
+  test(`on a phone ${width} by ${height} the route's slider leaves a card, the junction sign and a card's tab their lowest rows`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/')
+    await expect(page.locator('#fork')).toBeVisible()
+    await page.waitForTimeout(600)
+    // Each of the three is asked softly, so a run that fails says everything the slider took.
+    expect.soft(await barOver(page, '#fork'), 'the junction sign').toEqual([])
+    const go = page.locator('#card-go'), show = page.locator('#card-links button'), table = page.locator('#card table')
+    await jump(page, 'sideproject-spires/hevy-garmin-sync'); await expect(show).toBeVisible({ timeout: 20_000 }); await atRest(page)
+    expect.soft(await barOver(page, '#card'), 'the card').toEqual([])
+    // The sample's button gives the summit's card back and he stays where he is. A tap the slider took put him elsewhere.
+    const title = await page.locator('#card-title').innerText(), p0 = (await info(page))!.p
+    for (const row of ['middle', 'lowest row']) {
+      await show.click(); await expect(table).toBeVisible()
+      const b = (await go.boundingBox())!
+      await page.mouse.click(b.x + b.width / 2, row === 'middle' ? b.y + b.height / 2 : Math.floor(b.y + b.height) - 1)
+      await expect(table, `the sample, after a tap on the ${row} of its button`).toHaveCount(0)
+      await expect(page.locator('#card-title')).toHaveText(title)
+      expect((await info(page))!.p, `where he is after a tap on the ${row}`).toBeCloseTo(p0, 6)
+    }
+    // The summit's own button sets him off down the glissade from where he stands.
+    const b = (await go.boundingBox())!
+    await page.mouse.click(b.x + b.width / 2, Math.floor(b.y + b.height) - 1)
+    await expect.poll(async () => (await info(page))!.running, 'he is set off').toBe(true)
+    // A card's tab, and beside it the whole of the slider's target, as nothing covers it there.
+    await jump(page, 'reflection-lake/who'); await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 }); await atRest(page)
+    await page.locator('#card-x').click(); await expect(page.locator('#tab')).toBeVisible(); await page.waitForTimeout(300)
+    expect.soft(await barOver(page, '#tab'), 'the tab').toEqual([])
+    expect(await missed(page, '#thumb', true), 'the slider, beside the tab').toEqual([])
+    // A card up again: the slider's line under it, and on a phone on its side its whole target beside it, where a tap
+    // 43 pixels above its foot still takes him there.
+    await page.locator('#tab').click(); await expect(page.locator('#card')).toBeVisible(); await page.waitForTimeout(600)
+    const s = await page.evaluate(() => {
+      const t = document.getElementById('thumb')!.getBoundingClientRect(), r = document.getElementById('card')!.getBoundingClientRect()
+      const at = (x: number, up: number) => document.elementFromPoint(x, t.bottom - up)?.id || 'nothing of the bar'
+      const clear = Array.from({ length: Math.floor(t.width / 6) }, (_, i) => t.left + 3 + i * 6).filter((x) => x < r.left - 1 || x > r.right + 1)
+      return { clear: clear.length, missed: clear.flatMap((x) => [1, 22, 43].filter((up) => at(x, up) !== 'thumb').map((up) => `${at(x, up)} at ${Math.round(x)}, ${up} up`)), under: at(Math.max(t.left + 3, Math.min(t.right - 3, r.left + r.width / 2)), t.height / 2), x: clear[clear.length - 1] ?? 0, y: t.bottom - 43, left: t.left, width: t.width }
+    })
+    expect(s.under, 'the line under the card').toBe('thumb')
+    expect(s.missed, 'the slider beside the card').toEqual([])
+    if (width > height) {
+      expect(s.clear * 6, 'how much of the slider stands clear of the card').toBeGreaterThanOrEqual(44)
+      await page.mouse.click(s.x, s.y)
+      await expect.poll(async () => Math.abs((await info(page))!.p - (s.x - s.left) / s.width), { timeout: 15_000 }).toBeLessThan(0.03)
+    }
     expect(problems).toEqual([])
   })
 }

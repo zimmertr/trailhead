@@ -828,6 +828,17 @@ function fadeCard() {
   const more = !card.hidden && cardMore(); card.classList.toggle('more', more);
   if (more) card.style.setProperty('--foot', POSTS.matches ? $('card-go').parentElement.offsetHeight + 'px' : '0px');
 }
+// On a phone the slider answers a tap up to 44 pixels above the foot of its line (style.css), which is over the lowest
+// rows of a card, the junction sign or a card's tab, standing just above the bar. Those rows are theirs (round 10): the
+// slider's target is cut back to clear whichever is up, across its width and down to its foot, and is whole beside
+// it. Asked every frame, as the card's fade is, and written only when it changes.
+let lidWas = '';
+function lidThumb() {
+  const thumb = $('thumb'), t = thumb.getBoundingClientRect(), up = [fork, card, tab].find(e => !e.hidden), r = t.height < 44 && up ? up.getBoundingClientRect() : null;
+  const h = r ? Math.min(44 - t.height, Math.ceil(r.bottom - t.bottom + 44)) : 0, a = r ? Math.max(0, r.left - t.left) : 0, b = r ? Math.min(t.width, r.right - t.left) : 0;
+  const lid = h > 0 && b > a ? a + ' ' + b + ' ' + h : '', set = (k, v) => { if (lid) thumb.style.setProperty(k, v + 'px'); else thumb.style.removeProperty(k); };
+  if (lid === lidWas) return; lidWas = lid; set('--la', a); set('--lb', b); set('--lh', h);
+}
 let /** @type {{ x: number, y: number, t: number } | null} */ cardTouch = null;
 card.addEventListener('touchstart', e => { const f = e.touches[0]; cardTouch = e.touches.length > 1 || cardMore() || (window.visualViewport && visualViewport.scale > 1.01) ? null : { x: f.clientX, y: f.clientY, t: e.timeStamp }; }, { passive: true });
 card.addEventListener('touchcancel', () => { cardTouch = null; });
@@ -961,6 +972,7 @@ addEventListener('resize', () => { nameBox = null; });
   if (!book.hidden) api.lightBook(!!book.querySelector('.open:focus-visible'));
   { const text = shown && cardShut ? LABELS[shown] || (PROJECTS[shown] ? PROJECTS[shown].name : CARDS[shown].title) : atFork && forkShut ? DEST_NAMES.trailhead : '';
     if (!text || !sheet.hidden || !plain.hidden) hide(tab); else tab.hidden = false; if (text && text !== tabText) { tabText = text; tab.querySelector('span').textContent = text; } }
+  lidThumb();
   // The six summits carry their names at base camp, and the four places carry theirs on the map. The tags
   // are made once and then only moved, so a press that starts on one still lands on it while the view pans.
   // On the walk to camp a tower tapped from afar carries its name for a moment (round 8, L21): the same tag,
