@@ -1,7 +1,7 @@
 // What the site gives before the game runs, and what it costs: the link preview, the page of text written into
 // index.html by the build, and the pixel fonts cut down to the letters the site uses.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, open } from './support.ts'
+import { origin, open, textOf } from './support.ts'
 
 const meta = (html: string, key: string) => new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)">`).exec(html)?.[1]
 
@@ -63,13 +63,13 @@ for (const { path, title, starts, alt, picture } of PLACES) {
 test('the stylesheets are served without their comments', async ({ request }) => {
   // web/build.mjs takes them out, so a comment in web/www/style.css costs the stylesheet's budget nothing (round 10, A1).
   for (const name of ['style.css', 'noscript.css']) {
-    const css = await (await request.get(`${origin}/${name}`)).text()
+    const css = await textOf(request, name)
     expect(css, name).not.toContain('/*')
     expect(css, name).not.toMatch(/\n\s*\n/)
     expect(css, name).toContain('{')
   }
   // What a comment must not take with it: the first rule after the file's opening comment, and a quoted string.
-  const css = await (await request.get(`${origin}/style.css`)).text()
+  const css = await textOf(request, 'style.css')
   expect(css).toMatch(/^@font-face \{ font-family: 'Jersey 10';/)
   expect(css).toContain('canvas#c[style*="pointer"]')
 })
@@ -102,7 +102,7 @@ test('with script the page of text waits until it is asked for, and then says wh
   // UTC, with the build's count a day behind the browser's; now the clock is set on purpose to two seconds before a
   // midnight ten days after the newest release, and moved across it. The clock is held there, not left to run: on a
   // slow runner the page took more than two seconds to open, and a running clock had crossed midnight by the first read.
-  const words = await (await page.request.get(`${origin}/words.js`)).text()
+  const words = await textOf(page.request, 'words.js')
   const newest = [...words.matchAll(/"released": "(\d{4}-\d\d-\d\d)"/g)].map((m) => m[1]).sort().at(-1)
   expect(newest, 'a project with a release').toBeTruthy()
   const midnight = Date.parse(`${newest}T00:00:00Z`) + 11 * 86_400_000
@@ -194,8 +194,8 @@ test("the page preloads the fonts of the first view's text, and no others", asyn
   const { preloaded, used } = await page.evaluate(() => {
     const family = (s: string) => s.split(',')[0]!.replace(/["']/g, '').trim()
     const files = new Map<string, string>()
-    for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) if (rule instanceof CSSFontFaceRule) files.set(/fonts\/[\w-]+\.woff2/.exec(rule.cssText)?.[0] ?? '', family(rule.style.getPropertyValue('font-family')))
-    const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="font"]')].map((l) => files.get(/fonts\/[\w-]+\.woff2/.exec(l.href)?.[0] ?? '') ?? `no face for ${l.getAttribute('href')}`)
+    for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) if (rule instanceof CSSFontFaceRule) files.set(/fonts\/[\w.-]+\.woff2/.exec(rule.cssText)?.[0] ?? '', family(rule.style.getPropertyValue('font-family')))
+    const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="font"]')].map((l) => files.get(/fonts\/[\w.-]+\.woff2/.exec(l.href)?.[0] ?? '') ?? `no face for ${l.getAttribute('href')}`)
     const drawn = [...document.querySelectorAll('#top *, #fork *, #bar *')].filter((n) => n.getClientRects().length > 0 && [...n.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && c.textContent?.trim()))
     return { preloaded: links.sort(), used: [...new Set(drawn.map((n) => family(getComputedStyle(n).fontFamily)))].sort() }
   })

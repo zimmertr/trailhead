@@ -1,7 +1,7 @@
 // The opening and the routes (round 8, K1): he runs in as the page opens, every route draws,
 // the lake's scenes load as he needs them, he carries on up the Spires' trail when sent on, and the off-route page.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, LIVE, jump, open, info, scrub, watch, spotOf, unfonted } from './support.ts'
+import { origin, LIVE, jump, open, info, plainName, scrub, watch, spotOf, unfonted } from './support.ts'
 
 // The words the tests compare against, read from the game's own tables in the page (round 8, K5): each card's
 // title by its id, each summit's name, the route bar's home button on the map and on a climb, the lines a scene
@@ -50,7 +50,7 @@ for (const route of ['lake', 'stack', 'spires', ...SUMMITS.map((id) => `spire:${
 // Spires' routes from the lengths in pixel.js, and those lengths are the scenes' own once they load.
 test('the Trailhead times every route without loading the scenes it does not need yet', async ({ page }) => {
   const loaded: string[] = []
-  page.on('request', (request) => loaded.push(new URL(request.url()).pathname))
+  page.on('request', (request) => loaded.push(plainName(new URL(request.url()).pathname)))
   const problems = await open(page, '/')
   await expect(page.locator('#signs button[data-route="stack"] small br')).toHaveCount(1)
   await watch(page)
@@ -70,7 +70,7 @@ test('the Trailhead times every route without loading the scenes it does not nee
 // and it loads when he starts to run, well before he reaches it.
 test('the lake\'s scenes stand in on the timeline until he sets off, and match once they load', async ({ page }) => {
   const loaded: string[] = []
-  page.on('request', (request) => loaded.push(new URL(request.url()).pathname))
+  page.on('request', (request) => loaded.push(plainName(new URL(request.url()).pathname)))
   const problems = await open(page, '/')
   type Facts = { later: boolean; dur: number; stops: { id: string; at: number }[]; cues: { name: string; at: number }[]; elev: number[] }
   type Teller = { __api: { facts: (n: string) => Facts; jumpTo: (n: string) => Promise<boolean>; setRoute: (r: string) => Promise<void> } }
@@ -101,7 +101,7 @@ test('the lake\'s scenes stand in on the timeline until he sets off, and match o
 const LAKE_CODE = ['/forest.js', '/lakeside.js', '/side.js', '/weather.js']
 test('with no input the lake\'s code is not fetched', async ({ page }) => {
   const scripts: string[] = []
-  page.on('request', (request) => scripts.push(new URL(request.url()).pathname))
+  page.on('request', (request) => scripts.push(plainName(new URL(request.url()).pathname)))
   const problems = await open(page, '/')
   // The fetch would follow within half a second (whenIdle's timeout in core.js).
   await page.waitForTimeout(3000)
@@ -113,7 +113,7 @@ test('the lake\'s code is fetched once the pointer moves, and nothing is left to
   page.on('request', (request) => { const { pathname } = new URL(request.url()); if (pathname.endsWith('.js')) scripts.push(pathname) })
   const problems = await open(page, '/')
   await page.mouse.move(700, 300)
-  const arrived = () => page.evaluate(() => ['forest', 'lakeside', 'side', 'weather'].filter((n) => performance.getEntriesByType('resource').some((r) => r.name.endsWith(`/${n}.js`) && (r as PerformanceResourceTiming).responseEnd > 0)))
+  const arrived = () => page.evaluate(() => ['forest', 'lakeside', 'side', 'weather'].filter((n) => performance.getEntriesByType('resource').some((r) => new RegExp(`/${n}\\.[0-9a-f]{8}\\.js$`).test(r.name) && (r as PerformanceResourceTiming).responseEnd > 0)))
   await expect.poll(arrived, { timeout: 10_000 }).toEqual(['forest', 'lakeside', 'side', 'weather'])
   type Teller = { __api: { facts: (n: string) => { later: boolean } }; __weather?: object }
   const state = () => page.evaluate(() => { const w = window as unknown as Teller; return { forest: w.__api.facts('forest').later, lakeside: w.__api.facts('lakeside').later, run: w.__weather !== undefined } })
@@ -127,7 +127,7 @@ test('the lake\'s code is fetched once the pointer moves, and nothing is left to
 })
 test('a page opened on the peak\'s route does not fetch the lake\'s code', async ({ page }) => {
   const scripts: string[] = []
-  page.on('request', (request) => scripts.push(new URL(request.url()).pathname))
+  page.on('request', (request) => scripts.push(plainName(new URL(request.url()).pathname)))
   const problems = await open(page, '/?route=stack')
   await page.mouse.move(700, 300)
   await watch(page)

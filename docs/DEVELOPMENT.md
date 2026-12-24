@@ -33,7 +33,7 @@ Each target is what one CI job runs ([CICD.md](CICD.md)).
 
 ## The pixel world
 
-The game is in `web/www/` and runs in the browser as it is ([`web/CLAUDE.md`](../web/CLAUDE.md)). Its tools are shell scripts in `tools/pixel/` that run headless Chromium in their own image (built from `tools/pixel/lab/` on first use) and write pictures to `tools/pixel/out/`:
+The game is in `web/www/` and runs in the browser as it is ([`web/CLAUDE.md`](../web/CLAUDE.md)). The image serves the same code with each file named by its content (`core.1a2b3c4d.js`, `web/hashed.mjs`). Its tools are shell scripts in `tools/pixel/` that run headless Chromium in their own image (built from `tools/pixel/lab/` on first use) and write pictures to `tools/pixel/out/`:
 
 | Script | Does |
 |---|---|
@@ -86,7 +86,8 @@ Plain ES modules with no dependencies:
 - The palette holds 254 colours at most. New art reuses the existing ramps; a new ramp needs its Dusk colours.
 - After a change to `land.js`, `core.js` or anything `land.js` imports, run `bake.sh` and commit `ground.png`. On localhost the page warns when the bake is stale, and the browser suite fails on that warning.
 - Every module `land.js` imports, directly or through another, counts toward the bake's signature. A drawing that scenes share and `land.js` does not need lives outside those imports (`calls.js`), or a change to it makes `ground.png` stale.
-- A browser test that imports one of the page's own modules inside `page.evaluate` passes the path in as an argument: the type check cannot resolve a literal `/land.js`.
+- A browser test that imports one of the page's own modules inside `page.evaluate` passes the path in as an argument: the type check cannot resolve a literal `/land.js`. In the image `/land.js` hands on the module the page itself runs, so what a test sets there the page sees.
+- A module names a file as one whole string, `'./name.js'`, never put together from parts: the image's build renames every file by its content and stops on a name it cannot rewrite. A browser test that looks at what was requested compares with `plainName(path)`, and reads a file's text with `textOf(request, 'style.css')`, both from `support.ts`.
 - `make typecheck` and the browser suite both run `npm ci` in the clone, so they are run one after the other, never at once.
 - Lighthouse measures the stylesheet as nginx serves it: gzipped at level 6, plus about 744 B of headers. Comments cost nothing: `web/build.mjs` takes them out of the stylesheets it writes for the image, so a reason can be written where the rule is.
 - New things are placed by rule (forest, height, water, trails), never at written positions, so they move with the land. A placement that throws dice has its own, from `diceOf(name)` in `habitat()`, thrown at the spot itself, so a change to one part of the land cannot move what is placed in another.

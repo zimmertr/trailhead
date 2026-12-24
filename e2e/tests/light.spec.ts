@@ -156,7 +156,8 @@ test('the bake is read with a text chunk longer than an engine takes as argument
     const real = window.fetch.bind(window)
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const res = await real(input, init)
-      if (!(input instanceof Request ? input.url : String(input)).endsWith('/ground.png')) return res
+      if (!/\/ground\.[0-9a-f]{8}\.png$/.test(input instanceof Request ? input.url : String(input))) return res
+      ;(window as unknown as { __padded?: boolean }).__padded = true
       const png = new Uint8Array(await res.arrayBuffer()), at = 33, text = new TextEncoder().encode('pad\0' + 'x'.repeat(200_000)), out = new Uint8Array(png.length + 12 + text.length)
       out.set(png.subarray(0, at)); new DataView(out.buffer).setUint32(at, text.length); out.set(new TextEncoder().encode('tEXt'), at + 4); out.set(text, at + 8); out.set(png.subarray(at), at + 12 + text.length)
       return new Response(out, { status: res.status, headers: res.headers })
@@ -164,6 +165,7 @@ test('the bake is read with a text chunk longer than an engine takes as argument
   })
   const problems = await open(page, '/?arrive=0')
   const i = await info(page)
+  expect(await page.evaluate(() => (window as unknown as { __padded?: boolean }).__padded), 'the page was given the longer file').toBe(true)
   expect(i?.bakeNote).toBe('')
   expect(i?.baked).toBe(true)
   expect(problems).toEqual([])
@@ -174,7 +176,9 @@ test('the bake is read with a text chunk longer than an engine takes as argument
 // (1.63 MB in v0.8.3). The page undoes them as it reads, and the map is drawn from the bake.
 test('the baked ground is under 1.3 MB, and the map is drawn from it', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
-  const size = await page.evaluate(async () => (await (await fetch('ground.png')).arrayBuffer()).byteLength)
+  // The file the page itself fetched, by the name its content gives it (round 10, B4).
+  const size = await page.evaluate(async () => (await (await fetch(performance.getEntriesByType('resource').find((r) => /\/ground\.\w+\.png$/.test(r.name))!.name)).arrayBuffer()).byteLength)
+  expect(size).toBeGreaterThan(1_000_000)
   expect(size).toBeLessThan(1_300_000)
   const i = await info(page)
   expect(i?.bakeNote).toBe('')

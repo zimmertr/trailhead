@@ -6,6 +6,7 @@ Every cap, timeout and size bound, and why. The numbers live in the code named i
 |---|---|---|
 | Requests per client per minute on `/api` | `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS` in [`api/src/limits.ts`](../api/src/limits.ts) | A visitor's page asks for the projects once; the budget leaves room for a reload storm and still stops a scraper. The buckets live in each replica's memory, so across three replicas a client can get up to three times the budget. Probes are exempt |
 | Projects cache age | `PROJECTS_MAX_AGE_S` in the same file | The fetcher writes new numbers about once an hour; a few minutes of caching spares the database and costs nothing |
+| How long a browser keeps a file | the `Cache-Control` lines in [`web/nginx.conf`](../web/nginx.conf) | A year, the longest browsers honour, for a file named by its content, which never changes under that name. Everything else is asked after on every visit, so a release is seen at once |
 | Request body | `MAX_BODY_BYTES` in [`common/src/http.ts`](../common/src/http.ts), `client_max_body_size` in [`web/nginx.conf`](../web/nginx.conf) | No route takes a body yet, so anything larger is refused with a `413` before it's read |
 | Database pool, connect timeout, statement timeout | `POOL_MAX`, `CONNECT_TIMEOUT_MS`, `STATEMENT_TIMEOUT_MS` in [`common/src/db.ts`](../common/src/db.ts) | A handful of short queries per service; a probe or a visitor is better served by a fast `503` than a hung request. Three api pods, an admin, a fetcher and a canary stay well under Postgres's 100 connections |
 | GitHub read timeout | `REQUEST_TIMEOUT_MS` in [`fetcher/src/github.ts`](../fetcher/src/github.ts) | GitHub answers in well under a second; this covers a slow day without letting one stuck read hold the job |
@@ -27,6 +28,8 @@ The stylesheet's budget went from 12,500 to 12,850 B on 2026-12-04, for round 8'
 Since round 10 (item A1, 2026-12-23) the image's build takes the comments out of the stylesheets (`web/build.mjs`), and the file went from 12,779 to 10,077 B by Lighthouse's count. The budget did not move.
 
 Since round 10 (item B5, 2026-12-23) nginx compresses at level 6, and the first view's scripts went from 500,634 to 431,047 B by Chromium's count on the built image. The forest's and the lake's code (item B7, `AHEAD` in `web/www/pixel.js`, about 60,700 B) is fetched after the visitor's first input, so it does not count toward the first view. The budget did not move.
+
+Since round 10 (item B4, 2026-12-23) each file's name carries a hash of its content. At `/` the document went from 3,827 to 3,889 B gzipped and its headers from 747 to 772 B, all the modules together from 639,016 to 640,267 B, and the stylesheet from 7,215 to 7,284 B. The budgets did not move, and they count a first visit: a second one fetches the document alone.
 
 The document's budget went from 3,000 to 5,500 B on 2026-12-07, TJ's call. The web image now writes the page of text into `index.html` when it is built, so a visitor without script, a search engine and a link preview's crawler read the resume, and the document went from 2,333 to 4,924 B by Lighthouse's count. The new number is that plus about 12% for new cards.
 

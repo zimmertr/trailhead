@@ -2,7 +2,7 @@
 // Forward, an address that goes nowhere, and the game in a plain folder, where only a #name reaches it.
 import { fileURLToPath } from 'node:url'
 import { type Page, expect, test } from '@playwright/test'
-import { origin, info, jump, open } from './support.ts'
+import { origin, info, jump, open, plainName } from './support.ts'
 
 const address = (page: Page) => page.evaluate(() => location.pathname + location.hash)
 const title = (page: Page) => page.locator('#card-title')
@@ -32,7 +32,7 @@ test('the code fetched ahead is found from a place two folders down', async ({ p
   await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
   expect(await address(page)).toBe('/proficiency-peak/summit')
   await page.mouse.move(700, 300)
-  await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname)), { timeout: 10_000 }).toEqual(expect.arrayContaining(['/forest.js', '/lakeside.js']))
+  await expect.poll(async () => (await page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname))).map(plainName), { timeout: 10_000 }).toEqual(expect.arrayContaining(['/forest.js', '/lakeside.js']))
   expect(problems).toEqual([])
 })
 

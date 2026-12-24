@@ -1,9 +1,11 @@
-// Writes dist/, what the web image serves: the game in www/ as it is, with the page given the
-// document head a served page needs (the artifact and the tools add their own), the API named
-// for live stars, the link preview, the page of text written out, a document for every address,
-// and the fonts' licences as third-party-licenses.txt. The tools' own pages stay out.
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+// Writes dist/, what the web image serves: the game in www/ with each file named by its content
+// (hashed.mjs), and the page given the document head a served page needs (the artifact and the
+// tools add their own), the API named for live stars, the link preview, the page of text written
+// out, a document for every address, and the fonts' licences as third-party-licenses.txt. The
+// tools' own pages stay out.
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { inPage, nameByContent, signature, signedAgain } from './hashed.mjs'
 
 const here = import.meta.dirname
 const www = join(here, 'www')
@@ -22,20 +24,42 @@ if (!/^https?:\/\/[^/]+$/.test(site)) throw new Error(`SITE_URL must be the site
 
 rmSync(dist, { recursive: true, force: true })
 mkdirSync(dist)
-cpSync(www, dist, { recursive: true, filter: (src) => !TOOLS_ONLY.has(src.slice(www.length + 1)) })
 // The addresses' own pictures, which only a crawler asks for, so they stay out of www/ and the artifact.
 cpSync(join(here, 'previews'), join(dist, 'previews'), { recursive: true })
+const write = (name, body) => { const file = join(dist, name); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, body) }
 
 // The stylesheets are served without their comments, and without the lines the comments leave empty: Lighthouse
 // counts every byte sent against the stylesheet's budget (docs/LIMITS.md), and the reasons belong in the repo, not
 // in a visitor's download. A quoted string is matched first and kept, so a comment's marks inside one are left alone.
-for (const name of ['style.css', 'noscript.css']) {
-  const css = readFileSync(join(www, name), 'utf8').replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\/\*[\s\S]*?\*\//g, (_, quoted) => quoted ?? '').replace(/^\s*\n/gm, '')
+const uncommented = (name, text) => {
+  const css = text.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\/\*[\s\S]*?\*\//g, (_, quoted) => quoted ?? '').replace(/^\s*\n/gm, '')
   if (!css.includes('{')) throw new Error(`www/${name} has no rule left once its comments are out`)
-  writeFileSync(join(dist, name), css)
+  return css
 }
 
-const page = readFileSync(join(www, 'index.html'), 'utf8')
+// Every module, stylesheet, picture and font is named by its content, and nginx has the browser keep it for good. These
+// keep their names: what the site is known by outside itself (the link previews, which an old post still asks for, and
+// the icon, which a search engine wants at one address), and anything of another kind. index.html is written below.
+const KEPT = new Set(['preview.png', 'favicon.svg'])
+const files = new Map(), plain = new Set()
+for (const entry of readdirSync(www, { recursive: true, withFileTypes: true })) if (entry.isFile()) {
+  const path = join(entry.parentPath, entry.name), name = path.slice(www.length + 1)
+  if (TOOLS_ONLY.has(name) || name === 'index.html') continue
+  if (KEPT.has(name) || !/\.(js|css|png|woff2)$/.test(name)) { plain.add(name); write(name, readFileSync(path)) }
+  else files.set(name, name.endsWith('.css') ? uncommented(name, readFileSync(path, 'utf8')) : readFileSync(path))
+}
+const { names, out } = nameByContent(files, { plain, bakes: { 'ground.png': 'land.js' } })
+// The page uses the bake only when it carries the signature of the source the page runs (sourceSig in land.js), and new
+// names are new source. So the bake is signed again, but only if it matched www/ to begin with: one that is out of date
+// goes out as it is, and the page warns of it and the browser suite fails, as before.
+const bake = signedAgain(files.get('ground.png'), signature('land.js', f => String(files.get(f))), signature(names.get('land.js'), f => String(out.get(f))))
+if (bake) out.set(names.get('ground.png'), bake); else console.warn('ground.png is older than the map it was baked from: run tools/pixel/bake.sh')
+for (const [name, body] of out) write(name, body)
+// A module still answers at its plain name, for the browser tests, the sound lab and anyone's link: it hands on the
+// module of the page itself. A second copy of the code there would be a second copy of the game's state in the page.
+for (const [name, hashed] of names) if (name.endsWith('.js')) write(name, `export * from './${hashed}'\n`)
+
+const page = inPage('index.html', readFileSync(join(www, 'index.html'), 'utf8'), f => names.get(f), files, plain)
 const body = page.indexOf('<canvas id="c"')
 if (body < 0) throw new Error('www/index.html has no <canvas id="c"> to start the body at')
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -45,9 +69,6 @@ const html = (tag, attrs = {}, ...kids) => {
   for (const k in attrs) if (k === 'text') text = esc(attrs[k]); else a += ` ${k}="${esc(attrs[k])}"`
   return `<${tag}${a}>${text}${kids.filter(k => k != null).join('')}</${tag}>`
 }
-// The page is served at every address, /reflection-lake/who as well as /, so the files it names hang from the root. In
-// www/ they are named beside the page, as a plain folder needs. A <base> would do the same, but the policy refuses it.
-const rooted = s => s.replace(/\b(href|src)="(?![a-z]+:|[/#])(?:\.\/)?/g, '$1="/')
 const grab = (re, what) => { const m = re.exec(page); if (!m) throw new Error(`www/index.html has no ${what}`); return m[1] }
 // The site's own link preview, and what an address's falls back on (previews.mjs). Its words are the page's: its title,
 // its description, and the canvas's description of the opening view, which is what the picture shows
@@ -85,7 +106,7 @@ const head = (slug, preview) => {
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:image:alt" content="${alt}">`,
     // The artifact's title names the round; the site's names the place and TJ.
-    rooted(page.slice(0, body)).replace(/<title>[^<]*<\/title>/, () => `<title>${esc(pageTitle(slug))}</title>`)
+    page.slice(0, body).replace(/<title>[^<]*<\/title>/, () => `<title>${esc(pageTitle(slug))}</title>`)
   ].join('\n')
 }
 // The page of text, written out from the same words and the same code the browser fills it with. It stays
@@ -94,7 +115,7 @@ const empty = '<main id="plain" tabindex="-1" hidden></main>'
 if (!page.includes(empty)) throw new Error(`www/index.html has no ${empty} to write the page of text into`)
 // A release is given by its date, not by how long ago it was: this page is served until the next build (page.js).
 const text = plainPage(html, { draft: grab(/<p class="draft" id="card-draft">([^<]*)<\/p>/, 'draft mark on its card'), when: day => day }).join('')
-const rest = `</head>\n<body>\n${rooted(page.slice(body)).replace(empty, () => empty.replace('></main>', `>${text}</main>`))}</body>\n</html>\n`
+const rest = `</head>\n<body>\n${page.slice(body).replace(empty, () => empty.replace('></main>', `>${text}</main>`))}</body>\n</html>\n`
 writeFileSync(join(dist, 'index.html'), head('', HOME) + rest)
 // A document for every other address, in pages/: the same page under a head of its own. nginx serves the one an address
 // names, so these files are its list of the addresses there are (nginx.conf, record 0013).

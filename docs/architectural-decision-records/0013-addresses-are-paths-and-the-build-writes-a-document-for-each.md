@@ -17,7 +17,7 @@ Until round 10 a place's address was a `#name` (`/#reflection-lake/who`). A serv
 - The build writes a document for each address into `dist/pages/`, and nginx serves the one an address names: `try_files $uri $uri/ /pages$uri.html =404`. The files are nginx's list of the addresses there are. They are `internal`, so each document answers at one address.
 - Each document has the address's own title, sentence and picture in its head (`web/previews.mjs`), for a link preview and a search engine, over the same page as every other. The game keeps the tab's title in step as he moves.
 - Any other path is a 404 whose body is the game, which reads the address and shows the off-route page. The address stays as it was asked for.
-- The build names the page's own files from the root (`/style.css`). In `web/www/` they stay beside the page. Modules, the bake and `version.json` are found from the module that asks for them.
+- The build names the page's own files from the root, and by their content since item B4 (`/style.1a2b3c4d.css`). In `web/www/` they stay beside the page. Modules, the bake and `version.json` are found from the module that asks for them.
 - The build says that the server knows the paths with `<meta name="trailhead:paths" content="/">`. With it the game writes paths. Without it the game writes `#name`, as before.
 - A `#name` opens its place everywhere, for good, the names of rounds 3 and 4 included. On the site the path then takes its place in the history.
 

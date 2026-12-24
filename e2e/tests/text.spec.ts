@@ -1,7 +1,7 @@
 // The page of text and the project cards (round 8, K1): the page and its old address, the
 // keyboard, the cards' numbers with the API up or down, axe, and the way back from a broken world.
 import { type Page, type Route, expect, test } from '@playwright/test'
-import { origin, LIVE, jump, open, axe, found, watch } from './support.ts'
+import { origin, LIVE, jump, open, axe, found, textOf, watch } from './support.ts'
 
 test('the page shows the picture of the map and every card', async ({ page }) => {
   const problems = await open(page, '/#page')
@@ -59,7 +59,7 @@ test('a project card says how long ago the API read its numbers', async ({ page 
 })
 
 // What the card says of the numbers written into the game: the date in words.js.
-const readOn = async (page: Page) => `Read from GitHub on ${/"NUMBERS_READ": "(\d{4}-\d\d-\d\d)"/.exec(await (await page.request.get(`${origin}/words.js`)).text())?.[1] ?? 'no date'}`
+const readOn = async (page: Page) => `Read from GitHub on ${/"NUMBERS_READ": "(\d{4}-\d\d-\d\d)"/.exec(await textOf(page.request, 'words.js'))?.[1] ?? 'no date'}`
 
 // When the API is down, the card keeps the numbers baked into the game (Bluebird Forecast's release in
 // content/game/sideproject-spires.yaml), says the date they were read, and nothing throws (round 6, K4). The browser's own line about a

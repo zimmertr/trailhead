@@ -1,12 +1,27 @@
 // What every file of the browser suite shares: the address, the page's stand-in for the API, opening a page and
 // listening to what it complains about, and the small helpers the tests use (round 8, K1).
 import AxeBuilder from '@axe-core/playwright'
-import { type Page, expect } from '@playwright/test'
+import { type APIRequestContext, type Page, expect } from '@playwright/test'
 
 // The suite runs against the built web image (`make browser`), on localhost, because only there
 // does the page warn that ground.png is older than the map it was baked from. That warning fails
 // a test like any other.
 export const origin = process.env.BASE_URL ?? 'http://localhost:8080'
+
+// The image's files are named by their content (core.1a2b3c4d.js, web/build.mjs), so a test speaks of one by its name
+// in web/www. A module's plain name answers too, and hands on the module the page itself runs, so importing /core.js
+// in the page reaches the page's own state (round 10, B4).
+const HASH = /\.[0-9a-f]{8}(?=\.\w+$)/
+export const isHashed = (path: string) => HASH.test(path)
+export const plainName = (path: string) => path.replace(HASH, '')
+// The text of a module, found through its plain name, or of a stylesheet, found through the page.
+export async function textOf(request: APIRequestContext, name: string): Promise<string> {
+  const [stem, kind] = name.split('.')
+  const naming = await (await request.get(`${origin}/${kind === 'js' ? name : ''}`)).text()
+  const file = new RegExp(`${stem}\\.[0-9a-f]{8}\\.${kind}`).exec(naming)?.[0]
+  if (!file) throw new Error(`nothing names ${name}`)
+  return (await request.get(`${origin}/${file}`)).text()
+}
 
 // What the API answers for the projects, as the game reads it. The image has no API beside it in
 // the suite, so the page's request is answered here.

@@ -104,7 +104,7 @@ A walk up the glacier to base camp, where the visitor picks a summit. Each climb
 
 ## 5. How it is built
 
-The game is plain browser JavaScript with no build step and no dependencies, in `web/www/` ([`web/CLAUDE.md`](../web/CLAUDE.md)). The map is baked ahead of time into `ground.png` by the render tools in `tools/pixel/`, which also film it, walk every route and measure frame time, all in Docker.
+The game is plain browser JavaScript with no build step and no dependencies, in `web/www/` ([`web/CLAUDE.md`](../web/CLAUDE.md)). The image's build names each file by its content, so a browser keeps it for good. The map is baked ahead of time into `ground.png` by the render tools in `tools/pixel/`, which also film it, walk every route and measure frame time, all in Docker.
 
 The site is four services and a Postgres database, split by trust ([record 0003](architectural-decision-records/0003-four-services-split-by-trust.md); [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 

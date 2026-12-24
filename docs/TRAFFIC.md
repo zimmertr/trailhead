@@ -17,7 +17,7 @@ The chart (zimmertr/trailhead-helm) owns the routes: `web` on every path of the 
 
 ### The site's addresses
 
-`web` answers three kinds of path ([`web/nginx.conf`](../web/nginx.conf), record [0013](architectural-decision-records/0013-addresses-are-paths-and-the-build-writes-a-document-for-each.md)): a file of the game as it is, an address of the site (`/reflection-lake/who`) with the document the build wrote for it, and anything else with a 404 that carries the game, which shows the off-route page. The list of addresses is the documents themselves, written from the slugs in `content/game/`.
+`web` answers three kinds of path ([`web/nginx.conf`](../web/nginx.conf), record [0013](architectural-decision-records/0013-addresses-are-paths-and-the-build-writes-a-document-for-each.md)): a file of the game, an address of the site (`/reflection-lake/who`) with the document the build wrote for it, and anything else with a 404 that carries the game, which shows the off-route page. The list of addresses is the documents themselves, written from the slugs in `content/game/`.
 
 ### Client identity
 
@@ -26,6 +26,8 @@ The API's rate limit counts each client by the `CF-Connecting-IP` header alone (
 ### Headers
 
 Every response carries a content security policy, `nosniff`, `X-Frame-Options: DENY`, a referrer policy and the cross-origin isolation headers, errors and 404s included: `web` from [`web/security-headers.conf`](../web/security-headers.conf), `api` and `admin` from `securityHeaders` in [`common/src/http.ts`](../common/src/http.ts). The web policy lists exactly what the pages load: their own scripts, styles, fonts and images, and requests back to the site. `tests/csp.test.ts` fails on a host in `web/src` the policy hasn't classified. HSTS is set where TLS ends, at Cloudflare.
+
+`web` says how long each answer may be kept in `Cache-Control`. A file named by its content (`/core.1a2b3c4d.js`: the modules, the stylesheets, the baked ground, the pointers and the fonts) is `public, max-age=31536000, immutable`, so a return visit asks for none of them. `/version.json` and `/healthz` are `no-store`. Everything else is `no-cache`, which lets a browser keep it but has it ask first: the documents, the 404s, the link previews, the icon and the plain names of the modules (`/core.js`), which hand on the module the page runs.
 
 ## Outbound
 
