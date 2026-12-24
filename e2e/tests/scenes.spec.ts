@@ -27,6 +27,14 @@ const GLOW: Record<string, Glow> = {
   lakeside: { cols: [['lamp', 0], ['ochre', 3]], rows: 0.5 },
   // The lake below the far shore, where the glow comes back in the reflection a shade darker.
   'lakeside-water': { cols: [['ochre', 3, true]], from: 0.5, rows: 0.8 },
+  // Round 10, F6. On the map with Proficiency Peak in view: the rose its granite alone takes from the glow, and the
+  // peach the crest's lit rock takes. In the larch basin, over the benches: the paler rose along the Peak's rim, the
+  // same rose, and the lit steps of the range behind.
+  'peak-rose': { cols: [['farsnow', 0]], rows: 1 },
+  'crest-peach': { cols: [['snow', 3]], rows: 1 },
+  'larch-rim': { cols: [['farsnow', 1]], rows: 0.6 },
+  'larch-rose': { cols: [['farsnow', 0]], rows: 0.6 },
+  'larch-range': { cols: [['snow', 2], ['snow', 3]], rows: 0.6 },
 }
 // How many pixels of that part of the view are in those colours, as the light is now.
 const glowPixels = (page: Page, scene: string) => page.evaluate(async ({ cols: want, rows, from = 0 }) => {
@@ -220,6 +228,63 @@ const openAt = async (page: Page, route: string, p: number, scene: string) => {
   await atRest(page)
   return problems
 }
+
+// Round 10, F6: Proficiency Peak's granite takes the alpenglow a step pinker than the crest behind it (rose on its
+// sunny planes, where the crest's lit rock is peach) and is the last thing lit. Each is read with the glow at its
+// full strength, again with its climb nine tenths done, and once it has gone. On the map 21 pixels of the view are that
+// rose without the glow, about 2,000 with it and about 1,000 nine tenths of the way; the crest's glow adds some 4,500
+// of the peach and has left none by then.
+type PeakView = { __api: { showPlace: (keys: string[]) => boolean; setSpeed: (k: number) => void } }
+const speedTo = (page: Page, k: number) => page.evaluate((v) => (window as unknown as PeakView).__api.setSpeed(v), k)
+test('Proficiency Peak glows pinker than the crest behind it on the map, and is lit last', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const problems = await open(page, '/?arrive=0')
+  expect(await page.evaluate(() => (window as unknown as PeakView).__api.showPlace(['pika']))).toBe(true)
+  await atRest(page)
+  const read = async () => ({ rose: await glowPixels(page, 'peak-rose'), peach: await glowPixels(page, 'crest-peach') })
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
+  await holdAt(page, 'alpenglow', 1)
+  // The light goes on to Dusk while the clock is held, and on a machine that draws few frames it is behind the glow.
+  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
+  const full = await read()
+  await speedTo(page, 4)
+  await holdAt(page, 'climb', 0.9)
+  const late = await read()
+  await speedTo(page, 4)
+  await expect.poll(() => glowPixels(page, 'peak-rose'), { timeout: 30_000, message: 'the Peak\'s rose once the glow has gone' }).toBeLessThan(100)
+  const after = await read()
+  expect(full.rose, 'the Peak\'s rose with the glow at its full').toBeGreaterThan(800)
+  expect(full.peach - after.peach, 'the crest\'s peach with the glow at its full').toBeGreaterThan(1500)
+  expect(late.peach - after.peach, 'the crest\'s peach with the climb nine tenths done').toBeLessThan(400)
+  expect(late.rose, 'the Peak\'s rose with the climb nine tenths done').toBeGreaterThan(300)
+  expect(problems).toEqual([])
+})
+// In the larch basin, from where the Peak stands large: about 4,500 pixels of the range behind are lit at the full, and
+// none nine tenths of the way, when the Peak still has some 1,450 of the rose and 380 of the paler rose along its rim
+// over what the far snow has of both by Day (about 1,500 and 1,600).
+test('Proficiency Peak is the last summit lit in the larch basin, in the map\'s rose', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await openAt(page, 'stack', 0.12, 'larches')
+  const read = async () => ({ rim: await glowPixels(page, 'larch-rim'), rose: await glowPixels(page, 'larch-rose'), range: await glowPixels(page, 'larch-range') })
+  const day = await read()
+  expect(day.range, 'the range\'s lit steps by Day').toBe(0)
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
+  await holdAt(page, 'alpenglow', 1)
+  // The light goes on to Dusk while the clock is held, and on a machine that draws few frames it is behind the glow.
+  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
+  const full = await read()
+  await speedTo(page, 4)
+  await holdAt(page, 'climb', 0.9)
+  const late = await read()
+  await speedTo(page, 4)
+  await expect.poll(() => glowPixels(page, 'larch-rose'), { timeout: 30_000, message: 'the rose once the glow has gone' }).toBeLessThan(day.rose + 100)
+  expect(full.range, 'the range behind with the glow at its full').toBeGreaterThan(1500)
+  expect(late.range, 'the range behind with the climb nine tenths done').toBeLessThan(100)
+  expect(late.rose - day.rose, 'the Peak\'s rose with the climb nine tenths done').toBeGreaterThan(500)
+  expect(late.rim - day.rim, 'the Peak\'s rim with the climb nine tenths done').toBeGreaterThan(150)
+  expect(problems).toEqual([])
+})
 
 // Round 8, L9: on the forest's last steps Mount Monolith's snow stands over the far shore (its snow's shades, which
 // nothing else in the forest's sky has), and in the thick of the forest it does not.

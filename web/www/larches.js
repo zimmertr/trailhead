@@ -497,8 +497,9 @@ function buildLarches() {
       // from its own top down. The far ranges, all haze, stay as they are.
       const damped = wetness(env.sky);
       wetScaled(scr, damped, peak, pkx, foot, k);
-      // The map's alpenglow on Proficiency Peak and the far range (round 8, L8), before the benches go on.
-      alpenglow(scr, env, foot, 0.38, 6, dir < 0);
+      // The map's alpenglow on Proficiency Peak and the far range (round 8, L8), before the benches go on. The Peak
+      // takes it as it does on the map: a step pinker than the range behind, and last of all (round 10, F6).
+      alpenglow(scr, env, foot, 0.38, 6, dir < 0, true);
       const midX = camX * P_MID + 120;
       drawStrip(scr, mid, midX, base - 30, false, R.rock[2]);
       wetFace(scr, damped, mid, midX, base - 30, base, benchTop, 40);

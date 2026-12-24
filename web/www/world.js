@@ -409,7 +409,17 @@ export function makeWorld() {
   // The alpenglow's colours, after pictures of it (R8-E2): at the tips the rock's lit steps go to orange and its shade
   // to dusky rose; below them, lit rock to peach, half-lit to rose and shade to dusky rose. All are colours with a
   // Dusk of their own (the lamp's orange, the snow's evening steps): a ramp without one goes dark at Dusk.
-  const ALPEN = [[R.lamp[0], R.ochre[3], R.snow[1]], [R.snow[3], R.snow[2], R.snow[1]]].map(to => new Uint8Array(256).map((_, c) => { const r = c && R[RAMP_OF[c]]; if (!r || c === INK) return c; const f = STEP_OF[c] / Math.max(1, r.length - 1); return to[f > 0.5 ? 0 : f > 0.2 ? 1 : 2]; }));
+  const lit3 = to => new Uint8Array(256).map((_, c) => { const r = c && R[RAMP_OF[c]]; if (!r || c === INK) return c; const f = STEP_OF[c] / Math.max(1, r.length - 1); return to[f > 0.5 ? 0 : f > 0.2 ? 1 : 2]; });
+  const ALPEN = [[R.lamp[0], R.ochre[3], R.snow[1]], [R.snow[3], R.snow[2], R.snow[1]]].map(lit3);
+  // Proficiency Peak's granite (round 10, F6) glows a step pinker than the crest behind it: where the crest's lit rock
+  // is peach the Peak's sunny planes are rose, their palest grains a paler rose, and its shaded planes are dusky, so
+  // they still part. Along its edge the light is a paler rose and not the other tips' orange (after a picture of a fin
+  // at sunset, R10-F-light: pink to its rim, the crest behind it keeping the warm edges). fin: the planes' table;
+  // rim: the edge's; last: how much of its lit band is left as the glow climbs, which is most of it until every other
+  // summit's has gone. The larch basin lights its Peak with the same three.
+  ALPEN.fin = lit3([R.farsnow[0], R.snow[1], R.snow[0]]); ALPEN.fin[R.gold[6]] = R.farsnow[1];
+  ALPEN.rim = lit3([R.farsnow[1], R.farsnow[0], R.snow[1]]);
+  ALPEN.last = q => 1 - q ** 6;
   // The skyline's alpenglow on one pixel of the map (see the draw): the colour it paints over c there, or c. A function
   // of the pixel, so Reflection Lake's mirror can ask it of Monolith's snow out of view (round 9, E3).
   const skyGlowAt = (x, y, c, glow, climb, mix) => {
@@ -1197,9 +1207,9 @@ export function makeWorld() {
       // As the evening's alpenglow climbs (round 9, E2) its warm band shrinks up each summit to the cut, lower
       // summits first; under the cut a tower's tip keeps the snow's cool pink it has all Dusk.
       const climb = life.climb(t);
-      if (env.mix > 0.02) for (let n = 0; n < 2; n++) { const top = tipTop[n], warm = glow, H = Math.round(TIP_H[n] * (1 + 2.2 * warm)), k = 6 + n, left = glowLeft(climb, TIP_R[n]);
+      if (env.mix > 0.02) for (let n = 0; n < 2; n++) { const top = tipTop[n], warm = glow, H = Math.round(TIP_H[n] * (1 + 2.2 * warm)), k = 6 + n, fin = n === 0, left = fin ? ALPEN.last(climb) : glowLeft(climb, TIP_R[n]);
         for (let x = Math.max(0, ox); x < Math.min(WW, ox + VW); x++) { const y0 = top[x]; if (y0 < 0) continue; const cut = y0 + H * left;
-          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { if (W.dest[y * WW + x] !== k) continue; const hot = warm > 0 && left > 0 && glowCut(x, y, cut), d = (y - y0) / (hot ? H : TIP_H[n]); if (d < 1 && bayer(x, y) < env.mix * Math.pow(1 - d, 0.8)) { const i = (y - oy) * VW + (x - ox); fb[i] = hot && bayer(x + 2, y + 1) < warm ? ALPEN[d < 0.3 ? 0 : 1][fb[i]] : GLOW[fb[i]]; } } } }
+          for (let y = Math.max(y0, oy); y < Math.min(y0 + H, oy + VH, WH); y++) { if (W.dest[y * WW + x] !== k) continue; const hot = warm > 0 && left > 0 && glowCut(x, y, cut), d = (y - y0) / (hot ? H : TIP_H[n]); if (d < 1 && bayer(x, y) < env.mix * Math.pow(1 - d, 0.8)) { const i = (y - oy) * VW + (x - ox); fb[i] = hot && bayer(x + 2, y + 1) < warm ? (fin ? (d < 0.06 + 0.1 * bayer(x + 1, y + 3) ? ALPEN.rim : ALPEN.fin) : ALPEN[d < 0.3 ? 0 : 1])[fb[i]] : GLOW[fb[i]]; } } } }
       // The same light on Mount Monolith and the ranges: a band below the skyline, a quarter of each mountain's
       // height (never under 84), thinning downward. The Spires and the Peak have had theirs above. It is measured
       // from half way between the summit nearest the column and the column's own top, so on a broad dome it

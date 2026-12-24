@@ -226,9 +226,13 @@ export function wetScaled(scr, w, bm, x, y, k) {
 // is drawn mirrored afterwards).
 // The far ranges (2) are painted in their pale hazy steps, which the map's colours would turn all to orange, a
 // stripe along the whole skyline; they take only the rose, in a band under half as deep and thinner, so the near summits glow the most.
-const SUMMIT = new Uint8Array(256).map((_, c) => ['far', 'farsnow'].includes(RAMP_OF[c]) ? 2 : ['snow', 'ice', 'glac', 'serac', 'granite', 'rock'].includes(RAMP_OF[c]) ? 1 : 0);
+// fin: the scene's bare rock (3) is Proficiency Peak (round 10, F6), which the map lights a step pinker than the crest
+// behind it and last of all (ALPEN.fin, ALPEN.rim and ALPEN.last in world.js). Here too it gets a band of its own, from
+// its own top in each column, whatever stands over it on the skyline: its sunny planes rose where the others' are
+// peach, a paler rose along its rim, and nearly all of its band left until every other summit has gone out.
+const SUMMIT = new Uint8Array(256).map((_, c) => ['far', 'farsnow'].includes(RAMP_OF[c]) ? 2 : ['granite', 'rock'].includes(RAMP_OF[c]) ? 3 : ['snow', 'ice', 'glac', 'serac'].includes(RAMP_OF[c]) ? 1 : 0);
 let TOP = new Int16Array(0);
-export function alpenglow(scr, env, y1, share, w, flip = false) {
+export function alpenglow(scr, env, y1, share, w, flip = false, fin = false) {
   const a = env.glow ? env.glow() : 0, mix = env.mix, tbl = env.alpen, q = env.climb ? env.climb() : 0;
   if (a < 0.02 || mix < 0.02 || !tbl) return;
   const { VW, fb } = scr; if (TOP.length !== VW) TOP = new Int16Array(VW);
@@ -243,13 +247,22 @@ export function alpenglow(scr, env, y1, share, w, flip = false) {
   for (let x = 0; x < VW; x++) {
     const own = TOP[x]; if (own < 0) continue;
     let m = own; for (let i = Math.max(0, x - w); i <= Math.min(VW - 1, x + w); i++) if (TOP[i] >= 0 && TOP[i] < m) m = TOP[i];
-    const f = typeof y1 === 'number' ? y1 : y1[x], y0 = Math.round((own + m) / 2), H = Math.round((f - own) * share * a * (1 + 0.35 * (vnoise(x / 40, 2, 811) - 0.5)));
+    const f = typeof y1 === 'number' ? y1 : y1[x], y0 = Math.round((own + m) / 2), deep = share * a * (1 + 0.35 * (vnoise(x / 40, 2, 811) - 0.5)), H = Math.round((f - own) * deep);
     // The summit nearest the column (m) sets how high it stands, so a tower goes out whole, notches and all.
-    const left = glowLeft(q, hi > lo ? (hi - m) / (hi - lo) : 1), cut = y0 + H * left;
-    if (H < 1 || left <= 0) continue;
-    if (!seen && !covered(flip ? VW - 1 - x : x, own + 4)) { seen = true; saw('alpenglow'); }
-    for (let y = own, i = own * VW + x; y < Math.min(y0 + H, f); y++, i += VW) {
-      const k = SUMMIT[fb[i]]; if (!k || !glowCut(x, y, cut)) continue;
+    const left = glowLeft(q, hi > lo ? (hi - m) / (hi - lo) : 1), cut = y0 + H * left, lit = H >= 1 && left > 0;
+    if (!lit && !fin) continue;
+    if (lit && !seen && !covered(flip ? VW - 1 - x : x, own + 4)) { seen = true; saw('alpenglow'); }
+    // pk: the row the Peak begins at in this column, Hp: how deep its band is, cutP: where the shadow has come up to.
+    let pk = -1, Hp = 0, cutP = 0;
+    for (let y = own, i = own * VW + x, end = fin ? f : Math.min(y0 + H, f); y < end; y++, i += VW) {
+      const k = SUMMIT[fb[i]]; if (!k) continue;
+      if (fin && k === 3) {
+        if (pk < 0) { pk = y; Hp = Math.round((f - pk) * deep); cutP = pk + Hp * tbl.last(q); }
+        if (y >= pk + Hp) break;
+        const d = (y - pk) / Hp; if (glowCut(x, y, cutP) && bayer(x, y) < mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < a) fb[i] = (d < 0.06 + 0.1 * bayer(x + 1, y + 3) ? tbl.rim : tbl.fin)[fb[i]];
+        continue;
+      }
+      if (!lit || y >= y0 + H || !glowCut(x, y, cut)) continue;
       const d = (y - y0) / H * (k === 2 ? 2.2 : 1); if (d < 1 && bayer(x, y) < mix * Math.pow(1 - d, 0.8) * (k === 2 ? 0.7 : 1) && bayer(x + 2, y + 1) < a) fb[i] = tbl[k === 2 || bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][fb[i]];
     }
   }
