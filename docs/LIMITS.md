@@ -24,7 +24,7 @@ It scores 1.0 in accessibility, best practices and SEO. Performance (0.64) is no
 
 The stylesheet's budget went from 12,500 to 12,850 B on 2026-12-04, for round 8's L23 to L26 (a card's button that stays in view on a phone, the posts on the route bar, the sun that sets on the clock's button, photo mode). TJ allowed up to 13,000 B that day if freeing bytes was not enough. The rules nothing used were taken out and the repeated ones written once first, which gave back about 160 B; the four items still needed about 500 B, and the file went from 12,474 to 12,817 B by Lighthouse's count. The new number is that, rounded up to the next 50.
 
-Since round 10 (item A1, 2026-12-23) the image's build takes the comments out of the stylesheets (`web/build.mjs`), and the file as served went from 12,779 to 10,064 B. The budget did not move.
+Since round 10 (item A1, 2026-12-23) the image's build takes the comments out of the stylesheets (`web/build.mjs`), and the file went from 12,779 to 10,077 B by Lighthouse's count. The budget did not move.
 
 The document's budget went from 3,000 to 5,500 B on 2026-12-07, TJ's call. The web image now writes the page of text into `index.html` when it is built, so a visitor without script, a search engine and a link preview's crawler read the resume, and the document went from 2,333 to 4,924 B by Lighthouse's count. The new number is that plus about 12% for new cards.
 

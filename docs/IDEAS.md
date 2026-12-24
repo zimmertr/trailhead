@@ -485,7 +485,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 ## Tools, Tests and CI
 
 - **Tests That Look** (pixel MVP). One screenshot per scene compared with a stored one in CI would catch the kind of slow decline the 3D prototype suffered.
-- **A Film That Repeats Exactly** (round 5, S1a). `frames.sh` would pause the page's clock, hold it still while the page loads, and seed the last few real-time choices, so two runs of the same code give the same pixels and "this change moved nothing" becomes a check a script can make.
 - **Types Without a Port** (round 5, S1a). `// @ts-check` and a few JSDoc types on the modules the page talks to (`api` in `pixel.js`, `window.__info`) would have caught the plain page reading an undefined `MAP` at edit time.
 - **The Water Audit as a Check** (round 5, D4). `check.sh` could walk every stream's line and fail when a point of it is not water in the picture, so a change to the land can never again leave a stream cut in two without anyone looking.
 - **Baked Against Fresh as a Check** (round 5, D4). `bake.sh` could compare what the page reads from `ground.png` with what the land works out fresh (the fall, the trails, every sign's place) and refuse to write a bake that disagrees. The doubled waterfall was this kind of fault.
@@ -540,3 +539,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Only the Letters Used** (round 5, J3). Subset Jersey 10, Tiny5 and Silkscreen to the characters the site's own words use, which could halve the 40 KB the first screen waits for.
 
 ## Newest
+
+- **Moved Nothing, as a Check** (round 10, A2). A film with `seed=` now repeats exactly. `check.sh` could film a fixed set of views from the last release and from this build and compare the files, so a change that should move nothing proves it without anyone looking at a sheet.
+- **The Other Tools on the Stopped Clock** (round 10, A2). `sweep.sh`, `walk.sh` and the soak still let the page's clock run while the page loads, as `frames.sh` did. Loading them the way `frames.sh` now does, from one shared helper, would make a sweep of two builds differ only where the builds do.
+- **The Sound Lab With a Seed** (round 10, A2). The effects that use `Math.random` (the drizzle's drops, the stream's gurgle, the birds on the ambience) differ a little from run to run, which the sound lab's numbers have to allow for. Taking them from `dice()` would let it compare a run with the last one exactly.

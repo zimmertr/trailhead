@@ -9,6 +9,7 @@ import { makeCollide } from './collide.js';
 import { callMarks, CALL as CALL_LEN } from './calls.js';
 import { inClear, hearAt } from './events.js';
 import { NAMES } from './content.js';
+import { dice } from './dice.js';
 
 // A black bear on all fours, facing right. pose: 'look', 'sniff' with its nose in the grass. Its shoulders
 // rise in a hump above its back, its ears are round and its muzzle tan, and its fur shines along the top
@@ -150,7 +151,7 @@ export function makeCritters(W, opts = {}) {
   // of its homes, the one it has had since it was added, for screenshots and the checks; homes=<n> draws the
   // same homes every time. spots, below, is the map's own list with this visit's homes in it.
   const HOMES = W.spots.homes || {}, homesAsked = typeof location !== 'undefined' && /[?&]homes=(\d+)/.exec(location.search), homesSeed = opts.homes != null ? opts.homes : homesAsked ? +homesAsked[1] : null;
-  const draw = homesSeed === 0 ? null : homesSeed ? rng(9000 + homesSeed) : Math.random;
+  const draw = homesSeed === 0 ? null : homesSeed ? rng(9000 + homesSeed) : dice(9000);
   // n of a list in an order the dice choose (all of it in its own order when nothing is drawn).
   const some = (list, n) => { const a = [...list]; if (draw) for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(draw() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
   const spots = (() => { const S = W.spots, has = k => HOMES[k] && HOMES[k].length; if (!draw) return S;
@@ -398,7 +399,7 @@ export function makeCritters(W, opts = {}) {
   // keeps to the open patch (the room land.js measured) and off the trail beside it. The other is at the
   // forest's edge on roughly one visit in three (T44). For screenshots, bear=1 or bear=0 in the address settles that one.
   const bearAt = (x, y) => family(x, y, { faces: 1, r: 90, v: 7, ok: meadow, roam: 0.4 }, true), addBear = () => bearAt(spots.bear[0], spots.bear[1]);
-  if (opts.bear != null ? opts.bear : asked ? asked[1] === '1' : Math.random() < 0.35) addBear();
+  if (opts.bear != null ? opts.bear : asked ? asked[1] === '1' : dice(9200)() < 0.35) addBear();
   if (spots.bearHome) family(spots.bearHome[0], spots.bearHome[1], { faces: 1, r: spots.bearHome[2] + 2, v: 5, ok: (x, y) => meadow(x, y) && !W.nearTrail(x, y, 9), roam: 0.3 }, false);
 
   // ---- five things to do (round 8, D2, TJ's notes 22 and 11) ----------------------------------
@@ -1506,7 +1507,7 @@ export function makeCritters(W, opts = {}) {
   // home; homes=0 puts them on every home.
   const flock = h => { if (h.birds.length) return; const n = h.pool ? 2 : Math.min(h.spots.length - 2, 5 + Math.floor(hash(h.x, h.y, 6401) * 3));
     for (let k = 0; k < n; k++) { const [x, y] = h.spots[Math.floor(k * h.spots.length / n)]; h.birds.push({ k, kind: h.pool ? 'oyster' : 'sand', col: 'wader', f: WADERS[h.pool ? 'oyster' : 'sand'], x, y, tx: x, ty: y, st: 'peck', until: 0, dir: 1, late: 0.8 * hash(k, h.x, 6402) }); } };
-  { const dice = draw === Math.random ? Math.random : draw ? rng(9100 + homesSeed) : null, on = SHORE.filter(() => !dice || dice() < 0.6); for (const h of on.length ? on : SHORE.slice(0, 1)) flock(h); }
+  { const roll = homesSeed == null ? dice(9100) : homesSeed ? rng(9100 + homesSeed) : null, on = SHORE.filter(() => !roll || roll() < 0.6); for (const h of on.length ? on : SHORE.slice(0, 1)) flock(h); }
   const tideS = t => ((t + tideAhead) % TIDE + TIDE) % TIDE;
   // A free spot near it to run to: open sand no other bird of its home stands on or is going to.
   const nextSpot = (h, b) => { const reach = b.kind === 'sand' ? 14 : 12, gap = b.kind === 'sand' ? 5 : 11, free = h.spots.filter(([x, y]) => Math.hypot(x - b.x, y - b.y) < reach && Math.hypot(x - b.x, y - b.y) > 1.5 && h.birds.every(o => o === b || (Math.hypot(o.tx - x, o.ty - y) > gap && Math.hypot(o.x - x, o.y - y) > gap)));

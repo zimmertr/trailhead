@@ -8,6 +8,7 @@ import { OX, OY, BAKE } from './land.js';
 import { DEBUG } from './core.js';
 import { TRICKS } from './cats.js';
 import { plainPage } from './page.js';
+import { dice } from './dice.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]); else if (k === 'style') n.style.cssText = attrs[k]; else n.setAttribute(k, attrs[k]); } n.append(...kids.filter(k => k != null)); return n; };
@@ -406,10 +407,10 @@ function openDebug(on) {
     // Life at every place (round 8, E2): one button for each place, its events in the list.
     spires: ['rockfall', 'calve', 'pair'], peak: ['talus', 'band'], lake: ['calm', 'ducks', 'rainbow'], rainforest: ['treefall', 'hoot'] };
   const one = id => timed(el('button', { class: 'plank', onclick: () => fire(id) }, el('span', { text: D.events[id] })), id);
-  const split = (fam, ids) => {
+  const roll = dice(9400), split = (fam, ids) => {
     const list = el('div', { class: 'split-list', role: 'menu', hidden: '' }, ...ids.map(id => timed(el('button', { class: 'plank', role: 'menuitem', onclick: () => fire(id) }, el('span', { text: D.events[id] })), id)));
     const more = el('button', { class: 'plank more', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': D.families[fam] + ': ' + D.pick, onclick: () => { list.hidden = !list.hidden; more.setAttribute('aria-expanded', String(!list.hidden)); } }, el('i', { class: 'arrow down' }));
-    const main = el('button', { class: 'plank', onclick: () => { const open = ids.filter(id => api.can(id)); fire(fam === 'avalanche' ? 'avalanche' : (open.length ? open : ids)[Math.floor(Math.random() * (open.length || ids.length))]); } }, el('span', { text: D.families[fam] }));
+    const main = el('button', { class: 'plank', onclick: () => { const open = ids.filter(id => api.can(id)); fire(fam === 'avalanche' ? 'avalanche' : (open.length ? open : ids)[Math.floor(roll() * (open.length || ids.length))]); } }, el('span', { text: D.families[fam] }));
     return el('div', { class: 'split' }, el('div', { class: 'split-row' }, main, more), list);
   };
   const starts = ids => { const out = [], done = new Set();

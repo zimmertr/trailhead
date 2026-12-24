@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const [out = 'frames.png', query = '', w = '1440', h = '900', steps = 'film=8x100', dpr = '1', clip = '', cols = '6', cellW = '240'] = process.argv.slice(2);
+// Where the page's clock is stopped, and how far one step takes it, both in ms.
+const START = 1000, STEP = 100;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -31,13 +33,27 @@ page.on('pageerror', e => errors.push('pageerror: ' + e.message + '\n' + (e.stac
 // SLOWFONT=<ms> holds every font file back that long, as a slow connection would (B9, J3).
 if (process.env.SLOWFONT) await page.route('**/*.woff2', async r => { await new Promise(t => setTimeout(t, +process.env.SLOWFONT)); await r.continue(); });
 const cdp = process.env.SLOWFONT ? await page.context().newCDPSession(page) : null;
-// The page's clock only moves when this script says so, so every run films the same frames.
+// The page's clock only moves when this script says so, so every run films the same frames (round 10, A2). It is
+// stopped before the page opens and stays stopped while the page loads: how long a load takes differs from run to
+// run, and a clock that ran through it would start every film somewhere else. The page gets ready without it.
+// With seed=<n> in the query the visit's own dice are fixed too (dice.js), and two runs give the same pixels.
 await page.clock.install({ time: 0 });
+await page.clock.pauseAt(START);
+// What the page has asked the server for and not been given yet: a scene's code fetched late, a font. The clock
+// waits for those as well, or the frame a scene first shows in would depend on how fast the file came.
+let asking = 0;
+page.on('request', () => { asking++; });
+for (const done of ['requestfinished', 'requestfailed']) page.on(done, () => { asking--; });
+const settled = async () => { for (let i = 0; i < 400 && asking > 0; i++) await new Promise(r => setTimeout(r, 10)); await page.evaluate(() => 0); };
+// The clock goes on a tenth of a second at a time, so a file asked for part of the way through a long wait is in
+// before the next tenth, on every run.
+const run = async ms => { for (let left = ms; left > 0; left -= STEP) { await settled(); await page.clock.runFor(Math.min(STEP, left)); } };
 await page.goto('http://localhost:8080/' + (query ? '?' + query : ''), { waitUntil: process.env.SLOWFONT ? 'commit' : 'load' });
 let ready = false;
-for (let i = 0; i < 600 && !ready; i++) { await page.clock.runFor(50); ready = await page.evaluate(() => window.__ready === true); if (!ready) await new Promise(r => setTimeout(r, 50)); }
-if (!ready) errors.push('never became ready');
-await page.clock.runFor(700);
+for (let i = 0; i < 300 && !ready; i++) { ready = await page.evaluate(() => window.__ready === true); if (!ready) await new Promise(r => setTimeout(r, 50)); }
+// A page that needs its clock to get ready is given it, 50 ms at a time, and the film says that it may not repeat.
+if (!ready) { for (let i = 0; i < 600 && !ready; i++) { await page.clock.runFor(50); ready = await page.evaluate(() => window.__ready === true); if (!ready) await new Promise(r => setTimeout(r, 50)); } errors.push(ready ? 'the page needed its clock to load, so this film may not repeat' : 'never became ready'); }
+await run(700);
 
 const shots = [];
 let clock = 0;
@@ -50,6 +66,9 @@ async function frame(label) {
     else [x, y, cw, ch] = clip.split(',').map(Number);
     opt = { clip: { x: x * S, y: y * S, width: cw * S, height: ch * S } };
   }
+  // A sign or a card drops into place by a CSS animation, which runs on the browser's own clock, not the page's: a
+  // frame taken part of the way through one would differ from run to run. So a frame shows each where it ends up.
+  opt.animations = 'disabled';
   // Playwright's screenshot waits for the fonts, so with fonts held back the frame comes from Chrome itself.
   const png = cdp ? (await cdp.send('Page.captureScreenshot', { format: 'png', ...(opt.clip ? { clip: { ...opt.clip, scale: 1 } } : {}) })).data : (await page.screenshot(opt)).toString('base64');
   shots.push({ label, png, p: i.p, S: i.S, o: i.o });
@@ -57,15 +76,15 @@ async function frame(label) {
 let views = false;
 for (const st of steps.split(';').filter(Boolean)) {
   const k = st.slice(0, st.indexOf('=')), v = st.slice(st.indexOf('=') + 1);
-  if (k === 'wait') { await page.clock.runFor(+v); clock += +v; }
+  if (k === 'wait') { await run(+v); clock += +v; }
   else if (k === 'key') await page.keyboard.press(v);
   else if (k === 'click') await page.click(v);
   else if (k === 'wheel') { const [x, y, dy] = v.split(',').map(Number); await page.mouse.move(x, y); await page.mouse.wheel(0, dy); }
   else if (k === 'views') views = true;
   else if (k === 'tap') { const [x, y] = v.split(',').map(Number); await page.mouse.click(x, y); }
   else if (k === 'tapme') { const [dx, dy] = v.split(',').map(Number), i = await page.evaluate(() => window.__info), S = i.S / +dpr; await page.mouse.click((i.fx + dx) * S, (i.fy + dy) * S); }
-  else if (k === 'scrub') { const r = await page.evaluate(() => { const b = document.getElementById('line').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }); await page.mouse.click(r[0] + r[2] * +v, r[1] + r[3] / 2); await page.clock.runFor(400); }
-  else if (k === 'film') { const [n, ms] = v.split('x').map(Number); for (let f = 0; f < n; f++) { await page.clock.runFor(ms); clock += ms; await frame((clock / 1000).toFixed(2) + ' s'); } }
+  else if (k === 'scrub') { const r = await page.evaluate(() => { const b = document.getElementById('line').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }); await page.mouse.click(r[0] + r[2] * +v, r[1] + r[3] / 2); await run(400); }
+  else if (k === 'film') { const [n, ms] = v.split('x').map(Number); for (let f = 0; f < n; f++) { await run(ms); clock += ms; await frame((clock / 1000).toFixed(2) + ' s'); } }
   else if (k === 'eval') await page.evaluate(v);
   else if (k === 'time') { const t0 = Date.now(); for (let f = 0; f < +v; f++) await page.clock.runFor(16); console.log('time: ' + ((Date.now() - t0) / +v).toFixed(1) + ' ms a frame over ' + v + ' frames'); }
 }

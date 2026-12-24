@@ -1,6 +1,7 @@
 #!/bin/sh
 # usage: frames.sh <out.png> '<query>' <width> <height> '<steps>' [dpr] [clip] [columns] [cell width]
 # Films the game frame by frame in headless Chromium inside Docker and saves one sheet of frames to out/.
+# With seed=<n> in the query two runs of the same code write the same file, byte for byte (docs/DEVELOPMENT.md).
 # See frames.mjs for the steps. Example: a second of the first pitch of The Stack, ten frames, cropped round him:
 #   ./frames.sh pitch1.png 'route=stack' 1440 900 'scrub=0.15;key=Space;film=10x100' 1 me:120x100
 D="$(cd "$(dirname "$0")" && pwd)"; G="$(cd "$D/../../web/www" && pwd)"

@@ -9,6 +9,7 @@ import { ell, speck } from './fauna.js';
 import { makeRunner, sideFig, SIDE_STRIDE, cycle } from './tj.js';
 import { makeKayti } from './people.js';
 import { NAMES } from './content.js';
+import { dice } from './dice.js';
 import { veil, flurry, spindrift, shadow, alpenglow } from './weather.js';
 
 // The six projects, west to east along the wall (where each summit stands is in paintSpires).
@@ -363,8 +364,8 @@ export function makeCamp() {
   // again from the foot). They keep their tower and climb on by the scene's clock while he is away. climbers.k:
   // which tower; at: when they were first drawn. sendClimbers: a party sets out now.
   const pair = [climber(R.white[1], R.red[1]), climber(R.yellow[1], R.jay[2])];
-  const sendClimbers = () => ({ k: Math.floor(Math.random() * SPIRES.length), at: null });
-  let climbers = Math.random() < 0.4 ? sendClimbers() : null;
+  const roll = dice(9300), sendClimbers = () => ({ k: Math.floor(roll() * SPIRES.length), at: null });
+  let climbers = roll() < 0.4 ? sendClimbers() : null;
   const tentLit = litTent();
   const goats = { stand: farGoat('stand'), look: farGoat('look'), graze: farGoat('graze'), kid: farGoat('stand', true) }, bird = [speck(0), speck(1)];
   const clouds = [0, 1, 2, 3].map(i => ({ bm: makeCloud(630 + i), x: i * 170, y: 0.1 + (i % 3) * 0.22 + i * 0.04, v: 3 + i * 1.6 }));

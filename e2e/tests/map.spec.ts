@@ -381,6 +381,24 @@ test('every map animal has five things to do and keeps the engine rules through 
   }
 })
 
+// Round 10, A2: seed=<n> in the address fixes the dice a visit throws once (which homes the animals take, whether the
+// bears are out at the forest's edge, which shores have their birds), so that frames.sh can film the same visit twice
+// and compare the pixels. An animal away at its place for the hour is counted at the home it left.
+test('a seed in the address gives the same visit twice, and other seeds other visits', async ({ page }) => {
+  type Crit = { __crit: { items: { critter: string; hx: number; hy: number; away?: { home: number[] } | null }[] } }
+  const visit = async (seed: number) => {
+    const problems = await open(page, `/?seed=${seed}&arrive=0`)
+    const homes = await page.evaluate(() => (window as unknown as Crit).__crit.items.map((a) => { const [x, y] = a.away ? a.away.home : [a.hx, a.hy]; return `${a.critter} ${Math.round(x)},${Math.round(y)}` }))
+    expect(problems).toEqual([])
+    return homes
+  }
+  const first = await visit(7)
+  expect(first.length).toBeGreaterThan(10)
+  expect(await visit(7)).toEqual(first)
+  const others = [await visit(8), await visit(9), await visit(10)]
+  expect(others.filter((o) => o.join() !== first.join()).length).toBeGreaterThan(0)
+})
+
 // Round 8, K5: web/ENGINE.md's order: a click steps a walker to the next of its five things, and after the last
 // comes the first again. An elk cow, whose five can be done anywhere in her meadow, is clicked six times with the
 // game's clock stopped (speed=0), so nothing she takes up by herself comes between, and what she is doing after
