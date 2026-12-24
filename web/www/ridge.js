@@ -1546,7 +1546,7 @@ function buildRidge() {
       // While the squall is over the volcano on the map, its snow reaches the ridge (round 8, E1): the far
       // range greys behind it here, and the flakes blow across everything at the end. Not once they are down
       // in the cloud, which has its own snow.
-      const snowK = env.sky && tau - SCRIPT.descT < DESC.under ? env.sky.snow : 0;
+      const open = env.sky && tau - SCRIPT.descT < DESC.under, snowK = open ? env.sky.snow : 0; env.squallWind = open ? env.sky.wind : 0;
       veil(scr, 0.6 * snowK, 0, VH, true);
       const seaC = smooth(220, 430, camH), seaTop = base + camH * 0.12 - 25 + 40 - 31 * seaC, seaX = Math.round(300 + cx * 0.4);
       // The one cloud sea (round 5, T74): from when the haul starts its near part rises up the tower from

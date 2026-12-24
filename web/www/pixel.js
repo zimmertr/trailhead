@@ -524,6 +524,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     env.t = t; env.wt = calm.matches ? Math.floor(t * 4) / 4 : t; env.tq = Math.floor(t * 10) / 10; env.dt = sdt; env.mix = mix; env.hour = hourNow(); if (drawn.s !== 'world') world.tick(t); env.sky = DEBUG.clouds ? world.sky(t) : null; if (env.sky && window.__sky) Object.assign(env.sky, window.__sky);
     // What the weather helpers drew counts from nothing in every frame (weather.js sets it up, for the browser suite).
     { const wx = window.__weather; if (wx) wx.rain = wx.fog = wx.snow = wx.banner = wx.shade = 0; }
+    // The squall's wind, as loud as the scene on screen says it blows there (camp and the climbs do, round 10, G5).
+    env.squallWind = 0;
     env.walkMark = route === 'walk' && p < 1 ? walkMark : null;
     env.running = running; env.moving = running || scrubbing > 0; env.shown = shown ? shown.id : null;
     if (arrive) {
@@ -709,6 +711,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // How hard it is raining in the sky the scenes are shown, 0 to 1 (round 8, H15: the lakeside's rain is heard).
     rainNow: () => env.sky ? env.sky.rain || 0 : 0,
     showerNow: () => world.shower(),
+    windNow: () => env.squallWind || 0,
     async jumpTo(name) {
       const r = Object.keys(ROUTES).find(k => !/back|home/.test(k) && ROUTES[k]().some(([n]) => n === name)); if (!r) return false;
       await api.setRoute(r); const l = legs.find(g => g.s === name); if (l) await api.scrub(l.t0 + 0.03 * (l.t1 - l.t0)); return true;

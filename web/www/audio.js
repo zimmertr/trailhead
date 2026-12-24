@@ -389,10 +389,12 @@ export function makeAudio() {
 
   // The weather's beds, each as [filter, frequency, q, how loud] of the noise. Rain on the lake (round 8, H15): a soft hiss
   // with a lower patter under it. The shower in the west, over the rainforest (round 10, G4): rain on leaves, so a duller,
-  // rounder hiss than on open water, over a murmur.
+  // rounder hiss than on open water, over a murmur. The squall's wind at camp and on a climb (round 10, G5): a howl above
+  // the place's own low wind, with the air tearing over it.
   const SKY = {
     rain: [['highpass', 4500, 0.5, 0.05], ['bandpass', 1400, 0.8, 0.035]],
-    shower: [['bandpass', 2900, 0.6, 0.075], ['bandpass', 750, 0.5, 0.045]]
+    shower: [['bandpass', 2900, 0.6, 0.075], ['bandpass', 750, 0.5, 0.045]],
+    squall: [['bandpass', 640, 2.2, 0.3], ['bandpass', 1900, 0.7, 0.06]]
   };
   const sky = Object.fromEntries(Object.keys(SKY).map(n => [n, { g: null, k: 0 }]));
 

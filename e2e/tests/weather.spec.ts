@@ -184,6 +184,46 @@ test('the map sounds of the shower while it is in view, less the farther off it 
   expect(problems).toEqual([])
 })
 
+// Round 10, G5: at camp, on the ridge and on a climb the wind has risen before the squall's first flake is drawn, by some
+// three seconds of the scene's clock (asked here for two, for a machine that shows few frames). The walk to camp, which is
+// neither, does not sound of it.
+test('the wind rises at camp and on a climb before the squall\'s first flakes', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Windy = { __beds: () => Record<string, number>; __weather: { snow: number }; __api: { trigger: (n: string) => boolean; jumpTo: (n: string) => Promise<boolean>; scene: () => string; now: () => number; setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> } }
+  const problems = await open(page, '/?arrive=0')
+  for (const scene of ['camp', 'wall', 'climb', 'approach']) {
+    if (scene === 'climb') await page.evaluate(async () => { const a = (window as unknown as Windy).__api; await a.setRoute('spire:tks'); await a.scrub(0.1) })
+    else expect(await page.evaluate((n) => (window as unknown as Windy).__api.jumpTo(n), scene), scene).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Windy).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    // A clear sky first, so that nothing is left of the scene before's squall.
+    await expect.poll(() => page.evaluate(() => (window as unknown as Windy).__api.trigger('clear')), { timeout: 5_000 }).toBe(true)
+    await expect.poll(() => page.evaluate(() => { const w = window as unknown as Windy; return w.__beds().squall === 0 && w.__weather.snow === 0 }), { timeout: 5_000 }).toBe(true)
+    const [wind, snow, level] = await page.evaluate(async () => {
+      const w = window as unknown as Windy, first = { wind: -1, snow: -1, level: -1 }
+      w.__api.trigger('squall')
+      const from = w.__api.now()
+      while (first.snow < 0 && w.__api.now() - from < 12) {
+        await new Promise((r) => requestAnimationFrame(r))
+        const t = w.__api.now() - from, k = w.__beds().squall ?? 0
+        if (first.wind < 0 && k > 0) first.wind = t
+        if (w.__weather.snow > 0) { first.snow = t; first.level = k }
+      }
+      return [first.wind, first.snow, first.level] as const
+    })
+    expect(snow, `flakes in ${scene}`).toBeGreaterThan(2)
+    if (scene === 'approach') { expect(wind, 'no wind on the walk to camp').toBe(-1); continue }
+    expect(wind, `wind in ${scene}`).toBeGreaterThanOrEqual(0)
+    expect(snow - wind, `seconds from the wind to the first flakes in ${scene}`).toBeGreaterThan(2)
+    expect(level, `how far it has risen by then in ${scene}`).toBeGreaterThan(0.6)
+  }
+  // It dies with the squall.
+  expect(await page.evaluate(() => (window as unknown as Windy).__api.jumpTo('camp'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Windy).__beds().squall), { timeout: 15_000 }).toBeGreaterThan(0)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Windy).__api.trigger('clear')), { timeout: 5_000 }).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Windy).__beds().squall), { timeout: 5_000 }).toBe(0)
+  expect(problems).toEqual([])
+})
+
 // Round 8, K5: each side scene draws the weather it is given (ENGINE.md, Weather: every side scene reads the sky
 // from env.sky and shows it, the forest its own rain and fog). window.__weather counts what the helpers in
 // weather.js (and the forest's own) drew in the last frame. Each scene is given a clear sky and then one kind of

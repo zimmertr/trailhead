@@ -1046,9 +1046,12 @@ export function makeWorld() {
     // for the other scenes (round 8, E1) what else the map's sky is doing: snow, while the squall is over the
     // volcano; banner, the spindrift as it clears; the map's gusts and the shadows of its fair-weather
     // clouds over a place ('lake', 'peak' or 'spires'). gust answers as gustOver does; shade answers how far
-    // a shadow has crossed the place, from 1 (coming in from the west) to -1 (gone east), or null.
+    // a shadow has crossed the place, from 1 (coming in from the west) to -1 (gone east), or null. wind is the squall's
+    // own (round 10, G5): it rises from the squall's first moment, some three seconds before snow has any flakes, and
+    // dies as the cloud moves off.
     sky: t => { const w = weather(t), q = AVA.squall >= 0 ? t - AVA.squall : -1;
       w.snow = q < 0 ? 0 : smooth(SQ.build - 3, SQ.build + 2, q) * smooth(SQ.clear + 2, SQ.clear - 3, q);
+      w.wind = q < 0 ? 0 : smooth(0, SQ.build - 2, q) * smooth(SQ.end, SQ.clear, q);
       w.banner = q < 0 ? 0 : smooth(SQ.clear - 4, SQ.clear + 1, q) * smooth(SQ.end, SQ.end - 4, q);
       w.gust = place => gustOver(PLACE[place][0], PLACE[place][1], t);
       w.shade = place => { for (let k = 0; k < 4; k++) { const u = (PLACE[place][0] - fairX(k, t) - 8) / (FAIR[k].cw * 2.2); if (u > -1 && u < 1) return u; } return null; };

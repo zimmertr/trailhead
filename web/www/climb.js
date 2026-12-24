@@ -1447,7 +1447,7 @@ export function makeClimb() {
       if (env.sky && storm <= 0 && bank <= 0 && heavy <= 0 && white <= 0 && flakes <= 0) {
         const gw = env.sky.gust('spires'), lift = Math.max(gw ? 0.8 * Math.sin(Math.PI * gw[0] / 3) * gw[2] : 0, env.sky.banner);
         if (lift > 0.03) { const src = []; for (let i = 0; i < 6; i++) { const sx = Math.round(VW * (i + 0.5) / 6), sy = Y(hOf(pts, sx - OFF + camX)); if (sy > 2 && sy < VH - 2 && SNOWY.has(fb[(sy + 1) * VW + sx])) src.push([sx, sy]); } spindrift(scr, t, lift, src, 60, 1); }
-        flurry(scr, t, env.sky.snow, 1);
+        flurry(scr, t, env.sky.snow, 1); env.squallWind = env.sky.wind;
       }
       // He pushes off in a burst of snow, and the glissade is under way. Only while he runs: scrubbed to this
       // moment and held there, the burst would leave the screen half white (round 6, note 3).

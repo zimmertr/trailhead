@@ -115,6 +115,7 @@ export interface Api {
   skyNow(): string[]
   rainNow(): number
   showerNow(): number
+  windNow(): number
   jumpTo(name: string): Promise<boolean>
   setRoute(r: string): Promise<void>
   go(dest: string): Promise<'start' | 'turn' | 'on' | 'home' | null>

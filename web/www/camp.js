@@ -457,7 +457,7 @@ export function makeCamp() {
       // and sends its snow across camp, the shadow of one of the map's clouds crosses the ice, and each of
       // the map's gusts takes more snow off the tops, bends the stove's smoke and snaps the flags.
       const sky = env.sky, gu = sky ? sky.gust('spires') : null, ge = gu ? Math.sin(Math.PI * gu[0] / 3) * gu[2] : 0, snowK = sky ? sky.snow : 0, blow = Math.max(0.8 * ge, sky ? sky.banner : 0);
-      veil(scr, 0.5 * snowK, 0, scr.VH, true);
+      veil(scr, 0.5 * snowK, 0, scr.VH, true); env.squallWind = sky ? sky.wind : 0;
       { const cs = sky ? sky.shade('spires') : null; if (cs !== null) shadow(scr, cs, yh + 6, scr.VH); }
       // The wind takes snow off the three highest tops.
       const hi = Math.max(...geo.map(g => g.h));

@@ -951,6 +951,8 @@ addEventListener('resize', () => { nameBox = null; });
   audio.weather('rain', api.scene() === 'lakeside' ? api.rainNow() : 0);
   // The map sounds of the shower in the west while it is in view (round 10, G4).
   audio.weather('shower', api.scene() === 'world' ? api.showerNow() : 0);
+  // At camp and on the climbs the wind rises before the squall's first flakes (round 10, G5).
+  audio.weather('squall', api.windNow());
   if (skyLine && !debug.hidden) { const s = UI.debug.skyLine(api.skyNow()); if (skyLine.textContent !== s) skyLine.textContent = s; }
   if (!debug.hidden) syncEvents();
   if (!atFork || forkShut) hide(fork); else fork.hidden = false;
