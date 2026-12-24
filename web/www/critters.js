@@ -961,16 +961,18 @@ export function makeCritters(W, opts = {}) {
     const near = here && Math.hypot(here.x - a.fx, here.y - a.fy) < 20;
     if (!near && t < a.until) return;
     if (!near && a.until && rand() < 0.4 && sqBegin(a, ['eat', 'scold', 'climb', 'bury'][Math.floor(rand() * 4)], t)) return;
-    for (let k = 0; k < 6; k++) {
-      const an = near ? Math.atan2(a.fy - here.y, a.fx - here.x) + (rand() - 0.5) * 1.6 : rand() * TAU, rr = near ? 26 + rand() * 12 : 6 + rand() * 22;
-      const tx = (near ? a.fx : a.hx) + Math.cos(an) * rr, ty = (near ? a.fy : a.hy) + Math.sin(an) * rr * 0.6;
-      // It darts only along ground a land animal may cross (collide.js), so never over a creek or into a rock.
-      if (clear(tx, ty) && Math.hypot(tx - a.fx, ty - a.fy) > 4 && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'run'; return; }
-    }
-    // Nowhere straight away from him: off round whatever stands in its way (round 10, E1).
-    if (near && roundFrom(a, here.x, here.y, 22, 80, clear)) return;
+    if (near ? bolts(a, here) : dartTo(a, a.hx, a.hy, () => rand() * TAU, () => 6 + rand() * 22)) return;
     a.until = t + 3;
   }
+  // It darts from a middle some way off (rr) in a direction (an), only along ground a land animal may cross (collide.js),
+  // so never over a creek or into a rock.
+  const dartTo = (a, cx, cy, an, rr) => { for (let k = 0; k < 6; k++) { const n = an(), r = rr(), tx = cx + Math.cos(n) * r, ty = cy + Math.sin(n) * r * 0.6;
+    if (clear(tx, ty) && Math.hypot(tx - a.fx, ty - a.fy) > 4 && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'run'; return true; } } return false; };
+  // A marmot's whistle at him sends every squirrel that hears it running (round 10, E8), as if he had come close to it
+  // himself: one within DUCK.hears pixels of the marmot. One that is running already or is up a trunk is safe where it is.
+  const warns = (m, him) => { for (const a of items) if (a.dart && a.st !== 'run' && !(a.st === 'act' && a.act === 'climb') && Math.hypot(a.fx - m.x, a.fy - m.y) < DUCK.hears && bolts(a, him)) { a.goal = null; a.ofx = 0; a.hop = 0; } };
+  // It bolts away from him, and with nowhere straight away from him, off round whatever stands in its way (round 10, E1).
+  const bolts = (a, him) => dartTo(a, a.fx, a.fy, () => Math.atan2(a.fy - him.y, a.fx - him.x) + (rand() - 0.5) * 1.6, () => 26 + rand() * 12) || roundFrom(a, him.x, him.y, 22, 80, clear);
 
   // ---- marmots: sunning on a rock, up on their haunches when he is near or now and then ----
   // Dropped flat (round 10, E7), after a picture (design/art/R10-E7): a low mound, highest over its shoulders, with its
@@ -990,8 +992,8 @@ export function makeCritters(W, opts = {}) {
   // top stands) and keep to it. Every 26 s, and when he comes near, a marmot sits up and whistles, then drops
   // down again; the whistle sounds if the marmot is on screen. None sets foot on ice or snow.
   // One that whistles at him ducks (round 10, E7): it sees him within DUCK.near pixels, sits up for DUCK.up seconds,
-  // drops flat for DUCK.flat, and sits up again to see, for DUCK.back at least.
-  const MAR = { cycle: 26, up: 2.6 }, DUCK = { near: 64, up: 1.1, flat: 1.4, back: 2 }, sounds = [];
+  // drops flat for DUCK.flat, and sits up again to see, for DUCK.back at least. hears: how far its whistle carries (E8).
+  const MAR = { cycle: 26, up: 2.6 }, DUCK = { near: 64, up: 1.1, flat: 1.4, back: 2, hears: 80 }, sounds = [];
   const marmotAt = ([x, y0, perch = 0], n) => { const y = y0 + (perch ? 1 : 0); items.push({ critter: 'marmot', col: 'land', f: mar, bm: mar.sun, x, y, n, flip: !!(n & 1), hx: x, hy: y, h0: [x, y], fx: x, fy: y, tx: x, ty: y, r: perch ? 0 : 16, perch, perch0: perch, lift: perch, st: 'sun', until: 4 + rand() * 10 }); };
   spots.marmots.forEach((m, n) => marmotAt(m, n));
   const offIce = (x, y) => { const k = RAMP_OF[g[Math.round(y) * NW + Math.round(x)]]; return k !== 'glac' && k !== 'snow' && k !== 'farsnow'; };
@@ -1025,11 +1027,11 @@ export function makeCritters(W, opts = {}) {
     const near = here ? Math.hypot(here.x - a.x, here.y - a.y) < DUCK.near : !dt && !!a.sawHim;
     const up = near || (a.alarm != null && t - a.alarm < DUCK.up + DUCK.flat + DUCK.back) || frac(t / MAR.cycle + a.n * 0.37) < MAR.up / MAR.cycle || (a.call != null && t - a.call < MAR.up);
     // He has just come near (came): it whistles at him, also when it was sitting up already, and that whistle is the
-    // one it ducks after.
+    // one it ducks after and the squirrels run from.
     const came = near && !a.sawHim; a.sawHim = near;
     // It turns round only between acts: turned in the middle of a wrestle, it and its partner would jump to
     // the other side, onto ground nobody checked (round 8 review).
-    if ((up && !a.wasUp) || came) { a.rose = t; if (came && a.st !== 'act' && !a.gone) { a.alarm = t; if (a.st === 'run') { a.st = 'sun'; a.hop = 0; a.until = t + 6; } } } else if (!up && a.wasUp && a.st !== 'act' && rand() < 0.5) a.flip = !a.flip;
+    if ((up && !a.wasUp) || came) { a.rose = t; if (came && a.st !== 'act' && !a.gone) { a.alarm = t; if (a.st === 'run') { a.st = 'sun'; a.hop = 0; a.until = t + 6; } warns(a, here); } } else if (!up && a.wasUp && a.st !== 'act' && rand() < 0.5) a.flip = !a.flip;
     a.wasUp = up;
     if (a.st === 'act') { marActing(a, t); return; }
     const since = a.alarm == null ? 0 : t - a.alarm, sits = since > DUCK.up && since < DUCK.up + DUCK.flat ? mar.flat : up ? mar.up : mar.sun;

@@ -626,23 +626,27 @@ test('a sow on the trail as he comes walks off it before she stands up to look',
   expect(problems).toEqual([])
 })
 
-// Round 10, E7: a marmot that whistles at him drops flat for a moment and sits up again.
-type Alarm = { __sfx: string[]; __api: { trigger: (n: string) => boolean }; __crit: { items: { critter: string; dart?: boolean; fx: number; fy: number; st: string; bm: { w: number; h: number; oy: number; d: ArrayLike<number> } }[]; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __info: { fx: number; fy: number; o: { x: number; y: number } } }
+// Round 10, E7 and E8: a marmot that whistles at him drops flat for a moment and sits up again, and its whistle sends
+// every squirrel within 80 pixels of it running away from him. One farther off stays where it is.
+type Alarm = { __sfx: string[]; __sfxAt: ([number, number] | null)[]; __api: { trigger: (n: string) => boolean; mapImage: (x: number, y: number, w: number, h: number) => unknown }; __crit: { items: { critter: string; dart?: boolean; fx: number; fy: number; st: string; bm: { w: number; h: number; oy: number; d: ArrayLike<number> } }[]; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __info: { VW: number; fx: number; fy: number; o: { x: number; y: number } } }
 const whistler = async (page: Page) => {
   const problems = await stopped(page, '/?homes=0&seed=1&arrive=0&time=100')
-  // Off by him first, so that the marmot has not seen him, then near him.
+  // Off by him first, so that the marmot has not seen him, then near him. Two squirrels: one 72 from it, one 88.
   await page.clock.runFor(200)
   const put = () => page.evaluate(() => {
     const w = window as unknown as Alarm, i = w.__info, X = Math.round(i.fx + i.o.x), Y = Math.round(i.fy + i.o.y + 14), it = w.__crit.items
     const on = (x: number, y: number) => w.__crit.collide.canBe('land', x, y, 0)
-    // The marmot goes on the first ground 45 from him.
+    // The marmot goes on the first ground 45 from him that has ground for them 72 and 88 farther out on the same line.
     for (let k = 0; k < 48; k++) {
       const an = (k / 48) * 2 * Math.PI, at = (r: number) => [Math.round(X + Math.cos(an) * r), Math.round(Y + Math.sin(an) * r)] as const
-      if (!on(...at(45))) continue
-      const m = it.find((a) => a.critter === 'marmot')!
+      if (![45, 117, 133].every((r) => on(...at(r)))) continue
+      const m = it.find((a) => a.critter === 'marmot'), [near, far] = it.filter((a) => a.dart)
+      if (!m || !near || !far) return null
       const set = (a: object, [x, y]: readonly [number, number], more: object) => Object.assign(a, { fx: x, fy: y, x, y, tx: x, ty: y, hx: x, hy: y }, more)
       set(m, at(45), { st: 'sun', until: 1e9, perch: 0, lift: 0 })
-      return { m: it.indexOf(m), X, Y }
+      set(near, at(117), { st: 'sit', until: 1e9 })
+      set(far, at(133), { st: 'sit', until: 1e9 })
+      return { m: it.indexOf(m), near: it.indexOf(near), far: it.indexOf(far), X, Y }
     }
     return null
   })
@@ -685,6 +689,20 @@ for (const already of [false, true]) test(already ? 'a marmot sitting up already
   // stays up and does not drop flat a second time.
   await page.evaluate(() => { (window as unknown as Alarm).__api.mapImage(0, 0, 60, 40) })
   for (let k = 0; k < 20; k++) { await page.clock.runFor(100); expect(await tallOf(at!.m), 'sitting up after the map\'s picture was drawn').toBe(up) }
+  expect(problems).toEqual([])
+})
+test('a marmot that whistles at him sends the squirrels near it running from him', async ({ page }) => {
+  const { problems, put } = await whistler(page), at = await put()
+  expect(at, 'ground for the marmot and two squirrels near him').not.toBeNull()
+  await page.clock.runFor(100)
+  const look = () => page.evaluate(({ near, far, X, Y }) => { const it = (window as unknown as Alarm).__crit.items; return [near, far].map((n) => { const a = it[n]; return { st: a?.st, off: a ? Math.hypot(a.fx - X, a.fy - Y) : 0 } }) }, at!)
+  const first = await look()
+  expect(first.map((a) => a.st), 'the one that hears it runs, the one that does not sits').toEqual(['run', 'sit'])
+  await page.clock.runFor(1500)
+  const then = await look()
+  expect(then[0]?.off ?? 0, 'how far from him it is').toBeGreaterThan((first[0]?.off ?? 0) + 10)
+  expect(then[1]).toEqual(first[1])
+  expect(await page.evaluate(() => window.__rules?.())).toEqual([])
   expect(problems).toEqual([])
 })
 
