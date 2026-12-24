@@ -5,6 +5,7 @@
 import { clamp, lerp, rng, hash, vnoise, R, INK, BM, outline, thick } from './core.js';
 import { T, KIOSK, REG, LAND } from './land.js';
 import { NAMES } from './content.js';
+import { dice } from './dice.js';
 
 const ell = (b, cx, cy, rx, ry, fn) => { for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) { const nx = (x - cx) / rx, ny = (y - cy) / ry; if (nx * nx + ny * ny <= 1) { const c = fn(nx, ny, x, y); if (c) b.set(x, y, c); } } };
 
@@ -136,7 +137,7 @@ export const TRICKS = ['sit', 'groom', 'roll', 'bat', 'loaf', 'stretch', 'sleep'
 
 export function makeCats() {
   const S = {}; for (const n of ['tortie', 'nebel']) { S[n] = {}; for (const p in POSES) S[n][p] = build(n, POSES[p]); }
-  const rand = rng((Date.now() >>> 0) % 100000 + 7);
+  const rand = dice(9500, rng((Date.now() >>> 0) % 100000 + 7));
   const cats = [
     { id: 'tortie', x: clamp(T.x - 14, HOME.x0, HOME.x1), y: clamp(T.y + 18, HOME.y0, HOME.y1), flip: false, st: 'sit', t0: 0, dur: 3, k: 0 },
     { id: 'nebel', x: clamp(T.x + 22, HOME.x0, HOME.x1), y: clamp(T.y + 16, HOME.y0, HOME.y1), flip: true, st: 'loaf', t0: 0, dur: 5, k: 1 }

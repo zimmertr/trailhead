@@ -14,7 +14,8 @@ import path from 'node:path';
 
 const [out = 'frames.png', query = '', w = '1440', h = '900', steps = 'film=8x100', dpr = '1', clip = '', cols = '6', cellW = '240'] = process.argv.slice(2);
 // Where the page's clock is stopped, and how far one step takes it, both in ms.
-const START = 1000, STEP = 100;
+// FRAME is how far apart the stopped clock draws the page's animation frames, and STEP is six of them.
+const START = 1000, FRAME = 16, STEP = 96;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -45,14 +46,23 @@ let asking = 0;
 page.on('request', () => { asking++; });
 for (const done of ['requestfinished', 'requestfailed']) page.on(done, () => { asking--; });
 const settled = async () => { for (let i = 0; i < 400 && asking > 0; i++) await new Promise(r => setTimeout(r, 10)); await page.evaluate(() => 0); };
-// The clock goes on a tenth of a second at a time, so a file asked for part of the way through a long wait is in
-// before the next tenth, on every run.
-const run = async ms => { for (let left = ms; left > 0; left -= STEP) { await settled(); await page.clock.runFor(Math.min(STEP, left)); } };
+// The clock goes on about a tenth of a second at a time, so a file asked for part of the way through a long wait is
+// in before the next step, on every run. It only ever moves by whole frames, and what is left of a wait is kept for
+// the next one: with the clock lined up half way between two frames (below), no step ends at the moment a frame is
+// drawn. One that did showed that frame on some runs and not on others.
+let owed = 0;
+const run = async ms => { owed += ms; let go = owed - owed % FRAME; owed -= go; for (; go > 0; go -= STEP) { await settled(); await page.clock.runFor(Math.min(STEP, go)); } };
 await page.goto('http://localhost:8080/' + (query ? '?' + query : ''), { waitUntil: process.env.SLOWFONT ? 'commit' : 'load' });
 let ready = false;
 for (let i = 0; i < 300 && !ready; i++) { ready = await page.evaluate(() => window.__ready === true); if (!ready) await new Promise(r => setTimeout(r, 50)); }
 // A page that needs its clock to get ready is given it, 50 ms at a time, and the film says that it may not repeat.
 if (!ready) { for (let i = 0; i < 600 && !ready; i++) { await page.clock.runFor(50); ready = await page.evaluate(() => window.__ready === true); if (!ready) await new Promise(r => setTimeout(r, 50)); } errors.push(ready ? 'the page needed its clock to load, so this film may not repeat' : 'never became ready'); }
+// Between starting the page's clock and stopping it, up to a few ms of real time go by, a different number on each
+// run, and the page counts its frames from the start: so the frames fall at 16, 32, 48 ms by performance.now(),
+// which is not the same place twice against the steps taken here. The clock is moved to half way between two
+// frames once, now, and every step after is a whole number of frames.
+const toMiddle = ((FRAME / 2 - await page.evaluate(() => performance.now())) % FRAME + FRAME) % FRAME;
+if (toMiddle > 0) await page.clock.runFor(toMiddle);
 await run(700);
 
 const shots = [];

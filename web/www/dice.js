@@ -6,5 +6,6 @@
 import { rng } from './core.js';
 
 const asked = typeof location !== 'undefined' && /[?&]seed=(\d+)/.exec(location.search);
-// salt keeps one choice's throws apart from another's, so adding a choice moves none of the others.
-export const dice = salt => asked ? rng(+asked[1] * 7919 + salt) : Math.random;
+// salt keeps one choice's throws apart from another's, so adding a choice moves none of the others. or: the dice a
+// choice has without a seed, where they are not Math.random (the cats' are seeded by the time of day).
+export const dice = (salt, or = Math.random) => asked ? rng(+asked[1] * 7919 + salt) : or;
