@@ -2,7 +2,7 @@
 // basin, Mount Monolith over the forest's rim, the rainbow in the fall's spray, the glacier lilies, the ice
 // axes and rope at camp, and the climbers on the wall.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, atRest, spotOf } from './support.ts'
+import { open, info, atRest, spotOf, toTrail } from './support.ts'
 
 type Scenes = { __api: { scene: () => string; jumpTo: (n: string) => Promise<boolean>; saw: () => Set<string>; setTheme: (t: string) => void } }
 const goTo = async (page: Page, scene: string) => {
@@ -231,6 +231,15 @@ const openAt = async (page: Page, route: string, p: number, scene: string) => {
   await atRest(page)
   return problems
 }
+// The same for a share of the way along one of the forest's trails (round 10, part I).
+const openOn = async (page: Page, trail: string, u: number) => {
+  const problems = await open(page, '/?arrive=0')
+  await clear(page)
+  expect(await toTrail(page, trail, u)).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe('forest')
+  await atRest(page)
+  return problems
+}
 
 // Round 10, F6: Proficiency Peak's granite takes the alpenglow a step pinker than the crest behind it (rose on its
 // sunny planes, where the crest's lit rock is peach) and is the last thing lit. Each is read with the glow at its
@@ -312,29 +321,35 @@ test('Proficiency Peak is the last summit lit in the larch basin, in the map\'s 
   expect(problems).toEqual([])
 })
 
-// Round 8, L9: on the forest's last steps Mount Monolith's snow stands over the far shore (its snow's shades, which
-// nothing else in the forest's sky has), and in the thick of the forest it does not.
+// Round 8, L9: where a trail comes out on the lake's rim Mount Monolith's snow stands over the far shore (its snow's
+// shades, which nothing else in the forest's sky has), and in the thick of the forest it does not. Since round 10 two
+// trails come out there, Happy Path and Fallback Falls.
 const SNOW = [[162, 180, 216], [202, 216, 238], [238, 244, 252]]
-test('Mount Monolith rises over the rim at the forest\'s end', async ({ page }) => {
-  test.setTimeout(90_000)
-  const problems = await openAt(page, 'lake', 0.585, 'forest')
-  expect(await count(page, SNOW, [0, 0, 1, 0.45])).toBeGreaterThan(300)
-  expect(problems).toEqual([])
-})
+for (const trail of ['happy', 'falls']) {
+  test(`Mount Monolith rises over the rim at the end of the forest's ${trail} trail`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const problems = await openOn(page, trail, 0.97)
+    expect(await count(page, SNOW, [0, 0, 1, 0.45])).toBeGreaterThan(300)
+    expect(problems).toEqual([])
+  })
+}
 test('Mount Monolith does not show in the thick of the forest', async ({ page }) => {
   test.setTimeout(90_000)
-  const problems = await openAt(page, 'lake', 0.3, 'forest')
-  expect(await count(page, SNOW, [0, 0, 1, 0.45])).toBe(0)
+  const problems = await openOn(page, 'in', 0.67)
+  expect(await count(page, SNOW, [0, 0, 1, 0.45]), 'on the Trail In').toBe(0)
+  await toTrail(page, 'happy', 0.05)
+  await atRest(page)
+  expect(await count(page, SNOW, [0, 0, 1, 0.45]), 'at the foot of Happy Path').toBe(0)
   expect(problems).toEqual([])
 })
 
 // Round 8, L10: a bow in the fall's spray by Day while the sun is out over the forest, and none under the marine
 // layer or at Dusk. Since M5 it is drawn in the palest steps of the rainbow's ramps; these are its red, yellow and
-// violet, the three that are scarce elsewhere in the forest.
+// violet, the three that are scarce elsewhere in the forest. He stands at the sign by the pool, where Cache Creek ends.
 const BOW = [[248, 130, 84], [251, 224, 112], [196, 176, 246]]
 test('a rainbow stands in the spray while the sun is out', async ({ page }) => {
   test.setTimeout(90_000)
-  const problems = await openAt(page, 'lake', 0.5, 'forest')
+  const problems = await openOn(page, 'creek', 1)
   const bow = () => count(page, BOW, [0, 0.3, 1, 1])
   const sun = await bow()
   await page.evaluate(() => { (window as unknown as Sky).__sky = { rain: 0, deck: 1, fog: 1 } })
@@ -518,14 +533,11 @@ test('the jay and the deer in the forest answer a click', async ({ page }) => {
   await answer(page, 'jay', 'chirp', 100)
   await page.evaluate(() => (window as unknown as Walk).__api.setTheme('dark'))
   await expect.poll(() => page.evaluate(() => (window as unknown as Walk).__api.can('eyeshine')), { timeout: 15_000 }).toBe(true)
-  let p = (await info(page))?.p ?? 0
   const eyes = async () => { await page.evaluate(() => (window as unknown as Walk).__api.trigger('eyeshine')); await page.waitForTimeout(200); return hit(page, 'deer') }
-  while (!(await eyes())) {
-    p += 0.004
-    expect(p, 'the deer in the forest').toBeLessThan(1)
-    await page.evaluate((q) => (window as unknown as Walk).__api.scrub(q), p)
-    expect(await page.evaluate(() => (window as unknown as Walk).__api.scene()), 'the deer before the forest ends').toBe('forest')
-  }
+  // The deer stands somewhere along the forest's floor, which the Trail In and Cache Creek run: he is moved along both.
+  let there = await eyes()
+  for (const trail of ['in', 'creek']) for (let k = 0; k <= 25 && !there; k++) { await toTrail(page, trail, k / 25); there = await eyes() }
+  expect(there, 'the deer along the forest\'s floor').not.toBeNull()
   await answer(page, 'deer', 'snort')
   expect(problems).toEqual([])
 })
@@ -554,7 +566,7 @@ const owlShine = (page: Page) => page.evaluate(async () => {
 const mostOwlShine = async (page: Page) => { let most = -1; for (let n = 0; n < 4; n++) { most = Math.max(most, await owlShine(page)); await page.waitForTimeout(250) } return most }
 test('at Dusk the forest owl\'s eyes catch the light', async ({ page }) => {
   test.setTimeout(60_000)
-  const problems = await open(page, '/?route=lake&p=0.31')
+  const problems = await open(page, '/?route=lake&trail=loop&q=0.45')
   await clear(page)
   await expect.poll(() => page.evaluate(() => window.__api.hitAt('owl')), { timeout: 10_000 }).not.toBeNull()
   await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('light'))

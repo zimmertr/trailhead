@@ -27,12 +27,12 @@ export async function textOf(request: APIRequestContext, name: string): Promise<
 // the suite, so the page's request is answered here.
 export const LIVE = { projects: [{ slug: 'bluebird', name: 'Bluebird Forecast', repo: 'zimmertr/bluebird', url: 'https://github.com/zimmertr/bluebird', stars: 4242, language: 'TypeScript', license: 'NOASSERTION', release: { tag: 'v9.9.9', publishedAt: '2026-11-20T00:00:00Z' }, fetchedAt: '2026-11-21T00:00:00Z' }] }
 
-export type Info = { p: number; route: string | null; running: boolean; scene: string; baked: boolean; bakeNote: string; o: { x: number; y: number }; fy: number; pose: string | null }
+export type Info = { p: number; route: string | null; running: boolean; scene: string; trail: string | null; baked: boolean; bakeNote: string; o: { x: number; y: number }; fy: number; pose: string | null }
 declare global {
   interface Window {
     __ready?: boolean
     __info?: Info
-    __api: { hitAt: (act: string) => [number, number] | null; showEvent: (name: string) => number; trigger: (name: string) => boolean; trailAt: (path: string, s: number) => [number, number]; onTrail: () => { i: number; s: number } | null; running: () => boolean }
+    __api: { hitAt: (act: string) => [number, number] | null; showEvent: (name: string) => number; trigger: (name: string) => boolean; trailAt: (path: string, s: number) => [number, number]; onTrail: () => { i: number; s: number } | null; running: () => boolean; toTrail: (name: string, u: number) => Promise<boolean> }
     __rules?: () => string[]
     __sound: () => boolean
   }
@@ -126,6 +126,10 @@ export async function scrub(page: Page, p: number) {
   await page.mouse.click(box.x + box.width * p, box.y + box.height / 2)
   await expect.poll(async () => Math.abs(((await info(page))?.p ?? -1) - p), { timeout: 15_000 }).toBeLessThan(0.03)
 }
+
+// Puts him a share of the way along one of the forest's trails (in, creek, happy, falls, loop), by the arms that lead
+// there. A point of the lake's route by its number reaches only the trails the lake's arms give (record 0014).
+export const toTrail = (page: Page, name: string, u: number) => page.evaluate(([n, q]) => window.__api.toTrail(n, q), [name, u] as const)
 
 // Round 10, C3: fingers, as the browser's own touch input, so it scrolls, cancels and clicks as it would for a visitor.
 // Each finger is a list of the points it passes through; a finger set down while another is moving gives null first.

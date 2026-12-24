@@ -51,6 +51,19 @@ const climbRows = async (page: Page, id: string) => {
   return flatRows(page)
 }
 
+// Round 10, I3: the forest is five trails, three of them pictures of their own, and each is held to it.
+test('on a phone every trail of the forest is painted to the bottom of the window', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const trail of ['in', 'creek', 'happy', 'falls', 'loop']) {
+    const problems = await open(page, `/?route=lake&trail=${trail}&q=0.5`)
+    await expect.poll(async () => (await info(page))?.trail, { timeout: 15_000 }).toBe(trail)
+    await atRest(page)
+    expect(await flatRows(page), trail).toBeLessThan(12)
+    expect(problems).toEqual([])
+  }
+})
+
 test('on a phone every side scene and every kind of climb is painted to the bottom of the window', async ({ page }) => {
   test.setTimeout(120_000)
   // Round 8, I1: each of the forest, the lakeside and the West Ridge stopped painting its ground above the bottom of
@@ -58,7 +71,8 @@ test('on a phone every side scene and every kind of climb is painted to the bott
   // Round 8, K5: the larches, the walk to camp, base camp and the climbs, one of each kind, are held to it too (the
   // knife-edge in the test below).
   await page.setViewportSize({ width: 390, height: 844 })
-  const places: [string, string][] = [['/?route=lake&p=0.36', 'forest'], ['/?route=lake&p=0.72', 'lakeside'], ['/?route=stack&p=0.25', 'wall']]
+  // The forest's trails have the test above this one.
+  const places: [string, string][] = [['/?route=lake&p=0.72', 'lakeside'], ['/?route=stack&p=0.25', 'wall']]
   for (const [address, name] of places) {
     const problems = await open(page, address)
     await expect.poll(() => sceneOf(page), { timeout: 15_000 }).toBe(name)

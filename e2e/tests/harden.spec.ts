@@ -137,7 +137,7 @@ test('each side scene says where its animals are, for the soak', async ({ page }
   test.setTimeout(120_000)
   type Zoo = { __api: { jumpTo: (s: string) => Promise<void> }; __animals: () => { k: string; col: string; x: number; y: number; w: number; st: string; mum: number; ground?: boolean }[] }
   const problems = await open(page, '/?arrive=0')
-  const want: Record<string, string[]> = { forest: ['elk', 'owl', 'slug'], lakeside: ['chick', 'loon', 'marmot'], larches: ['goat', 'pika'], approach: ['marmot'], camp: ['goat'] }
+  const want: Record<string, string[]> = { forest: ['elk', 'slug'], lakeside: ['chick', 'loon', 'marmot'], larches: ['goat', 'pika'], approach: ['marmot'], camp: ['goat'] }
   let first = true
   for (const [scene, kinds] of Object.entries(want)) {
     await page.evaluate((s) => (window as unknown as Zoo).__api.jumpTo(s), scene)
@@ -155,5 +155,8 @@ test('each side scene says where its animals are, for the soak', async ({ page }
     // A young one names its mother by her place in the list: camp's kid, her nanny.
     if (scene === 'camp') expect(all.some((a) => a.mum >= 0 && all[a.mum]?.k === 'goat'), `${scene}: the kid has its mother`).toBe(true)
   }
+  // The forest's owl sits in the hollow of Infinite Loop, a picture of its own (round 10, I3), and is noted there.
+  await page.evaluate(() => window.__api.toTrail('loop', 0.4))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Zoo).__animals().map((a) => a.k)), { timeout: 10_000, message: 'Infinite Loop' }).toContain('owl')
   expect(problems).toEqual([])
 })

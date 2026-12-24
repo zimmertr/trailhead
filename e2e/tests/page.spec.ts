@@ -436,9 +436,11 @@ const rate = (page: Page) => page.evaluate(() => new Promise<number>((done) => {
 // Round 8, K5: the route bar by pointer and by keyboard. A press on the Start button sets him off at his pace; held,
 // it doubles it for as long as it is held (PRD: hold to go faster). The timeline follows a drag both ways (PRD:
 // drag to scrub), and its thumb, the keyboard's way along the bar, steps a fiftieth of the route with each arrow.
+// On the Peak's route, which has no sign: on the lake's a drag forward stops at the forest's first sign (record 0014),
+// and forest.spec.ts has the drag there.
 test('a held Start goes faster, the timeline drags both ways, and its thumb takes the arrow keys', async ({ page }) => {
   test.setTimeout(90_000)
-  const problems = await open(page, '/?route=lake&arrive=0')
+  const problems = await open(page, '/?route=stack&arrive=0')
   const p = async () => (await info(page))?.p ?? -1
   const run = page.locator('#run')
   await run.click()

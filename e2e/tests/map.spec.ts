@@ -105,10 +105,12 @@ test('the trail map sheet\'s Close, backdrop, dots, planks, links and debug sign
 })
 
 test('the animals on the map and in the forest answer a click without counting as a find', async ({ page }) => {
-  const problems = await open(page, '/?route=lake&p=0.31')
+  // The elk and the slug are on Cache Creek, and the owl in the hollow of Infinite Loop (round 10, I3).
+  const problems = await open(page, '/?route=lake&trail=creek&q=0.4')
   const finds = () => page.evaluate(() => JSON.stringify(localStorage))
   const before = await finds()
-  for (const act of ['elk', 'owl', 'slug']) {
+  for (const act of ['elk', 'slug', 'owl']) {
+    if (act === 'owl') await page.evaluate(() => window.__api.toTrail('loop', 0.45))
     await expect.poll(() => page.evaluate((a) => window.__api.hitAt(a), act), { timeout: 10_000 }).not.toBeNull()
     const at = await page.evaluate((a) => window.__api.hitAt(a), act)
     if (!at) throw new Error(`nothing in the forest answers to ${act}`)

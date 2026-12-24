@@ -610,8 +610,10 @@ test('every line of the board can become Observed', async ({ page, browserName }
     bluebird: () => page.evaluate(() => { const a = (window as unknown as Board).__api; a.trigger('clear'); a.showPlace(['bluebird']) }),
     // Dust devils turn only at midday.
     devil: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; a.setClock({ t: 120 }); await new Promise((r) => setTimeout(r, 300 + a.showEvent('devil'))); a.trigger('devil') }),
-    owl: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; await a.setRoute('lake'); await a.scrub(0.31) }),
-    foxfire: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; await a.setRoute('lake'); await a.scrub(0.31) }),
+    // The owl sits in the hollow of Infinite Loop, which only the left arm of both signs reaches.
+    owl: () => page.evaluate(() => window.__api.toTrail('loop', 0.45)),
+    // The foxfire's log lies by the Trail In, past the About TJ sign.
+    foxfire: () => page.evaluate(() => window.__api.toTrail('in', 0.75)),
     // The pika bolts as he comes up and comes back when he is well away: he is moved along the larch basin until it shows.
     pika: async () => {
       await page.evaluate(() => (window as unknown as Board).__api.jumpTo('larches'))

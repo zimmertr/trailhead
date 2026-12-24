@@ -2,7 +2,7 @@
 // else takes him past one, every way through reaches the lake heading east, scrubbing back stops at the last sign, and
 // the route's number never goes back or jumps.
 import { type Page, expect, test } from '@playwright/test'
-import { axe, found, jump, open, unfonted } from './support.ts'
+import { axe, found, jump, open, toTrail, unfonted } from './support.ts'
 
 type Arm = { trail: string; km: number; lake: boolean }
 type Sign = { n: number; left: Arm; right: Arm }
@@ -15,7 +15,6 @@ const state = (page: Page) => page.evaluate(() => {
   const w = window as unknown as Forest, card = document.getElementById('card')!
   return { p: w.__api.progress(), running: w.__api.running(), trail: w.__info.trail, scene: w.__info.scene, sign: w.__api.sign()?.n ?? 0, card: card.hidden ? '' : document.getElementById('card-title')!.textContent }
 })
-const onTrail = (page: Page, name: string, u: number) => page.evaluate(([n, q]) => (window as unknown as Forest).__api.toTrail(n, q), [name, u] as const)
 const atSign = (page: Page, n: number) => expect.poll(async () => (await state(page)).sign, { timeout: 30_000, message: `standing at sign ${n}` }).toBe(n)
 const stopAt = (page: Page, id: string) => page.evaluate((s) => (window as unknown as Forest).__api.stops().find((x) => x.id === s)?.at ?? -1, id)
 const titles = (page: Page) => page.evaluate(async (path) => { const W = (await import(path)) as { CARDS: Record<string, { title: string }> }; return { who: W.CARDS.who!.title, mountains: W.CARDS.mountains!.title } }, '/content.js')
@@ -24,7 +23,7 @@ const titles = (page: Page) => page.evaluate(async (path) => { const W = (await 
 // where he is, and so does anything else that starts him (start()).
 test('he stops at a sign, and Space, Start, Up and W do nothing there', async ({ page }) => {
   const problems = await open(page, '/?route=lake&arrive=0')
-  await onTrail(page, 'in', 0.9)
+  await toTrail(page, 'in', 0.9)
   await page.keyboard.press('Space')
   await expect.poll(async () => (await state(page)).running).toBe(true)
   await atSign(page, 1)
@@ -49,7 +48,7 @@ const KEYS: [number, string, string, string][] = [[1, 'in', 'ArrowLeft', 'creek'
 for (const [n, from, key, trail] of KEYS) {
   test(`at sign ${n}, ${key} takes him onto ${trail}`, async ({ page }) => {
     const problems = await open(page, '/?route=lake&arrive=0')
-    await onTrail(page, from, 1)
+    await toTrail(page, from, 1)
     await atSign(page, n)
     await page.keyboard.press(key)
     await expect.poll(async () => (await state(page)).trail, { timeout: 15_000 }).toBe(trail)
@@ -62,7 +61,7 @@ for (const [n, from, key, trail] of KEYS) {
 // takes the arm once and he runs on along it.
 test('an arrow key held down at a sign takes its arm once and does not give it up', async ({ page }) => {
   const problems = await open(page, '/?route=lake&arrive=0')
-  await onTrail(page, 'in', 1)
+  await toTrail(page, 'in', 1)
   await atSign(page, 1)
   const at = (await state(page)).p
   for (let k = 0; k < 6; k++) { await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(60) }
@@ -90,7 +89,7 @@ for (const [n, from, side, trail] of ARMS) {
   test(`at sign ${n} the ${side} button takes him onto ${trail}`, async ({ page }) => {
     const problems = await open(page, '/?route=lake&arrive=0')
     await expect(page.locator('#arms')).toBeHidden()
-    await onTrail(page, from, 1)
+    await toTrail(page, from, 1)
     await atSign(page, n)
     await expect(page.locator('#arms')).toBeVisible()
     await expect(page.locator('#run')).toHaveAttribute('aria-disabled', 'true')
@@ -109,7 +108,7 @@ for (const [n, from, side, trail] of ARMS) {
 for (const [n, from] of [[1, 'in'], [2, 'creek']] as const) {
   test(`a screen reader hears sign ${n} as two buttons, one of which names the lake`, async ({ page }) => {
     const problems = await open(page, '/?route=lake&arrive=0')
-    await onTrail(page, from, 1)
+    await toTrail(page, from, 1)
     await atSign(page, n)
     const W = await armWords(page)
     await expect(page.locator('#arms')).toMatchAriaSnapshot(`
@@ -138,7 +137,7 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
   test(`at ${width} by ${height} the sign's arms are big enough to tap, in Tab's order, and not over him`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     const problems = await open(page, '/?route=lake&arrive=0')
-    await onTrail(page, 'in', 1)
+    await toTrail(page, 'in', 1)
     await atSign(page, 1)
     await expect(page.locator('#arms')).toBeVisible()
     await page.waitForTimeout(800)
@@ -173,7 +172,7 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
 // here, tour=2), he still stands there, nothing has been chosen, and the tour has not begun.
 test('left alone at sign 1 for the idle tour\'s time, he still stands there', async ({ page }) => {
   const problems = await open(page, '/?route=lake&arrive=0&tour=2')
-  await onTrail(page, 'in', 1)
+  await toTrail(page, 'in', 1)
   await atSign(page, 1)
   const at = (await state(page)).p
   await page.waitForTimeout(5000)
@@ -255,7 +254,7 @@ test('the route\'s number never goes back or jumps as he runs and chooses', asyn
 // Path had on the bar. The next press goes on from there. Forward, a press beyond a sign he has not chosen at stops at it.
 test('a drag back over a sign stops at it and undoes the choice, and a press forward stops at a sign', async ({ page }) => {
   const problems = await open(page, '/?route=lake&arrive=0')
-  await onTrail(page, 'happy', 0.5)
+  await toTrail(page, 'happy', 0.5)
   const box = (await page.locator('#line').boundingBox())!, x = (p: number) => box.x + box.width * p, y = box.y + box.height / 2
   const from = (await state(page)).p, sign = await stopAt(page, 'sign:1'), mountains = await stopAt(page, 'mountains')
   expect(from).toBeGreaterThan(sign)
@@ -273,7 +272,7 @@ test('a drag back over a sign stops at it and undoes the choice, and a press for
   await page.mouse.click(x(0.03), y)
   await expect.poll(async () => Math.abs((await state(page)).p - 0.03)).toBeLessThan(0.01)
   // Forward again, to where the lakeshore's card is on the bar: he is stopped at the sign.
-  await onTrail(page, 'in', 0.5)
+  await toTrail(page, 'in', 0.5)
   await page.mouse.click(x(await stopAt(page, 'mountains')), y)
   now = await state(page)
   expect({ p: now.p, sign: now.sign, card: now.card }).toEqual({ p: await stopAt(page, 'sign:1'), sign: 1, card: '' })
@@ -285,14 +284,14 @@ test('a drag back over a sign stops at it and undoes the choice, and a press for
 test('the milestone keys and the slider\'s keys stop at a sign', async ({ page }) => {
   const problems = await open(page, '/?route=lake&arrive=0')
   const T = await titles(page)
-  await onTrail(page, 'in', 0.2)
+  await toTrail(page, 'in', 0.2)
   await page.keyboard.press('ArrowRight')
   await expect.poll(async () => (await state(page)).card).toBe(T.who)
   await page.keyboard.press('KeyD')
   await atSign(page, 1)
   const sign = await stopAt(page, 'sign:1')
   expect((await state(page)).p).toBe(sign)
-  await onTrail(page, 'in', 0.8)
+  await toTrail(page, 'in', 0.8)
   await page.locator('#thumb').focus()
   for (let k = 0; k < 12; k++) await page.keyboard.press('ArrowRight')
   const now = await state(page)
@@ -341,14 +340,41 @@ for (const trail of ['in', 'creek', 'happy', 'falls', 'loop']) {
   test(`the forest's ${trail} trail draws all the way along`, async ({ page }) => {
     const problems = await open(page, '/?route=lake&arrive=0')
     for (let k = 0; k < 6; k++) {
-      await onTrail(page, trail, 0.02 + k * 0.19)
+      await toTrail(page, trail, 0.02 + k * 0.19)
+      // The first time, the window opens on the trail once its picture is made.
+      await expect.poll(async () => { const now = await state(page); return { scene: now.scene, trail: now.trail } }, { timeout: 15_000, message: `${trail} at ${2 + k * 19}%` }).toEqual({ scene: 'forest', trail })
       await page.waitForTimeout(400)
-      const now = await state(page)
-      expect({ scene: now.scene, trail: now.trail }, `${trail} at ${2 + k * 19}%`).toEqual({ scene: 'forest', trail })
     }
     expect(unfonted(problems)).toEqual([])
   })
 }
+
+// Happy Path, Fallback Falls and Infinite Loop are pictures of their own, so a round window closes on him at the sign
+// and opens on the trail he chose. Under reduced motion it does not: he is on the chosen trail within a few frames.
+// From the choice to the first frame drawn on the new trail: counted in frames under the setting, where it is the
+// same few however slow the machine is, and timed without it, where the window takes its 0.3 s to close on any machine.
+const framesTo = (page: Page, side: string, trail: string) => page.evaluate(([side, trail]) => new Promise<{ frames: number; ms: number }>((done) => {
+  const w = window as unknown as Forest, t0 = performance.now()
+  let n = 0
+  w.__api.choose(side!)
+  const frame = () => { if (w.__info.trail === trail || n >= 240) done({ frames: n, ms: performance.now() - t0 }); else { n++; requestAnimationFrame(frame) } }
+  requestAnimationFrame(frame)
+}), [side, trail])
+test('under reduced motion no window closes between a sign and the trail chosen there', async ({ browser }) => {
+  const counts: Record<string, { frames: number; ms: number }> = {}
+  for (const motion of ['reduce', 'no-preference'] as const) {
+    const page = await browser.newPage({ reducedMotion: motion })
+    const problems = await open(page, '/?route=lake&arrive=0')
+    await toTrail(page, 'creek', 1)
+    await atSign(page, 2)
+    await page.waitForTimeout(1500)
+    counts[motion] = await framesTo(page, 'right', 'falls')
+    expect(unfonted(problems)).toEqual([])
+    await page.close()
+  }
+  expect(counts.reduce?.frames, 'frames to the new trail under reduced motion').toBeLessThanOrEqual(4)
+  expect(counts['no-preference']?.ms, 'milliseconds to the new trail with the window').toBeGreaterThan(250)
+})
 
 // Reduced motion: the whole way is still run by the keys.
 test('with reduced motion the lake is reached by the keys through both signs', async ({ browser }) => {

@@ -27,7 +27,7 @@ test('AUTO shows the sun by day and the moon at Dusk', async ({ page }) => {
 })
 
 test('the marine layer can be started from inside the forest, where it rains', async ({ page }) => {
-  const problems = await open(page, '/?route=lake&p=0.31')
+  const problems = await open(page, '/?route=lake&trail=creek&q=0.4')
   await expect.poll(() => page.evaluate(() => window.__api.hitAt('elk')), { timeout: 10_000 }).not.toBeNull()
   // Once the scene has come in (no button works while one scene gives way to the next).
   await expect.poll(() => page.evaluate(() => window.__api.trigger('shower')), { timeout: 5_000 }).toBe(true)
