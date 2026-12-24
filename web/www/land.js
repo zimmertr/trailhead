@@ -1753,6 +1753,13 @@ if (!B) for (const [su, sv] of STACKS) { const fy = Math.round(SY - sv - hAt(su,
 // Nothing grows on the lookout's cleared summit (E5j). Taken out after every roll of the dice, so
 // nothing else moves.
 for (const list of [things, RANKTREES]) for (let k = list.length - 1; k >= 0; k--) { const th = list[k], u = th.u ?? th.x; if (lookAmt(u, th.v) > 0.2) list.splice(k, 1); }
+// No plant stands on sheer rock (round 10, A7; the audit of round 6 found them stuck to the walls either side of the
+// Spires' glacier): ground steeper than 1.4 where the picture shows rock at its foot and to both sides. Mount Monolith's
+// scree lies in a steep meadow and keeps its flowers. Taken out here for the same reason, so the plant next to it stays.
+// rules.js asks the same of the finished map.
+{ const rocky = i => ['rock', 'granite', 'basalt'].includes(RAMP_OF[g[i]]);
+  for (let k = things.length - 1; k >= 0; k--) { const { tree, fern, u, v } = things[k], y = Math.round(SY - v - hAt(u, v)), i = px(u, y);
+    if ((tree || fern) && y >= 0 && y < SH && zb[i] >= v - 3 && slope(u, v) > 1.4 && MATS[mg[at(u, v)]] !== 'volc' && rocky(i - 1) && rocky(i) && rocky(i + 1)) things.splice(k, 1); } }
 // A10, after a picture of Reflection Lakes under the real volcano: the lake mirrors Monolith. Seen from the
 // map's height a true mirror would only show the meadow behind the lake, so the reflection is the one a
 // walker on the shore would see: in each column the volcano, from its foot up, is turned upside down along

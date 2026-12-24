@@ -315,6 +315,41 @@ test('the engine-rules checker names each rule a thing breaks, and nothing on a 
   expect(problems).toEqual([])
 })
 
+// Round 10, A7: the same for the rules that read the land. They are handed the real land and one plant or one sign at
+// a time, set down where it may not be.
+test('the engine-rules checker names a plant and a sign on ground they may not stand on', async ({ page }) => {
+  type Land = { g: Uint8Array; depth: Float32Array; hg: Float32Array; matAt: (x: number, v: number) => string; slope: (x: number, v: number) => number }
+  type Mod = { LAND: Land; NW: number; NH: number; VD: number; SY: number; RAMP_OF: string[]; R: Record<string, number[]>; buildTerrain: () => { spots: { signs: [number, number, string][] } }; checkRules: (things: unknown[], items: unknown[], col: unknown, land?: Land, signs?: [number, number, string][]) => string[] }
+  const problems = await open(page, '/')
+  const got = await page.evaluate(async (paths) => {
+    const [{ checkRules }, { LAND, NW, VD, buildTerrain }, { RAMP_OF }] = (await Promise.all(paths.map((p) => import(p)))) as [Mod, Mod, Mod]
+    const plantOn = (ok: (ramp: string | undefined, x: number, v: number) => boolean) => {
+      for (let i = NW; i < LAND.g.length; i++) {
+        const x = i % NW, v = LAND.depth[i] ?? 1e9
+        if (x && x < NW - 1 && v < VD && [i - 1, i, i + 1].every((j) => ok(RAMP_OF[LAND.g[j] ?? 0], x, v))) return [{ x, y: (i - x) / NW, v, tree: { parts: [{ sway: 1 }] } }]
+      }
+      return []
+    }
+    const ask = (things: unknown[], signs: [number, number, string][] = []) => checkRules(things, [], null, LAND, signs)
+    const signs = buildTerrain().spots.signs, yak = signs.find((s) => s[2] === 'yak-shave') ?? [0, 0, '']
+    return {
+      signs: ask([], signs),
+      meadow: ask(plantOn((r, x, v) => r === 'grass' && LAND.slope(x, v) < 0.3)),
+      snow: ask(plantOn((r) => r === 'snow')),
+      wall: ask(plantOn((r, x, v) => r === 'rock' && LAND.matAt(x, v) === 'land' && LAND.slope(x, v) > 2)),
+      wrong: ask([], [[yak[0], yak[1], 'hotfix']]),
+      unknown: ask([], [[yak[0], yak[1], 'nowhere']]),
+    }
+  }, ['/rules.js', '/land.js', '/core.js'].map((p) => new URL(p, page.url()).href))
+  expect(got.signs, 'every sign stands on the ground it names').toEqual([])
+  expect(got.meadow).toEqual([])
+  expect(got.snow).toEqual([expect.stringMatching(/^1 x a plant on snow or ice/)])
+  expect(got.wall).toEqual([expect.stringMatching(/^1 x a plant on sheer rock/)])
+  expect(got.wrong).toEqual([expect.stringMatching(/^1 x a sign \(hotfix\) on ground its name does not match/)])
+  expect(got.unknown).toEqual([expect.stringMatching(/^1 x a sign \(nowhere\) with no row/)])
+  expect(problems).toEqual([])
+})
+
 test('every home a map animal can take keeps the engine rules', async ({ page }) => {
   // homes=0 puts every animal on its first home; the debug panel's spawn list then names every home there is.
   type Homes = { __api: { spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number) => boolean } }

@@ -64,6 +64,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 
 - Every plant is a thing that stands and sways with the shared wind: `breeze()` on the map and `windAt()` in the side scenes, both in `core.js`. A plant is made of parts (`tree.parts`), and at least one part has a `sway` above 0. `swaying()` in `sprites.js` turns a still drawing into one.
 - A fern is a single drawing with `fern: true`, and the map sways it whole.
+- No plant stands on snow or ice, or on sheer rock: ground steeper than 1.4 that the picture shows as rock. Mount Monolith's scree is not sheer rock, since it lies in a meadow.
 - Colour in the ground is not a plant. A pixel or a 2 by 2 speck of flower, sage or grass colour in the baked ground (`ground.png`) is the turf's own colour, and it stays in the ground. Anything with a shape (a stalk, a bloom on a stem, a bush, a crown) is a plant, so it is a swaying thing and never painted into the ground.
 
 ## Things That Stand Still
@@ -71,6 +72,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - Only rocks, snags, logs, driftwood, sea stacks, ferns and footbridge rails stand still on the map. `land.js` tags each drawing with `tag()` (`bm.what`), and an untagged still drawing breaks the rules.
 - The buildings, signs, tents and the register box are set down by `world.js`, so they are not on this list.
 - A sign's place is chosen by a rule in `habitat()` in `land.js`, as an animal's home is. A new sign is placed last (after the homes and the events' spots, before `taken.length = mark`), clear of all of them, so that it moves nothing that was there before it. After adding one, `check.sh` must report nothing moved but the new sign.
+- A sign stands on the ground its name promises: `SIGN_ON` in `rules.js` has a row for each, with what the ground is made of and what must be there. A new sign gets its row.
 - Ice that floats is a thing, not paint: the bergs and floes are placed and drawn by `life.js` (`BERGS`), drift with the shared gust (`gustOver()` in `core.js`) and keep to their own water.
 - A streamside plant is planted by one rule (`waterNear` and `bankOk` in `land.js`): on the bank, two to seven from running water and never in it, off the sand, on nearly level ground, clear of the trail. Skunk cabbage, monkeyflower, marsh marigold and devil's club all use it, and a new streamside plant is a drawing and a line in that rule.
 - Driftwood gathers. `JAMS` in `land.js` finds the creek mouths and the headlands from the land, and every log and bleached branch on the beach is laid by it: logs in heaps at those spots, beside a creek and never on it, each showing whole, and clean sand between. More driftwood goes onto a heap.

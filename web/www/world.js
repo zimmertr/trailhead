@@ -638,7 +638,7 @@ export function makeWorld() {
   const crit = makeCritters(W); window.__crit = crit;
   let pokeAt = [0, 0];   // where the last animal under the pointer was, so a click on it knows which way to flee
   // For the browser suite: every engine rule the map breaks (rules.js).
-  window.__rules = () => checkRules(W.things, crit.items, crit.collide);
+  window.__rules = () => checkRules(W.things, crit.items, crit.collide, LAND, W.spots.signs);
   // For the soak (tools/pixel/soak.sh): where every map animal is and what it is doing. pixel.js asks whatever scene
   // is drawn (round 8, K3: the side scenes say where theirs are, in this shape, with census() in side.js).
   const animals = () => crit.items.map(a => ({ k: a.critter, col: a.col, x: a.x, y: a.y, st: (a.st || '') + (a.act ? ':' + a.act : '') + (a.goal ? '>' + a.goal : '') + (a.homing ? ' homing' : ''), w: a.bm ? a.bm.w : 0, walker: !!a.walker, perch: !!a.perch, mum: a.mum ? crit.items.indexOf(a.mum) : -1, with: a.with ? crit.items.indexOf(a.with) : -1, balks: a.balkAt === a.x + ',' + a.y ? a.balks : 0 }));
