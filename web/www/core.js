@@ -296,6 +296,16 @@ export function whenIdle(f) {
   if (typeof requestIdleCallback === 'function') return requestIdleCallback(f, { timeout: 500 });
   setTimeout(() => { const t0 = performance.now(); f({ timeRemaining: () => Math.max(0, 8 - (performance.now() - t0)) }); }, 50);
 }
+// The making of the map as the page opens stops here for the browser, once it has gone on for 30 ms: `await rest()`
+// between its steps (round 10, B9). It was one piece of work, over five seconds of it on a slow phone, and until it
+// ended the page drew nothing and answered nothing. The wait is a message the page posts to itself, never a timer:
+// the render tools hold the page's clock still while it loads (frames.mjs), and a timer would never come due there.
+// With the clock held no time is seen to pass either, so there the work stops once and then runs straight through.
+let rested = 0;
+export function rest() {
+  if (performance.now() - rested < 30) return null;
+  return new Promise(go => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); rested = performance.now(); go(); }; c.port2.postMessage(0); });
+}
 
 class Screen {
   // With a size given it is a still picture of that many pixels, not the window.

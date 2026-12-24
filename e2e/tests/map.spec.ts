@@ -321,7 +321,7 @@ test('the engine-rules checker names each rule a thing breaks, and nothing on a 
 // a time, set down where it may not be.
 test('the engine-rules checker names a plant and a sign on ground they may not stand on', async ({ page }) => {
   type Land = { g: Uint8Array; depth: Float32Array; hg: Float32Array; matAt: (x: number, v: number) => string; slope: (x: number, v: number) => number }
-  type Mod = { LAND: Land; NW: number; NH: number; VD: number; SY: number; RAMP_OF: string[]; R: Record<string, number[]>; buildTerrain: () => { spots: { signs: [number, number, string][] } }; checkRules: (things: unknown[], items: unknown[], col: unknown, land?: Land, signs?: [number, number, string][]) => string[] }
+  type Mod = { LAND: Land; NW: number; NH: number; VD: number; SY: number; RAMP_OF: string[]; R: Record<string, number[]>; buildTerrain: () => Promise<{ spots: { signs: [number, number, string][] } }>; checkRules: (things: unknown[], items: unknown[], col: unknown, land?: Land, signs?: [number, number, string][]) => string[] }
   const problems = await open(page, '/')
   const got = await page.evaluate(async (paths) => {
     const [{ checkRules }, { LAND, NW, VD, buildTerrain }, { RAMP_OF }] = (await Promise.all(paths.map((p) => import(p)))) as [Mod, Mod, Mod]
@@ -333,7 +333,7 @@ test('the engine-rules checker names a plant and a sign on ground they may not s
       return []
     }
     const ask = (things: unknown[], signs: [number, number, string][] = []) => checkRules(things, [], null, LAND, signs)
-    const signs = buildTerrain().spots.signs, yak = signs.find((s) => s[2] === 'yak-shave') ?? [0, 0, '']
+    const signs = (await buildTerrain()).spots.signs, yak = signs.find((s) => s[2] === 'yak-shave') ?? [0, 0, '']
     return {
       signs: ask([], signs),
       meadow: ask(plantOn((r, x, v) => r === 'grass' && LAND.slope(x, v) < 0.3)),

@@ -3,7 +3,7 @@ import { DAY } from './core.js';
 import { LAND, buildTerrain, NW, NH, VD } from './land.js';
 import { makeSignpost, makeKiosk, makeTent, makeRegister } from './sprites.js';
 
-const q = new URLSearchParams(location.search), L = LAND, W = buildTerrain(), g = L.g.slice();
+const q = new URLSearchParams(location.search), L = LAND, W = await buildTerrain(), g = L.g.slice();
 // The scene draws these each frame; here they are stamped on once, far to near.
 const S = W.spots, extra = [{ bm: makeSignpost(), x: S.signpost[0], y: S.signpost[1] }, { bm: makeKiosk(), x: S.kiosk[0], y: S.kiosk[1] }, { bm: makeRegister(0), x: S.register[0], y: S.register[1] }, ...S.tents.map(([x, y, c]) => ({ bm: makeTent(c), x, y }))];
 if (q.get('trees') !== '0') for (const th of [...L.things, ...extra].sort((a, b) => a.y - b.y)) {

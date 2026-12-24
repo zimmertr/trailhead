@@ -20,7 +20,7 @@ await new Promise(r => server.listen(8080, r));
 const browser = await chromium.launch(), page = await browser.newPage();
 await page.goto('http://localhost:8080/relief.html'); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
 const now = await page.evaluate(async () => {
-  const m = await import('./land.js'), spots = m.buildTerrain().spots, out = {};
+  const m = await import('./land.js'), spots = (await m.buildTerrain()).spots, out = {};
   const pt = v => Array.isArray(v) ? [v[0], v[1]] : [v.x, v.y != null ? v.y : Object.values(v.ys || {})[0]];
   const isPt = v => v && (Array.isArray(v) ? typeof v[0] === 'number' : typeof v.x === 'number');
   for (const [k, v] of Object.entries(spots)) {
@@ -36,7 +36,7 @@ const now = await page.evaluate(async () => {
 // tells a stream behind a hill from a stream cut in two.
 const water = await page.evaluate(async () => {
   const m = await import('./land.js'), { RAMP_OF, INK, N, veilTable } = await import('./core.js');
-  const { NW, NH, VD, LAND: L } = m, F = m.BAKE.used ? m.buildLand() : L;
+  const { NW, NH, VD, LAND: L } = m, F = m.BAKE.used ? await m.buildLand() : L;
   // Water's colours, and the same colours as the far forest's haze pales them (HILLHAZE in land.js).
   const WET = new Set(), HAZED = new Set(), veil = veilTable(0.28);
   for (let c = 1; c < N; c++) if (['water', 'glint', 'tarn', 'sea', 'white'].includes(RAMP_OF[c])) { WET.add(c); HAZED.add(veil[c]); }

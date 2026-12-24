@@ -2,7 +2,7 @@
 // The world is a height for every spot (u east, v away from the camera). A spot is drawn at screen
 // (u, SY - v - height), nearest first, so ground and mountains are one surface and near slopes hide
 // far ones.
-import { R, INK, BM, outline, KIND, SHADE, LIGHT, RAMP_OF, STEP_OF, veilTable, mixTable, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, pick, catmull } from './core.js';
+import { R, INK, BM, outline, KIND, SHADE, LIGHT, RAMP_OF, STEP_OF, veilTable, mixTable, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, pick, catmull, rest } from './core.js';
 import { paintMonolith, monolithSky, moraineLakes, MW as PMW, MH as PMH, MCX as PMCX, TOPY as PTOPY } from './monolith.js';
 import { blobTree, seaStack, sageBush, charred } from './scenery.js';
 import { ferry, whale, sheep, squirrel, squirrelDoes } from './mapfauna.js';
@@ -20,7 +20,8 @@ const PP = prof([[-75, 0], [-70, 0.14], [-63, 0.2], [-58, 0.34], [-51, 0.4], [-4
 
 export { NW, SH as NH, VD, SY, PP as PROFICIENCY };
 // B is the bake (readBake, below): with it, the heights, the water and the picture are read, not worked out.
-export function buildLand(B = null) {
+// It is made a step at a time, with a stop for the browser between the steps (rest in core.js; round 10, B9).
+export async function buildLand(B = null) {
 // ---- the pieces a layout is made of ---------------------------------------------------------------
 const F = [], C = { lakes: [], trails: [] };
 // While lift is set, a piece's heights are measured from that ground and not from sea level.
@@ -399,6 +400,7 @@ if (!B) { const [lu, lv] = LIP, [du, dv] = LIPD; for (let v = Math.max(0, lv - 8
   const i = at(u, v), ru = u - lu, rv = v - lv, side = Math.abs(ru * dv - rv * du), ahead = ru * du + rv * dv + 1.5 * (vnoise((u * -dv + v * du) / 5, 1, 444) - 0.5); if (MATS[mg[i]] !== 'land' || lakeAt(u, v)) continue;
   if (ahead > 0) hg[i] = Math.max(0.5, hg[i] - FALL * smooth(40, 20, side) * smooth(0, 1.5, ahead) * smooth(76, 26, ahead)); else if (side < 16 && ahead > -10) lipKeep[i] = 1;
 } }
+await rest();
 // ---- water finds its own way ----------------------------------------------------------------------
 // Every spot drains to a lower neighbour. Hollows are filled first, by flooding inward from the sea
 // and from the dry corner's edge, lowest ground first, so no stream dead-ends. Worked at half size.
@@ -505,6 +507,7 @@ function stamp(mask, pts, r0, r1) { pts.forEach(([pu, pv], n) => { const rr = le
 // its own country begins: the lake loop's junction, the climb to base camp, the foot of the Stack's
 // switchbacks. C.lead holds how many points of each trail are this new approach.
 C.lead = [];
+await rest();
 { const G = 4, GW = Math.ceil(NW / G), GH = Math.ceil(VD / G), N = GW * GH, used = new Uint8Array(N), cost = new Float64Array(N), from = new Int32Array(N);
   const cell = (u, v) => clamp(Math.round(v / G), 0, GH - 1) * GW + clamp(Math.round(u / G), 0, GW - 1);
   // Small rises, boggy spots and rocks the eye does not see: an uneven cost over the ground, so on the
@@ -538,7 +541,9 @@ C.lead = [];
   const join = (...parts) => parts.reduce((all, p, n) => n ? [...all.slice(0, -1), ...p] : [...p], []).filter((p, n, a) => n === a.length - 1 || Math.hypot(a[n + 1][0] - p[0], a[n + 1][1] - p[1]) >= 5);
   const loop0 = C.trails[0], spires0 = C.trails[1], ci0 = spires0.findIndex(p => p[0] === C.camp[0] && p[1] === C.camp[1]);
   C.loop0 = loop0;
+  await rest();
   const oldLead = route(C.T, loop0[0]);
+  await rest();
   // Where the old trail goes into the forest on its way west: its first point west of the forest's edge.
   // (Corrected 2026-11-16: this was the trail's low point 200 further west, deep in the forest, and the new
   // trail hugged the bottom of the map to reach it. TJ's line crosses the meadow to the forest's edge.)
@@ -552,6 +557,7 @@ C.lead = [];
   const yT = SY - TV - hAt(TU, TV), level = (du, dy) => { const u = TU + du; let best = TV, bd = 1e9; for (let v = Math.max(1, TV - 120); v < Math.min(VD - 1, TV + 160); v++) { const d = Math.abs(SY - v - hAt(u, v) - yT - dy); if (d < bd) { bd = d; best = v; } } return [u, best]; };
   const foot = level(-132, 5);
   const bottom = route(foot, F, true); C.bottom = bottom;
+  await rest();
   C.trails[0] = join([C.T, level(-42, 0), level(-88, 4), foot], bottom, loop0.slice(iF), oldLead.slice().reverse());
   C.lead[0] = 0;
   // The big stand of firs: where the fir clumps' own noise (as they are planted below) runs thick. Halfway up
@@ -563,6 +569,7 @@ C.lead = [];
   const w1 = [Math.round(TU + 0.3 * (east - TU)), Math.round(TV + 0.3 * (midV - TV))], w2 = [east, midV];
   // It comes up to camp by the old approach's last stretch, on the moraine's west side, as TJ drew it.
   const iA = Math.max(0, ci0 - 2);
+  await rest();
   C.trails[1] = join(route(C.T, w1, true), route(w1, w2, true), route(w2, spires0[iA], true), spires0.slice(iA));
   C.lead[1] = 0;
   // The Peak's trail keeps TJ's line from where it turns north-east (C1). Its first stretch, which ran down
@@ -571,6 +578,7 @@ C.lead = [];
     C.trails[2] = join([C.T, ...east, t2[k]], t2.slice(k)); C.lead[2] = 0; }
   // The way in (TJ: "so that TJ comes from somewhere"): from off the bottom of the map up to the Trailhead,
   // bending as a worn path does. He runs in along it when the page opens.
+  await rest();
   C.trails[3] = join(route([TU - 20, 0], [TU - 6, 62], true), route([TU - 6, 62], [TU + 16, 116], true), route([TU + 16, 116], C.T, true)); C.lead[3] = 0; }
 // The Spires trail's tread ends on the moraine, where it meets the ice (C.camp, where the tents stood until
 // round 5). Beyond it the way goes on as a boot track: straight across the tongue to base camp on its
@@ -579,6 +587,7 @@ C.lead = [];
 // single prints. track: 2 on its floor, 1 on its edge. trackF: how far along it a spot is, 1 where it
 // leaves the moraine to 201 at its end. TRACK_UP: its middle line from the island up, for the headlamps (E8).
 const TRACK_UP = [], trailPts = [], track = new Uint8Array(NW * VD), trackF = new Uint8Array(NW * VD);
+await rest();
 C.trails.forEach((t, k) => {
   const ci = k === 1 ? t.findIndex(p => p[0] === C.camp[0] && p[1] === C.camp[1]) : -1;
   const all = catmull(ci > 0 ? t.slice(0, ci + 1) : t); stamp(trail, all, 1.9, 1.9); trailPts.push(...all);
@@ -628,6 +637,7 @@ const LOOK = (() => {
 // The clearing reaches further behind the tower than in front, so no crown stands against its cab on the skyline.
 const lookAmt = (u, v) => LOOK ? smooth(1.05, 0.65, Math.hypot((u - LOOK[0]) / 21, (v - LOOK[1]) / (v > LOOK[1] ? 24 : 14))) : 0;
 
+await rest();
 // ---- what the ground is made of -------------------------------------------------------------------
 const wob = (u, v, s, a) => a * (fbm(u / 70, v / 60, s, 3) - 0.5);
 const ell = ([cu, cv, ru, rv], u, v) => Math.hypot((u - cu) / ru, (v - cv) / rv);
@@ -1023,6 +1033,7 @@ function colour(u, v, hh, x, y) {
 }
 function b2(x, y) { return bayer(x, y); }
 
+await rest();
 // ---- the picture ----------------------------------------------------------------------------------
 const g = new Uint8Array(NW * SH), mb = new Uint8Array(NW * SH).fill(255), zb = new Float32Array(NW * SH).fill(1e9), px = (x, y) => y * NW + x;
 const skyAt = (x, y) => { const sb = R.skyband, f = clamp(y / 340, 0, 1) * (sb.length - 1), b0 = Math.floor(f), e = f - b0; return sb[Math.min(sb.length - 1, b0 + (e > 0.72 && bayer(x, y) < (e - 0.72) / 0.28 ? 1 : 0))]; };
@@ -1225,6 +1236,7 @@ let MONO_OY = 0;
   const far = (x, y) => { const v = zb[px(x, y)]; return v < VD ? clamp((v - (PRO.cv - PRO.rv)) / (2 * PRO.rv), 0, 1) : 0; };
   for (const [x, y] of spots) { const f = far(x, y); if (hash(x, y, 481) < 0.07 * f * f * f * f && RAMP_OF[g[px(x, y)]] === 'tarn' && g[px(x, y)] !== T[1]) g[px(x, y)] = R.white[1]; } }
 
+await rest();
 // ---- detail on the ground, as round 3 had it ------------------------------------------------------
 // These work on the finished picture. A pixel belongs to the ground at one spot (zb, its depth), so
 // each touch keeps to one stretch of ground and never reaches across the edge of a nearer slope.
@@ -1285,6 +1297,7 @@ for (const br of BRIDGES) {
 }
 // A dark line where a wall or the granite fin stands against something farther off, so the Spires
 // and Proficiency Peak read as shapes of their own.
+await rest();
 for (let y = 1; y < SH - 1; y++) for (let x = 1; x < NW - 1; x++) {
   const i = px(x, y), m = MATS[mb[i]]; if (m !== 'fin' && m !== 'wall') continue;
   if (zb[i - NW] > zb[i] + 14 || zb[i - 1] > zb[i] + 14 || zb[i + 1] > zb[i] + 14) g[i] = INK;
@@ -1296,6 +1309,7 @@ for (let y = 1; y < SH - 1; y++) for (let x = 1; x < NW - 1; x++) {
 // the flowers and the heather start below it and its boulders lie in it. It is found from the painting (a
 // bake holds that too), so it is the same baked or not; only the ground's picture is painted here, unbaked.
 const MORAINE = new Uint8Array(NW * SH), BANDPX = [];
+await rest();
 { const VI = MATS.indexOf('volc'), LI = MATS.indexOf('land'), x0 = Math.max(2, VOLC.cu - VOLC.ru), x1 = Math.min(NW - 3, VOLC.cu + VOLC.ru), foot = new Int16Array(NW).fill(-1), icy = new Float32Array(NW);
   // The painting's lowest row in each column, where it is more than a thread wide (a tarn's melt water is not).
   for (let x = x0; x <= x1; x++) for (let y = SH - 2; y > 0; y--) { const i = px(x, y); if (painted[i] && painted[i - 2] && painted[i + 2]) { foot[x] = y; break; } }
@@ -1331,6 +1345,7 @@ function coverFaces(at, snow, qf) {
   }
   return faces.sort((a, b) => a.cx - b.cx);
 }
+await rest();
 const MONO_COVER = (() => {
   // From the bake (M3): the plain snow and the packed byte of each covered pixel, kept as two planes, so the
   // painting is not worked out again at every start.
@@ -1428,6 +1443,7 @@ if (!B) {
 }
 const RANKTREES = [];
 const riverFront = (u, v) => { if (coast(u, v) < -170) return false; for (let dv = 1; dv <= 34; dv += 3) for (let du = -8; du <= 8; du += 4) { const uu = Math.round(u + du), vv = Math.round(v + dv); if (uu >= 0 && vv >= 0 && uu < NW && vv < VD && water[at(uu, vv)] && coast(uu, vv) < 0) return true; } return false; };
+await rest();
 // ---- the rainforest's ranks ---------------------------------------------------------------------
 // After TJ's photographs: rows of conifers stand one behind another along the foothills' upper slopes
 // and crests (E5b2; before, wherever the fog used to lie), so the rows arch over each hill and show its
@@ -1468,6 +1484,7 @@ const ridgeRow = (u, v) => coast(u, v) < -18 && forestAmt(u, v) > 0.3 && hillUp(
     }
   }
 }
+await rest();
 // ---- things that stand up -------------------------------------------------------------------------
 // put and plant still take where the fog lies (f) from their callers; since E5 nothing is paled by it for good.
 // STREAMSIDE: the streamside plants of H8 as [u, v, which drawing, how far from the water], for the bake.
@@ -1491,15 +1508,19 @@ const open = (u, v, max = 0.8) => u > 2 && u < NW - 2 && v > 1 && v < VD - 2 && 
   // Glades: the near rainforest opens into clearings here and there, so it reads as stands of trees.
   const glade = (u, v) => fogAmt(u, v) < 0.3 && fbm(u / 40, v / 30, 78, 3) < 0.34;
   const maples = Array.from({ length: 6 }, (_, i) => makeMaple(100 + i)), spruces = Array.from({ length: 6 }, (_, i) => makeSpruce(200 + i)), firs = Array.from({ length: 8 }, (_, i) => makeFir(300 + i));
+  await rest();
   // The bigleaf maples stood still as one drawing until round 6 (I1): now their crowns sway as every tree's does.
   const bigleaf = Array.from({ length: 4 }, (_, i) => ({ ...swaying(blobTree(800 + i, i & 1 ? 'larch' : 'sun', 36 + i * 2, 'bark', 5, 5.5)), low: false }));
   const larches = Array.from({ length: 6 }, (_, i) => { const r = rng(900 + i); return makeConifer(900 + i, 24 + (r() * 14 | 0), 10 + (r() * 4 | 0), 'larch', 6); });
+  await rest();
   const pines = Array.from({ length: 5 }, (_, i) => makePonderosa(820 + i)), aspens = Array.from({ length: 7 }, (_, i) => makeAspen(600 + i)), snags = Array.from({ length: 5 }, (_, i) => makeSnag(730 + i, i % 2 ? 'char' : 'silver'));
   // The rainforest (E5b2, after the Olympic Peninsula): below the ranks on the hills, a mix picked by how
   // wet the spot is. Wet (by the sea, the valley floors, the trail): mostly mossy maples, Sitka spruce
   // and redcedar, with a gold bigleaf maple now and then. Drier (up the hills, the east edge): mostly
   // Douglas fir and hemlock, with some moss. A dark twisted maple stands here and there in the wettest.
+  await rest();
   const NWT = {}; for (const [k, lo, hi] of [['douglas', 54, 70], ['hemlock', 44, 58], ['spruce', 48, 62], ['cedar', 40, 54]]) NWT[k] = Array.from({ length: 5 }, (_, i) => { const r = rng(1600 + i * 13 + k.length); return KINDS_NW[k](1600 + i * 13 + k.length, lo + (r() * (hi - lo) | 0)); });
+  await rest();
   rand = rng(6101);
   for (let gv = -30; gv < VD; gv += 9) for (let gu = -10; gu < edgeE + 180; gu += 9) {
     const u = clamp(gu + rand() * 9, 3, NW - 4), v = clamp(gv + rand() * 9, 2, VD - 3), fa = forestAmt(u, v), r = rand();
@@ -1516,6 +1537,7 @@ const open = (u, v, max = 0.8) => u > 2 && u < NW - 2 && v > 1 && v < VD - 2 && 
     plant(sized(any(NWT[r < ps ? 'spruce' : r < pc ? 'cedar' : r < pc + 0.24 + 0.2 * (1 - w) ? 'douglas' : 'hemlock']), u, v), u, v);
   }
   // Firs in clumps over the parkland, the meadows and the lower slopes of the crest.
+  await rest();
   rand = rng(6102);
   for (let n = 0; n < 5200; n++) {
     const u = edgeE - 60 + rand() * 1000, v = rand() * VD, pa = parkAmt(u, v), h = hAt(u, v);
@@ -1530,12 +1552,14 @@ const open = (u, v, max = 0.8) => u > 2 && u < NW - 2 && v > 1 && v < VD - 2 && 
   }
   // Mount Monolith's lower flanks: firs in clumps up to the meadows under the ice, spruce where the
   // rainforest reaches round its west side.
+  await rest();
   rand = rng(6103);
   for (let n = 0; n < 2600; n++) {
     const u = VOLC.cu + (rand() * 2 - 1) * VOLC.ru, v = VOLC.cv + (rand() * 2 - 1) * VOLC.rv;
     if (MATS[mg[at(Math.round(u), Math.round(v))]] !== 'volc' || !wooded(u, v) || fbm(u / 34, v / 26, 589, 3) < 0.5 || !open(u, v, 1.6)) continue;
     plant(sized(forestAmt(u, v) > 0.3 && rand() < 0.6 ? any(spruces) : any(firs), u, v), u, v, fogAmt(u, v));
   }
+  await rest();
   rand = rng(6104);
   for (let n = 0; n < 5200; n++) {
     const u = C.LB[0] - C.LB[2] - 50 + rand() * (C.LB[2] * 2 + 100), v = C.LB[1] - C.LB[3] - 40 + rand() * (C.LB[3] * 2 + 80), m = MATS[mg[at(clamp(Math.round(u), 0, NW - 1), clamp(Math.round(v), 0, VD - 1))]], hi = m === 'gran';
@@ -1556,6 +1580,7 @@ const open = (u, v, max = 0.8) => u > 2 && u < NW - 2 && v > 1 && v < VD - 2 && 
     } }
   const step1 = (u, v) => { const h = hAt(u, v); return u > 1215 && v > 424 && v < 540 ? smooth(36, 42, h) * smooth(66, 58, h) : 0; };
   const band = (u, v) => Math.max(eastAmt(u, v), step1(u, v)) * (1 - larchAmt(u, v)) * (1 - burnAmt(u, v)) * (1 - 0.85 * sageAmt(u, v));
+  await rest();
   rand = rng(6105);
   // Aspen groves: a set number of them, each where the aspen country is (picked by its share), at least 26
   // apart, so how many there are does not hang on the luck of a few rolls. No aspen stands on the dry side
@@ -1572,6 +1597,7 @@ const open = (u, v, max = 0.8) => u > 2 && u < NW - 2 && v > 1 && v < VD - 2 && 
   // the rainforest, thicker than the scattered pines before it.
   const lodge = Array.from({ length: 6 }, (_, i) => makeLodgepole(960 + i)), junipers = Array.from({ length: 5 }, (_, i) => makeJuniper(980 + i)), whitebarks = Array.from({ length: 4 }, (_, i) => makeWhitebark(990 + i));
   const stood = [];
+  await rest();
   rand = rng(6106);
   for (let n = 0; n < 3400; n++) {
     const u = 1240 + rand() * 680, v = rand() * 600, stand = fbm(u / 50, v / 36, 215, 3);
@@ -1610,6 +1636,7 @@ const open = (u, v, max = 0.8) => u > 2 && u < NW - 2 && v > 1 && v < VD - 2 && 
   // kept clear by every land animal (collide.js).
   tag([...boulders, ...slabs], 'rock', true); tag([...snags, ...burnt], 'snag', true); tag(logs, 'log', true); tag(ferns, 'fern');
   const meadowy = (u, v) => forestAmt(u, v) < 0.3 && burnAmt(u, v) < 0.3 && dryAmt(u, v) < 0.3 && Math.hypot(u - TU, (v - TV) * 1.4) > 40;
+  await rest();
   rand = rng(6108);
   for (let n = 0; n < 700; n++) { const u = 420 + rand() * 1200, v = rand() * 640; if (!open(u, v) || !meadowy(u, v)) continue; const m = MATS[mg[at(Math.round(u), Math.round(v))]]; if ((m !== 'land' && m !== 'moraine') || isleAt(u, v) < 1.4) continue; const rock = m === 'moraine' || rand() < 0.3; if (rock) put(any(boulders), u, v); else plant(SWAY.get(any(bushes)), u, v); }
   // The parkland's heather grows in clumps where the drifts leave room for it, and a few boulders lie
@@ -1664,12 +1691,14 @@ const open = (u, v, max = 0.8) => u > 2 && u < NW - 2 && v > 1 && v < VD - 2 && 
   // Big blocks lie about the talus fan, on dice of their own (D9).
   if (PF) { const tr = rng(910); for (let n = 0; n < 260; n++) { const u = PF.cu - 100 + tr() * 200, v = PF.cv - 42 + tr() * 38, k = (tr() * 3) | 0; if (talusAt(u, v) > 0.35 && tr() < 0.22 && !snowPatch(u, v) && MATS[mg[at(Math.round(u), Math.round(v))]] === 'gran') put(boulders[k], u, v); } }
   const SAGE = new Map(sages.map(b => [b, swaying(b)]));
+  await rest();
   rand = rng(6110);
   for (let n = 0; n < 900; n++) { const u = 1300 + rand() * 620, v = rand() * 480; if (rand() < sageAmt(u, v) * 0.5 && open(u, v) && land(u, v)) plant(SAGE.get(any(sages)), u, v); }
   // The sage flats (D10): bushes thick where the pines have given out, thinning onto the Palouse.
   { const sr = rng(4720); for (let n = 0; n < 5200; n++) { const u = 1300 + sr() * 620, v = sr() * 480, k = (sr() * sages.length) | 0; if (sr() < sageAmt(u, v) * 0.55 * (1 - 0.8 * palAmt(u, v)) && open(u, v) && land(u, v)) plant(SAGE.get(sages[k]), u, v); } }
   rand = rng(6111);
   for (let n = 0; n < 400; n++) { const u = 1440 + rand() * 330, v = 400 + rand() * 200; if (rand() < burnAmt(u, v) && open(u, v) && land(u, v)) { if (rand() < 0.5) put(any(burnt), u, v, 0, true); else plant(any(young), u, v); } }
+  await rest();
   rand = rng(6112);
   for (let n = 0; n < 4000; n++) { const u = rand() * 720, v = rand() * VD; if (forestAmt(u, v) > 0.6 && fogAmt(u, v) < 0.25 && hills(u, v) < 3 && open(u, v, 1.1) && wooded(u, v) && bogAt(u, v) >= 1) things.push({ bm: any(ferns), u: Math.round(u), v: Math.round(v), fern: true }); }
   rand = rng(6113);
@@ -1748,11 +1777,13 @@ const open = (u, v, max = 0.8) => u > 2 && u < NW - 2 && v > 1 && v < VD - 2 && 
     JAMS.forEach((J, j) => { J[3] = lie[j].length; }); }
   // Sea stacks stand well out from the beach (E5b, TJ: they had crept in against the shore), in four
   // small groups along the coast as on the Olympic coast: a tall one and one or two lower beside it.
+  await rest();
   rand = rng(6114);
   { const groups = []; for (let n = 0; n < 6000 && groups.length < 4; n++) { const u = rand() * 700, v = rand() * VD, c = coast(u, v); if (c < 44 || c > 96 || groups.some(([a, b]) => Math.hypot(a - u, b - v) < 130)) continue; groups.push([u, v]);
     for (let j = 0, m = 0, k = 2 + (rand() < 0.5 ? 1 : 0); j < 60 && m < k; j++) { const su = m ? u + (rand() - 0.5) * 80 : u, sv = m ? v + (rand() - 0.5) * 50 : v; if (coast(su, sv) < 30 || coast(su, sv) > 104 || STACKS.some(([a, b]) => Math.hypot(a - su, (b - sv) * 1.5) < 18)) continue; m++; STACKS.push([su, sv]); const H = (m === 1 ? 32 : 14) + (rand() * 20 | 0); put(tagged(seaStack(STACKS.length, H, Math.round(H * 0.45)), 'stack'), su, sv); } } }
   plant(any(firs), ISLE[0], ISLE[1]);
 }
+await rest();
 // Surf breaks white round the foot of each sea stack, broken into dashes (D11).
 if (!B) for (const [su, sv] of STACKS) { const fy = Math.round(SY - sv - hAt(su, sv)); for (let a = 0; a < 6.283; a += 0.05) { const x = Math.round(su + Math.cos(a) * 9), y = Math.round(fy + 1 + Math.sin(a) * 3); if (x < 0 || y < 0 || x >= NW || y >= SH || hash(Math.round(a * 9), 0, 4731) < 0.25) continue; const i = px(x, y); if (coast(x, zb[i]) > 0) g[i] = Math.sin(a) > 0 ? R.white[1] : R.white[0]; } }
 // Far first. A thing that nearer ground partly hides is painted into the ground picture for good,
@@ -1776,11 +1807,13 @@ for (const list of [things, RANKTREES]) for (let k = list.length - 1; k >= 0; k-
 // is worked out on a baked map too: MIRROR holds pairs, a pixel of the lake's reflection and the pixel of Monolith it
 // shows, the ripple lines left out.
 const MIRROR = [];
+await rest();
 { const VI = MATS.indexOf('volc'), [lcu, , lru] = C.lakes[0], REFL = mixTable(R.water[1], 0.3, ['water', 'ice', 'glac', 'snow', 'sky', 'far', 'hill', 'conifer', 'grass', 'moss', 'rock', 'tarn', 'mist', 'gold']);
   const open = (x, y) => { const v = zb[px(x, y)]; return v < VD && lakeAt(x, v) === 'lake' && isle(x, v) >= 1 && !water[at(x, Math.round(v))]; };
   const span = x => { let top = -1, bot = -1; for (let y = 0; y < SH; y++) if (open(x, y)) { if (top < 0) top = y; bot = y; } let foot = -1, peak = -1; if (top >= 0) for (let y = top - 1; y >= 0; y--) if (mb[px(x, y)] === VI) { if (foot < 0) foot = y; peak = y; } return { top, bot, foot, peak }; };
   const mid = span(lcu), squeeze = mid.foot > 0 ? (mid.foot - mid.peak) / Math.max(4, 0.75 * (mid.bot - mid.top)) : 1;
   for (let x = Math.max(0, lcu - lru - 6); x <= Math.min(NW - 1, lcu + lru + 6); x++) {
+    await rest();
     const { top, bot, foot } = span(x); if (top < 0) continue;
     const reach = top + (bot - top) * (0.78 + 0.14 * (vnoise(x / 7, 0, 1404) - 0.5));
     // On a baked map the water is painted already, so the colour check is the unbaked map's alone.
@@ -1794,9 +1827,11 @@ const MIRROR = [];
       if (!ripple) MIRROR.push(i, px(x, sy));
       if (!B) g[i] = ripple ? R.water[3] : snowy ? REFL[c] : R.water[0];
     } } }
+await rest();
 things.sort((a, b) => b.v - a.v);
 const live = [], HAZE = [0.1, 0.18, 0.27, 0.36].map(veilTable);
 for (const th of things) {
+  await rest();
   const h = hAt(th.u, th.v), fy = Math.round(SY - th.v - h);
   if (fy >= 0 && fy < SH && painted[px(Math.round(th.u), fy)]) continue;
   const blit = (bm, sx, sy) => { for (let j = 0; j < bm.h; j++) for (let i = 0; i < bm.w; i++) { const c = bm.d[j * bm.w + i], x = sx + i, y = sy + j; if (!c || x < 0 || y < 0 || x >= NW || y >= SH || zb[px(x, y)] < th.v - 3) continue; g[px(x, y)] = c; } };
@@ -1814,9 +1849,11 @@ for (const th of things) {
   if (seen >= n * 0.97) { live.push(th.tree ? { tree: th.tree, x: th.u, y: fy, v: th.v } : { bm: th.bm, x: th.u, y: fy, v: th.v, fern: th.fern, isTree: th.isTree }); continue; }
   if (!B && seen >= n * 0.12) each(blit);
 }
+await rest();
 // The ranks' trees are handed to the scene whole where enough of each shows, clipped by nearer ground.
 for (const F of RANKTREES) { let n = 0, seen = 0; for (const p of F.t.parts) for (let j = 0; j < p.bm.h; j++) for (let i = 0; i < p.bm.w; i++) { if (!p.bm.d[j * p.bm.w + i]) continue; const x = F.x + p.x + i, y = F.y + p.y + j; n++; if (x >= 0 && y >= 0 && x < NW && y < SH && zb[px(x, y)] >= F.v - 3) seen++; }
   if (seen >= n * 0.12) live.push({ tree: F.t, x: F.x, y: F.y, v: F.v, clip: true }); }
+await rest();
 // Holes in the hills' forest (round 6, C3, note 8): where a hill's ground is painted as canopy but no tree
 // stands within a few pixels (the ranks skipped it, or too little of their trees showed), it read as a dark
 // empty patch among the trees. Each hole gets a tree of the same wet-or-dry mix, kept back from the ground in
@@ -1890,12 +1927,12 @@ async function readBake() {
     // The text chunks are decoded whole (round 8, K6): one argument per byte, as they were read, overflowed the
     // stack past about 120,000 bytes in Chromium. bake.mjs writes them as latin1; the decoder's latin1 is the web's
     // windows-1252, which differs only in 0x80 to 0x9f, and the chunks are plain ASCII (numbers and JSON).
-    const b = new Uint8Array(await res.arrayBuffer()), dv = new DataView(b.buffer), parts = [], text = new TextDecoder('latin1'); let w = 0, h = 0, sig = '', falls = null, homes = null, plants = null, rivers = null;
+    const b = new Uint8Array(await res.arrayBuffer()), dv = new DataView(b.buffer), parts = [], text = new TextDecoder('latin1'); let w = 0, h = 0, sig = '', falls = null, homes = null, plants = null, rivers = null, places = null;
     for (let p = 8; p + 12 <= b.length;) {
       const n = dv.getUint32(p), type = String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]);
       if (type === 'IHDR') { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); }
       else if (type === 'IDAT') parts.push(b.subarray(p + 8, p + 8 + n));
-      else if (type === 'tEXt') { const t = text.decode(b.subarray(p + 8, p + 8 + n)); if (t.startsWith('sig\0')) sig = t.slice(4); else if (t.startsWith('falls\0')) falls = JSON.parse(t.slice(6)); else if (t.startsWith('homes\0')) homes = JSON.parse(t.slice(6)); else if (t.startsWith('plants\0')) plants = JSON.parse(t.slice(7)); else if (t.startsWith('rivers\0')) rivers = JSON.parse(t.slice(7)); }
+      else if (type === 'tEXt') { const t = text.decode(b.subarray(p + 8, p + 8 + n)); if (t.startsWith('sig\0')) sig = t.slice(4); else if (t.startsWith('falls\0')) falls = JSON.parse(t.slice(6)); else if (t.startsWith('homes\0')) homes = JSON.parse(t.slice(6)); else if (t.startsWith('places\0')) places = t.slice(7); else if (t.startsWith('plants\0')) plants = JSON.parse(t.slice(7)); else if (t.startsWith('rivers\0')) rivers = JSON.parse(t.slice(7)); }
       p += 12 + n;
     }
     const want = await sourceSig();
@@ -1910,6 +1947,7 @@ async function readBake() {
       else if (f === 2 && y) for (let x = 0; x < w; x++) px[o + x] += px[o - W + x];
       else if (f > 2) { BAKE.note = 'ground.png has a row stored in a way this page cannot read'; return null; }
     }
+    await rest();
     // One plane after another, each as wide as the map, under the byte that starts each row.
     let y0 = 0; const plane = rows => { const a = new Uint8Array(NW * rows); for (let y = 0; y < rows; y++) a.set(px.subarray((y0 + y) * (w + 1) + 1, (y0 + y + 1) * (w + 1)), y * NW); y0 += rows; return a; };
     const g = plane(SH), zh = plane(SH), zl = plane(SH), mb = plane(SH), painted = plane(SH), hh = plane(VD), hl = plane(VD), mg = plane(VD), water = plane(VD), bare = plane(SH), dest = plane(SH), fog = plane(SH), hillLight = plane(SH), deck = plane(SH), monoSnow = plane(SH), monoQ = plane(SH), mist = plane(SH);
@@ -1917,12 +1955,13 @@ async function readBake() {
     for (let i = 0; i < zb.length; i++) { const q = zh[i] << 8 | zl[i]; zb[i] = q === 65535 ? 1e9 : q / 64; }
     for (let i = 0; i < hg.length; i++) hg[i] = (hh[i] << 8 | hl[i]) / 32;
     BAKE.used = true;
-    return { g, zb, mb, painted, hg, mg, water, bare, dest, fog, hillLight, deck, monoSnow, monoQ, mist, falls, homes, plants, rivers };
+    await rest();
+    return { g, zb, mb, painted, hg, mg, water, bare, dest, fog, hillLight, deck, monoSnow, monoQ, mist, falls, homes, plants, rivers, places };
   } catch (e) { BAKE.note = 'could not be read: ' + e.message; console.warn('ground.png could not be read', e); return null; }
 }
 // The bake is kept as well: buildTerrain takes the hills' evening light and the cloud deck from it (M3).
 const BAKED = await readBake();
-export const LAND = buildLand(BAKED);
+export const LAND = await buildLand(BAKED);
 const C = LAND.C, sxy = (u, v) => [Math.round(u), LAND.toY(u, v)];
 // How far from the camera the ground drawn at a spot of the picture is. Sky is past everything.
 const vAt = (x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= NW || y >= SH ? 1e9 : LAND.depth[y * NW + x]; };
@@ -1951,6 +1990,13 @@ function habitat() {
   const fromT = (u, v) => Math.hypot(u - C.T[0], (v - C.T[1]) * 1.4);
   // Ground an animal or a sign can stand on: dry land, off the water and the trail, not too steep.
   const firm = (u, v, steep = 0.8) => u > 3 && u < NW - 3 && v > 2 && v < VD - 2 && !S.water[at(u, v)] && S.coast(u, v) < -32 && !S.lakeAt(u, v) && S.slope(u, v) < steep;
+  // What is found below is the same for every visit, and finding it was the largest part of what the page did as it
+  // opened: over two seconds on a slow phone (round 10, B9). So the bake keeps all of it as text (placesText, below),
+  // and a page with a bake reads it here and searches for nothing. bake.sh finds it in a second pass, in a page that
+  // has read the ground it has just baked, because the baked heights are rounded and a search over the heights as
+  // they were first worked out could put a sign a pixel away from where every page until then had found it. It is
+  // read afresh on every call, since buildTerrain writes into what it is given.
+  if (BAKED && BAKED.places) return { tdist, firm, ...placesRead(BAKED.places) };
   // A spot shows on the picture if the ground drawn there is that spot and nothing nearer stands in front
   // of the few pixels above it (a sign's board, an animal's back).
   const shows = (u, v, up = 18) => { const x = Math.round(u), y = S.toY(u, v); if (x < 16 || x >= NW - 40 || y < up + 2 || y >= SH - 3) return false; if (Math.abs(S.depth[y * NW + x] - v) > 4) return false; for (let k = 5; k <= up; k += 6) if (S.depth[(y - k) * NW + x] < v - 3) return false; return true; };
@@ -2205,7 +2251,19 @@ function habitat() {
     ].filter(Boolean)
   };
 }
-export function buildTerrain() {
+// What habitat finds, as the text the bake keeps (bake.html asks for it in its second pass), and that text read back.
+// The trail distances and the rule for firm ground are made by every page, and the homes' own list is only for the
+// bake's first pass. A parkland marmot's place is the very list its home is (buildTerrain writes the boulder's height
+// into it), and the goat's ledge is the first of the ledges, so both are joined up again.
+export const placesText = () => JSON.stringify({ ...habitat(), tdist: undefined, firm: undefined, homesFound: undefined }, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v);
+function placesRead(text) {
+  const P = JSON.parse(text);
+  for (const t of P.tumbles) t.ys = Int16Array.from(t.ys);
+  P.marmots = P.homes.marmot.slice(0, P.marmots.length); P.ledge = P.homes.ledge[0] || [];
+  return P;
+}
+// Made a step at a time as the land is (rest in core.js; round 10, B9), so whoever asks for it waits for it.
+export async function buildTerrain() {
   // Each trail as points on the picture, close together, each with its depth.
   const line = pts => catmull(pts).filter((_, n, a) => n % 6 === 0 || n === a.length - 1).map(([u, v]) => [u, LAND.toY(u, v), v]);
   // The lake loop ends where it began: back along its first stretch to the junction. The Spires trail
@@ -2213,7 +2271,9 @@ export function buildTerrain() {
   // The lake loop runs from the Trailhead round to the Trailhead (T6), so it needs no way home added.
   const camp = C.trails[1].findIndex(p => p[0] === C.island[0] && p[1] === C.island[1]) + 1;
   const lines = { lake: line(C.trails[0]), stack: line(C.trails[2]), spires: line(C.trails[1].slice(0, camp)), south: line(C.trails[3]) };
+  await rest();
   const H = habitat(), lake = C.lakes[0], peak = LAND.peak, sp = LAND.spires, shore = sxy(lake[0] + lake[2] + 8, lake[1] + 2);
+  await rest();
   const flagOn = (x, v, kind) => { const y = LAND.toY(x, v); return { x: Math.round(x), y, lift: y - topOf(x, kind) }; };
   const spots = {
     signpost: sxy(C.T[0] - 4, C.T[1] + 8), kiosk: [KIOSK.x, KIOSK.y], register: [REG.x, REG.y],
@@ -2260,6 +2320,7 @@ export function buildTerrain() {
     // The fire lookout on its cleared summit (E5j).
     lookout: LAND.lookout ? sxy(...LAND.lookout) : null
   };
+  await rest();
   // Life at every place (round 8, E2): where each of the events TJ picked happens, read off the picture.
   spots.life = (() => {
     const WALL = LAND.MATS.indexOf('wall'), matAt = (x, y) => LAND.mat[y * NW + x];
@@ -2314,10 +2375,12 @@ export function buildTerrain() {
   // corner is, found from the shore; then for each spot of it, whether a swell shows there and when, or
   // how far it is from the water's edge. cs: how far out from the high-water line each spot of sea and
   // beach lies (plus 4, up to 250), for the tide (E6).
+  await rest();
   const seaW = (() => { for (let u = 0; u < NW; u++) { let wet = false; for (let v = 0; v < 70 && !wet; v += 2) wet = LAND.coast(u, v) > -8; if (!wet) return u + 8; } return NW; })();
   const seaTop = (() => { let top = 0; for (let u = 0; u < seaW; u += 2) for (let v = top; v < VD; v++) if (LAND.coast(u, v) > -8) top = v; return Math.max(0, LAND.toY(0, top) - 8); })();
   const SEA = { y0: seaTop, w: seaW, h: SH - seaTop }; for (const k of ['ph', 'gate', 'shore', 'cs']) SEA[k] = new Uint8Array(SEA.w * SEA.h);
   const wet = new Set(R.sea), fog = new Set(R.fog);
+  await rest();
   for (let y = SEA.y0; y < SH; y++) for (let x = 0; x < SEA.w; x++) {
     const i = y * NW + x, v = LAND.depth[i]; if (v >= VD || fog.has(LAND.g[i])) continue;
     const cs = LAND.coast(x, v), j = (y - SEA.y0) * SEA.w + x;
@@ -2352,6 +2415,7 @@ export function buildTerrain() {
   // whether the ground was baked or worked out. fall: its pixels; foot: those with plain water below, where
   // it churns. The melt water out of Mount Monolith's tarns is painted, not in the water grid, so its white
   // is found by what lies beside it: painted stream blue (round 8, C5, TJ: it did not move).
+  await rest();
   const falls = (() => { const W1 = R.white[1], W4 = R.water[4], N = NW * SH, M = new Uint8Array(N), blue = j => LAND.painted[j] && (LAND.g[j] === R.water[1] || LAND.g[j] === R.water[2] || LAND.g[j] === R.water[3]);
     for (let i = NW * 2; i < N - NW * 2; i++) { const c = LAND.g[i]; if (c !== W1 && c !== W4) continue;
       if (c === W1 && LAND.painted[i] && (blue(i - 1) || blue(i - 2)) && (blue(i + 1) || blue(i + 2))) { M[i] = 1; continue; }
@@ -2363,8 +2427,9 @@ export function buildTerrain() {
   // picture as the falls are, so the map can move them (stillWater in world.js). A lake's island, its ice
   // and what stands in it are left out by their colours. The two moraine tarns are painted into the
   // mountain's picture, so they are found by their colour and told apart by the gap between them.
-  const still = (() => { const OK = { lake: ['water', 'ice', 'snow', 'glac', 'far'], silt: ['tarn'], milk: ['glac', 'tarn'], tarn: ['tarn'], pond: ['water'] }, Ls = LAND.C.lakes, px = Ls.map(() => []), mor = [];
-    for (let i = 0; i < NW * SH; i++) { const c = LAND.g[i], x = i % NW;
+  await rest();
+  const still = await (async () => { const OK = { lake: ['water', 'ice', 'snow', 'glac', 'far'], silt: ['tarn'], milk: ['glac', 'tarn'], tarn: ['tarn'], pond: ['water'] }, Ls = LAND.C.lakes, px = Ls.map(() => []), mor = [];
+    for (let i = 0; i < NW * SH; i++) { const c = LAND.g[i], x = i % NW; if (!x) await rest();
       if (LAND.painted[i]) { if (RAMP_OF[c] === 'tarn') mor.push(i); continue; }
       const v = LAND.depth[i]; if (v >= VD) continue; const vi = Math.round(v); let b = -1, bd = 1.3;
       for (let n = 0; n < Ls.length; n++) { const du = (x - Ls[n][0]) / Ls[n][2], dv = (vi - Ls[n][1]) / Ls[n][3]; if (du > -bd && du < bd && dv > -bd && dv < bd) { const d = Math.hypot(du, dv); if (d < bd) { bd = d; b = n; } } }
@@ -2372,6 +2437,7 @@ export function buildTerrain() {
     const out = Ls.map((l, n) => ({ kind: l[4], px: px[n] }));
     mor.sort((a, b) => a % NW - b % NW); let cur = null; for (const i of mor) { if (!cur || i % NW - cur.px[cur.px.length - 1] % NW > 12) out.push(cur = { kind: 'moraine', px: [] }); cur.px.push(i); }
     return out.filter(l => l.px.length > 20); })();
+  await rest();
   // jams: where the beach's driftwood gathers (H7), in the picture, each with its kind and how many logs it holds.
   return { g: LAND.g, bare: LAND.bare, jams: LAND.jams.map(([u, v, k, n]) => [...sxy(u, v), k, n]), fog: LAND.fogField, hillLight, deck, homesFound: H.homesFound, whiteWater: falls, still, avalanche: LAND.monoCover, trackUp: LAND.trackUp.map(([u, v]) => [Math.round(u), Math.round(LAND.toY(u, v)), v]), vAt, depth: LAND.depth, dest: LAND.dest, destBox: LAND.destBox, DEST: LAND.DEST, things: LAND.things, falls: LAND.falls, spots, lines, trails: { lake: flat(lines.lake), stack: flat(lines.stack), spires: flat(lines.spires), south: flat(lines.south) }, trackPix: [], forestAmt, coast, open, nearTrail, sea: SEA, mist: BAKED ? unpackMist(BAKED.mist) : mistBox(H), flocks: H.flocks, make: { ferry, whale, sheep, squirrel, squirrelDoes } };
 }
