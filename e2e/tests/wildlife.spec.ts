@@ -395,3 +395,45 @@ test('an elk is not stopped by a corner its line crosses', async ({ page }) => {
   expect((await elk()).left, 'how far it still is from the end of its way').toBeLessThanOrEqual(25)
   expect(problems).toEqual([])
 })
+
+// Round 10, E1: an animal with something in its way goes round it. Each is put where every straight line it could take
+// is blocked (found by asking the whole country round it), and the page's clock moves only when the test moves it.
+type Rounder = { critter: string; walker?: boolean; sow?: boolean; does?: string[]; turn?: number; fx: number; fy: number; st: string; act?: string; goal?: string | null }
+type Round = { __crit: { items: Rounder[]; doAct: (i: number, name: string, t: number) => boolean; click: (id: string, x: number, y: number, t: number) => unknown }; __api: { now: () => number } }
+const putAt = (page: Page, i: number, x: number, y: number) => page.evaluate(([i, x, y]) => Object.assign((window as unknown as Round).__crit.items[i as number] as Rounder, { fx: x, fy: y, x, y, tx: x, ty: y, st: 'look', until: 1e9, goal: null, path: null, homing: false }), [i, x, y])
+const beast = (page: Page, i: number) => page.evaluate((i) => { const { fx, fy, st, act, goal } = (window as unknown as Round).__crit.items[i] as Rounder; return { x: fx, y: fy, st, act, goal } }, i)
+
+test('the sow goes round what stands between her and a trunk, and rubs against it', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=100')
+  const sow = await page.evaluate(() => (window as unknown as Round).__crit.items.findIndex((a) => a.sow))
+  await putAt(page, sow, 999, 879)
+  expect(await page.evaluate((i) => { const w = window as unknown as Round; return w.__crit.doAct(i, 'rub', w.__api.now()) }, sow), 'she sets off').toBe(true)
+  for (let s = 0; s < 30 && (await beast(page, sow)).st === 'walk'; s++) await page.clock.runFor(500)
+  expect(await beast(page, sow)).toMatchObject({ st: 'act', act: 'rub' })
+  expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  expect(problems).toEqual([])
+})
+
+test('an elk and a squirrel flee round what is in their way, off from the click', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=100')
+  // Each: which animal, where it is put, where the click comes from (beside it), and the act before the one it flees by.
+  const rows: [string, number, number, number, number, string][] = [['elk', 990, 590, 8, 0, 'bed'], ['squirrel', 814, 774, 0, 8, '']]
+  for (const [kind, x, y, dx, dy, before] of rows) {
+    const i = await page.evaluate((k) => (window as unknown as Round).__crit.items.findIndex((a) => a.critter === k && !(a.does ?? []).includes('bugle')), kind)
+    await putAt(page, i, x, y)
+    await page.evaluate(([i, x, y, before]) => { const w = window as unknown as Round, a = w.__crit.items[i] as Rounder
+      // A squirrel's five are eat, scold, dash, climb and bury, and a dash is its flight.
+      a.turn = before ? (a.does ?? []).indexOf('trot') - 1 : 1
+      w.__crit.click(`animal:${i}`, x, y, w.__api.now()) }, [i, x + dx, y + dy, before] as [number, number, number, string])
+    expect((await beast(page, i)).st, `the ${kind} sets off`).toMatch(/walk|run/)
+    for (let s = 0; s < 40 && /walk|run/.test((await beast(page, i)).st); s++) await page.clock.runFor(400)
+    const at = await beast(page, i), off = Math.hypot(at.x - x, (at.y - y) / 0.6)
+    expect(off, `how far the ${kind} is from where it was`).toBeGreaterThan(14)
+    // Away: within 70 degrees or so of straight away from the click.
+    expect(-((at.x - x) * dx + ((at.y - y) / 0.6) * dy) / (off * Math.hypot(dx, dy)), `the ${kind} went off from the click, to ${at.x}, ${at.y}`).toBeGreaterThan(0.3)
+    expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  }
+  expect(problems).toEqual([])
+})

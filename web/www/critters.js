@@ -214,9 +214,14 @@ export function makeCritters(W, opts = {}) {
   const homesOf = k => k === 'shore' ? SHORE.map(h => [h.x, h.y]) : k === 'eagle' ? TOPS.map(p => [p.x, p.s.y]) : k === 'osprey' ? (OSPREY ? OSPREY.dives : []) : k === 'bear' ? [...(spots.bearHome ? [spots.bearHome.slice(0, 2)] : []), ...(HOMES.bear || [])] : k === 'sheep' ? (HOMES.sheep || []).map(b => b[0].slice(0, 2)) : (HOMES[k] || []).map(h => h.slice(0, 2));
   // Where the trees stand, so a wandering animal goes round them, and the ground just behind anything
   // tall (a tree, a snag, a big rock), where it would stand hidden.
-  const CELL = 8, GW = Math.ceil(NW / CELL), GH = Math.ceil(NH / CELL), wood = new Uint8Array(GW * GH), bole = new Uint8Array(GW * GH), hid = new Uint8Array(GW * GH);
+  // bole: the feet of the trees, pixel by pixel, each an oval 9 across and 5 deep round the trunk, kept inside the
+  // cell the tree stands in, where no animal is put down (clear). (Until round 10 the whole cell was the trunk. An
+  // animal that came up to one, to rub it or to butt heads beside it, stood in the cell and found no way out of it, and
+  // three trees in a row closed off a strip of meadow the kid had to come back through.)
+  const CELL = 8, GW = Math.ceil(NW / CELL), GH = Math.ceil(NH / CELL), wood = new Uint8Array(GW * GH), bole = new Uint8Array(NW * NH), hid = new Uint8Array(GW * GH);
   for (const th of W.things) {
-    if (th.tree) { wood[Math.floor(th.y / CELL) * GW + Math.floor(th.x / CELL)] = 1; if (!th.tree.low) bole[Math.floor(th.y / CELL) * GW + Math.floor(th.x / CELL)] = 1; }
+    if (th.tree) { const cx = Math.floor(th.x / CELL), cy = Math.floor(th.y / CELL); wood[cy * GW + cx] = 1;
+      if (!th.tree.low) for (let dy = -2; dy <= 2; dy++) for (let dx = -4; dx <= 4; dx++) { const x = Math.round(th.x) + dx, y = Math.round(th.y) + dy; if (dx * dx / 20 + dy * dy / 6 <= 1 && x >= cx * CELL && x < (cx + 1) * CELL && y >= cy * CELL && y < (cy + 1) * CELL && y < NH) bole[y * NW + x] = 1; } }
     const w = th.tree ? th.tree.w : th.bm.w, h = th.tree ? th.tree.h : th.bm.h; if (h < 14) continue;
     for (let y = th.y - Math.min(h, 34) + 5; y <= th.y + 1; y += CELL / 2) for (let x = th.x - w / 2 - 3; x <= th.x + w / 2 + 3; x += CELL / 2) { const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); if (cx >= 0 && cy >= 0 && cx < GW && cy < GH) hid[cy * GW + cx] = 1; }
   }
@@ -267,7 +272,7 @@ export function makeCritters(W, opts = {}) {
   // may stand on that is not a tree's foot (pass), so it can go behind a tree, through the sage or over a trail to the next open patch.
   // The ground is asked about at the pixel the animal is drawn on (round 8, D1: asked at the exact spot, one
   // could be drawn a pixel past where it may be, which the engine rules count).
-  const pass = (x, y) => col.canBe('land', Math.round(x), Math.round(y), 0) && !bole[Math.floor(y / CELL) * GW + Math.floor(x / CELL)];
+  const pass = (x, y) => { x = Math.round(x); y = Math.round(y); return !bole[y * NW + x] && col.canBe('land', x, y, 0); };
   const walker = (kind, f, x0, y0, o) => { const own = o.ok; o = { ...o, ok: (x, y) => own(x, y) && col.canBe('land', Math.round(x), Math.round(y), 0) }; const [x, y] = settle(o.ok, x0, y0); items.push({ critter: kind, col: 'land', walker: true, f, bm: f.graze, x, y, hx: x, hy: y, h0: [x, y], st: o.start || 'graze', until: 2 + rand() * 12, flip: rand() < 0.5, tx: x, ty: y, fx: x, fy: y, ...o }); };
   // The herd keeps together: each elk strays only a little from its own place in it.
   // One herd, its bull first, each elk at its own place round where the bull stands. Made by a function, as the
@@ -453,24 +458,48 @@ export function makeCritters(W, opts = {}) {
   // the animals' own grid of 8-pixel cells, from the middle of one to the middle of the next where a straight
   // step between them may be walked, never further than reach from the start. The middles, start to end, and
   // last the very spot the goal named in that cell. Or null.
-  const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-  const routeFind = (x0, y0, goal, reach = 340) => {
-    const mid = c => [(c % GW) * CELL + CELL / 2, Math.floor(c / GW) * CELL + CELL / 2], c0 = Math.floor(y0 / CELL) * GW + Math.floor(x0 / CELL), prev = new Map([[c0, -1]]), q = [c0];
-    for (let h = 0; h < q.length; h++) { const c = q[h], [cx, cy] = mid(c);
+  // now: for an animal that wants a way in the middle of a frame (round 10, E1), from where it stands: the way starts at
+  // the middle of its own cell or of one beside it, whichever it can walk straight to. All the searches of one frame
+  // together ask the ground LOOKS times at most. One that runs out answers undefined, not null, and may ask again in the
+  // next frame: what the ground answered between two cells is kept, so it gets further each time. A search ahead of the
+  // hour is made in idle time, and takes nothing from the frame's.
+  const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]], BACK = [1, 0, 3, 2, 7, 6, 5, 4];
+  const LOOKS = 8000; let looks = LOOKS;
+  const asks = (x, y) => { looks--; return pass(x, y); };
+  const mid = c => [(c % GW) * CELL + CELL / 2, Math.floor(c / GW) * CELL + CELL / 2];
+  // Whether the middle of cell c and that of the next one in direction k are joined by a straight step, a bit for each
+  // direction: known once it has been asked. The ground does not change, and the answer is the same both ways.
+  const known = new Uint8Array(GW * GH), joined = new Uint8Array(GW * GH);
+  const joins = (c, k) => { if (!(known[c] & 1 << k)) { const n = c + N8[k][0] + N8[k][1] * GW, ok = way(asks, ...mid(c), ...mid(n)); known[c] |= 1 << k; if (ok) joined[c] |= 1 << k;
+      if (asks(...mid(c))) { known[n] |= 1 << BACK[k]; if (ok) joined[n] |= 1 << BACK[k]; } }
+    return joined[c] & 1 << k; };
+  const routeFind = (x0, y0, goal, reach = 340, now = false) => { const had = looks, P = search(x0, y0, goal, reach, now); if (!now) looks = had; return P; };
+  const search = (x0, y0, goal, reach, now) => {
+    const c0 = Math.floor(y0 / CELL) * GW + Math.floor(x0 / CELL), q = now ? [c0, ...N8.map(([dx, dy]) => c0 + dx + dy * GW)].filter(c => way(asks, x0, y0, ...mid(c))) : [c0], prev = new Map(q.map(c => [c, -1]));
+    for (let h = 0; h < q.length; h++) { if (now && looks <= 0) return undefined; const c = q[h], [cx, cy] = mid(c);
       const at = goal(cx, cy); if (at) { const pts = []; for (let k = c; k !== -1; k = prev.get(k)) pts.push(mid(k)); pts.reverse(); pts.push(at); return pts; }
-      for (const [dx, dy] of N8) { const nx = cx + dx * CELL, ny = cy + dy * CELL, n = c + dx + dy * GW; if (nx < 8 || ny < 8 || nx >= NW - 8 || ny >= NH - 8 || prev.has(n) || Math.hypot(nx - x0, (ny - y0) / 0.6) > reach || !pass(nx, ny) || !way(pass, cx, cy, nx, ny)) continue; prev.set(n, c); q.push(n); } }
+      for (let k = 0; k < 8; k++) { const nx = cx + N8[k][0] * CELL, ny = cy + N8[k][1] * CELL, n = c + N8[k][0] + N8[k][1] * GW; if (nx < 8 || ny < 8 || nx >= NW - 8 || ny >= NH - 8 || prev.has(n) || Math.hypot(nx - x0, (ny - y0) / 0.6) > reach || !joins(c, k)) continue; prev.set(n, c); q.push(n); } }
     return null; };
+  // The furthest of the next nine points of a way that an animal can walk straight to from where it stands, or -1, so it
+  // does not turn at every cell.
+  const furthest = (a, P) => { let k = Math.min(8, P.length - 1); while (k >= 0 && !way(pass, a.fx, a.fy, P[k][0], P[k][1])) k--; return k; };
+  // It sets off along a way (round 10, E1). legs: what is left of it, the point it is walking to first. A walk to
+  // anywhere else (a click, a bugle and what it does after) leaves legs behind, so they count only while that point is
+  // where it is headed. nextLeg: it has come to that point, and goes on to the next. False at the end of the way.
+  const setOut = (a, P) => { const k = furthest(a, P); if (k < 0) return false; a.legs = P.slice(k); [a.tx, a.ty] = P[k]; a.st = a.dart ? 'run' : 'walk'; return true; };
+  const onWay = a => a.legs && a.legs[0][0] === a.tx && a.legs[0][1] === a.ty ? a.legs : null;
+  const nextLeg = a => { const L = onWay(a); a.legs = null; if (!L || L.length < 2) return false; [a.fx, a.fy] = L[0]; a.x = Math.round(a.fx); a.y = Math.round(a.fy); if (setOut(a, L.slice(1))) return true; a.goal = null; return false; };
   // The way starts at the middle of the cell its home is in, but the animal stands anywhere about its home when the hour
   // sends it off, and a walk can end short of the way (a step it may not take, a bugle, another in the way). So when it
   // can walk straight to none of the next points of its way, it works back onto it pixel by pixel: the nearest ground
   // it can stand on, a few steps round whatever is between, from which one of them can be walked to, and the straight
   // legs there go in front of the way. False when there is none near (after round 8, N1: an elk headed for a point of
   // its way behind a rock or a bank it could not see past, was stopped at the edge at once, and did the same at every
-  // change of the hour for a whole game hour). It looks only at points within 48 pixels, and asks the ground at most
-  // 8,000 times (about four milliseconds): an animal with nothing in reach works round as one that lags does.
+  // change of the hour for a whole game hour). It looks only at points within 48 pixels, and asks the ground out of the
+  // frame's 8,000 times (LOOKS, about four milliseconds): an animal with nothing in reach works round as one that lags does.
   const wayOn = a => { const P = a.path.slice(0, 9), X = Math.round(a.fx), Y = Math.round(a.fy), prev = new Map([[Y * NW + X, -1]]), q = [Y * NW + X];
-    let left = 8000; const ok = (x, y) => left-- > 0 && pass(x, y), near = P.map(p => Math.hypot(p[0] - X, p[1] - Y) < 48);
-    for (let h = 0; h < q.length && h < 400 && left > 0; h++) { const c = q[h], x = c % NW, y = (c - x) / NW;
+    const ok = (x, y) => looks-- > 0 && pass(x, y), near = P.map(p => Math.hypot(p[0] - X, p[1] - Y) < 48);
+    for (let h = 0; h < q.length && h < 400 && looks > 0; h++) { const c = q[h], x = c % NW, y = (c - x) / NW;
       let j = P.length - 1; while (j >= 0 && !(near[j] && way(ok, x, y, P[j][0], P[j][1]))) j--;
       if (j >= 0) { const pts = []; for (let k = c; k !== -1; k = prev.get(k)) pts.push([k % NW, Math.floor(k / NW)]); pts.reverse();
         const legs = []; let lx = a.fx, ly = a.fy; for (let i = 0; i < pts.length;) { let m = pts.length - 1; while (m > i && !way(pass, lx, ly, pts[m][0], pts[m][1])) m--; legs.push(pts[m]); [lx, ly] = pts[m]; i = m + 1; }
@@ -542,15 +571,22 @@ export function makeCritters(W, opts = {}) {
   // kin: its mother, its young and its twin are passed over, for one that is only asked whether it may stay where it
   // is (they keep beside each other by their own rules).
   const free = (a, x, y, skip = null, kin = false) => { const aw = a.bm ? a.bm.w : 10; for (const b of items) { if (b === a || b === a.with || b === skip || b.col !== 'land' || (kin && (b.mum === a || a.mum === b || (a.mum && b.mum === a.mum)))) continue; const bw = b.bm ? b.bm.w : 10, gap = (aw + bw) * 0.35;
-    if (Math.abs(x - (b.fx ?? b.x)) < gap && Math.abs(y - (b.fy ?? b.y)) < 4) return false; if (b.st === 'walk' && b.tx != null && Math.abs(x - b.tx) < gap && Math.abs(y - b.ty) < 4) return false; } return true; };
+    if (Math.abs(x - (b.fx ?? b.x)) < gap && Math.abs(y - (b.fy ?? b.y)) < 4) return false; if (b.st === 'walk' && b.tx != null) { const [bx, by] = (onWay(b) || [[b.tx, b.ty]]).at(-1); if (Math.abs(x - bx) < gap && Math.abs(y - by) < 4) return false; } } return true; };
   const stroll = a => { const far = a.mum && a.mum.st === 'walk', cx = a.mum ? (far ? a.mum.tx : a.mum.x) : a.hx, cy = a.mum ? (far ? a.mum.ty : a.mum.y) + 5 : a.hy;
     for (let k = 0; k < 10; k++) { const [tx, ty] = spotNear(a, cx, cy); if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return true; } }
     return false; };
   // To a spot it may stand on, to begin an act there (goal) once it arrives. The spot need not be in its own
-  // country (a trunk stands in the trees, a ledge is narrow): any ground a land animal may stand on will do,
+  // country (a trunk stands in the trees, a ledge is narrow): any ground a land animal may walk (pass) will do,
   // by a straight way it may walk, and it wanders home afterwards.
   // Like every other way of moving one, the spot must be clear of the others (round 8 review); skip: the one it walks to.
-  const goTo = (a, x, y, goal, skip = null) => { if (!land(x, y) || !free(a, x, y, skip) || !landWay(a.fx, a.fy, x, y)) return false; a.tx = x; a.ty = y; a.st = 'walk'; a.goal = goal; return true; };
+  const goTo = (a, x, y, goal, skip = null) => { if (!pass(x, y) || !free(a, x, y, skip) || !way(pass, a.fx, a.fy, x, y)) return false; a.tx = x; a.ty = y; a.st = 'walk'; a.goal = goal; return true; };
+  // The same where nothing it wants can be walked to in a straight line (round 10, E1): the nearest on foot of the spots
+  // it could begin the act at, round whatever stands between. Each is x, y and how it leans there (lean).
+  const goRound = (a, stands, goal, reach) => { const P = stands.length && routeFind(a.fx, a.fy, (x, y) => stands.find(s => Math.abs(s[0] - x) < 12 && Math.abs(s[1] - y) < 10 && way(asks, x, y, s[0], s[1])), reach, true);
+    if (!P || !setOut(a, P)) return false; a.lean = P[P.length - 1]; a.goal = goal; return true; };
+  // Off from a point (a click, the runner), round what is in the way: the nearest spot on foot that will do (fits), at
+  // least d0 off and on the far side of it from there.
+  const roundFrom = (a, px, py, d0, reach, fits) => { const ux = a.fx - px, uy = a.fy - py, P = routeFind(a.fx, a.fy, (x, y) => { const dx = x - a.fx, dy = (y - a.fy) / 0.6, d = Math.hypot(dx, dy); return d >= d0 && dx * ux + dy * uy >= 0.35 * d * Math.hypot(ux, uy) && fits(x, y) ? [x, y] : null; }, reach, true); return !!P && setOut(a, P); };
   // Two of a kind meet head to head (a nanny and her kid): the other comes to a spot in front of this one,
   // which waits, and both begin when it is there.
   const meet = (a, name, t) => {
@@ -561,16 +597,19 @@ export function makeCritters(W, opts = {}) {
     for (const [p, q] of [[a, b], [b, a]]) for (const s of [q.fx >= p.fx ? 1 : -1, q.fx >= p.fx ? -1 : 1]) for (const dy of [0, -2, 2, -4, 4]) if (goTo(q, p.fx + s * gap, p.fy + dy, name, p)) { b.with = a; a.with = b; turn(p, s); p.st = 'look'; p.until = t + 14; p.bm = p.f.look; p.goal = null; return true; }
     return false; };
   // A sow rubs against the nearest trunk she can walk up to: she stands beside its foot and leans in.
-  const toTrunk = a => { let got = null, bd = 90;
-    for (const T of TRUNKS) { const d = Math.hypot(T.x - a.fx, (T.y - a.fy) / 0.6); if (d >= bd) continue; for (const s of [-1, 1]) for (const gap of [8, 10, 12, 14]) { const x = T.x + s * gap, y = T.y + 1; if (land(x, y) && landWay(a.fx, a.fy, x, y)) { got = [x, y, -s, gap - 8]; bd = d; break; } } }
-    if (!got) return false; a.lean = got; return goTo(a, got[0], got[1], 'rub'); };
+  // With none she can walk straight to, she goes round to the nearest on foot (goRound).
+  const toTrunk = a => { let got = null, bd = 90; const stands = [];
+    for (const T of TRUNKS) { const d = Math.hypot(T.x - a.fx, (T.y - a.fy) / 0.6); if (d >= 90) continue; for (const s of [-1, 1]) for (const gap of [8, 10, 12, 14]) { const x = T.x + s * gap, y = T.y + 1; if (!pass(x, y)) continue; const at = [x, y, -s, gap - 8]; stands.push(at); if (d < bd && way(pass, a.fx, a.fy, x, y)) { got = at; bd = d; break; } } }
+    if (got) { a.lean = got; if (goTo(a, got[0], got[1], 'rub')) return true; }
+    return goRound(a, stands.filter(s => free(a, s[0], s[1])), 'rub', 110); };
   // The bull moose dips for water weed: he walks to the nearest bank he can stand on with the water under
   // his muzzle (16 in front of his feet and 5 above them, as he is drawn with his head down).
   const WET = ['water', 'tarn'];
-  const toWater = a => { for (let r = 6; r <= 80; r += 4) for (let k = 0; k < 16; k++) { const wx = Math.round(a.fx + Math.cos(k / 16 * TAU) * r), wy = Math.round(a.fy + Math.sin(k / 16 * TAU) * r * 0.6);
+  // With no bank he can walk straight to, he goes round to the nearest on foot.
+  const toWater = a => { const stands = []; for (let r = 6; r <= 80; r += 4) for (let k = 0; k < 16; k++) { const wx = Math.round(a.fx + Math.cos(k / 16 * TAU) * r), wy = Math.round(a.fy + Math.sin(k / 16 * TAU) * r * 0.6);
     if (wx < 20 || wy < 20 || wx >= NW - 20 || wy >= NH - 20 || !WET.includes(RAMP_OF[g[wy * NW + wx]]) || !WET.includes(RAMP_OF[g[wy * NW + wx + 1]]) || !WET.includes(RAMP_OF[g[wy * NW + wx - 1]])) continue;
-    for (const s of [1, -1]) if (goTo(a, wx + s * 16, wy + 5, 'dip')) { a.lean = [0, 0, -s, 0]; return true; } }
-    return false; };
+    for (const s of [1, -1]) { const at = [wx + s * 16, wy + 5, -s, 0]; if (goTo(a, at[0], at[1], 'dip')) { a.lean = at; return true; } if (pass(at[0], at[1])) stands.push(at); } }
+    return goRound(a, stands.filter(s => free(a, s[0], s[1])), 'dip', 100); };
   // One of its five things begins. from: where a click came from, so an animal that walks off walks away from it.
   const begin = (a, name, t, from) => { const ok = begun(a, name, t, from); if (ok) a.turn = a.does.indexOf(name); return ok; };
   const begun = (a, name, t, from) => {
@@ -602,12 +641,12 @@ export function makeCritters(W, opts = {}) {
   const ASIDES = 4;
   const aside = a => { const w = a.bm ? a.bm.w : 10, shun = a.shun || (a.shun = []); if (shun.length >= ASIDES) return false;
     for (const [u, dy] of ASIDE) { const x = a.fx + u * w, y = a.fy + dy; if (shun.some(([sx, sy]) => Math.abs(x - sx) < 1.5 && Math.abs(y - sy) < 1.5)) continue;
-      if (land(x, y) && free(a, x, y) && landWay(a.fx, a.fy, x, y)) { shun.push([a.fx, a.fy]); a.tx = x; a.ty = y; a.st = 'walk'; a.goal = null; return true; } } return false; };
+      if (pass(x, y) && free(a, x, y) && way(pass, a.fx, a.fy, x, y)) { shun.push([a.fx, a.fy]); a.tx = x; a.ty = y; a.st = 'walk'; a.goal = null; return true; } } return false; };
   // Whether it must step aside where it stands: it is on top of another (its mother, its young and its twin aside,
   // which keep beside it by their own rules) and has a spot to go to. One that stands clear forgets where it has been.
   const crowded = a => { if (free(a, a.fx, a.fy, null, true)) { a.shun = null; return false; } return aside(a); };
   // It has come to where it was going: the act it came for begins, or it grazes.
-  const arrive = (a, t) => { a.fx = a.tx; a.fy = a.ty; a.x = Math.round(a.fx); a.y = Math.round(a.fy); const g = a.goal; a.goal = null;
+  const arrive = (a, t) => { a.fx = a.tx; a.fy = a.ty; a.x = Math.round(a.fx); a.y = Math.round(a.fy); if (nextLeg(a)) return; const g = a.goal; a.goal = null;
     // Come to rest on top of another (the end of a way home that another took too): a few steps aside first.
     if (!g && crowded(a)) return;
     // A pair act begins only if the other is still waiting for it, in front of it: one that gave up and
@@ -633,7 +672,7 @@ export function makeCritters(W, opts = {}) {
     if (a.answerAt != null) a.until = Math.max(a.until, a.answerAt + 0.5);
     // Two that have butted heads back off from each other once it is over, so they do not graze and lie down
     // head to head for minutes after (round 8, I6).
-    if (b && b.walker) for (const [p, q] of [[a, b], [b, a]]) { const s = p.fx >= q.fx ? 1 : -1, w = p.bm ? p.bm.w : 10; for (const d of [0.6, 0.9, 1.2]) { const x = p.fx + s * w * d, y = p.fy; if (land(x, y) && free(p, x, y) && landWay(p.fx, p.fy, x, y)) { p.tx = x; p.ty = y; p.st = 'walk'; p.goal = null; break; } } } };
+    if (b && b.walker) for (const [p, q] of [[a, b], [b, a]]) { const s = p.fx >= q.fx ? 1 : -1, w = p.bm ? p.bm.w : 10; for (const d of [0.6, 0.9, 1.2]) { const x = p.fx + s * w * d, y = p.fy; if (pass(x, y) && free(p, x, y) && way(pass, p.fx, p.fy, x, y)) { p.tx = x; p.ty = y; p.st = 'walk'; p.goal = null; break; } } } };
   function walk(a, dt, t) {
     // The answer to his bugle comes (H4): faint, from beyond the nearer edge of the map, and every elk that
     // is not busy lifts its head and turns that way. The bull listens too.
@@ -676,8 +715,7 @@ export function makeCritters(W, opts = {}) {
       // given that it can walk straight to, so it does not turn at every cell. Never one it cannot (after round 8,
       // N1: the next point was taken unlooked, and it walked into whatever stood between); for none, it works back
       // onto its way (wayOn), and failing that it works round as one that lags does, below.
-      if (a.homing && a.path && a.path.length) { const seen = () => { let k = Math.min(8, a.path.length - 1); while (k >= 0 && !way(pass, a.fx, a.fy, a.path[k][0], a.path[k][1])) k--; return k; };
-        let k = seen(); if (k < 0 && wayOn(a)) k = seen();
+      if (a.homing && a.path && a.path.length) { let k = furthest(a, a.path); if (k < 0 && wayOn(a)) k = furthest(a, a.path);
         if (k >= 0) { [a.tx, a.ty] = a.path[k]; a.path.splice(0, k + 1); a.st = 'walk'; return; } }
       for (let k = 0; k < 10; k++) {
         const [tx, ty] = spotNear(a, cx, cy);
@@ -705,8 +743,10 @@ export function makeCritters(W, opts = {}) {
     if (name === 'dash') { a.st = 'sit'; a.until = 0; dart(a, 0, t, from ? { x: from[0], y: from[1] } : { x: a.fx + 1, y: a.fy }); return a.st === 'run'; }
     if (name !== 'climb') { sqAct(a, name, t); return true; }
     // To the foot of the nearest trunk it can run to, on whichever side of it has ground it may stand on.
-    let got = null, bd = 60; for (const T of TRUNKS) { const d = Math.hypot(T.x - a.fx, (T.y - a.fy) / 0.6); if (d >= bd) continue; for (const s of [-1, 1]) for (const gap of [3, 5, 7]) { const x = T.x + s * gap, y = T.y + 1; if (land(x, y) && way(pass, a.fx, a.fy, x, y)) { got = [x, y, -s * gap]; bd = d; break; } } }
-    if (!got || !free(a, got[0], got[1])) return false; a.tx = got[0]; a.ty = got[1]; a.lean = got[2]; a.st = 'run'; a.goal = 'climb'; return true; };
+    // With none it can run straight to, it goes round to the nearest on foot (goRound).
+    let got = null, bd = 60; const stands = []; for (const T of TRUNKS) { const d = Math.hypot(T.x - a.fx, (T.y - a.fy) / 0.6); if (d >= 60) continue; for (const s of [-1, 1]) for (const gap of [3, 5, 7]) { const x = T.x + s * gap, y = T.y + 1; if (!pass(x, y)) continue; const at = [x, y, -s * gap]; stands.push(at); if (d < bd && way(pass, a.fx, a.fy, x, y)) { got = at; bd = d; break; } } }
+    if (got && free(a, got[0], got[1])) { a.tx = got[0]; a.ty = got[1]; a.lean = got[2]; a.st = 'run'; a.goal = 'climb'; return true; }
+    if (!goRound(a, stands.filter(s => free(a, s[0], s[1])), 'climb', 80)) return false; a.lean = a.lean[2]; return true; };
   // Up the trunk, a while clinging there, and down again: drawn on the trunk (ofx), its feet still on the ground beside it.
   const sqActing = (a, t) => { const [fps] = SQ_ACT[a.act], s = t - a.t0, left = a.until - t, fr = a.f[a.act];
     if (t >= a.until) { a.st = 'sit'; a.bm = a.f.sit; a.hop = 0; a.ofx = 0; a.until = t + 4 + rand() * 9; return; }
@@ -718,7 +758,7 @@ export function makeCritters(W, opts = {}) {
     if (a.st === 'act') { sqActing(a, t); return; }
     if (a.st === 'run') {
       const dx = a.tx - a.fx, dy = a.ty - a.fy, d = Math.hypot(dx, dy);
-      if (d < 1) { if (a.goal) { sqAct(a, a.goal, t); return; } a.st = 'sit'; a.until = t + 5 + rand() * 11; a.bm = a.f.sit; return; }
+      if (d < 1) { if (nextLeg(a)) return; if (a.goal) { sqAct(a, a.goal, t); return; } a.st = 'sit'; a.until = t + 5 + rand() * 11; a.bm = a.f.sit; return; }
       const s = Math.min(d, 46 * dt); if (!step(a, a.fx + dx / d * s, a.fy + dy / d * s)) { a.st = 'sit'; a.goal = null; a.until = t + 3 + rand() * 6; a.bm = a.f.sit; a.hop = 0; return; }
       if (Math.abs(dx) > 0.5) a.flip = dx < 0;
       a.bm = a.f.run; a.hop = Math.floor(t * 9) & 1;
@@ -735,6 +775,8 @@ export function makeCritters(W, opts = {}) {
       // It darts only along ground a land animal may cross (collide.js), so never over a creek or into a rock.
       if (clear(tx, ty) && Math.hypot(tx - a.fx, ty - a.fy) > 4 && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'run'; return; }
     }
+    // Nowhere straight away from him: off round whatever stands in its way (round 10, E1).
+    if (near && roundFrom(a, here.x, here.y, 22, 80, clear)) return;
     a.until = t + 3;
   }
 
@@ -1818,7 +1860,9 @@ export function makeCritters(W, opts = {}) {
   // tight: one click in fifty for an elk cow under the firs) tries the spots on three rings round it in turn, so a
   // trot is passed over only where there is nowhere to go.
   const ringWay = a => { for (let k = 0; k < 36; k++) { const n = (k / 12) | 0, an = k * 0.5236 + n * 0.26, rr = [14, 22, 8][n], tx = a.fx + Math.cos(an) * rr, ty = a.fy + Math.sin(an) * rr * 0.6; if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return true; } } return false; };
-  const flee = (a, px, py, d0, d1) => { for (let k = 0; k < 12; k++) { const an = Math.atan2(a.fy - py, a.fx - px) + (rand() - 0.5) * 1.6, rr = d0 + rand() * (d1 - d0), tx = a.fx + Math.cos(an) * rr, ty = a.fy + Math.sin(an) * rr * 0.6; if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return true; } } return false; };
+  const flee = (a, px, py, d0, d1) => { for (let k = 0; k < 12; k++) { const an = Math.atan2(a.fy - py, a.fx - px) + (rand() - 0.5) * 1.6, rr = d0 + rand() * (d1 - d0), tx = a.fx + Math.cos(an) * rr, ty = a.fy + Math.sin(an) * rr * 0.6; if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return true; } }
+    // Every straight way off is blocked: round whatever stands in it (round 10, E1), to ground no nearer than it would have run.
+    return roundFrom(a, px, py, d0, 2 * d1, (x, y) => a.ok(x, y) && free(a, x, y)); };
   const lookUp = (a, t, s) => { a.st = 'look'; a.until = t + s; a.bm = a.f.look; };
   // What each kind says when a click sets it to something that has no sound of its own: grown, and young.
   const VOICE = { elk: ['bark'], goat: ['snort', 'bleat'], sheep: ['snort'], moose: ['snort', 'bleat'], bear: ['huff'] };
@@ -1883,7 +1927,7 @@ export function makeCritters(W, opts = {}) {
     sounds,
     // hour: the part of the day (morning, midday, evening or dusk), for what each kind does by the hour (HOURS).
     update(dt, t, here, hour) {
-      nowT = t; if (eagleItem) eagleSits(t); if (LEDGE && here) watchBelow(LEDGE, t, here); else if (LEDGE) LEDGE.watch = false;
+      nowT = t; looks = LOOKS; if (eagleItem) eagleSits(t); if (LEDGE && here) watchBelow(LEDGE, t, here); else if (LEDGE) LEDGE.watch = false;
       if (hour && hour !== part) { const first = part === null; part = hour; for (const a of items) byHour(a, t, first); }
       for (const a of items) {
         if (a.walker) walk(a, dt, t);
