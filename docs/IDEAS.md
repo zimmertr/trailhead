@@ -441,7 +441,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Book's Outline Follows the Book** (round 8, I3). The keyboard's outline on the register's book shows along its top and bottom only, because the button is cut to the book's slanted shape. The scene could draw the outline itself, as the map does for the register and the board.
 - **A Photo at a Size You Pick** (round 8, L26). Photo mode saves the view at the size the window shows it. It could offer 1x, 2x and 4x, and on a phone hand the file to the share sheet.
 - **Outline Only What Shows** (round 8, L18). An animal behind a bush is outlined whole, through the bush, and its tag hangs over the bush. Outlining only the pixels that show, or having `pick()` pass over an animal that is mostly hidden, would keep the tag and the outline on what can be seen.
-- **One Address for the Page** (round 8, K5). `#/page` opens the page of text, but its Back leaves the address at `#/page`, where `#page` goes back to where he was.
 
 ## Sound and Music
 
@@ -520,8 +519,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## The Site and Its Services
 
-- **Real Addresses** (pixel MVP). The `#name` addresses work, but real paths (`/proficiency-peak/summit`) are better for sharing and for search engines. The server needs one rule to send every path to the same page.
-- **A Link Preview per Card** (pixel MVP). A picture and a sentence for each address, so a shared link to a project shows that project.
 - **Translations** (pixel MVP). All copy lives in `content.js`, so a second language is one more file.
 - **Fonts From the Lockfile** (round 5, J3). Now that `web` serves the game, take the eight `@fontsource` packages as `web` dependencies copied in by `build.mjs`, so Renovate keeps them current and `tests/notices.test.ts` checks their licences.
 - **Only the Letters Used** (round 5, J3). Subset Jersey 10, Tiny5 and Silkscreen to the characters the site's own words use, which could halve the 40 KB the first screen waits for.
@@ -537,6 +534,8 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Coast on the Slow Phone** (round 10, B8). `slow.sh` times the map three ways and none of them shows the sea on a phone. A case that sends the view to the coast would time the frame where the shore first appears.
 - **A Row of Shore Found Once** (round 10, B8). The first time a row of the sea is drawn it is searched across its full width: about 535 rows in the one frame when a phone first reaches the coast, 6 to 15 ms on a processor slowed four times. Finding the rows a few a frame before the coast is in view would spread that out.
 - **A Release as Old as Its Numbers** (round 10, B10). When the API gives a project no release but the game has one written in, the card keeps the written release above a line that says the numbers were read hours ago. The release could say it is the game's own.
+- **A Sitemap From the Addresses** (round 10, B1). The build already knows every address, so it could write `sitemap.xml` and a `robots.txt` that names it. Search engines would then find each card without having to run the game.
+- **Words of Their Own for a Preview** (round 10, B2). A link preview says a card's first sentences, which read oddly for some: the summit card speaks of "the two places below", and the register and the page of text have no line of their own and say the site's. A short line for each in `content/game/`, written for a preview, would fix it.
 - **Script Comments Stripped in the Image** (round 10, A4). `web/build.mjs` could take the comments out of the game's modules as it writes `dist/`, as it does for the stylesheets, so reasons and types cost a visitor nothing. It needs a real JavaScript parser, not a pattern, and TJ's word first, since record 0001 says the modules are served as they are.
 - **The View Makes Room for the Whale** (round 10, A5). When a start button or a line of the board sends the view to the sea, the view could stop where the most open water is clear of the sign. A breach or a blow asked for would then always have room, even on a phone on its side.
 - **A Breach Clear of the Panels Too** (round 10, A5). A breach still comes up in the best spot there is, which can be partly under a panel when nothing is clear. It could wait a slot, as a blow now stays down.
