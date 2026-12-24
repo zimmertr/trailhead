@@ -54,7 +54,7 @@ His server is down for this round. Nothing here needs his cluster, and no pictur
 - **2026-12-22, the picks.** 81 ideas ticked on the audit page. "We will defer/skip the unchecked items": the 19 he did not tick stay in `docs/IDEAS.md` and are not built.
 - **2026-12-22, the server.** "The server is down at the moment so you will not be able to use it. So plan for that."
 - **2026-12-22, how it runs.** The loop builds every item itself. TJ starts the loop; nobody else does.
-- **2026-12-23, subagents.** While the loop was on A2: "You may use as many subagents as you like for this work until I say otherwise." This replaces "the loop itself" above and the "never use a subagent" in the loop's prompt. Later that day: "You can use Fable for subagents." The six then building stay on Opus; the ones started after may run on Fable, the hard items first (B9, part I).
+- **2026-12-23, subagents.** While the loop was on A2: "You may use as many subagents as you like for this work until I say otherwise." This replaces "the loop itself" above and the "never use a subagent" in the loop's prompt. Later that day: "You can use Fable for subagents. Just for this session." The six then building stay on Opus; the ones started after in that session may run on Fable, the hard items first (B9, part I). A later session is back to Opus.
 - **2026-12-22, A Drawn Night.** "Oh, we don't need that. Drop that idea. Dusk is fine." It leaves `docs/IDEAS.md` in item K2.
 - **2026-12-22, the goats.** Ledges join the land: the way-finder reads a ledge as ground a goat may walk, so a goat can step between a ledge and the land beside it (item E2).
 - **2026-12-22, The Ferry's Horn.** It is a find, with one line drafted for him (item E16).
