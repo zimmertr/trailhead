@@ -901,6 +901,7 @@ addEventListener('resize', () => { nameBox = null; });
       x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); y = Math.min(nameBox.b, Math.max(nameBox.t + h, y));
       for (let n = 0; n < 4 && put.some(q => Math.abs(q[1] - y) < h + 3 && Math.abs(q[0] - x) < (q[2] + w) / 2 + 4); n++) y += (y > (nameBox.t + nameBox.b) / 2 ? -1 : 1) * (h + 4);
       put.push([x, y, w]); b.classList.toggle('away', Math.abs(x - l.x) > 1 || Math.abs(y - l.y) > 1);
+  if (!book.hidden) api.lightBook(!!book.querySelector('.open:focus-visible'));
     } else if (l.sub) {
       // A sign's plaque near the edge stays whole on the screen, without its pointer (round 9, H1).
       x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); b.classList.toggle('away', Math.abs(x - l.x) > 1);

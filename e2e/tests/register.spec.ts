@@ -28,6 +28,46 @@ test('the register book opens to its pages and closes back to the box, and its m
   expect(problems).toEqual([])
 })
 
+// Round 10, C4: the keyboard's outline goes all the way round the book's slanted shape. The scene draws it, so it is
+// read off the canvas: how many of the rows down each slanted side, and columns along the top and the foot, have the
+// line's colour within a few pixels outside the book, as shares of them all.
+const bookLine = (page: Page) => page.evaluate(() => {
+  type Reg = { view: () => [number, number]; pages: () => { book: { x: number; y: number; w: number; h: number; top: [number, number] } } }
+  const api = window.__api as unknown as Reg, [w, h] = api.view(), b = api.pages().book, copy = document.createElement('canvas')
+  copy.width = w; copy.height = h
+  const g = copy.getContext('2d', { willReadFrequently: true })!
+  g.drawImage(document.querySelector('#c') as HTMLCanvasElement, 0, 0, w, h, 0, 0, w, h)
+  const d = g.getImageData(0, 0, w, h).data, dark = document.documentElement.dataset.theme === 'dark'
+  const lit = (x: number, y: number) => { const o = (Math.round(y) * w + Math.round(x)) * 4; return [d[o], d[o + 1], d[o + 2]].join() === (dark ? '255,224,138' : '244,208,72') }
+  const near = (x: number, y: number, dx: number, dy: number) => [0, 1, 2, 3].some((k) => lit(x + dx * k, y + dy * k))
+  const share = (n: number, on: (i: number) => boolean) => Array.from({ length: n }, (_, i) => on(i)).filter(Boolean).length / n
+  const [l, r] = b.top
+  return {
+    left: share(b.h, (i) => near(b.x + l * (1 - i / b.h), b.y + i, -1, 0)), right: share(b.h, (i) => near(b.x + r + (b.w - r) * i / b.h, b.y + i, 1, 0)),
+    top: share(Math.floor(r - l), (i) => near(b.x + l + i, b.y, 0, -1)), foot: share(Math.floor(b.w), (i) => near(b.x + i, b.y + b.h - 1, 0, 1)),
+  }
+})
+for (const [width, height] of [[1440, 900], [390, 844]] as [number, number][]) {
+  test(`at ${width} by ${height} the keyboard's outline follows the book's slanted sides, by Day and at Dusk`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/#register')
+    const book = page.locator('#book .spot.open')
+    await expect(book).toBeVisible({ timeout: 15_000 })
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => (window.__api as unknown as { setTheme: (t: string) => void }).setTheme(t), theme)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      // The light is still turning when the page's own colours change; the line is read once it has come to rest.
+      await expect.poll(() => page.evaluate(() => (window.__api as unknown as { clock: () => { mix: number } }).clock().mix)).toBe(theme === 'dark' ? 1 : 0)
+      await book.evaluate((e) => (e as HTMLElement).blur())
+      await expect.poll(async () => Math.max(...Object.values(await bookLine(page))), { message: `${theme}, not focused` }).toBeLessThan(0.2)
+      for (let i = 0; i < 20 && !(await book.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab')
+      await expect(book).toBeFocused()
+      for (const side of ['left', 'right', 'top', 'foot'] as const) await expect.poll(async () => (await bookLine(page))[side], { message: `${theme}, focused: ${side}` }).toBeGreaterThan(0.95)
+    }
+    expect(problems).toEqual([])
+  })
+}
+
 // Round 8, F1: the register's box and the conditions board beside it are one thing to click on the map. Either
 // end of it carries the register's name and opens the register's scene, where the notebook, the conditions
 // and the map open from.

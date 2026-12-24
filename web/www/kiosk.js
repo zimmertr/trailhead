@@ -339,11 +339,19 @@ function paintCup(fb, K) {
   }
 }
 
+// Whether a pixel is on the open book k, whose sides slant, or within a pixels of it (d of its foot).
+const onBook = (k, x, y, a, d) => { const v = (y - k.ty) / (k.by - k.ty), l = k.tx0 + (k.bx0 - k.tx0) * v - a, r = k.tx1 + (k.bx1 - k.tx1) * v + a; return y >= k.ty - a && y <= k.by + d && x >= l && x <= r; };
+// The keyboard's outline round the book (round 10, C4), in the colour c: a line just outside the cover's ink, with
+// ink outside it as well, so it stands out from the pale wood on its right as it does from the dark on its left.
+export function outlineBook(fb, K, c) {
+  const { VW, VH, book: k } = K;
+  for (let y = Math.max(0, k.ty - 3); y <= Math.min(VH - 1, k.by + 3); y++) for (let x = Math.max(0, k.bx0 - 4); x <= Math.min(VW - 1, k.bx1 + 4); x++)
+    if (onBook(k, x, y, 3, 3) && !onBook(k, x, y, 1, 1)) fb[y * VW + x] = onBook(k, x, y, 2, 2) ? c : INK;
+}
 // The book open on the shelf: its shadow, the cloth cover, the block of pages showing at its foot, the two
 // pages in perspective with their words, the spine, and the ribbon marker.
 function paintKioskBook(fb, K, content) {
-  const { VW, book: k } = K, set = (x, y, c) => { if (x >= 0 && x < VW) fb[y * VW + x] = c; };
-  const inside = (x, y, a, d) => { const v = (y - k.ty) / (k.by - k.ty), l = k.tx0 + (k.bx0 - k.tx0) * v - a, r = k.tx1 + (k.bx1 - k.tx1) * v + a; return y >= k.ty - a && y <= k.by + d && x >= l && x <= r; };
+  const { VW, book: k } = K, set = (x, y, c) => { if (x >= 0 && x < VW) fb[y * VW + x] = c; }, inside = (x, y, a, d) => onBook(k, x, y, a, d);
   for (let y = k.ty; y <= k.by + 4; y++) for (let x = k.bx0; x <= k.bx1 + 5; x++) if (inside(x - 4, y - 3, 1, 1) && !inside(x, y, 1, 1)) set(x, y, woodStep(fb[y * VW + x], -2));
   for (let y = k.ty - 1; y <= k.by + 1; y++) for (let x = k.bx0 - 2; x <= k.bx1 + 2; x++) if (inside(x, y, 1, 1)) set(x, y, inside(x, y, 0, 0) ? (y < k.ty + 1 ? R.navy[2] : R.navy[1]) : INK);
   const [L, Rt] = pageTextures(content), mt = (k.tx0 + k.tx1) / 2, mb = (k.bx0 + k.bx1) / 2, foot = k.by - 3;

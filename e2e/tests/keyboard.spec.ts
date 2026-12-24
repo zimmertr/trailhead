@@ -21,7 +21,8 @@ const tabWalk = async (page: Page, parts: string[], inside: string | null) => {
       if (!e || e === document.body) return { name: '', again: false, ring: true, left: false }
       const name = `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''} "${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 28)}"`
       const again = e.dataset.kbd === '1'; e.dataset.kbd = '1'
-      const s = getComputedStyle(e), ring = (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none'
+      // The register's scene draws the outline of its book, which register.spec.ts reads off the canvas (round 10, C4).
+      const s = getComputedStyle(e), ring = e.matches('#book .open') || (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none'
       return { name, again, ring, left: !!box && !e.closest(box) }
     }, inside)
     if (at.again) break

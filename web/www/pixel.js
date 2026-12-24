@@ -354,7 +354,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   addEventListener('resize', onResize);
   // A thing to find, the first time it is found.
   const find = id => { if (found[id]) return; found[id] = 1; try { localStorage.setItem('trailhead.found', JSON.stringify(found)); } catch { /* private window */ } emit({ type: 'found', id }); };
-  const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, walked, shown: null, sfx: (name, k = 1) => emit({ type: 'sfx', name, k }), emit, found: find };
+  const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, walked, shown: null, bookLit: false, sfx: (name, k = 1) => emit({ type: 'sfx', name, k }), emit, found: find };
   // The map's alpenglow, for the scenes that light their summits with it (round 8, L8).
   env.glow = () => world.glow(env); env.climb = () => world.climb(env); env.alpen = world.alpen;
   // For a scene that shows the map from afar: paints the map over the whole frame, its top left corner at this spot of the world.
@@ -781,6 +781,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     pages: () => drawn && drawn.s === 'register' && drawn.scene.pages ? drawn.scene.pages() : null,
     // Moves the register between the box and the page view (B01); the answer is how long the zoom takes, in ms.
     regView: v => (drawn && drawn.s === 'register' && drawn.scene.view ? drawn.scene.view(v) : 0),
+    // Whether the keyboard is on the register's book, which the scene then draws an outline round.
+    lightBook(on) { env.bookLit = on; },
     zoom: (d, at) => zoomBy(d, at),
     // For screenshot scripts: the pixel size the map is drawn at now.
     size: () => scr.S,

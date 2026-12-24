@@ -143,6 +143,7 @@ export interface Api {
   scale(): number
   pages(): Pages | null
   regView(v: 'page' | 'kiosk'): number
+  lightBook(on: boolean): void
   zoom(d: number, at?: number[]): boolean
   size(): number
   view(): number[]

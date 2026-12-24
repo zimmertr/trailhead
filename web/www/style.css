@@ -130,6 +130,8 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 /* The book and the map on the box: see-through buttons over the picture that glow a little under the pointer. */
 #book .spot { position: absolute; pointer-events: auto; }
 #book .spot:is(:hover, :focus-visible) { background: rgba(255, 252, 238, .16); outline-offset: calc(var(--px) * -2); }
+/* The book's sides slant, so the scene draws its outline (outlineBook() in kiosk.js). */
+#book .open { outline: none; }
 #book .legend { position: absolute; font-family: var(--small); font-size: 12px; color: #8a5a4a; }
 #book .sig { text-align: right; padding-right: 1.5em; }
 #book .pending { font-family: var(--small); font-size: 12px; margin-left: .6em; color: #b0502c; white-space: nowrap; }
