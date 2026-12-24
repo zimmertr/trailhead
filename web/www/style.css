@@ -147,8 +147,13 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 #signs::before { bottom: calc(var(--px) * -36); }
 
 /* The card. Where it came from decides its paper. */
-#card { --cl: calc(var(--px) * 6); --cr: calc(var(--px) * 6); --cb: calc(var(--px) * 4); padding: calc(var(--px) * 5) var(--cr) var(--cb) var(--cl); max-height: calc(100% - var(--px) * 54); overflow: auto; }
+#card { --cl: calc(var(--px) * 6); --cr: calc(var(--px) * 6); --cb: calc(var(--px) * 4); padding: calc(var(--px) * 5) var(--cr) var(--cb) var(--cl); max-height: calc(100% - var(--px) * 54); overflow: auto; scroll-padding-bottom: calc(var(--foot, 0px) + 36px); }
 #card > * { flex-shrink: 0; }
+/* While there is more of a card below, what shows fades out at its foot into the card's own paper, wood or glass: the
+   card's background and frame again, let in by a mask. It takes no room in the flow. --foot is how much of the foot
+   the button's strip takes, where that sticks (app.js); the frame's lower edge is cut off (--in) where that has its own.
+   The card's scroll-padding keeps what Tab reaches clear of both. */
+#card.more::before { --in: min(var(--foot), var(--px) * 2); content: ""; order: 1; z-index: 1; flex: none; position: sticky; bottom: calc(var(--foot) - var(--cb) - var(--in)); clip-path: inset(0 0 var(--in)); height: 36px; margin: -36px calc(var(--cr) * -1) calc(var(--px) * -3) calc(var(--cl) * -1); pointer-events: none; background: inherit; box-shadow: inherit; mask: linear-gradient(transparent calc(var(--px) * 2), #000 80%); }
 #card-go { min-height: max(calc(var(--px) * 11), 24px); }
 #card .foot { display: flex; justify-content: flex-end; }
 .from { font-family: var(--small); font-size: 15px; color: var(--dim); display: flex; align-items: center; gap: calc(var(--px) * 2); }
@@ -375,7 +380,7 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
 /* A phone, upright or on its side, has no keys, so Keys goes. The music button keeps its words until sound is on,
    then shows only its note; the track is in its menu. A card's button stays in view on a strip of its paper,
    and a stop is a post, the next one named. */
-@media (max-width: 760px), (max-height: 480px) { #b-help, #b-track[data-state="playing"] span { display: none; } .mark { font-size: 0; padding: 0; width: calc(var(--u) * 2); height: calc(var(--u) * 4); margin-bottom: 0; background: var(--wood-3); } .mark.next { z-index: 1; font-size: 15px; width: auto; height: auto; padding: 0 calc(var(--px) * 2); margin-bottom: var(--px); background: var(--paper); } #card .foot { position: sticky; bottom: calc(var(--cb) * -1); margin: 0 calc(var(--cr) * -1) calc(var(--cb) * -1) calc(var(--cl) * -1); padding: calc(var(--px) * 3) var(--cr) var(--cb) var(--cl); background: inherit; box-shadow: inherit; } #book .notice { font-size: 11px; padding: 1px 5px; gap: 0; } #book .notice b { font-size: 10px; } .side .debug-sign.plank { min-height: 24px; } }
+@media (max-width: 760px), (max-height: 480px) { #b-help, #b-track[data-state="playing"] span { display: none; } .mark { font-size: 0; padding: 0; width: calc(var(--u) * 2); height: calc(var(--u) * 4); margin-bottom: 0; background: var(--wood-3); } .mark.next { z-index: 1; font-size: 15px; width: auto; height: auto; padding: 0 calc(var(--px) * 2); margin-bottom: var(--px); background: var(--paper); } #card .foot { position: sticky; order: 2; bottom: calc(var(--cb) * -1); margin: 0 calc(var(--cr) * -1) calc(var(--cb) * -1) calc(var(--cl) * -1); padding: calc(var(--px) * 3) var(--cr) var(--cb) var(--cl); background: inherit; box-shadow: inherit; } #book .notice { font-size: 11px; padding: 1px 5px; gap: 0; } #book .notice b { font-size: 10px; } .side .debug-sign.plank { min-height: 24px; } }
 /* Signs drop into place in a few steps, the way a sprite moves, never a slide. */
 @keyframes drop { from { transform: translateY(calc(var(--px) * -5)); opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {

@@ -264,11 +264,11 @@ test.describe('with a finger', () => {
     await expect.poll(left).toBeLessThanOrEqual(2)
     await expect(card).toBeVisible()
     // At its end: sideways, down, held first, or with two fingers, it stays.
-    await fingers(page, [between([x - 80, y + 30], [x + 80, y - 30])])
+    await fingers(page, [between([x - 80, y + 30], [x + 80, y - 30], 5)])
     await fingers(page, [between([x, y - 60], [x, y - 20])])
     await card.evaluate((e) => { e.scrollTop = e.scrollHeight })
     await fingers(page, [between([x, y + 60], [x, y - 60])], 80)
-    await fingers(page, [between([x, y + 60], [x, y - 60]), [null, ...between([x + 60, y + 60], [x + 60, y - 60], 9)]])
+    await fingers(page, [between([x, y + 60], [x, y - 60], 5), [null, ...between([x + 60, y + 60], [x + 60, y - 60], 4)]])
     await expect(card).toBeVisible()
     expect(await left()).toBeLessThanOrEqual(2)
     // A quick swipe up closes it, and its tab brings it back.
@@ -288,6 +288,66 @@ test.describe('with a finger', () => {
     await expect(plain).toBeVisible()
     expect(unfonted(problems)).toEqual([])
   })
+})
+
+// Round 10, C7: a card that holds more than it shows fades out at its foot, in the card's own background, and stops
+// once it is scrolled to its end; a card that fits never does. One card of each kind, on a phone and in a
+// low desktop window, and once on the phone with reduced motion and the system's own colours forced.
+const fade = (page: Page) => page.locator('#card').evaluate((e) => {
+  const f = getComputedStyle(e, '::before'), c = getComputedStyle(e)
+  return { left: e.scrollHeight - e.clientHeight - e.scrollTop, on: f.content !== 'none', own: f.backgroundColor === c.backgroundColor && f.backgroundImage === c.backgroundImage, still: f.animationName === 'none' && f.transitionDuration === '0s' }
+})
+for (const [width, height, forced] of [[360, 568, false], [360, 568, true], [1000, 490, false]] as [number, number, boolean][]) {
+  test(`at ${width} by ${height}${forced ? ' with forced colours' : ''} a card fades at its foot only while there is more of it`, async ({ browser }) => {
+    test.setTimeout(180_000)
+    const page = await browser.newPage({ viewport: { width, height }, ...(forced ? { reducedMotion: 'reduce' as const, forcedColors: 'active' as const } : {}) })
+    const problems = await open(page, '/?arrive=0')
+    const cards = await page.evaluate(async () => {
+      const { W } = await import(new URL('./words.js', location.origin).href) as { W: { CARDS: Record<string, { slug: string; title: string; kind: string }>; PROJECTS: Record<string, { name: string }> } }
+      return [...new Map(Object.values(W.CARDS).filter((c) => c.slug).map((c) => [c.kind, [c.slug, c.title]])).values(), ...Object.entries(W.PROJECTS).slice(0, 1).map(([id, p]) => ['sideproject-spires/' + id, p.name])] as [string, string][]
+    })
+    expect(cards.length).toBeGreaterThan(7)
+    let long = 0
+    for (const [slug, title] of cards) {
+      await jump(page, slug)
+      await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 })
+      await expect(page.locator('#card')).toBeVisible()
+      await page.waitForTimeout(300)
+      if (width > 760) {
+        // Every card there is fits a desktop's window, so none fades until it is given more to say.
+        expect(await fade(page), slug).toMatchObject({ left: 0, on: false })
+        await page.locator('#card-body').evaluate((e) => { for (let i = 0; i < 20; i++) { const p = document.createElement('p'); p.textContent = 'More'; e.append(p) } })
+        await expect.poll(async () => (await fade(page)).on, { message: slug }).toBe(true)
+      }
+      const top = await fade(page)
+      expect(top.on, slug).toBe(top.left > 2)
+      if (!top.on) continue
+      long++
+      expect(top, slug).toMatchObject({ own: true, still: true })
+      await page.locator('#card').evaluate((e) => { e.scrollTop = e.scrollHeight })
+      await expect.poll(async () => (await fade(page)).on, { message: `${slug} at its end` }).toBe(false)
+      expect((await fade(page)).left, slug).toBeLessThanOrEqual(2)
+      await page.locator('#card').evaluate((e) => { e.scrollTop = 0 })
+      await expect.poll(() => fade(page), { message: `${slug} back at its top` }).toEqual(top)
+    }
+    expect(long, 'cards that hold more than they show').toBeGreaterThan(1)
+    expect(unfonted(problems)).toEqual([])
+    await page.close()
+  })
+}
+
+// What Tab reaches on a card is scrolled clear of the fade, and of the strip its button stands on.
+test('on a phone the keyboard brings each summit of base camp clear of the fade', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 568 })
+  const problems = await open(page, '/#sideproject-spires')
+  await expect(page.locator('#card-menu button').first()).toBeVisible({ timeout: 20_000 })
+  await page.locator('#card-x').focus()
+  for (let i = 0, n = await page.locator('#card-menu button').count(); i < n; i++) {
+    await page.keyboard.press('Tab')
+    await expect(page.locator('#card-menu button').nth(i)).toBeFocused()
+    await expect.poll(() => page.locator('#card').evaluate((e) => { const gap = e.getBoundingClientRect().bottom - document.activeElement!.getBoundingClientRect().bottom; return gap >= (e.classList.contains('more') ? 36 : 0) }), { message: `button ${i}` }).toBe(true)
+  }
+  expect(unfonted(problems)).toEqual([])
 })
 
 // Round 9, F5: words drawn in a scene (BANG!, the forecast on his phone, the binoculars' Back, the sync notice)

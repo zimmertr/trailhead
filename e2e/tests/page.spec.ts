@@ -114,7 +114,7 @@ for (const width of [320, 360, 390, 430]) {
     await page.setViewportSize({ width, height: 740 })
     const problems = await open(page, '/?arrive=0')
     type Climb = { spires: () => string[]; setRoute: (r: string) => Promise<void>; scrub: (p: number) => unknown; stops: () => { at: number }[] }
-    const names = await page.evaluate(async () => { const { W } = await import(new URL('./words.js', location.href).href) as { W: { PROJECTS: Record<string, { name: string }> } }; return Object.fromEntries(Object.entries(W.PROJECTS).map(([id, p]) => [id, p.name])) })
+    const names = await page.evaluate(async () => { const { W } = await import(new URL('./words.js', location.origin).href) as { W: { PROJECTS: Record<string, { name: string }> } }; return Object.fromEntries(Object.entries(W.PROJECTS).map(([id, p]) => [id, p.name])) })
     const ids = await page.evaluate(() => (window.__api as unknown as Climb).spires())
     expect(ids).toHaveLength(6)
     for (const id of ids) {

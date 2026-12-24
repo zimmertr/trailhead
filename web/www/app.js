@@ -790,6 +790,13 @@ $('card-x').addEventListener('click', shutCard);
 // starts with some left is the card's own scrolling, however far it goes. A second finger, a finger held first (to pick
 // out words) and a page zoomed in, where a swipe moves the page, all leave the card alone.
 const cardMore = () => card.scrollHeight - card.clientHeight - card.scrollTop > 2;
+// While there is some left the card fades out at its foot (round 10, C7; style.css), above the strip its button stands
+// on where that stays in view, which is where the stops are posts. Asked every frame: a card grows and shrinks with
+// the window, its fonts and a project's live numbers as well as with what it says.
+function fadeCard() {
+  const more = !card.hidden && cardMore(); card.classList.toggle('more', more);
+  if (more) card.style.setProperty('--foot', POSTS.matches ? $('card-go').parentElement.offsetHeight + 'px' : '0px');
+}
 let /** @type {{ x: number, y: number, t: number } | null} */ cardTouch = null;
 card.addEventListener('touchstart', e => { const f = e.touches[0]; cardTouch = e.touches.length > 1 || cardMore() || (window.visualViewport && visualViewport.scale > 1.01) ? null : { x: f.clientX, y: f.clientY, t: e.timeStamp }; }, { passive: true });
 card.addEventListener('touchcancel', () => { cardTouch = null; });
@@ -900,6 +907,7 @@ addEventListener('resize', () => { nameBox = null; });
   if (skyLine && !debug.hidden) { const s = UI.debug.skyLine(api.skyNow()); if (skyLine.textContent !== s) skyLine.textContent = s; }
   if (!debug.hidden) syncEvents();
   if (!atFork || forkShut) hide(fork); else fork.hidden = false;
+  fadeCard();
   lightPlank(fork.hidden ? null : api.resting());
   if (!book.hidden) api.lightBook(!!book.querySelector('.open:focus-visible'));
   { const text = shown && cardShut ? LABELS[shown] || (PROJECTS[shown] ? PROJECTS[shown].name : CARDS[shown].title) : atFork && forkShut ? DEST_NAMES.trailhead : '';
