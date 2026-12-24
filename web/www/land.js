@@ -2155,18 +2155,21 @@ function habitat() {
   SIGNS['rolling-release'] = [best((u, v) => u < NW - 130 && S.palAmt(u, v) > 0.5 && apartFrom(taken, u, v, 40) && firm(u, v, 0.9) && trailFar(u, v) >= 4 && shows(u, v, 20) && tumbles.every(([a, b]) => u < a - 14 || u > a + 175 || Math.abs(v - b) > 14), (u, v) => S.palAmt(u, v) + u / 400)].filter(Boolean);
   // A goat's ledge (round 8, H3): the grassy ledge that runs halfway up the larch basin's walls (wallRock)
   // is read off the picture, so it is where it was painted: a pixel of its lit top with its shadow right
-  // under it, on a granite wall. Of its level runs 30 or longer, the one nearest Proficiency Peak is one
-  // goat's home (the walls under the Peak's own benches are the ones most looked at), and its middle 40
-  // pixels are ground that goat may stand on. Found last: it is on a wall, where no other home or sign can be, so
-  // it moves none of them. It goes into the bake with the homes.
+  // under it, on a granite wall. Each of its level runs 30 or longer is a home one goat may take (round 10, E3), the
+  // one nearest Proficiency Peak first (the walls under the Peak's own benches are the ones most looked at), and its
+  // middle 40 pixels are ground that goat may stand on. A run is found again from every row it climbs through, so of
+  // those that share a pixel the longest counts. Found last: they are on walls, where no other home or sign can be, so
+  // they move none of them. They go into the bake with the homes.
   const LG = R.grass[2], LP = R.rock[4], LS = R.rock[1];
   const ledgeTop = (x, y) => { const i = y * NW + x, c = S.g[i]; if ((c !== LG && c !== LP) || S.g[i + NW] !== LS) return false; const v = S.depth[i]; return v < VD && S.matAt(x, v) === 'gran' && S.slope(x, v) > 0.75; };
-  const ledgeFind = () => { let best = [], bd = 1e9; const seen = new Uint8Array(NW * SH), px = S.peak ? S.peak.cu : NW * 0.75;
+  const ledgesFind = () => { const runs = []; const seen = new Uint8Array(NW * SH), px = S.peak ? S.peak.cu : NW * 0.75;
     for (let y = 2; y < SH - 3; y++) for (let x = 20; x < NW - 20; x++) { if (seen[y * NW + x] || !ledgeTop(x, y)) continue; const run = [[x, y]]; let cy = y;
       for (let nx = x + 1; nx < NW - 20; nx++) { const ny = [cy, cy - 1, cy + 1].find(q => ledgeTop(nx, q)); if (ny === undefined) break; seen[ny * NW + nx] = 1; run.push([nx, ny]); cy = ny; }
-      const d = Math.abs(run[run.length >> 1][0] - px); if (run.length >= 30 && d < bd) { best = run; bd = d; } }
-    return best.length ? best.slice(Math.max(0, (best.length >> 1) - 20), (best.length >> 1) + 20) : []; };
-  const ledge = baked ? baked[found.length] || [] : ledgeFind(); found.push(ledge);
+      if (run.length >= 30) runs.push(run); }
+    const kept = new Set(), off = r => Math.abs(r[r.length >> 1][0] - px);
+    return runs.sort((a, b) => b.length - a.length).filter(r => { const p = r.map(([x, y]) => y * NW + x), fresh = !p.some(i => kept.has(i)); if (fresh) p.forEach(i => kept.add(i)); return fresh; })
+      .sort((a, b) => off(a) - off(b)).map(r => r.slice(Math.max(0, (r.length >> 1) - 20), (r.length >> 1) + 20)); };
+  const ledges = baked ? baked[found.length] || [] : ledgesFind(); found.push(ledges);
   taken.length = mark;
   const herdAt = herd ? out(...herd) : null;
   return {
@@ -2176,8 +2179,8 @@ function habitat() {
     // The marmots' own three are the first three homes, the very same lists, so the boulder buildTerrain puts
     // under a parkland home is under its marmot too.
     marmots: marmotHomes.slice(0, marmots.length),
-    homesFound: found, ledge,
-    homes: { elk: elkHomes.map(p => out(...p)), moose: mooseHomes.map(p => out(...p)), goat: goatHomes.map(p => out(...p)), sheep: bands.map(b => b.map((p, n) => [...out(...p), n & 1])), marmot: marmotHomes, squirrel: squirrelHomes.map(p => out(...p)), bear: bearHomes.map(p => out(...p)), whale: whaleHomes.map(p => out(...p)) },
+    homesFound: found, ledge: ledges[0] || [],
+    homes: { elk: elkHomes.map(p => out(...p)), moose: mooseHomes.map(p => out(...p)), goat: goatHomes.map(p => out(...p)), ledge: ledges, sheep: bands.map(b => b.map((p, n) => [...out(...p), n & 1])), marmot: marmotHomes, squirrel: squirrelHomes.map(p => out(...p)), bear: bearHomes.map(p => out(...p)), whale: whaleHomes.map(p => out(...p)) },
     goats: goats.flatMap(p => { const [x, y] = out(...p); return [[x, y, 0], [x + 16, y + 6, 1]]; }),
     sheep: sheep.map((p, n) => [...out(...p), n & 1]),
     squirrels: squirrels.map((p, n) => [...out(...p), n % 3 === 0 ? 1 : 0]),
@@ -2320,8 +2323,9 @@ export function buildTerrain() {
     if (cs > -4 && cs < 8) SEA.shore[j] = 1 + Math.round((cs + 4) * 8);
     else if (cs >= 8 && wet.has(LAND.g[i]) && vnoise(x / 22, y / 9, 85) > (cs < 60 ? 0.4 : 0.54)) { SEA.gate[j] = cs < 40 ? 2 : 1; SEA.ph[j] = Math.floor(frac((cs + 7 * Math.sin(x / 37 + y / 61)) / 24) * 240); }
   }
-  // The goat's ledge (H3) is ground too, though the wall it runs across is not: its own pixels and two above and below.
-  const LEDGE = new Set(), LB = [NW, 0, SH, 0]; for (const [x, y] of H.ledge) { for (let d = -2; d <= 2; d++) LEDGE.add((y + d) * NW + x); LB[0] = Math.min(LB[0], x); LB[1] = Math.max(LB[1], x); LB[2] = Math.min(LB[2], y - 2); LB[3] = Math.max(LB[3], y + 2); }
+  // The goat's ledges (H3), lived on or not, are ground too, though the walls they run across are not: their own pixels
+  // and two above and below.
+  const LEDGE = new Set(), LB = [NW, 0, SH, 0]; for (const [x, y] of H.homes.ledge.flat()) { for (let d = -2; d <= 2; d++) LEDGE.add((y + d) * NW + x); LB[0] = Math.min(LB[0], x); LB[1] = Math.max(LB[1], x); LB[2] = Math.min(LB[2], y - 2); LB[3] = Math.max(LB[3], y + 2); }
   const open = (x, y) => { if (x >= LB[0] && x <= LB[1] && y >= LB[2] && y <= LB[3] && LEDGE.has(Math.round(y) * NW + Math.round(x))) return true; const v = vAt(x, y); return v < VD && H.firm(x, v, 1.0); };
   const nearTrail = (x, y, r) => { const v = vAt(x, y); return v < VD && H.tdist[Math.round(v) * NW + Math.round(x)] < r; };
   const flat = l => l.map(p => [p[0], p[1]]);

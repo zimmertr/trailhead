@@ -1,7 +1,7 @@
 // What the animals do (round 8, K1): life by the hour, the mallards, the cubs and the sow, the
 // goat on the ledge, and the bull's answer and the orca's follower.
 import { type Page, expect, test } from '@playwright/test'
-import { open } from './support.ts'
+import { open, origin } from './support.ts'
 
 // Round 8, H1: life by the hour. What an animal does leans on the part of the day, by one table in the
 // animals' own system: at Dusk the elk go down to the water and the marmots go to ground, and with the
@@ -130,6 +130,36 @@ test('a goat lives on the ledge of the larch basin wall and keeps to it', async 
     expect(await page.evaluate(() => window.__rules?.())).toEqual([])
   }
   expect(seen.size, 'places along the ledge he has stood').toBeGreaterThan(1)
+  expect(problems).toEqual([])
+})
+
+// Round 10, E3: the walls' other long ledges are homes too. The dice put him on one of them (homes=<n> throws the same
+// dice every time), and the debug panel's list of the goats' homes ends with every ledge: sent to each, he is on it and
+// stays on it, and no pair of goats goes with him.
+test('the goat of the ledges takes one by lot, and the debug panel sends him to each', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Goat = { critter: string; x: number; y: number; mum?: unknown; spots?: [number, number][] }
+  type Walls = { __crit: { items: Goat[]; homes: () => { kind: string; homes: [number, number][] }[]; click: (id: string, x: number, y: number, t: number) => unknown }; __api: { now: () => number; spawn: (kind: string, i: number) => boolean; spawnList: () => { kind: string; homes: string[] }[] } }
+  const problems = await open(page, '/?homes=0&arrive=0')
+  const all = await page.evaluate(() => { const w = window as unknown as Walls; return { homes: w.__crit.homes().find((k) => k.kind === 'goat')?.homes ?? [], names: w.__api.spawnList().find((k) => k.kind === 'goat')?.homes.length } })
+  const billy = () => page.evaluate(() => { const all = (window as unknown as Walls).__crit.items.filter((a) => a.spots), a = all[0]; return a?.spots ? { n: all.length, mid: a.spots[a.spots.length >> 1], on: a.spots.some(([x, y]) => Math.abs(x - a.x) <= 1 && Math.abs(y - a.y) <= 2) } : null })
+  // homes=0 keeps him on the first ledge, the one nearest Proficiency Peak.
+  const at0 = await billy(), first = all.homes.findIndex((h) => String(h) === String(at0?.mid))
+  expect(first, 'the pairs\' homes come before his').toBeGreaterThan(0)
+  expect(all.homes.length - first, 'ledges').toBeGreaterThanOrEqual(4)
+  expect(all.names).toBe(all.homes.length)
+  for (let i = first; i < all.homes.length; i++) {
+    expect(await page.evaluate((i) => (window as unknown as Walls).__api.spawn('goat', i), i)).toBe(true)
+    for (let k = 0; k < 6; k++) {
+      expect(await billy(), `at ledge ${i - first}, look ${k}`).toEqual({ n: 1, mid: all.homes[i], on: true })
+      await page.evaluate(() => { const w = window as unknown as Walls, i = w.__crit.items.findIndex((a) => a.spots), a = w.__crit.items[i] as Goat; w.__crit.click(`animal:${i}`, a.x, a.y - 4, w.__api.now()) })
+      await page.waitForTimeout(300)
+      expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+    }
+  }
+  const drawn = new Set<string>()
+  for (let n = 1; n <= 6; n++) { await page.goto(`${origin}/?homes=${n}&arrive=0`); await page.waitForFunction(() => window.__ready === true); drawn.add(String((await billy())?.mid)) }
+  expect(drawn.size, `the ledges drawn: ${[...drawn].join(' | ')}`).toBeGreaterThan(1)
   expect(problems).toEqual([])
 })
 

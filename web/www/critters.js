@@ -144,7 +144,8 @@ function riverOnFlat(SEA, g, EBB, csAt) {
 export function makeCritters(W, opts = {}) {
   const { sea: SEA, g } = W, items = [];
   // Homes (round 8, D1, TJ): habitat in land.js finds about five homes for each map animal, and on each load
-  // they take theirs at random: the herd one, the bull moose one, each pair of goats its own, the band one,
+  // they take theirs at random: the herd one, the bull moose one, each pair of goats its own, the goat by himself one
+  // of the walls' long ledges (round 10, E3), the band one,
   // each marmot and each squirrel its own, the family that visits the forest's edge one, the whale one for
   // its first breath, the osprey one place on the lake to fish, the eagle one sea stack. The family in the
   // clearing below the fall is always at home (T34). homes=0 in the address keeps every animal on the first
@@ -164,6 +165,8 @@ export function makeCritters(W, opts = {}) {
     if (has('squirrel')) N.squirrels = some(HOMES.squirrel, S.squirrels.length).map(([x, y], n) => [x, y, S.squirrels[n][2]]);
     if (has('bear')) N.bear = some(HOMES.bear, 1)[0];
     if (has('whale')) N.whale = some(HOMES.whale, 1)[0];
+    // The ledge's goat has dice of its own (round 10, E3), so that its ledge changes nothing that is drawn after it.
+    if (has('ledge')) N.ledge = HOMES.ledge[Math.floor((homesSeed ? rng(9300 + homesSeed) : dice(9300))() * HOMES.ledge.length)];
     if (S.osprey && S.osprey.dives) N.osprey = { ...S.osprey, dive: some([S.osprey.dive, ...S.osprey.dives], 1)[0] };
     return N; })();
   // The sea stacks, found among the things that stand in the water, for the white water round their feet.
@@ -210,8 +213,10 @@ export function makeCritters(W, opts = {}) {
   const onSea = (x, y) => onSeaAt(x, y);
   // The map animals the debug menu can place (C4), and the homes each one's own rule chose for it (habitat in land.js).
   const SPAWN = ['elk', 'moose', 'goat', 'sheep', 'bear', 'marmot', 'squirrel', 'eagle', 'osprey', 'shore'];
-  // A band of sheep's home is where its first ram stands; the bears' first home is the clearing's family's.
-  const homesOf = k => k === 'shore' ? SHORE.map(h => [h.x, h.y]) : k === 'eagle' ? TOPS.map(p => [p.x, p.s.y]) : k === 'osprey' ? (OSPREY ? OSPREY.dives : []) : k === 'bear' ? [...(spots.bearHome ? [spots.bearHome.slice(0, 2)] : []), ...(HOMES.bear || [])] : k === 'sheep' ? (HOMES.sheep || []).map(b => b[0].slice(0, 2)) : (HOMES[k] || []).map(h => h.slice(0, 2));
+  // A band of sheep's home is where its first ram stands; the bears' first home is the clearing's family's; the goats' last
+  // are the middles of the ledges, each for a goat by himself.
+  const midOf = run => run[run.length >> 1];
+  const homesOf = k => k === 'goat' ? [...(HOMES.goat || []).map(h => h.slice(0, 2)), ...(HOMES.ledge || []).map(midOf)] : k === 'shore' ? SHORE.map(h => [h.x, h.y]) : k === 'eagle' ? TOPS.map(p => [p.x, p.s.y]) : k === 'osprey' ? (OSPREY ? OSPREY.dives : []) : k === 'bear' ? [...(spots.bearHome ? [spots.bearHome.slice(0, 2)] : []), ...(HOMES.bear || [])] : k === 'sheep' ? (HOMES.sheep || []).map(b => b[0].slice(0, 2)) : (HOMES[k] || []).map(h => h.slice(0, 2));
   // Where the trees stand, so a wandering animal goes round them, and the ground just behind anything
   // tall (a tree, a snag, a big rock), where it would stand hidden.
   // bole: the feet of the trees, pixel by pixel, each an oval 9 across and 5 deep round the trunk, kept inside the
@@ -290,12 +295,12 @@ export function makeCritters(W, opts = {}) {
   // A nanny and her kid.
   const goatPair = (x, y) => { goatAt(x, y, 0, 0); goatAt(x + 16, y + 6, 1, 1); };
   spots.goats.forEach(([x, y, kid], n) => goatAt(x, y, kid, n));
-  // A goat on the ledge (round 8, H3): a billy by himself on the grassy ledge halfway up the larch basin's
-  // wall, where goats like to stand. The ledge's pixels are his country (spots: he walks from one of them to
-  // another), and land.js makes them ground a land animal may stand on.
-  let LEDGE = null;
-  if (spots.ledge && spots.ledge.length) { const run = spots.ledge, on = new Set(run.map(([x, y]) => y * NW + x)), [x, y] = run[run.length >> 1];
-    walker('goat', goats[0], x, y, { faces: 1, r: 18, v: 4, ok: (px, py) => { const i = Math.round(py) * NW + Math.round(px); return on.has(i) || on.has(i - NW) || on.has(i + NW); }, start: 'look', spots: run, does: ['look', 'graze', 'bed', 'hop', 'trot'] }); LEDGE = items[items.length - 1]; }
+  // A goat on a ledge (round 8, H3): a billy by himself on one of the grassy ledges halfway up the larch basin's
+  // walls, where goats like to stand. The ledge's pixels are his country (spots: he walks from one of them to
+  // another), and land.js makes them ground a land animal may stand on. onLedge: what makes a ledge his.
+  const onLedge = run => { const on = new Set(run.map(([x, y]) => y * NW + x)); return { spots: run, ok: (px, py) => { const i = Math.round(py) * NW + Math.round(px); return on.has(i) || on.has(i - NW) || on.has(i + NW); } }; };
+  const ledgeGoat = run => walker('goat', goats[0], ...midOf(run), { faces: 1, r: 18, v: 4, start: 'look', does: ['look', 'graze', 'bed', 'hop', 'trot'], ...onLedge(run) });
+  if (spots.ledge && spots.ledge.length) ledgeGoat(spots.ledge);
   // He looks down (round 9, D4): while the runner is on the trail below the ledge and within WATCH.near of it, the
   // billy stops whatever he is doing, turns his way and keeps his head up, until WATCH.after seconds after he has gone.
   // The trail up to the larch basin passes 150 to 300 px below and east of the ledge; coming back down from the wall
@@ -1943,7 +1948,7 @@ export function makeCritters(W, opts = {}) {
     sounds,
     // hour: the part of the day (morning, midday, evening or dusk), for what each kind does by the hour (HOURS).
     update(dt, t, here, hour) {
-      nowT = t; looks = LOOKS; if (eagleItem) eagleSits(t); if (LEDGE && here) watchBelow(LEDGE, t, here); else if (LEDGE) LEDGE.watch = false;
+      nowT = t; looks = LOOKS; if (eagleItem) eagleSits(t); for (const a of items) if (a.spots) { if (here) watchBelow(a, t, here); else a.watch = false; }
       if (hour && hour !== part) { const first = part === null; part = hour; for (const a of items) byHour(a, t, first); }
       for (const a of items) {
         if (a.walker) walk(a, dt, t);
@@ -2066,19 +2071,22 @@ export function makeCritters(W, opts = {}) {
       // One animal stands for each group: a herd's bull, a band's first ram, a mother, a sow. home: which of its
       // kind's homes the group is on. One that has not been put anywhere yet is on the home nearest where it began.
       const homes = homesOf(kind), near = a => { let at = 0, bd = 1e9; homes.forEach((h, j) => { const d = Math.hypot(a.h0[0] - h[0], a.h0[1] - h[1]); if (d < bd) { bd = d; at = j; } }); return at; };
-      const leads = all.filter(a => !a.spots && (kind === 'elk' ? a.f === elkBull : kind !== 'sheep' || a === all.find(b => b.herd === a.herd)));
+      // The goats' homes past the pairs' are the ledges, each for a goat by himself (round 10, E3).
+      const ledgeAt = (HOMES.goat || []).length;
+      const leads = all.filter(a => (kind === 'elk' ? a.f === elkBull : kind !== 'sheep' || a === all.find(b => b.herd === a.herd)));
       for (const a of leads) if (a.home == null) a.home = kind !== 'bear' ? near(a) : a.roamer ? Math.max(roamAt, near(a)) : 0;
       const taken = j => leads.some(a => a.home === j), group = a => a.herd == null ? [a] : all.filter(b => b.herd === a.herd);
       if (i === 'all') { let made = 0;
         homes.forEach((h, j) => { if (taken(j)) return; const from = items.length;
-          if (kind === 'elk') elkHerd(h[0], h[1]); else if (kind === 'goat') goatPair(h[0], h[1]); else if (kind === 'sheep') sheepBand(HOMES.sheep[j]); else if (kind === 'moose') moosePair(h[0], h[1]);
+          if (kind === 'elk') elkHerd(h[0], h[1]); else if (kind === 'goat') { if (j < ledgeAt) goatPair(h[0], h[1]); else ledgeGoat(HOMES.ledge[j - ledgeAt]); } else if (kind === 'sheep') sheepBand(HOMES.sheep[j]); else if (kind === 'moose') moosePair(h[0], h[1]);
           else if (kind === 'bear') bearAt(h[0], h[1]); else if (kind === 'marmot') marmotAt(HOMES.marmot[j], items.filter(a => a.critter === 'marmot').length); else if (kind === 'squirrel') squirrelAt(h[0], h[1], j & 1);
           if (items.length > from) { items[from].home = j; made++; } });
         return made > 0 || all.length > 0; }
       const h = homes[i]; if (!h || !leads.length) return false;
       // One home: the first group of its kind goes there, unless a group lives there already.
       if (taken(i) && !(kind === 'bear' && i < roamAt)) return true;
-      const lead = kind === 'bear' ? leads.find(a => !!a.roamer === (i >= roamAt)) : leads[0]; if (!lead) return false;
+      const lead = kind === 'bear' ? leads.find(a => !!a.roamer === (i >= roamAt)) : kind === 'goat' ? leads.find(a => !!a.spots === (i >= ledgeAt)) : leads[0]; if (!lead) return false;
+      if (lead.spots) Object.assign(lead, onLedge(HOMES.ledge[i - ledgeAt]));
       if (kind === 'elk') { const dx = h[0] - lead.hx, dy = h[1] - lead.hy; for (const a of group(lead)) put(a, a.hx + dx, a.hy + dy); }
       else if (kind === 'bear') { if (i >= roamAt) put(lead, h[0], h[1]); else put(lead, lead.h0[0], lead.h0[1]); }
       else if (kind === 'marmot') { const lift = HOMES.marmot[i][2]; perchOn(lead, lift); put(lead, h[0], h[1] + (lift ? 1 : 0)); }
