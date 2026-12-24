@@ -1,7 +1,7 @@
 // Light on the map (round 8, L1 to L7): the clock that starts in the afternoon, his headlamp, the ferry's
 // windows, the sparkle in the sea, the mist over the bog, the rivers that run and the dust devil.
 import { expect, test } from '@playwright/test'
-import { open, info, watch } from './support.ts'
+import { open, info, watch, atRest } from './support.ts'
 
 // Each test opens the page more than once or waits on the clock, which takes longer than the default allows.
 test.describe.configure({ timeout: 120_000 })
@@ -142,6 +142,64 @@ test('flecks run down the rivers and down the beach channel at low tide', async 
   expect(await picture()).not.toBe(a)
   await page.evaluate(() => { window.__api.trigger('tide'); window.__api.showEvent('tide') })
   await expect.poll(async () => (await light(page)).chan, { timeout: 60_000 }).toBeGreaterThan(3)
+  expect(problems).toEqual([])
+})
+
+// Round 10, F9: while a gust is over an aspen its leaves shimmer: each cluster of its crown swaps a lit leaf with the
+// mid leaf beside it, one pixel pair at a time (flicker.js). The frames of an aspen's drawing are asked of the page's
+// own module: the first and the last are the drawing's own parts, so in still air it is drawn as it always was; from
+// each frame to the next no cluster changes by more than the two pixels of one pair; the leaves only change places, so
+// every frame has as many lit ones; and a pine has no frames. The pairs are picked by dice, which a seed repeats.
+type Part = { bm: { d: Uint8Array } }
+type Flicker = { flickerOf: (tree: { parts: Part[] }) => Part[][] | null }
+type Trees = { makeAspen: (seed: number) => { parts: Part[] }; makePonderosa: (seed: number) => { parts: Part[] } }
+const aspenFrames = (page: import('@playwright/test').Page) => page.evaluate(async ([fl, sp, co]) => {
+  const { flickerOf } = (await import(fl ?? '')) as Flicker, { makeAspen, makePonderosa } = (await import(sp ?? '')) as Trees
+  const { R } = (await import(co ?? '')) as { R: Record<string, number[]> }
+  const tree = makeAspen(600), frames = flickerOf(tree), lit = R.aspen?.[1] ?? -1
+  if (!frames) return null
+  let most = 0, moved = 0, digest = 0
+  for (let g = 0; g < frames.length; g++) for (let n = 0; n < tree.parts.length; n++) {
+    const b = frames[g]?.[n]?.bm.d ?? new Uint8Array(0), a = (g ? frames[g - 1]?.[n]?.bm.d : b) ?? b
+    let diff = 0
+    for (let i = 0; i < b.length; i++) { if (a[i] !== b[i]) diff++; digest = (digest * 31 + (b[i] ?? 0) * (g + 1)) % 1000000007 }
+    most = Math.max(most, diff); moved += diff
+  }
+  const lits = frames.map((f) => f.reduce((sum, p) => sum + p.bm.d.filter((c) => c === lit).length, 0))
+  return { n: frames.length, first: frames[0] === tree.parts, last: frames[frames.length - 1] === tree.parts, most, moved, lits, digest, pine: flickerOf(makePonderosa(820)) }
+}, ['/flicker.js', '/sprites.js', '/core.js'])
+test('an aspen\'s leaves change places one pixel pair at a time, and a seed repeats it', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0&seed=7')
+  const once = await aspenFrames(page)
+  expect(once).not.toBeNull()
+  if (!once) return
+  expect(once.n).toBeGreaterThan(8)
+  expect([once.first, once.last], 'the first and the last frame are the drawing\'s own parts').toEqual([true, true])
+  expect(once.most, 'the most pixels a cluster changes by from one frame to the next').toBe(2)
+  expect(once.moved, 'pixels changed over the whole shimmer').toBeGreaterThan(20)
+  expect(new Set(once.lits).size, 'every frame has as many lit leaves').toBe(1)
+  expect(once.pine, 'a pine has no frames').toBeNull()
+  problems.push(...await open(page, '/?arrive=0&seed=7'))
+  expect((await aspenFrames(page))?.digest, 'the same frames with the same seed').toBe(once.digest)
+  expect(problems).toEqual([])
+})
+// And on the map: with every grove in view no aspen is off its own drawing in still air, a gust asked for sets dozens
+// of them shimmering as it crosses (__light.flicker counts them), and once it has passed they are still again.
+test('the aspens shimmer as a gust crosses them and stand still in still air', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Grove = { __light: { flicker: number }; __api: { zoom: (d: number) => void; trigger: (name: string) => boolean; setSpeed: (k: number) => void } }
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const problems = await open(page, '/?arrive=0')
+  await page.evaluate(() => { const a = (window as unknown as Grove).__api; for (let i = 0; i < 6; i++) a.zoom(-1) })
+  await atRest(page)
+  const shimmering = () => page.evaluate(() => (window as unknown as Grove).__light.flicker)
+  // Still air comes between the map's own gusts, which cross about every eleven seconds. The clock is stopped in it.
+  await page.waitForFunction(() => { const w = window as unknown as Grove; if (w.__light.flicker !== 0) return false; w.__api.setSpeed(0); return true }, null, { timeout: 30_000 })
+  await page.waitForTimeout(300)
+  expect(await shimmering(), 'in still air').toBe(0)
+  expect(await page.evaluate(() => { const a = (window as unknown as Grove).__api; a.setSpeed(1); return a.trigger('gustnow') })).toBe(true)
+  await expect.poll(shimmering, { timeout: 15_000, message: 'aspens shimmering as the gust crosses' }).toBeGreaterThan(20)
+  await expect.poll(shimmering, { timeout: 30_000, message: 'once it has passed' }).toBe(0)
   expect(problems).toEqual([])
 })
 

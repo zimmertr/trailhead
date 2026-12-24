@@ -75,6 +75,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 
 - Every plant is a thing that stands and sways with the shared wind: `breeze()` on the map and `windAt()` in the side scenes, both in `core.js`. A plant is made of parts (`tree.parts`), and at least one part has a `sway` above 0. `swaying()` in `sprites.js` turns a still drawing into one.
 - A fern is a single drawing with `fern: true`, and the map sways it whole.
+- Leaves that change within a part, as the aspens' do in a gust, are frames of the tree's drawing made once (`flickerOf()` in `flicker.js`, kept as `tree.flick`), and the scene picks one by the gust (`flickerAt()`, from `gustOver()`): never a loop over leaves in a frame. The first and the last frame are the drawing's own parts, so in still air the tree is drawn as it always was, and the parts still sway by the shared wind.
 - No plant stands on snow or ice, or on sheer rock: ground steeper than 1.4 that the picture shows as rock. Mount Monolith's scree is not sheer rock, since it lies in a meadow.
 - Colour in the ground is not a plant. A pixel or a 2 by 2 speck of flower, sage or grass colour in the baked ground (`ground.png`) is the turf's own colour, and it stays in the ground. Anything with a shape (a stalk, a bloom on a stem, a bush, a crown) is a plant, so it is a swaying thing and never painted into the ground.
 

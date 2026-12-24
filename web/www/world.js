@@ -14,6 +14,7 @@ import { makeRunner, SIDE_STRIDE, FRONT_STRIDE, cycle } from './tj.js';
 import { buildTerrain, NW as WW, NH as WH, T } from './land.js';
 import { LAND } from './land.js';
 import { faceSnow } from './monolith.js';
+import { flickerOf, flickerAt } from './flicker.js';
 // How much of the bottom of the window the timeline bar covers, in page pixels: from its top edge down, measured
 // from its layout once it shows (F9; 32 of its own pixels, the old guess, was a third too tall on a big window and
 // let rows past the map's foot show above it). Read again only when the page is resized or the bar comes or goes.
@@ -645,8 +646,8 @@ export function makeWorld() {
   // The rivers' lines a pixel apart, for the flecks that run down them (round 8, L6).
   const RIVP = riverPaths(LAND.rivers), MIR = LAND.mirror;
   // How many pixels the headlamp, the mist over the bog, the rivers' flecks and the squall's shadow drew in the last
-  // frame, for the browser suite.
-  const DREW = { pool: 0, cap: 0, bog: 0, flecks: 0, shade: 0 }; window.__light = DREW;
+  // frame, for the browser suite; and flicker, how many aspens it drew with their leaves mid-shimmer (round 10, F9).
+  const DREW = { pool: 0, cap: 0, bog: 0, flecks: 0, shade: 0, flicker: 0 }; window.__light = DREW;
   // A drizzle streak's colour over each colour: grey over light ones, pale over dark ones.
   const STREAK = new Uint8Array(256).map((_, c) => { const p = DAY[c] || [0, 0, 0]; return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] > 150 ? R.nebel[1] : R.fog[1]; });
   // A snowflake's colour over each colour (the summit squall): grey-blue over light ones, white over dark ones.
@@ -679,6 +680,9 @@ export function makeWorld() {
   // the ends of the peak's trail and of the Spires'.
   const PLACE = { lake: [lx0, (ly0 + ly1) >> 1], peak: W.trails.stack[W.trails.stack.length - 1], spires: W.trails.spires[W.trails.spires.length - 1] };
   const things = [];
+  // An aspen's drawing gets the frames its leaves shimmer through in a gust (round 10, F9; flicker.js), once for each
+  // drawing, here where the map is built: made by the first frame that wanted them they would cost that frame.
+  for (const th of W.things) if (th.tree && th.tree.flick === undefined) th.tree.flick = flickerOf(th.tree);
   for (const th of W.things) things.push(th.tree ? { kind: 'tree', t: th, x: th.x, y: th.y } : th);
   const put = (bm, x, y, extra = {}) => { const th = { bm, x: Math.round(x), y: Math.round(y), ...extra }; things.push(th); return th; };
   const SIGN_TH = spots.signs.map(s => put(makeSmallSign(), s[0], s[1]));
@@ -1279,6 +1283,7 @@ export function makeWorld() {
       // It visits only the bitmap's solid runs, as blitRuns does (round 6, K3: C3's trees in the hills' empty
       // patches all come this way, and visiting their clear pixels too cost about 1 ms a frame zoomed out).
       const OY = oy, DEP = W.depth, clipBlit = (bm, sx, sy, v, dy = 0) => { sx = Math.round(sx); sy = Math.round(sy); const lim = v - 3, RN = bm.runs || runsOf(bm), d = bm.d, w = bm.w; for (let r = 0; r < RN.length; r += 3) { const j = RN[r], y = sy + j, vy = y - oy - dy; if (vy < 0 || vy >= VH || y < 0 || y >= WH) continue; for (let i = RN[r + 1], e = i + RN[r + 2]; i < e; i++) { const x = sx + i, vx = x - ox; if (vx < 0 || vx >= VW || x < 0 || x >= WW || DEP[y * WW + x] < lim) continue; fb[vy * VW + vx] = d[j * w + i]; } } };
+      DREW.flicker = 0;
       for (const th of list) {
         const dl = liftAt(th.x, th.y), oy = OY + dl;
         if (th.me) {
@@ -1299,7 +1304,7 @@ export function makeWorld() {
           kit.drawOne(via(th.cat, scr), th.cat, ox, oy, t);
         } else if (th.critter) {
           crit.draw(via(th, scr), th, ox, oy, t);
-        } else if (th.kind === 'tree') { const T = th.t; drawTree(scr, T.tree.parts, T.x, T.y, !!T.clip, T.v || 0, tq, ox, oy, dl, clipBlit); }
+        } else if (th.kind === 'tree') { const T = th.t, F = T.tree.flick, f = F ? flickerAt(F, T.x, T.y, tq) : 0; if (f) DREW.flicker++; drawTree(scr, f ? F[f] : T.tree.parts, T.x, T.y, !!T.clip, T.v || 0, tq, ox, oy, dl, clipBlit); }
         else drawStill(via(th, scr), th, tq, ox, oy, dl, clipBlit, flags, t);
       }
 
