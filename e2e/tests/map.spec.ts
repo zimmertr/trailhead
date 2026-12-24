@@ -633,6 +633,24 @@ test('the glaciers end in a wall of blue ice at both moraine lakes', async ({ pa
   expect(problems).toEqual([])
 })
 
+// Round 10, H5: a crest behind the Spires stood in the notch between the second and third summits and read as a seventh
+// top. From the second summit to the third, whatever meets the sky is the wall itself.
+test('only the Spires\' own wall meets the sky between the second summit and the third', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const got = await page.evaluate(async () => {
+    const land = (await import(new URL('./land.js', location.origin).href)) as { NW: number; VD: number; LAND: { depth: Float32Array; mat: Uint8Array; MATS: string[] }; buildTerrain: () => { spots: { spireTops: [number, number][] } } }
+    const { NW, VD, LAND } = land, tops = land.buildTerrain().spots.spireTops, others: string[] = []
+    for (let x = tops[1]![0]; x <= tops[2]![0]; x++) {
+      let y = 0; while (LAND.depth[y * NW + x]! >= VD) y++
+      const kind = LAND.MATS[LAND.mat[y * NW + x]!]!; if (kind !== 'wall') others.push(`${kind} at ${x},${y}`)
+    }
+    return { summits: tops.length, others }
+  })
+  expect(got.summits).toBe(6)
+  expect(got.others).toEqual([])
+  expect(problems).toEqual([])
+})
+
 // Round 9, G9: on a slow machine the game drops its costliest layers by itself, and brings them back when there
 // is room. Here the processor is slowed twenty times with the map zoomed all the way out: the switch goes on.
 // Zoomed back in at full speed it goes off again. Before any of that, at full speed, it stays off.

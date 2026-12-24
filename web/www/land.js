@@ -41,7 +41,7 @@ const CREST = [];
 function range(mat, u0, u1, cv, env, seed, o = {}) {
   const r = rng(seed), peaks = [], D = o.front || 56, B = o.back || 40;
   for (let cx = u0; cx <= u1;) { const k = o.vary && !(o.calm && cx > o.calm[0] && cx < o.calm[1]) ? r() : (o.vary ? (r(), 0.5) : 0.5), big = k < 0.2 ? 1.25 : k > 0.75 ? 0.66 : 1, h = env(cx) * (0.8 + 0.4 * r()) * big, w = h * ((o.wide || 0.55) + 0.3 * r()) * (o.vary ? Math.sqrt(big) : 1); peaks.push([cx, h, w * (0.8 + 0.4 * r()), w * (0.8 + 0.4 * r()), 3 + 6 * r()]); cx += w * (0.7 + 0.5 * r()); }
-  const high = u => { let best = 0; for (const [cx, h, wl, wr, cap] of peaks) { const t = Math.max(0, Math.abs(u - cx) - cap / 2) / (u < cx ? wl : wr); if (t < 1) best = Math.max(best, h * (1 - Math.pow(t, o.pow || 1.1))); } if (best <= 0) return 0; if (o.vary) best *= 1 + 0.16 * (rdg(vnoise(u / 11, seed, 815)) - 0.6); return Math.max(0, best + (o.jag || 4) * (sq(rdg(vnoise(u / 4, seed, 811))) - 0.5)); };
+  const high = u => { let best = 0; for (const [cx, h, wl, wr, cap] of peaks) { const t = Math.max(0, Math.abs(u - cx) - cap / 2) / (u < cx ? wl : wr); if (t < 1) best = Math.max(best, h * (1 - Math.pow(t, o.pow || 1.1))); } if (best <= 0) return 0; if (o.vary) best *= 1 + 0.16 * (rdg(vnoise(u / 11, seed, 815)) - 0.6); if (o.sink) best *= 1 - o.sink(u); return Math.max(0, best + (o.jag || 4) * (sq(rdg(vnoise(u / 4, seed, 811))) - 0.5)); };
   if (mat === 'crest') for (const [cx, h, wl, wr] of peaks) CREST.push({ cx, h, wl, wr, cv, seed });
   add(mat, u0 - 110, u1 + 110, cv - D - 14, cv + B + 8, (u, v) => { const hi = high(u); if (hi <= 0) return 0; const vv = v + 10 * (vnoise(u / 11, seed, 830) - 0.5), f = vv < cv ? (vv - (cv - D)) / D : (cv + B - vv) / B; return f <= 0 ? 0 : hi * Math.pow(f, 0.75); });
 }
@@ -233,7 +233,9 @@ for (const [cu, cv, ru, rv, H] of [[500, 478, 96, 44, 42], [770, 474, 84, 40, 38
 plateau('land', 655, 440, 152, 40, 30, 0.1); C.bench = F[F.length - 1];
 C.lakes.push([666, 446, 100, 21, 'lake']);
 // Its west end rises gently from behind Little Tahoma, so no peak of it stands alone beside the tooth.
-range('crest', 800, NW + 60, 716, u => (112 + 20 * vnoise(u / 70, 1, 64)) * lerp(0.35, 1, smooth(820, 930, u)), 64, { front: 40, back: 18, vary: true, calm: [880, 1500] });
+// Behind the notch between the Spires' second and third summits it sinks, so only sky shows there (round 10, H5): a
+// piece of it stood in the notch and read as a seventh top. It is sunk after its peaks are placed, so no other peak moves.
+range('crest', 800, NW + 60, 716, u => (112 + 20 * vnoise(u / 70, 1, 64)) * lerp(0.35, 1, smooth(820, 930, u)), 64, { front: 40, back: 18, vary: true, calm: [880, 1500], sink: u => 0.3 * smooth(24, 10, Math.abs(u - SP.cu - (SUMMITS[1][0] + SUMMITS[2][0]) / 2 * SP.wide)) });
 range('crest', 800, 930, 660, crestH(1070, 120, 60), 61);
 lift = under; spires(1070, 648, 70, 115, 1, 1.2); lift = null;
 range('crest', 1232, 1300, 664, crestH(1070, 120, 60), 62);
