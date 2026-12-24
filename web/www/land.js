@@ -1946,7 +1946,9 @@ function habitat() {
   // A placement that throws dice has dice of its own, seeded by its name and thrown at the spot itself, so a
   // spot's number never changes (round 10, A3). The herd and the whale once drew in turn from the grid's dice: the
   // herd took one number for every spot it could stand on, so a lake grown in the parkland gave the whale, out at
-  // sea, different numbers and another home.
+  // sea, different numbers and another home. The whale has its own now. The herd keeps the grid's, which nothing
+  // else draws from after the grid is made: with dice at the spot it took a flat 38 px away, from where only half
+  // of it found a way to water at Dusk.
   const diceOf = name => { let s = 0; for (const c of name) s = Math.imul(s, 31) + c.charCodeAt(0) | 0; return (u, v) => hash(Math.round(u * 8), Math.round(v * 8), s); };
   const taken = [], apartFrom = (list, u, v, d) => list.every(([a, b]) => Math.hypot(a - u, (b - v) * 1.4) >= d);
   // The first n spots that keep a rule, apart from each other and from whatever was placed before.
@@ -2014,7 +2016,7 @@ function habitat() {
   // 4, so among the roomy parkland flats they take the one nearest its western half.
   const B = C.bottom.slice(Math.floor(C.bottom.length / 3)), toB = (u, v) => Math.min(...B.map(p => Math.hypot(u - p[0], v - p[1])));
   const elkOK = (u, v) => S.parkAmt(u, v) > 0.5 && S.forestAmt(u, v) < 0.15 && fromT(u, v) > 120 && trailFar(u, v) > 16 && firm(u, v, 0.5) && shows(u, v, 12) && roomy(u, v);
-  const herdDice = diceOf('herd'), herd = best(elkOK, (u, v) => S.parkAmt(u, v) + 0.3 * herdDice(u, v) - toB(u, v) / 60);
+  const herd = best(elkOK, (u, v) => S.parkAmt(u, v) + 0.3 * rnd() - toB(u, v) / 60);
   // Marmots sun on rocks: parkland or moraine with a steep bit of ground right beside them.
   const rocky = (u, v) => [[-6, 0], [6, 0], [0, 5], [0, -5]].some(([a, b]) => S.slope(u + a, v + b) > 0.9);
   // Two of them sun on boulders in the parkland between Reflection Lake and Mount Monolith (T43): flower
