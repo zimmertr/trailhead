@@ -1,0 +1,60 @@
+// How the page opens (round 10, B9). The map used to be made in one piece of work, over five seconds of it on a slow
+// phone, and until it ended the page drew nothing and answered nothing. It is made a step at a time now, with a stop
+// for the browser between the steps (rest in core.js), and the places the land's rules find come from the bake.
+import { type Page, expect, test } from '@playwright/test'
+import { heed, info, open, origin, plainName } from './support.ts'
+
+// What the page notes about its own start: every task of 50 ms or more as the browser reports it (when it began and
+// how long it ran), how long each tap waited for its answer, and when the page said it was ready.
+type Start = { tasks: [number, number][]; waits: number[]; readyAt: number }
+const startOf = (page: Page) => page.evaluate(() => (window as unknown as { __start: Start }).__start)
+
+// The measures are shares of the page's own start, not milliseconds, so a busy machine moves both sides alike. In one
+// piece, the making of the map was nine tenths of the start, and a tap sent as it began waited that long.
+test('the page goes on answering while the map is made', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the processor is slowed, and a long task is read, through Chromium alone')
+  test.setTimeout(120_000)
+  await page.addInitScript(() => {
+    const s: Start = { tasks: [], waits: [], readyAt: 0 }
+    ;(window as unknown as { __start: Start }).__start = s
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) s.tasks.push([e.startTime, e.duration]) }).observe({ type: 'longtask', buffered: true })
+    // An event's time is when the browser was handed it, so the difference is how long it lay waiting for the page.
+    addEventListener('pointerdown', (e) => s.waits.push(performance.now() - e.timeStamp), true)
+    let ready: unknown
+    Object.defineProperty(window, '__ready', { configurable: true, get: () => ready, set: (v) => { ready = v; if (v === true && !s.readyAt) s.readyAt = performance.now() } })
+  })
+  const problems = await heed(page)
+  // A phone four times slower than this machine, as Lighthouse measures the site.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  await page.goto(`${origin}/`, { waitUntil: 'commit' })
+  let ready = false
+  const done = page.waitForFunction(() => window.__ready === true, null, { timeout: 100_000 }).then(() => { ready = true })
+  // A tap every tenth of a second until the page is ready, at the window's left edge, sent without waiting for the
+  // page to take the one before: a page that is busy leaves them lying, and that wait is what is measured.
+  const y = Math.round((page.viewportSize()?.height ?? 720) / 2), sent: Promise<unknown>[] = []
+  while (!ready) {
+    for (const type of ['mousePressed', 'mouseReleased'] as const) sent.push(cdp.send('Input.dispatchMouseEvent', { type, x: 4, y, button: 'left', clickCount: 1 }))
+    await new Promise((next) => setTimeout(next, 100))
+  }
+  await done
+  await Promise.all(sent)
+  const s = await startOf(page)
+  expect((await info(page))?.baked, 'the map came from the bake').toBe(true)
+  expect(s.waits.length, 'taps answered').toBeGreaterThan(3)
+  const longest = Math.max(0, ...s.tasks.filter(([began]) => began < s.readyAt).map(([, ran]) => ran))
+  expect.soft(longest / s.readyAt, `the longest task, ${Math.round(longest)} ms of a start of ${Math.round(s.readyAt)} ms`).toBeLessThan(0.5)
+  expect(Math.max(...s.waits) / s.readyAt, `the longest wait of a tap, ${Math.round(Math.max(...s.waits))} ms of a start of ${Math.round(s.readyAt)} ms`).toBeLessThan(0.5)
+  expect(problems).toEqual([])
+})
+
+// Without them in the bake the page finds them again as it opens, which is slow, not wrong: nothing else would say so.
+test('the baked ground carries every sign\'s place and every animal\'s home', async ({ page, request }) => {
+  const problems = await open(page, '/')
+  const ground = (await page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname))).find((path) => plainName(path) === '/ground.png')
+  expect(ground, 'the page asked for ground.png').toBeTruthy()
+  const png = await (await request.get(origin + ground)).body()
+  expect(png.includes(Buffer.from('tEXtplaces\0', 'latin1')), 'ground.png has its places').toBe(true)
+  expect((await info(page))?.baked).toBe(true)
+  expect(problems).toEqual([])
+})

@@ -69,9 +69,9 @@ export async function fresh(page: Page, hash: string): Promise<void> {
 // path in the address, so going to /#slug from there would load the page afresh, and with it the light a test set.
 export const jump = (page: Page, slug: string) => page.evaluate((s) => { location.hash = s }, slug)
 
-// Opens an address of the game and returns everything the page complained
-// about: a thrown error, a console error or warning, a file that isn't there.
-export async function open(page: Page, address: string): Promise<string[]> {
+// Everything the page complains about from here on: a thrown error, a console error or warning, a file that isn't
+// there. For a test that goes to the address itself, because it has something to do while the page opens.
+export async function heed(page: Page): Promise<string[]> {
   const problems: string[] = []
   page.on('console', (message) => {
     if ((message.type() === 'error' || message.type() === 'warning') && !ENGINE_NOTES.some((note) => note.test(message.text()))) problems.push(`console ${message.type()}: ${message.text()}`)
@@ -85,6 +85,12 @@ export async function open(page: Page, address: string): Promise<string[]> {
   page.on('response', (response) => {
     if (response.status() >= 400) problems.push(`${response.status()}: ${new URL(response.url()).pathname}`)
   })
+  return problems
+}
+
+// Opens an address of the game and returns everything the page complained about.
+export async function open(page: Page, address: string): Promise<string[]> {
+  const problems = await heed(page)
   await page.goto(origin + address)
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
   return problems
