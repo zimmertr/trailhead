@@ -60,6 +60,42 @@ test.describe('on a phone', () => {
   })
 })
 
+// Round 10, H8: with all three routes done a small red flag is up on the register, on the map and on the box's post in
+// the register's own scene; with two of them done it is not. The flag's reds are counted in the space it stands in,
+// read off the canvas in the view's own pixels: over the box on the map (whose foot is where the trail to it ends),
+// and at the top of the right-hand post up close.
+const reds = (page: Page, where: 'map' | 'box') => page.evaluate(async (at) => {
+  const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][] }
+  const want = core.R.red!.map((k) => core.DAY[k]!.join())
+  const api = window.__api as unknown as { view: () => [number, number]; trailAt: (p: string, s: number) => [number, number] }, S = (window.__info as unknown as { S: number }).S / (window.devicePixelRatio || 1)
+  const [w, h] = api.view()
+  let [x0, y0, cw, ch] = [Math.round(w * 0.9), 0, Math.round(w * 0.1), Math.round(h * 0.3)]
+  if (at === 'map') { const [fx, fy] = api.trailAt('register', 1); [x0, y0, cw, ch] = [Math.round(fx / S) - 4, Math.round(fy / S) - 34, 10, 8] }
+  const copy = document.createElement('canvas'); copy.width = cw; copy.height = ch
+  const g = copy.getContext('2d', { willReadFrequently: true })!
+  g.drawImage(document.querySelector('#c') as HTMLCanvasElement, x0, y0, cw, ch, 0, 0, cw, ch)
+  const d = g.getImageData(0, 0, cw, ch).data
+  let n = 0; for (let p = 0; p < d.length; p += 4) if (want.includes(`${d[p]},${d[p + 1]},${d[p + 2]}`)) n++
+  return n
+}, where)
+for (const [width, height] of [[1440, 900], [390, 844]] as [number, number][]) {
+  test(`at ${width} by ${height} the register's red flag is up once all three routes are done, and not before`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    for (const [done, up] of [['lake,stack', false], ['lake,stack,spires', true]] as [string, boolean][]) {
+      const problems = await open(page, `/?arrive=0&seed=3&done=${done}`)
+      await page.evaluate(() => (window.__api as unknown as { setTheme: (t: string) => void }).setTheme('light'))
+      await atRest(page)
+      const map = expect.poll(() => reds(page, 'map'), { message: `${done}, on the map` })
+      if (up) await map.toBeGreaterThan(14); else await map.toBe(0)
+      await page.keyboard.press('KeyR')
+      await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 15_000 })
+      const box = expect.poll(() => reds(page, 'box'), { message: `${done}, on the box` })
+      if (up) await box.toBeGreaterThan(80); else await box.toBe(0)
+      expect(problems).toEqual([])
+    }
+  })
+}
+
 // Round 10, C4: the keyboard's outline goes all the way round the book's slanted shape. The scene draws it, so it is
 // read off the canvas: how many of the rows down each slanted side, and columns along the top and the foot, have the
 // line's colour within a few pixels outside the book, as shares of them all.

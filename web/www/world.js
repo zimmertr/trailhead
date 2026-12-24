@@ -15,6 +15,7 @@ import { buildTerrain, NW as WW, NH as WH, T } from './land.js';
 import { LAND } from './land.js';
 import { faceSnow } from './monolith.js';
 import { flickerOf, flickerAt } from './flicker.js';
+import { flagged, FLAG_UP } from './kiosk.js';
 // How much of the bottom of the window the timeline bar covers, in page pixels: from its top edge down, measured
 // from its layout once it shows (F9; 32 of its own pixels, the old guess, was a third too tall on a big window and
 // let rows past the map's foot show above it). Read again only when the page is resized or the bar comes or goes.
@@ -688,6 +689,8 @@ export function makeWorld() {
   const SIGN_TH = spots.signs.map(s => put(makeSmallSign(), s[0], s[1]));
   put(makeJournal(), spots.journal[0], spots.journal[1]); const KIOSK = makeKiosk(), KIOSK_TH = put(KIOSK, spots.kiosk[0], spots.kiosk[1]);
   const REGS = [...Array(16).keys()].map(k => makeRegister(k & 7, k > 7)), regBox = { bm: REGS[0], x: spots.register[0], y: spots.register[1] }; things.push(regBox);
+  // With all three routes done its red flag is up (round 10, H8): shut and open, each in the flag's two flutters.
+  const REGF = [7, 15].map(k => [0, 1].map(f => flagged(REGS[k], f)));
   const LOOK_TH = spots.lookout ? put(makeLookout(), spots.lookout[0], spots.lookout[1]) : null;
   for (const [x, y, c] of spots.tents) put(makeTent(c), x, y);
   // TJ and Kayti sit by the stove east of their tent once the Spires walk is done (round 9, F8). `when` is the route
@@ -1054,7 +1057,7 @@ export function makeWorld() {
       // The register's box and the conditions board beside it are one thing to click (round 8, F1; TJ's note 6):
       // one box round the pair and the gap between them, one name tag over its middle in the register's own
       // words. It opens the register's scene, where the notebook, the conditions and the map open from.
-      { const [rx, ry] = spots.register, [kx, ky] = spots.kiosk, x0 = Math.min(rx - 6, kx - 14), x1 = Math.max(rx + 6, kx + 14), y0 = Math.min(ry - 21, ky - 27), y1 = Math.max(ry + 2, ky + 3);
+      { const [rx, ry] = spots.register, [kx, ky] = spots.kiosk, x0 = Math.min(rx - 6, kx - 14), x1 = Math.max(rx + 6, kx + 14), y0 = Math.min(ry - 21 - (regBox.up ? FLAG_UP : 0), ky - 27), y1 = Math.max(ry + 2, ky + 3);
         if (wx > x0 && wx < x1 && wy > y0 && wy < y1) { return { label: NAMES.register, x: Math.round((x0 + x1) / 2) - last.ox, y: y0 - last.oy, act: 'register' }; } }
       // The tide pool to find (E7), only while the low water has left it.
       { const p = crit.findPool(nowT); if (p && Math.abs(wx - p.x) <= p.rx + 3 && Math.abs(wy - p.y) <= p.ry + 3) return { label: NAMES.tidepool, x: p.x - last.ox, y: p.y - p.ry - 5 - last.oy, act: 'pool' }; }
@@ -1276,7 +1279,7 @@ export function makeWorld() {
       kit.update(env, here, scr.narrow && !env.fixed, env.home && !env.fixed ? oy + (scr.narrow ? VH * 0.56 : VH - 38) : 0, ox, oy);
       for (const it of kit.items()) mov.push(it);
       // Once he is at the box, its front is down (L2).
-      regBox.bm = REGS[(env.done.lake ? 1 : 0) | (env.done.stack ? 2 : 0) | (env.done.spires ? 4 : 0) | (leg.path === 'register' && leg.to === 1 && q > 0.8 ? 8 : 0)];
+      { const k = (env.done.lake ? 1 : 0) | (env.done.stack ? 2 : 0) | (env.done.spires ? 4 : 0) | (leg.path === 'register' && leg.to === 1 && q > 0.8 ? 8 : 0); regBox.up = (k & 7) === 7; regBox.bm = regBox.up ? REGF[k >> 3][Math.floor(t * 5) & 1] : REGS[k]; }
       standing(still, moves, mov, list, ox, oy, VW, VH, env.done);
       // A tree that nearer ground partly hides is drawn only where the land under each pixel is no
       // nearer than the tree itself (D6a), so it can sway and still stand behind the slope in front.

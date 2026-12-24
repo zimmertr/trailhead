@@ -284,7 +284,7 @@ export function makeRegisterScene() {
     const w = env.walked || {}, ck = [k, !!d.lake, !!d.stack, !!d.spires, mine, fontsOk, Object.keys(w).join(), w.at].join('|');
     if (ck === kkey) return;
     kkey = ck;
-    kpic = new Uint8Array(scr.VW * scr.VH); paintKiosk(kpic, K, bookContent(d), w);
+    kpic = new Uint8Array(scr.VW * scr.VH); paintKiosk(kpic, K, bookContent(d), w, all);
     kfull = kpic.slice(); paintFront(kfull, KL, 1, 0); paintPencil(kfull, KL, false);
     pfull = pic.slice(); paintFront(pfull, L, 1, 0); paintPencil(pfull, L, all);
   };

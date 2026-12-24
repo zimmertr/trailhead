@@ -4,7 +4,7 @@
 // pinned beside it, a tin of pencils at its real size, the book open on the shelf at an angle with its real
 // words on the pages, and the front folded down below as a desk. register.js shows this first; a click on
 // the book zooms into the page view.
-import { clamp, hash, bayer, R, INK } from './core.js';
+import { clamp, hash, bayer, R, INK, BM, outline } from './core.js';
 import { LAND, T } from './land.js';
 
 // The hands and inks the book is written in, one per entry in turn (app.js lays the page view's words in
@@ -202,7 +202,7 @@ function part(K, x, y) {
   return x < b.x0 ? 'L' : x > b.x1 ? 'R' : 'back';
 }
 
-export function paintKiosk(fb, K, content, walked = {}) {
+export function paintKiosk(fb, K, content, walked = {}, flag = false) {
   const { VW, VH, pl, pr, bt, yH, back: b } = K;
   const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < VW && y < VH) fb[y * VW + x] = c; }, get = (x, y) => fb[y * VW + x];
   // The posts and the beam the box hangs from, with their grain, lit from the left.
@@ -250,6 +250,7 @@ export function paintKiosk(fb, K, content, walked = {}) {
   for (let y = bt; y < yH; y++) { set(pl, y, INK); set(pr, y, INK); }
 
   paintWallMap(fb, K, walked); paintNotice(fb, K); paintCup(fb, K); paintKioskBook(fb, K, content);
+  if (flag) paintFlag(fb, K);
 }
 
 // The map behind glass, hung from a nail on two wires: the world itself shrunk into it, a legend along its
@@ -337,6 +338,49 @@ function paintCup(fb, K) {
     const u = (x - c.x) / c.w, edge = x === c.x || x === c.x + c.w || y === c.y + c.h;
     set(x, y, edge ? INK : y <= c.y + 1 ? (y === c.y ? R.rock[4] : INK) : u < 0.12 ? R.rock[4] : u > 0.82 ? R.rock[1] : (y - c.y) % 5 === 0 ? R.rock[2] : u < 0.4 ? R.rock[3] : R.rock[2]);
   }
+}
+
+// The red flag that says the book is theirs to sign (round 10, H8): up on the register once all three routes are
+// done, as a mailbox's flag says there is something in it. Drawn after a picture (design/art/R10-H8): a steel arm
+// that turns on a round bolt, with a small plain red flag at its top standing clear above the box.
+// On the map it is on the register's drawing (bm, makeRegister in sprites.js), which is part of the bake's own
+// modules, so this makes a taller copy with the flag's pole standing up behind the box's east side and the flag
+// flying from it, clear of the junction's name tag to the west. f: which of its two flutters, as the summits' flags have.
+export const FLAG_UP = 9;
+export function flagged(bm, f) {
+  const b = new BM(bm.w + 5, bm.h + FLAG_UP); b.ox = bm.ox; b.oy = bm.oy + FLAG_UP;
+  for (let y = 1; y < FLAG_UP + 4; y++) b.set(12, y, R.rock[y < 3 ? 4 : 3]);
+  for (let x = 0; x < 6; x++) { const dy = f ? (x > 2 ? 1 : 0) : (x > 0 && x < 4 ? 1 : 0); for (let y = 0; y < 4; y++) b.set(13 + x, 1 + y + dy, R.red[y === 0 ? 2 : y === 3 ? 0 : 1]); }
+  outline(b, INK);
+  for (let y = 0; y < bm.h; y++) for (let x = 0; x < bm.w; x++) { const c = bm.d[y * bm.w + x]; if (c) b.set(x, y + FLAG_UP, c); }
+  return b;
+}
+// The same flag up close, bolted to the box's right-hand post: a steel arm on a round plate, and the flag flying
+// from its top toward the opening. A phone's posts are too narrow to hold it, so there it reaches across the box's
+// side wall. Lit from the upper left, and it shades the wood below and to the right of it.
+function paintFlag(fb, K) {
+  const { VW, VH, pr, bt } = K, set = (x, y, c) => { if (x >= 0 && y >= 0 && x < VW && y < VH) fb[y * VW + x] = c; };
+  const s = K.n ? 1 : Math.max(1, (VW - pr) / 40), h = Math.round(44 * s), w = Math.round((K.n ? 17 : 20) * s), fh = Math.round(13 * s);
+  const b = new BM(w + 9, h + 6), ax = w + 3, foot = h;
+  for (let y = 1; y <= foot; y++) { b.set(ax, y, R.rock[4]); b.set(ax + 1, y, R.rock[2]); }
+  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 3; x++) if (Math.abs(y) + Math.abs(x - 0.5) < 4) b.set(ax + x, foot + y, y < 0 ? R.rock[4] : R.rock[3]);
+  // The flag itself, after the picture: flat and stiff as a mailbox's, a lit band along its top and a shaded one
+  // along its foot and under the upper point of the notch its free end is cut in.
+  const lit = Math.max(1, Math.round(1.5 * s)), shade = Math.max(1, Math.round(2.5 * s));
+  for (let x = 0; x < w; x++) {
+    const cut = Math.round(Math.max(0, x - w + 5 * s) * 0.9);
+    for (let y = 0; y < fh; y++) {
+      const off = y - (fh - 1) / 2;
+      if (Math.abs(off) < cut) continue;
+      b.set(ax - 1 - x, 2 + y, y < lit ? R.red[2] : y >= fh - shade || (cut && off < 0 && -off < cut + shade) ? R.red[0] : R.red[1]);
+    }
+  }
+  outline(b, INK);
+  b.set(ax, foot, INK);
+  const X = pr + (K.n ? 2 : Math.round((VW - pr) * 0.62)) - ax, Y = bt + Math.round(K.n ? 10 : 8 * s);
+  const at = (x, y) => x >= 0 && y >= 0 && x < b.w && y < b.h && b.d[y * b.w + x];
+  for (let y = 0; y < b.h + 2; y++) for (let x = 0; x < b.w + 2; x++) { const sx = X + x, sy = Y + y; if (at(x - 2, y - 2) && !at(x, y) && sx >= 0 && sx < VW && sy < VH) set(sx, sy, woodStep(fb[sy * VW + sx], -1)); }
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (at(x, y)) set(X + x, Y + y, at(x, y));
 }
 
 // Whether a pixel is on the open book k, whose sides slant, or within a pixels of it (d of its foot).
