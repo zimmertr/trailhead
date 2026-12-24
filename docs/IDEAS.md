@@ -166,12 +166,10 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Wallow for the Bull** (round 8, D2). Bull elk roll in mud in the rut. A dark wet patch by the stream could be one more thing he does, and he could walk off a shade darker for a while.
 - **Rows for the Rest** (round 8, H1). The table of hours has rows for the elk, goats, sheep, moose, bears and marmots. The squirrels could cache more in the evening, the eagle roost at Dusk, the osprey fish most in the morning, the whales feed on the tide. One row each.
 - **More Kinds of Place** (round 8, H1). An hour can send an animal to water. Other kinds would be one line each: shade at midday (under the nearest trees), the ridge for the goats in the morning sun, a bed ground the herd returns to every night.
-- **The Way-Finder for Everyone** (round 8, H1). The animals can now find a way round trees and water. A fleeing animal, a kid working back to its mother and the sow going to a trunk still walk straight lines and give up when one is blocked. They could use it too.
 - **The Hours in the Side Scenes** (round 8, H1). The lakeside's marmot, the larches' pika and the approach's goats live the same at every hour. Their scenes could read the same part of the day.
 - **The Cubs Copy More** (round 8, H2). They dig when she digs and try her trunk. They could also stand up when she stands up to look, and sniff where she has been grazing.
 - **Kids and Calves Copy Too** (round 8, H2). A kid could butt the air when the nanny butts, and the moose calf could put its head in the water when the bull dips. The same idea, one line in each young animal's row.
 - **What the Sow Dug** (round 8, H2). The hole could stay as a patch of turned earth for a few minutes, and a cub could come back to it.
-- **More Ledges, More Goats** (round 8, H3). One ledge has a goat. The other long runs could be homes the dice draw, so the goat is on a different wall on another visit, and the debug panel could list them.
 - **A Kid on the Ledge** (round 8, H3). A nanny and kid on a ledge would need the kid to keep behind her along the ledge and not beside her. A follower that keeps to a list of spots would do it.
 - **Ledges for Others** (round 8, H3). The same list-of-spots country would put a marmot on a wall's ledge, a raven on a tower's, or a pika on a talus block.
 - **The Bull Answers Back** (round 8, H4). The far bull answers once. The herd's bull could bugle again at the answer, a little longer, and the two could trade two or three calls as the light goes.
@@ -180,7 +178,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Ducks Elsewhere** (round 8, J4). The same mallards on the Peak's tarn or the burn's pond, by the same rule: the longest row of open water.
 - **A Herd That Spreads Out to Drink** (round 8, I6). At the water each animal now keeps its own spot. They could also face the water and lower their heads in turn, one always looking up.
 - **Ducklings Hide in the Reeds** (round 8, L14). On a rainy visit the brood tucks in at the shore by the hen instead of trailing her.
-- **Young That Find Their Way** (round 8, K2). A kid or a cub that falls far behind its mother could be given a way to her round the trees and the water, as a herd is given one to its place for the hour. The soak found a goat's kid 100 to 280 pixels from its nanny for 40 minutes.
 
 ## Weather, Light and Timed Events
 
@@ -535,6 +532,8 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Swipe Said Somewhere** (round 10, C3). Nothing on screen says a swipe up closes a card or that a swipe along the bar scrubs, and the Keys sheet says nothing of the arrows in the register. A line each on the Keys sheet would, in words that are TJ's to write.
 - **The Trail Map Takes the Arrows** (round 10, C5). On the trail map the arrow keys could go from one place to the next, as they now do on the conditions board. Today only Tab does, through every dot and then every name.
 - **The Peak's Summit Named All the Way Up** (round 10, C6). On a phone a climb names its summit above the bar all the way, but Proficiency Peak names the next stop, so "Summit" shows only after Software Engineering. It could name the summit from the start, as the climbs do.
+- **A Goat Comes Up From Below** (round 10, E2). The easternmost ledge ends 6 pixels from the bench above it, the one place a ledge leads anywhere. A goat could step up there now and then, graze with the others and go back.
+- **Blown Snow on the Page's Clock** (round 10, B2). The spindrift on a summit moves with the real clock, so `previews.sh` writes a slightly different picture of the Kubernetes-Manifests summit from run to run, and a film of it never repeats. Moved by the page's clock it would repeat with a seed, as everything else on a film does.
 - **Script Comments Stripped in the Image** (round 10, A4). `web/build.mjs` could take the comments out of the game's modules as it writes `dist/`, as it does for the stylesheets, so reasons and types cost a visitor nothing. It needs a real JavaScript parser, not a pattern, and TJ's word first, since record 0001 says the modules are served as they are.
 - **The View Makes Room for the Whale** (round 10, A5). When a start button or a line of the board sends the view to the sea, the view could stop where the most open water is clear of the sign. A breach or a blow asked for would then always have room, even on a phone on its side.
 - **A Breach Clear of the Panels Too** (round 10, A5). A breach still comes up in the best spot there is, which can be partly under a panel when nothing is clear. It could wait a slot, as a blow now stays down.
