@@ -23,7 +23,8 @@ export interface LegArg { path?: string; from?: number; to?: number; secs?: numb
 // What answers a tap or a hover, and where its name goes in the view's pixels.
 export interface Hit { x: number; y: number; label?: string; act?: string; what?: string; named?: boolean }
 
-export interface Tag { id: string; name: string; x: number; y: number; sub?: string; tag?: boolean; lift?: number }
+// lean and deep: a mountain's feature, which side its plaque hangs to and how far below its top a plaque may hang instead.
+export interface Tag { id: string; name: string; x: number; y: number; sub?: string; tag?: boolean; lift?: number; lean?: number; deep?: number }
 
 interface Box { x: number; y: number; w: number; h: number }
 

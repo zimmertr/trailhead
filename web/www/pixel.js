@@ -872,7 +872,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     },
     spires: () => SPIRES.slice(),
     // Names to pin on the scene, in CSS pixels: the six summits at base camp, the four places on the map.
-    labels() { const k = scr.S / (window.devicePixelRatio || 1); return drawn.scene.labels && !tr ? drawn.scene.labels().map(l => { const [x, y] = glidePoint(l.x * k, l.y * k); return { ...l, x, y }; }) : []; },
+    labels() { const k = scr.S / (window.devicePixelRatio || 1); return drawn.scene.labels && !tr ? drawn.scene.labels().map(l => { const [x, y] = glidePoint(l.x * k, l.y * k); return { ...l, x, y, deep: (l.deep || 0) * k }; }) : []; },
     // At camp, draws this summit's climb up its tower, or lets go of the one that is up (null). The way he goes is the
     // climb's own, so its code is fetched if it is not here yet. False where nothing can be traced.
     trace(id) {

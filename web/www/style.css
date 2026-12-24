@@ -243,11 +243,13 @@ td, th + th { padding-left: calc(var(--px) * 2); text-align: right; white-space:
 #music > div { display: flex; flex-direction: column; gap: var(--px); }
 #music .vol { display: grid; grid-template-columns: 5em 1fr; align-items: center; padding: 0 calc(var(--px) * 3); }
 .name { position: fixed; z-index: 1; transform: translate(-50%, calc(-100% - var(--lift, 0) * 1px)); filter: brightness(calc(1 + var(--lift, 0) * 0.035)); padding: 0 calc(var(--px) * 2); font-family: var(--small); font-size: 15px; line-height: 1.2; white-space: nowrap; color: var(--routed); background: var(--wood-2); border: var(--px) solid var(--ink); box-shadow: 0 var(--px) 0 var(--shade); pointer-events: none; }
-.name::after { content: ""; position: absolute; left: 50%; top: 100%; width: var(--px); height: calc(var(--px) * 3); margin-left: calc(var(--px) * -.5); background: var(--ink); }
+.name::after { content: ""; position: absolute; left: calc(50% + var(--off, 0px)); top: 100%; width: var(--px); height: calc(var(--px) * 3); margin-left: calc(var(--px) * -.5); background: var(--ink); }
 button.name { pointer-events: auto; }
 /* A sign of his work history (round 9, H1): the place, and under it the title and years. */
 .name small { display: block; font-size: .75em; }
 .name.away::after { display: none; }
+/* A plaque that hangs below what it names (app.js): its pointer goes up. */
+.under::after { top: auto; bottom: 100%; }
 .no-labels #names, .no-labels #tip { display: none; }
 /* The debug panel: a narrow column down the right, under the top bar, so the world stays in view beside it. */
 :root { --under: max(calc(var(--px) * 13), calc(var(--top, 0px) + 2px)); --room: calc(100% - var(--px) * 30 - var(--top, 0px) - 4px - env(safe-area-inset-bottom, 0px)); }

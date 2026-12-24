@@ -68,6 +68,17 @@ NAMES:
     chick: Loon chick
     swim: Go for a swim
     back: Swim back
+    # The three labels a tap on Mount Monolith puts on it: the cap on the summit's west shoulder, the crater, and the tooth on the east one. A name, and the line under it, kept short: the three stand side by side on a phone. Drafts for TJ.
+    mountain:
+      cap:
+        - Rate Limit Cap
+        - Try again in an hour.
+      crater:
+        - Core Dump Crater
+        - All it knew is in there.
+      tooth:
+        - Traffic Spike
+        - Nobody had scaled for it.
   wall:
     ledge: Deadlock Ledge
     roof: Rollback Roof

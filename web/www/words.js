@@ -613,7 +613,21 @@ export const W = {
    "loon": "Common loon",
    "chick": "Loon chick",
    "swim": "Go for a swim",
-   "back": "Swim back"
+   "back": "Swim back",
+   "mountain": {
+    "cap": [
+     "Rate Limit Cap",
+     "Try again in an hour."
+    ],
+    "crater": [
+     "Core Dump Crater",
+     "All it knew is in there."
+    ],
+    "tooth": [
+     "Traffic Spike",
+     "Nobody had scaled for it."
+    ]
+   }
   },
   "wall": {
    "ledge": "Deadlock Ledge",

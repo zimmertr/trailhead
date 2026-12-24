@@ -957,15 +957,27 @@ addEventListener('resize', () => { nameBox = null; });
   // but not a button, since the climb starts from camp.
   const labels = sheet.hidden && plain.hidden ? api.labels() : [], done = api.done(), key = labels.map(l => l.id + (done[l.id.startsWith('go:') ? l.id.slice(3) : 'spire:' + l.id] ? '+' : '')).join('|');
   if (key !== nameKey) { nameKey = key; nameBox = null; names.replaceChildren(...labels.map(l => { const go = l.id.startsWith('go:'); if (l.sub) return el('div', { class: 'name' }, el('span', { text: l.name }), el('small', { text: l.sub })); if (l.tag) return el('div', { class: 'name' + (done['spire:' + l.id] ? ' done' : ''), text: l.name }); return el('button', { class: 'name' + (done[go ? l.id.slice(3) : 'spire:' + l.id] ? ' done' : ''), text: l.name, ...(go ? {} : { 'data-spire': l.id }), onclick: e => { e.currentTarget.blur(); if (go) send(l.id.slice(3)); else climb(l.id); } }); })); }
-  if (!nameBox) { nameBox = { t: $('top').getBoundingClientRect().bottom + 4, b: $('bar').getBoundingClientRect().top - 6, w: innerWidth, sizes: [...kidsOf(names)].map(b => [b.offsetWidth, b.offsetHeight]) }; }
+  if (!nameBox) { nameBox = { t: $('top').getBoundingClientRect().bottom + 4, b: $('bar').getBoundingClientRect().top - 6, w: innerWidth, px: parseFloat(getComputedStyle(names).getPropertyValue('--px')) || 1, sizes: [...kidsOf(names)].map(b => [b.offsetWidth, b.offsetHeight]) }; }
   // A place that is out of view keeps its name at the nearest edge, so he can be sent there from anywhere on the map.
-  const put = [];
+  const put = [], feat = [];
   labels.forEach((l, i) => {
     const b = kidsOf(names)[i], [w, h] = nameBox.sizes[i]; let x = l.x, y = l.y;
     if (l.id.startsWith('go:')) {
       x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); y = Math.min(nameBox.b, Math.max(nameBox.t + h, y));
       for (let n = 0; n < 4 && put.some(q => Math.abs(q[1] - y) < h + 3 && Math.abs(q[0] - x) < (q[2] + w) / 2 + 4); n++) y += (y > (nameBox.t + nameBox.b) / 2 ? -1 : 1) * (h + 4);
       put.push([x, y, w]); b.classList.toggle('away', Math.abs(x - l.x) > 1 || Math.abs(y - l.y) > 1);
+    } else if (l.lean != null) {
+      // A mountain's feature (round 10, D6), one of several close together, named from the west. Its plaque hangs to the
+      // side the scene asks for (lean: -1 west, 1 east, 0 neither) as far as its pointer allows, and moves east just far
+      // enough to clear the one before it. It stands over the feature where there is room under the buttons along the
+      // top, and otherwise hangs below it (deep: how far below), its pointer turned up. Wherever it goes it is whole on
+      // the screen, its pointer is on the feature, and it covers no other feature that is named.
+      const m = w / 2 - 8, lo = 8 + w / 2, hi = nameBox.w - 8 - w / 2, side = Math.min(hi, Math.max(lo, x + l.lean * m));
+      const at = up => { const top = up ? y - h : y + (l.deep || 0) + nameBox.px * 2; let cx = side;
+        for (const q of feat) if (top < q[3] + 3 && q[2] < top + h + 3 && cx - w / 2 < q[1] + 4) cx = q[1] + 4 + w / 2;
+        return cx <= Math.min(hi, x + m) && top >= nameBox.t && top + h <= nameBox.b && !labels.some(o => o !== l && o.lean != null && Math.abs(o.x - cx) < w / 2 + 2 && o.y > top - 2 && o.y < top + h + 2) ? [cx, top] : null; };
+      const over = at(true), p = over || at(false) || [side, Math.max(nameBox.t, y - h)];
+      feat.push([p[0] - w / 2, p[0] + w / 2, p[1], p[1] + h]); b.classList.toggle('under', p[1] > y); b.style.setProperty('--off', Math.max(-m, Math.min(m, x - p[0])) + 'px'); x = p[0]; y = p[1] + h;
     } else if (l.sub) {
       // A sign's plaque near the edge stays whole on the screen, without its pointer (round 9, H1).
       x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); b.classList.toggle('away', Math.abs(x - l.x) > 1);

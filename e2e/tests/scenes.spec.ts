@@ -606,6 +606,67 @@ test('a faint rainbow stands over the far shore by the lake as the drizzle ends'
   expect(lifting.problems).toEqual([])
 })
 
+// Round 10, D6: a tap on Mount Monolith from the lake names its cap, its crater and its tooth, each on a plaque with a
+// line under the name, for eight seconds or until the mountain is tapped again. It is no find. The plaques are held to
+// where the features are: each one's pointer ends on its feature's top or just under it, the three points lie on the
+// mountain's own skyline from the west (the scene answers a tap just under each and none just over it), the crater's
+// is the highest and the tooth's the lowest, and no plaque covers a feature, another plaque, the top bar or the
+// window's edge. A phone on its side leaves no room over the summit, so there a plaque hangs under its feature.
+type Peak = { __api: { labels: () => { x: number; y: number; deep: number }[]; pickAt: (x: number, y: number) => string | null } }
+const plaques = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#names .name')].map((e) => {
+  const r = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'), top = r.top + e.clientTop + parseFloat(a.top)
+  return { words: [...e.children].map((c) => c.textContent ?? ''), l: r.left, r: r.right, t: r.top, b: r.bottom, tip: [r.left + e.clientLeft + parseFloat(a.left) + parseFloat(a.marginLeft) + parseFloat(a.width) / 2, top < r.top ? top : top + parseFloat(a.height)] as [number, number] }
+}))
+for (const [what, width, height] of [['a desktop', 1440, 900], ['a phone', 390, 844], ['a phone on its side', 844, 390], ['a small phone on its side', 568, 320]] as [string, number, number][]) {
+  test(`on ${what}, a tap on Mount Monolith from the lake names three of its features, and a second tap takes the names away`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/#reflection-lake/in-the-mountains')
+    await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
+    await page.locator('#card-x').click()
+    await atRest(page)
+    const names = await page.evaluate(async () => ((await import(new URL('./words.js', location.origin).href)) as { W: { NAMES: { lakeside: { mountain: Record<string, [string, string]> } } } }).W.NAMES.lakeside.mountain)
+    const found = () => page.evaluate(() => localStorage.getItem('trailhead.found'))
+    const before = await found(), tags = page.locator('#names .name')
+    await expect(tags).toHaveCount(0)
+    const at = await spotOf(page, 'mountain')
+    expect(at, 'the mountain answers a tap').not.toBeNull()
+    await page.mouse.click(at![0], at![1])
+    await expect(tags).toHaveCount(3)
+    const got = await plaques(page)
+    expect(got.map((p) => p.words)).toEqual([names.cap, names.crater, names.tooth])
+    // The view's pixel in the page's, and where the scene says the three are, with what answers a tap under and over each.
+    const { k, w, top, bar, pts } = await page.evaluate(() => {
+      const a = (window as unknown as Peak).__api, k = (window.__info as unknown as { S: number }).S / devicePixelRatio
+      return { k, w: innerWidth, top: document.querySelector('#top')!.getBoundingClientRect().bottom, bar: document.querySelector('#bar')!.getBoundingClientRect().top, pts: a.labels().map((l) => ({ ...l, under: a.pickAt(l.x, l.y + 7 * k), over: a.pickAt(l.x, l.y - 4 * k) })) }
+    })
+    expect(pts.map((p) => [p.under, p.over]), 'each point is on the skyline').toEqual([['mountain', null], ['mountain', null], ['mountain', null]])
+    expect(pts[0]!.x < pts[1]!.x && pts[1]!.x < pts[2]!.x, 'from the west').toBe(true)
+    expect(pts[1]!.y < pts[0]!.y && pts[0]!.y < pts[2]!.y, 'the crater highest and the tooth lowest').toBe(true)
+    got.forEach((p, i) => {
+      const f = pts[i]!
+      expect(Math.abs(p.tip[0] - f.x), `${p.words[0]}: its pointer is in its feature's column`).toBeLessThanOrEqual(1.5)
+      expect(p.tip[1], `${p.words[0]}: its pointer ends on its feature`).toBeGreaterThanOrEqual(f.y - 1)
+      expect(p.tip[1], `${p.words[0]}: its pointer ends on its feature`).toBeLessThanOrEqual(f.y + f.deep + 1)
+      expect(p.l >= 0 && p.r <= w && p.t >= top && p.b <= bar, `${p.words[0]}: whole in the window, clear of the bars`).toBe(true)
+      for (const q of pts) expect(q.x > p.l && q.x < p.r && q.y + 2 * k > p.t && q.y + 2 * k < p.b, `${p.words[0]} covers a feature`).toBe(false)
+      for (const q of got.slice(i + 1)) expect(p.r <= q.l || q.r <= p.l || p.b <= q.t || q.b <= p.t, `${p.words[0]} and ${q.words[0]} lie apart`).toBe(true)
+    })
+    // A second tap takes them away, a third brings them back, and left alone they go after eight seconds.
+    await page.mouse.click(at![0], at![1])
+    await expect(tags).toHaveCount(0)
+    await page.mouse.click(at![0], at![1])
+    await expect(tags).toHaveCount(3)
+    if (width === 1440) {
+      await page.waitForTimeout(3000)
+      await expect(tags).toHaveCount(3)
+      await expect(tags).toHaveCount(0, { timeout: 15_000 })
+    }
+    expect(await found(), 'no find').toBe(before)
+    await expect(page.locator('#toast')).toBeHidden()
+    expect(problems).toEqual([])
+  })
+}
+
 // Round 10, D3: from the top of each climb the other five summits stand in the order camp has them (SPIRES in camp.js),
 // the ones west of his to his left and the ones east of it to his right, and all five are in the window, on a
 // desktop and on a phone held upright.

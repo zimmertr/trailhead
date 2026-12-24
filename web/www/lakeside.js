@@ -10,7 +10,7 @@ import { callMarks, CALL } from './calls.js';
 import { makeRunner, sideFig, cheerFig, swimFig, SIDE_STRIDE, cycle } from './tj.js';
 import { NAMES } from './content.js';
 import { drawLens, startLens } from './events.js';
-import { paintMonolith, moraineLakes, faceSnow, MW as PMW, MH as PMH, TOPY as PTOPY } from './monolith.js';
+import { paintMonolith, moraineLakes, faceSnow, skyline, MW as PMW, MH as PMH, TOPY as PTOPY } from './monolith.js';
 import { rain, rings, veil, mist, shadow, alpenglow } from './weather.js';
 import { BOW } from './life.js';
 
@@ -55,6 +55,13 @@ const MS = 0.75, PH = Math.round((PMH - PTOPY) * MS), PW = Math.round(PMW * MS);
 // is painted, so they cross the view with the shore. Seen from the map stop they lie straight under their
 // glaciers (the crater, picture column 330, is the strip's column 600 there).
 const INFLOW = moraineLakes().map(e => Math.round(600 + (e.mid - 330) * MS));
+// The three features a tap on the mountain names (round 10, D6), as columns of the picture, read off its own outline:
+// where it stops rising, from the west, is the cap first and the tooth last, and the crater opens at the highest.
+// TOLD: how long their labels stay up, in seconds. UNDER: how far below a feature's top its label may hang, in the view's
+// pixels, where the window leaves no room over the summit: clear of the crater's dish and of the tooth's tip.
+const RISES = [], TOLD = 8, UNDER = 12;
+for (let x = 1, up = 0; x < PMW; x++) { const d = skyline(x) - skyline(x - 1); if (d < 0) up = x; else if (d > 0 && up) { RISES.push(up); up = 0; } }
+const FEATURES = { cap: RISES[0], crater: RISES.reduce((a, b) => (skyline(b) < skyline(a) ? b : a)), tooth: RISES[RISES.length - 1] };
 // One inflow on the screen: its white water sliding down the bed (x0: the screen column of the bed's own
 // column 0), foam where it meets the lake, and the pale plume of glacier silt it carries out into the water,
 // drifting toward the outflow.
@@ -170,7 +177,7 @@ const META = {
   stops: () => [{ id: 'mountains', at: D_MAP / LEN }, { id: 'note', at: D_NOTE / LEN }],
   elev: (arg, q) => -g(X0 + q * LEN) * 1.5
 };
-export const makeLakeside = () => shell(META, buildLakeside, ['enter', 'focus', 'pick', 'act', 'hold', 'draw', 'trigger']);
+export const makeLakeside = () => shell(META, buildLakeside, ['enter', 'focus', 'pick', 'act', 'hold', 'draw', 'trigger', 'labels']);
 function buildLakeside() {
   const rand = rng(57);
 
@@ -396,10 +403,10 @@ function buildLakeside() {
   const st = {}, focus = { x: 0, y: 0 }, mistV = [veilTable(0.45), veilTable(0.75)];
   // swim is how far into the swim he is, in seconds (0 on the trail); dir is +1 on the way out and
   // while he stays on the island, -1 on the way back; swimT is how long the swimming part takes.
-  let cam = 0, last = { camX: 0, base: 0, isle: [0, 0], me: [0, 0] }, swim = 0, dir = 0, swimT = 3, arrived = 0, whistled = false;
+  let cam = 0, last = { t: 0, camX: 0, base: 0, isle: [0, 0], me: [0, 0], peak: [0, 0] }, swim = 0, dir = 0, swimT = 3, arrived = 0, whistled = false;
   // Clicks on the animals (round 6, note 10): the marmot whistles and dives behind its rock; the loon dives and
   // comes up farther along with a wail; her chick paddles hard to catch her up. loonAt: where each was drawn.
-  let dived = -99, loonDive = -99, loonOff = 0, loonUp = true, chickGo = -99; const loonAt = [null, null];
+  let named = -99, dived = -99, loonDive = -99, loonOff = 0, loonUp = true, chickGo = -99; const loonAt = [null, null];
   const list = [];
   const xOf = q => X0 + q * LEN;
 
@@ -418,6 +425,10 @@ function buildLakeside() {
       if (swim > 0 && dir > 0 && (onIsle || (Math.abs(sx - last.me[0]) < 10 && sy > last.me[1] - 30 && sy < last.me[1] + 4))) return { label: NAMES.lakeside.back, x: sx, y: sy - 6, act: 'back' };
       for (const k of [0, 1]) { const L = loonAt[k]; if (L && sx >= L[0] - 2 && sx <= L[0] + 9 && sy >= L[1] - 5 && sy <= L[1] + 2) return { label: k ? NAMES.lakeside.chick : NAMES.lakeside.loon, x: L[0] + 3, y: L[1] - 7, act: k ? 'chick' : 'loon' }; }
       if (Math.abs(wx - xMarmot) < 13 && wy > shore(xMarmot) - 32 && wy < shore(xMarmot) + 6) return { label: NAMES.lakeside.marmot, x: xMarmot - last.camX, y: last.base + shore(xMarmot) - 30, act: 'marmot' };
+      // The mountain, wherever neither the far shore's trees nor the forest stands in front of it. It has no name to hover
+      // for, since a tap is what names it.
+      const [px, py] = last.peak, inWall = wx - WX, wall = inWall >= 0 && inWall < WW && woods.d[Math.max(0, wy + WUP) * WW + inWall];
+      if (!wall && peak.get(px + sx, sy - py) && !farS.get((last.far + sx) % farS.w, sy - last.hor)) return { named: true, x: sx, y: sy, act: 'mountain' };
       // Otherwise the island and the water send him out.
       if (swim > 0) return null;
       if (last.reach && (onIsle || (wy > FAR + 2 && wy < shore(wx) - 1))) return { label: NAMES.lakeside.swim, x: sx, y: sy - 6, act: 'swim' };
@@ -426,11 +437,16 @@ function buildLakeside() {
     act(id, env) {
       if (id === 'swim' && !env.running && swim === 0 && last.reach) { swim = 1e-3; dir = 1; env.found('swim'); return true; }
       if (id === 'back' && swim > 0) { dir = -1; return true; }
+      // Named for TOLD seconds, or until it is tapped again. Not a find.
+      if (id === 'mountain') { named = env.t - named < TOLD ? -99 : env.t; return true; }
       if (id === 'marmot') { whistled = env.t; if (env.t - dived > 4.6) dived = env.t; env.sfx('whistle'); env.found('marmot'); return true; }
       if (id === 'loon') { if (env.t - loonDive > 4) { loonDive = env.t; loonUp = false; env.sfx('plop'); } return true; }
       if (id === 'chick') { chickGo = env.t; env.sfx('eep'); return true; }
       return false;
     },
+    // At the top of each feature, from the west. The three stand close together, so the cap's label hangs out to the west
+    // of it and the tooth's to the east (lean), and the page keeps them off each other (app.js).
+    labels() { const [px, py] = last.peak; return last.t - named > TOLD ? [] : Object.entries(FEATURES).map(([k, u], i) => ({ id: 'mountain:' + k, tag: true, name: NAMES.lakeside.mountain[k][0], sub: NAMES.lakeside.mountain[k][1], lean: i - 1, deep: UNDER, x: Math.round(600 + (u - 330) * MS) - px, y: py - PH + Math.round((skyline(u) - PTOPY) * MS) - 2 })).filter(l => l.x > 4 && l.x < last.VW - 4); },
     // Asked to run on while he is in the water or on the island, he swims back and dresses first.
     hold: () => swim > 0,
     // The debug menu's start for the lenticular cloud works here too, and starts it on the map as well.
@@ -501,6 +517,7 @@ function buildLakeside() {
       const lit = glowLit(env);
       const farX = camX * 0.45 + 200;
       drawStrip(scr, farS, farX, hor);
+      Object.assign(last, { t, VW, hor, peak: [Math.round(peakX), hor + sink], far: Math.round(farX) });
       if (cs !== null) shadow(scr, cs, hor - 22, hor + 1);
       veil(scr, 0.45 * fogK, 0, hor + 1);
       // A rainbow as the weather lifts (round 9, G8): as the drizzle ends and the marine layer thins with the sun
