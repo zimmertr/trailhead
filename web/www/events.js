@@ -4,6 +4,7 @@
 // scenes' clock, so the speed buttons work on it, and each can be started now from the debug panel.
 import { TAU, smooth, hash, bayer, R, BM, outline, saw, covered } from './core.js';
 import { NW } from './land.js';
+import { dice } from './dice.js';
 
 // A tumbleweed, 15 across (note 5: the 9 of round 5 was lost on the hills): a see-through ball of stems
 // (art pass D11), its rim outlined in the darkest wood so it reads on the gold grass. f turns it a sixteenth.
@@ -74,17 +75,22 @@ export function drawLens(scr, sx, sy, t, k = 1, ox = 0, oy = 0) {
 // met, and the answer holds to its end (round 8, K6): the hour and the light run on the world's clock, not on
 // this one, and a dust devil asked on every frame popped in at full height as midday began and vanished
 // whole as it ended. So each plays out whole or not at all. A start from a button was asked at the press.
+// An event that leans on the sky or the hour says how likely a happening is as they stand (odds, 0 to 1; a row
+// without it always happens), and is thrown for when it is first met, with dice of its own (salt; round 10, F1).
+// A start from a button is never thrown for. chance(k): how likely one met now would be.
 export function makeClock(EV) {
-  const manual = {}, metN = {}, metOk = {};
+  const manual = {}, metN = {}, metOk = {}, throws = {};
+  const thrown = (k, e) => (throws[k] || (throws[k] = dice(e.salt)))() < e.odds();
   return {
     start(k, t) { manual[k] = t; },
+    chance(k) { const e = EV[k]; return !(e.clock || e.ok)() ? 0 : e.odds ? e.odds() : 1; },
     now(k, t) {
       const e = EV[k];
       if (manual[k] !== undefined) { const s = t - manual[k]; if (s >= 0 && s < e.dur) return [manual[k] * 7 | 0, s, true]; if (s >= e.dur) delete manual[k]; }
       const T = t - e.first + e.slot, n = Math.floor(T / e.slot), s = T - n * e.slot - (e.slot - e.dur) * 0.6 * hash(n, 1, 7110);
       if (!(n > 0 && s >= 0 && s < e.dur)) return null;
       // An event may have a rule of its own for its clock (clock), wider than the one its start button keeps to (ok).
-      if (metN[k] !== n) { metN[k] = n; metOk[k] = (e.clock || e.ok)(); }
+      if (metN[k] !== n) { metN[k] = n; metOk[k] = (e.clock || e.ok)() && (!e.odds || thrown(k, e)); }
       return metOk[k] ? [n, s] : null;
     }
   };

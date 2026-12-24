@@ -1119,6 +1119,7 @@ export function makeWorld() {
       // The alpenglow (round 8, E2): for a while at Dusk the last light reaches three times as far down every
       // summit and turns warm, orange at the tips and rose below, where the usual glow is the snow's cool pink.
       // On Mount Monolith as on the Spires (TJ, round 8: it is the same sun).
+      life.under(DEBUG.clouds ? sky : null, env.hour);
       const glow = life.alpenglow(t, env.dawn), calm = life.calm(t); if (calm > 0.8 && life.lake && inClear(scr, (life.lake.x0 + life.lake.x1) / 2 - ox, (life.lake.y0 + life.lake.y1) / 2 - oy, 0)) saw('calm');
       // Seen on any summit in the view: a tower's tip, or the skyline of Mount Monolith and the ranges.
       if (glow > 0.5 && (tipTop.some(top => top.some((y, x) => y >= 0 && inClear(scr, x - ox, y - oy + 20, 0))) || skyTop.some((y, x) => y >= 0 && x % 8 === 0 && inClear(scr, x - ox, y - oy + 12, 0)))) saw('alpenglow');

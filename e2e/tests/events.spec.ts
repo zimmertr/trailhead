@@ -174,6 +174,56 @@ test('a timed event that could not happen when it started stays away, and one th
   expect(problems).toEqual([])
 })
 
+// Round 10, F1: some events lean on the sky and the hour: rockfall comes most after the drizzle, calving on a warm
+// afternoon, the dead calm in the morning. The chance is read from the events' own table with the page's clock
+// stopped, at an hour (time=) and a point of the marine layer's round (rain=) the address sets, so nothing here waits
+// for one to happen.
+test('rockfall leans on the rain, calving on the afternoon and the calm on the morning', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Lean = { __life: { chance: (k: string) => number }; __api: { skyNow: () => string[]; clock: () => { hour: string }; trigger: (id: string) => boolean } }
+  await page.clock.install({ time: 0 })
+  await page.clock.pauseAt(1000)
+  const EVENTS = ['rockfall', 'calve', 'tarncalve', 'calm', 'pair']
+  const plain = { rockfall: 0.5, calve: 0.5, tarncalve: 0.5, calm: 0.3, pair: 1 }
+  for (const [address, sky, hour, lean] of [
+    ['time=120&rain=140', 'clear', 'midday', {}],
+    ['time=20&rain=140', 'clear', 'morning', { calm: 1 }],
+    ['time=220&rain=140', 'clear', 'evening', { calve: 1, tarncalve: 1 }],
+    ['time=120&rain=50', 'drizzle', 'midday', {}],
+    ['time=120&rain=95', 'fog', 'midday', { rockfall: 1 }],
+    ['time=330&rain=140', 'clear', 'dusk', {}],
+  ] as [string, string, string, Partial<typeof plain>][]) {
+    const problems = await open(page, `/?arrive=0&seed=1&${address}`)
+    await page.clock.runFor(200)
+    const got = await page.evaluate((names) => { const w = window as unknown as Lean; return { sky: w.__api.skyNow(), hour: w.__api.clock().hour, odds: Object.fromEntries(names.map((n) => [n, w.__life.chance(n)])) } }, EVENTS)
+    expect(got, address).toEqual({ sky: [sky], hour, odds: { ...plain, ...lean } })
+    // A lean and never a lock: each starts from its button whatever the sky and the hour.
+    for (const id of EVENTS) expect(await page.evaluate((n) => (window as unknown as Lean).__api.trigger(n), id), `${id} at ${address}`).toBe(true)
+    expect(problems).toEqual([])
+  }
+})
+
+// The clock keeps to the chance it is given: every happening at 1, none at 0, half of them at a half, the same ones on
+// every visit with the same seed; and what a button starts is never thrown for.
+test('an event with a chance happens that often, and always when its button starts it', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0&seed=1')
+  const got = await page.evaluate(async (path) => {
+    type Clock = { start: (k: string, t: number) => void; now: (k: string, t: number) => [number, number, boolean?] | null }
+    const { makeClock } = (await import(path)) as { makeClock: (EV: Record<string, object>) => Clock }
+    const make = (odds: number) => makeClock({ x: { slot: 10, first: 0, dur: 4, ok: () => true, odds: () => odds, salt: 1 } })
+    const run = (odds: number) => { const c = make(odds), met = new Set<number>(); for (let t = 0; t < 4000; t += 0.5) { const e = c.now('x', t); if (e) met.add(e[0]) } return [...met] }
+    const never = make(0); never.start('x', 5)
+    return { all: run(1).length, none: run(0).length, half: run(0.5), again: run(0.5), started: never.now('x', 6)?.[2] ?? null }
+  }, `${new URL('/events.js', page.url()).href}`)
+  expect(got.all).toBe(400)
+  expect(got.none).toBe(0)
+  expect(got.half.length).toBeGreaterThan(170)
+  expect(got.half.length).toBeLessThan(230)
+  expect(got.again).toEqual(got.half)
+  expect(got.started).toBe(true)
+  expect(problems).toEqual([])
+})
+
 // Round 8, K5: the map's start buttons that no other test presses. Every event has a start button that starts it
 // where where() sends the view, and every event calls saw() (ENGINE.md, Events), so each is sent for and started as
 // its button does it and must reach the board within 15 seconds. What has been seen is cleared before each, so

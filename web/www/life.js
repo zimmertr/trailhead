@@ -91,25 +91,34 @@ export function makeLife(W, STILL) {
     }
   }
   let mix = 0, drawnAt = -9, born = null;
+  // The sky the map is under (world.js's weather, or null with the Clouds layer off) and the part of the day (round 10,
+  // F1). Wet rock lets go: rained() is from the end of the drizzle until the ground has dried. Ice gives way at the end
+  // of a day's sun: the marine layer never reaches either glacier, so a warm afternoon is one by the hour alone.
+  let air = null, part = null;
+  const rained = () => !!air && air.rain < 0.3 && air.wet > 0.05, warm = () => part === 'evening';
   // slot: one in each so many seconds. first: when the first slot ends. dur: how long it lasts. ok: whether it can happen now.
+  // odds and salt: how likely it is under this sky, and its dice (makeClock). The slots of a row with odds are shorter
+  // to match, so over a whole day it comes about as often as it did when it came every time (one in 75, 95, 110 and
+  // 160 seconds), only more of them in its own weather.
   const EV = {
-    rockfall: { slot: 75, first: 26, dur: 6.5, ok: () => L.rock.length > 0 },
-    calve: { slot: 95, first: 48, dur: 12, ok: () => CALVE.length > 0 },
-    tarncalve: { slot: 110, first: 58, dur: 12, ok: () => TARNCALVE.length > 0 },
+    rockfall: { slot: 49, first: 26, dur: 6.5, ok: () => L.rock.length > 0, odds: () => rained() ? 1 : 0.5, salt: 9601 },
+    calve: { slot: 60, first: 48, dur: 12, ok: () => CALVE.length > 0, odds: () => warm() ? 1 : 0.5, salt: 9602 },
+    tarncalve: { slot: 70, first: 58, dur: 12, ok: () => TARNCALVE.length > 0, odds: () => warm() ? 1 : 0.5, salt: 9603 },
     pair: { slot: 85, first: 34, dur: 17, ok: () => TOWERS.length > 0 },
     // The alpenglow has no slots of its own either (TJ, 25 November): it comes as the light turns to Dusk, by the
     // clock's sunset or the Dusk button, and before sunrise by the clock (alpenglow() below). Its button plays it now.
     alpenglow: { slot: 1e9, first: 2e9, dur: 60, ok: () => mix > 0.5 },
     talus: { slot: 65, first: 40, dur: 5.5, ok: () => SCREE.length > 0 },
     band: { slot: 150, first: 70, dur: CROSS ? (CROSS.len + (BAND.length - 1) * GAP) / PACE + 0.5 : 1, ok: () => !!CROSS },
-    calm: { slot: 160, first: 62, dur: 28, ok: () => !!LAKE },
+    // The wind has not got up yet in the morning, so most of the day's calms are then.
+    calm: { slot: 80, first: 62, dur: 28, ok: () => !!LAKE, odds: () => part === 'morning' ? 1 : 0.3, salt: 9604 },
     ducks: { slot: 130, first: 96, dur: 15, ok: () => !!POND },
     treefall: { slot: 180, first: 110, dur: 9, ok: () => FOREST.length > 0 },
     // The rainbow has no slots of its own: it follows the shower by the weather's clock, and its button.
     rainbow: { slot: 1e9, first: 2e9, dur: 26, ok: () => !!ARC && mix < 0.5 },
     hoot: { slot: 70, first: 30, dur: 8, ok: () => FOREST.length > 1 && mix > 0.5 }
   };
-  const { now, start } = makeClock(EV), heard = {};
+  const { now, start, chance } = makeClock(EV), heard = {};
   // One started by its button happens where the debug panel looks (where() below): its count is below 0 then,
   // a different one for each press, so a second press makes its sound again (round 8 review).
   const on = (k, t) => { const e = now(k, t); if (e && e[2]) e[0] = -1 - e[0]; return e; }, nth = (n, len) => n < 0 ? 0 : n % len;
@@ -442,6 +451,9 @@ export function makeLife(W, STILL) {
 
   return {
     turn,
+    // The sky and the part of the day the events lean on, told before any of them is asked for in a frame; and how
+    // likely an event met now would be, for the checks.
+    under(sky, hour) { air = sky; part = hour; }, chance,
     draw(scr, ox, oy, t, env, sky) {
       turn(t, env.mix);
       let e;
