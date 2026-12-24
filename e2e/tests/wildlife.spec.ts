@@ -1,6 +1,6 @@
 // What the animals do (round 8, K1): life by the hour, the mallards, the cubs and the sow, the
 // goat on the ledge, and the bull's answer and the orca's follower.
-import { expect, test } from '@playwright/test'
+import { type Page, expect, test } from '@playwright/test'
 import { open } from './support.ts'
 
 // Round 8, H1: life by the hour. What an animal does leans on the part of the day, by one table in the
@@ -362,5 +362,36 @@ test('the osprey stoops on a trout that has jumped and takes it', async ({ page 
     expect(dive[1] - p.y, `down at the water at ${p.a.toFixed(2)}`).toBeLessThan(13)
     expect(Math.abs(p.x - dive[0]), `a little way on at ${p.a.toFixed(2)}`).toBeGreaterThan(7)
   }
+  expect(problems).toEqual([])
+})
+
+// The page on a clock that only the test moves, with the visit's own dice fixed: what an animal does is the same on every run.
+async function stopped(page: Page, address: string): Promise<string[]> {
+  await page.clock.install({ time: 0 })
+  await page.clock.pauseAt(1000)
+  const problems = await open(page, address)
+  await page.clock.runFor(200)
+  return problems
+}
+
+// After the crowded map's soak in round 10: an elk on its way to water at Dusk was stopped by the first step of its walk
+// from 636, 780 toward 556, 724, at every Dusk. The line it had looked along cuts the corner of one pixel no animal may
+// stand on, a quarter of a pixel long, and the look passed over it. A walk is stopped nowhere on that way now.
+test('an elk is not stopped by a corner its line crosses', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Elk = { critter: string; walker?: boolean; fx: number; fy: number; balks?: number }
+  type Herd = { __crit: { items: Elk[]; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } } }
+  const problems = await stopped(page, '/?homes=0&seed=1&arrive=0&time=100')
+  const [n, start, corner] = await page.evaluate(() => {
+    const c = (window as unknown as Herd).__crit, i = c.items.findIndex((a) => a.critter === 'elk' && a.walker)
+    Object.assign(c.items[i] as Elk, { fx: 636, fy: 780, x: 636, y: 780, tx: 636, ty: 780, hx: 532, hy: 700, st: 'look', until: 0, away: null, homing: true, path: [[628, 772], [620, 764], [612, 756], [604, 748], [596, 740], [588, 732], [572, 732], [556, 724], [548, 716], [540, 708], [532, 700]], tries: 0, wait: 0, balks: 0 })
+    return [i, c.collide.canBe('land', 636, 780, 0), c.collide.canBe('land', 635, 780, 0)] as const
+  })
+  expect(start, 'it stands on ground').toBe(true)
+  expect(corner, 'the corner is no ground').toBe(false)
+  const elk = () => page.evaluate((i) => { const a = (window as unknown as Herd).__crit.items[i] as Elk; return { left: Math.round(Math.hypot(a.fx - 532, a.fy - 700)), balks: a.balks } }, n)
+  for (let s = 0; s < 60 && (await elk()).left > 25; s++) await page.clock.runFor(1000)
+  expect(await elk()).toMatchObject({ balks: 0 })
+  expect((await elk()).left, 'how far it still is from the end of its way').toBeLessThanOrEqual(25)
   expect(problems).toEqual([])
 })

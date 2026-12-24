@@ -225,13 +225,24 @@ export function makeCritters(W, opts = {}) {
   const meadow = (x, y) => clear(x, y) && kindAt(x, y) >= 1 && kindAt(x, y) <= 3 && W.forestAmt(x, y) < 0.45 && !W.nearTrail(x, y, 5);
   // A straight line an animal may walk: every 3 px of it is ground it may stand on. (Until E9 it was tried at
   // five points however long it was, and a bear could step over a creek between two of them.)
-  // A straight line is clear if every pixel an animal would be drawn on along it is (two looks to the pixel:
-  // until round 8, D1, it looked every 3, and a creek or a ledge a pixel or two wide slipped between two looks).
-  const way = (ok, x0, y0, x1, y1) => { const n = Math.max(5, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2)); for (let k = 1; k <= n; k++) if (!ok(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n)) return false; return true; };
+  // A straight line is clear if every pixel an animal would be drawn on along it is. The line is followed from one
+  // pixel to the next, so none it crosses is missed. (Until round 10 it looked twice to the pixel, and a line that cut
+  // the corner of one between two looks was called clear. An elk on the way to water stopped at such a corner in its
+  // first step, and as its way is the same every Dusk, it stopped there again at each.) Where the line runs through the
+  // very corner of four pixels, both beside it must be clear too, since rounding may put the animal on either. The pixel
+  // it starts on is not asked about: it stands there already.
+  const way = (ok, x0, y0, x1, y1) => { let x = Math.round(x0), y = Math.round(y0); const X = Math.round(x1), Y = Math.round(y1), sx = x1 > x0 ? 1 : -1, sy = y1 > y0 ? 1 : -1, ax = Math.abs(x1 - x0), ay = Math.abs(y1 - y0);
+    // How far along the line, of 1, it next crosses into another column (u) and into another row (v).
+    let u = ax ? (0.5 + sx * (x - x0)) / ax : Infinity, v = ay ? (0.5 + sy * (y - y0)) / ay : Infinity;
+    while (x !== X || y !== Y) {
+      const col1 = x !== X, row1 = y !== Y, both = col1 && row1 && Math.abs(u - v) < 1e-9;
+      if (both && !(ok(x + sx, y) && ok(x, y + sy))) return false;
+      if (both || (col1 && (!row1 || u < v))) { x += sx; u += 1 / ax; if (both) { y += sy; v += 1 / ay; } } else { y += sy; v += 1 / ay; }
+      if (!ok(x, y)) return false; }
+    return true; };
   // One step of an animal that walks on land (round 8, D1): it never sets foot on a pixel no land animal may
-  // stand on. The look along the line before it set off (way) samples the line, and a line can clip the corner
-  // of a pixel between two samples, so now and then one was drawn for a frame on a cliff's edge or a bank.
-  // False means it did not move, and the caller stops it where it is.
+  // stand on. The look along the line before it set off (way) asks about every pixel of it, so this only stops one
+  // whose line was not looked along. False means it did not move, and the caller stops it where it is.
   const step = (a, nx, ny) => { const X = Math.round(nx), Y = Math.round(ny); if ((X !== a.x || Y !== a.y) && !col.canBe('land', X, Y, 0) && col.canBe('land', a.x, a.y, 0)) return false; a.fx = nx; a.fy = ny; a.x = X; a.y = Y; return true; };
   // How often its walks have been stopped by a step at one pixel, none stopped anywhere else between (balks), for the
   // soak (after round 8, N1: an elk that set off for a point it could not reach stopped in the frame it set off, over
@@ -316,7 +327,9 @@ export function makeCritters(W, opts = {}) {
   const trunkFor = (a, reach = 22) => { let top = null, bd = reach; for (const T of TRUNKS) { const d = Math.hypot(T.x - a.fx, (T.y - a.fy) / 0.6); if (d >= bd || Math.hypot(T.x - a.mum.fx, (T.y - a.mum.fy) / 0.6) > reach + 8) continue; if (TRUNKS.some(Q => Q !== T && Q.y > T.y && Q.y - T.y < Math.min(Q.h, 30) && Math.abs(Q.x - T.x) < Q.w / 2 + 2)) continue; top = T; bd = d; } return top; };
   const cubOf = (sow, n, twin) => { const [ax, ay] = besideHer({ mum: sow, n, sib: twin }, 22, 3 + n), x = Math.round(sow.x + ax), y = Math.round(sow.y + ay); return { critter: 'bear', col: 'land', cub: true, mum: sow, n, f: cubF, bm: cubF.look, x, y, fx: x, fy: y, hx: x, hy: y, tx: x, ty: y, st: 'idle', pose: 'look', until: 1 + rand() * 4, flip: rand() < 0.5, hop: 0, lift: 0 }; };
   // A family needs room: she is put on the nearest ground to her spot, up to 90 away, that has a clear place for a cub on each side of her.
-  const family = (x, y, o, roamer) => { const g = (px, py) => o.ok(px, py) && land(px, py), room = (px, py) => g(px, py) && way(g, px, py, px - 22, py + 3) && way(g, px, py, px + 22, py + 4) && land(px - 27, py + 3) && land(px + 27, py + 4);
+  // Her two sides are looked along twice to the pixel, as every line was until round 10: asked of every pixel (way),
+  // one of the homes fell short by the corner of a single one and the family there moved 31 pixels.
+  const family = (x, y, o, roamer) => { const g = (px, py) => o.ok(px, py) && land(px, py), side = (px, py, dx, dy) => { for (let k = 1; k <= 45; k++) if (!g(px + dx * k / 45, py + dy * k / 45)) return false; return true; }, room = (px, py) => g(px, py) && side(px, py, -22, 3) && side(px, py, 22, 4) && land(px - 27, py + 3) && land(px + 27, py + 4);
     if (!room(x, y)) search: for (let r = 4; r <= 90; r += 4) for (let k = 0; k < 20; k++) { const px = Math.round(x + Math.cos(k / 20 * TAU) * r), py = Math.round(y + Math.sin(k / 20 * TAU) * r * 0.6); if (room(px, py)) { x = px; y = py; break search; } }
     walker('bear', bearF, x, y, { ...o, does: ['graze', 'upright', 'rub', 'dig', 'bed'] }); const sow = items[items.length - 1]; sow.sow = true; sow.roamer = roamer; const first = cubOf(sow, 0), cubs = [first, cubOf(sow, 1, first)]; cubs[0].sib = cubs[1]; cubs[1].sib = cubs[0]; items.push(...cubs); return sow; };
   const rest = (a, t, wait) => { a.st = 'idle'; a.hop = a.lift = 0; a.until = t + wait; };
