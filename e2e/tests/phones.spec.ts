@@ -1,7 +1,7 @@
 // Phones (round 8, K1): the Debug button in the top bar, the scenes painted to the bottom of a
 // tall window, and every card, sheet and menu fitting with what can be tapped big enough.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, fresh, jump, open, info, axe, found, atRest } from './support.ts'
+import { origin, fresh, jump, open, info, axe, found, atRest, unfonted } from './support.ts'
 
 // On a phone the Debug button stays in the top bar and opens its panel (round 8, note 23). The bar's planks
 // all fit across the screen at the widths phones come in.
@@ -194,6 +194,101 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720]] as [number, 
     expect(problems).toEqual([])
   })
 }
+
+// Round 10, C3: fingers, as the browser's own touch input, so it scrolls, cancels and clicks as it would for a visitor.
+// Each finger is a list of the points it passes through; a finger set down while another is moving gives null first.
+type Point = [number, number]
+const fingers = async (page: Page, paths: (Point | null)[][], ms = 16) => {
+  const cdp = await page.context().newCDPSession(page)
+  let was = 0
+  for (let i = 0; i < paths[0]!.length; i++) {
+    const touchPoints = paths.flatMap((path, id) => (path[i] ? [{ x: path[i]![0], y: path[i]![1], id }] : []))
+    await cdp.send('Input.dispatchTouchEvent', { type: touchPoints.length > was ? 'touchStart' : 'touchMove', touchPoints })
+    was = touchPoints.length
+    await page.waitForTimeout(ms)
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}
+const between = (a: Point, b: Point, n = 10): Point[] => Array.from({ length: n + 1 }, (_, i) => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n])
+const middle = async (page: Page, sel: string): Promise<Point> => { const b = (await page.locator(sel).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] }
+
+test.describe('with a finger', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  const at = async (page: Page) => (await info(page))!.p
+  const lineWidth = (page: Page) => page.locator('#line').evaluate((e) => e.clientWidth)
+
+  test('a swipe along the bar scrubs from anywhere on it, and presses neither button', async ({ page }) => {
+    const problems = await open(page, '/?route=lake&p=0.3&arrive=0')
+    const w = await lineWidth(page), p0 = await at(page)
+    // From Start: he goes along by as far as the finger did, stands there, and has not been set off.
+    const start = await middle(page, '#run')
+    await fingers(page, [between(start, [start[0] + 60, start[1] - 4])])
+    await expect.poll(async () => Math.abs(await at(page) - (p0 + 60 / w))).toBeLessThan(0.01)
+    expect((await info(page))!.running).toBe(false)
+    // Back again from Trailhead, which would have taken him home.
+    const home = await middle(page, '#home'), p1 = await at(page)
+    await fingers(page, [between(home, [home[0] - 50, home[1]])])
+    await expect.poll(async () => Math.abs(await at(page) - (p1 - 50 / w))).toBeLessThan(0.01)
+    expect((await info(page))!.route).toBe('lake')
+    // On the line itself he is under the finger, as before.
+    const box = (await page.locator('#line').boundingBox())!, y = box.y + box.height / 2
+    await fingers(page, [between([box.x + box.width * 0.2, y], [box.x + box.width * 0.5, y])])
+    await expect.poll(async () => Math.abs(await at(page) - 0.5)).toBeLessThan(0.02)
+    // A finger that goes up from the bar, and one of a pinch, move him nowhere.
+    const p2 = await at(page)
+    await fingers(page, [between(home, [home[0] - 20, home[1] - 90])])
+    await fingers(page, [between(home, [home[0] - 60, home[1]]), [null, ...between([200, 400], [260, 400], 9)]])
+    expect(await at(page)).toBeCloseTo(p2, 6)
+    // A tap still presses: Start sets him off, and he is stopped by the next.
+    await page.touchscreen.tap(...start)
+    await expect.poll(async () => (await info(page))!.running).toBe(true)
+    expect(unfonted(problems)).toEqual([])
+  })
+
+  test('a swipe up on a card closes it once it has no more to scroll, and never before', async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width: 360, height: 568 })
+    const problems = await open(page, '/#sideproject-spires/bluebird')
+    const card = page.locator('#card')
+    await expect(card).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(400)
+    const left = () => card.evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop), [x, y] = await middle(page, '#card')
+    const long = await left()
+    expect(long, 'this card holds more than it shows').toBeGreaterThan(20)
+    // The first swipe, as quick as the one that closes it below, scrolls it and leaves it open.
+    await fingers(page, [between([x, y + 60], [x, y - 60], 5)])
+    await expect.poll(left).toBeLessThan(long)
+    await expect(card).toBeVisible()
+    await card.evaluate((e) => { e.scrollTop = e.scrollHeight })
+    await expect.poll(left).toBeLessThanOrEqual(2)
+    await expect(card).toBeVisible()
+    // At its end: sideways, down, held first, or with two fingers, it stays.
+    await fingers(page, [between([x - 80, y + 30], [x + 80, y - 30])])
+    await fingers(page, [between([x, y - 60], [x, y - 20])])
+    await card.evaluate((e) => { e.scrollTop = e.scrollHeight })
+    await fingers(page, [between([x, y + 60], [x, y - 60])], 80)
+    await fingers(page, [between([x, y + 60], [x, y - 60]), [null, ...between([x + 60, y + 60], [x + 60, y - 60], 9)]])
+    await expect(card).toBeVisible()
+    expect(await left()).toBeLessThanOrEqual(2)
+    // A quick swipe up closes it, and its tab brings it back.
+    await fingers(page, [between([x, y + 60], [x, y - 60], 5)])
+    await expect(card).toBeHidden()
+    await page.locator('#tab').tap()
+    await expect(card).toBeVisible()
+    expect(unfonted(problems)).toEqual([])
+  })
+
+  test('the page of text still scrolls under a finger', async ({ page }) => {
+    const problems = await open(page, '/#page')
+    const plain = page.locator('#plain')
+    await expect(plain).toBeVisible()
+    await fingers(page, [between([200, 700], [200, 300])])
+    await expect.poll(() => plain.evaluate((e) => e.scrollTop)).toBeGreaterThan(200)
+    await expect(plain).toBeVisible()
+    expect(unfonted(problems)).toEqual([])
+  })
+})
 
 // Round 9, F5: words drawn in a scene (BANG!, the forecast on his phone, the binoculars' Back, the sync notice)
 // are drawn twice the size on a small screen: a phone held upright, as before, and now also wherever a scene

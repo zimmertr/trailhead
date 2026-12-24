@@ -254,9 +254,9 @@ button.name:hover, .name.done { background: var(--moss); }
 #toast { position: fixed; z-index: 4; left: 50%; top: max(calc(var(--px) * 16), calc(var(--top, 0px) + 4px)); transform: translateX(-50%); max-width: calc(100% - 32px); padding: var(--px) calc(var(--px) * 4); font-size: 20px; background: var(--paper); border: var(--px) solid var(--ink); box-shadow: var(--px) var(--px) 0 var(--shade); text-align: center; }
 
 /* The route along the bottom: its profile, a flag at each milestone, a marker for him. */
-#bar, #snap { position: fixed; z-index: 2; left: max(14px, env(safe-area-inset-left, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(var(--px) * 3 + env(safe-area-inset-bottom, 0px)); display: flex; align-items: stretch; gap: calc(var(--px) * 2); }
+#bar, #snap { position: fixed; z-index: 2; left: max(14px, env(safe-area-inset-left, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(var(--px) * 3 + env(safe-area-inset-bottom, 0px)); display: flex; align-items: stretch; gap: calc(var(--px) * 2); touch-action: none; }
 #bar .plank { justify-content: center; min-width: calc(var(--px) * 26); }
-#line { position: relative; flex: 1; min-width: 0; height: max(calc(var(--px) * 22), 26px); cursor: pointer; touch-action: none; background: var(--wood-1); border: var(--px) solid var(--ink); box-shadow: inset 0 var(--px) 0 #1f1208, var(--px) calc(var(--px) * 2) 0 var(--shade); }
+#line { position: relative; flex: 1; min-width: 0; height: max(calc(var(--px) * 22), 26px); cursor: pointer; background: var(--wood-1); border: var(--px) solid var(--ink); box-shadow: inset 0 var(--px) 0 #1f1208, var(--px) calc(var(--px) * 2) 0 var(--shade); }
 #prof { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .mark { position: absolute; bottom: 100%; transform: translateX(-50%); margin-bottom: var(--px); padding: 0 calc(var(--px) * 2); font-family: var(--small); font-size: 15px; line-height: 1.25; white-space: nowrap; color: var(--paper-ink); background: var(--paper); border: var(--px) solid var(--ink); pointer-events: none; }
 .mark.passed { background: var(--sun); }

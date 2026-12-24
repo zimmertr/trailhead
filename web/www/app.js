@@ -773,8 +773,9 @@ const press = { down: false, was: false, held: false, t: 0 };
 // the timeline, a trail point, or an address that names a route. From then on it starts and stops him.
 let chosen = !!(new URLSearchParams(location.search).get('route') || slugNow());
 function pressDown() { if (press.down) return; press.down = true; press.held = false; press.was = api.running(); audio.start(); if (!press.was) api.start(); clearTimeout(press.t); press.t = setTimeout(() => { if (press.down) { press.held = true; api.boost(true); } }, 250); }
+function pressLost() { if (press.down) { press.down = false; clearTimeout(press.t); api.boost(false); } }
 function pressUp() { if (!press.down) return; press.down = false; clearTimeout(press.t); if (press.held) api.boost(false); else if (press.was) api.stop(); }
-addEventListener('blur', () => { if (press.down) { press.down = false; clearTimeout(press.t); api.boost(false); } });
+addEventListener('blur', pressLost);
 { const run = $('run');
   run.addEventListener('pointerdown', e => { if (e.button) return; try { run.setPointerCapture(e.pointerId); } catch { /* fine without */ } pressDown(); });
   run.addEventListener('pointerup', () => { pressUp(); run.blur(); }); run.addEventListener('pointercancel', pressUp);
@@ -783,7 +784,16 @@ addEventListener('blur', () => { if (press.down) { press.down = false; clearTime
   run.addEventListener('contextmenu', e => e.preventDefault()); }
 $('book-x').addEventListener('click', () => (pageOpen ? closePage() : closeBook()));
 $('fork-x').addEventListener('click', () => { forkShut = true; audio.sfx('close'); });
-$('card-x').addEventListener('click', () => { cardShut = true; hide(card); audio.focus(0); audio.sfx('close'); });
+function shutCard() { cardShut = true; hide(card); audio.focus(0); audio.sfx('close'); }
+$('card-x').addEventListener('click', shutCard);
+// A quick swipe up on a card closes it too (round 10, C3), once there is no more of it to scroll to: a swipe that
+// starts with some left is the card's own scrolling, however far it goes. A second finger, a finger held first (to pick
+// out words) and a page zoomed in, where a swipe moves the page, all leave the card alone.
+const cardMore = () => card.scrollHeight - card.clientHeight - card.scrollTop > 2;
+let /** @type {{ x: number, y: number, t: number } | null} */ cardTouch = null;
+card.addEventListener('touchstart', e => { const f = e.touches[0]; cardTouch = e.touches.length > 1 || cardMore() || (window.visualViewport && visualViewport.scale > 1.01) ? null : { x: f.clientX, y: f.clientY, t: e.timeStamp }; }, { passive: true });
+card.addEventListener('touchcancel', () => { cardTouch = null; });
+card.addEventListener('touchend', e => { const c = cardTouch, f = e.changedTouches[0], up = c ? c.y - f.clientY : 0; cardTouch = null; if (up > 50 && up > 2 * Math.abs(f.clientX - c.x) && e.timeStamp - c.t < 600) shutCard(); });
 tab.addEventListener('click', e => { pressed(e).blur(); if (shown && cardShut) { cardShut = false; card.hidden = false; audio.focus(1); } else forkShut = false; audio.sfx('open'); });
 $('home').addEventListener('click', e => { pressed(e).blur(); if (api.route().startsWith('spire:')) toCamp(); else home(); audio.sfx('select'); });
 $('card-go').addEventListener('click', () => { const c = CARDS[shown]; audio.sfx('select'); if (c && c.home) home(); else api.start(); });
@@ -831,6 +841,22 @@ line.addEventListener('pointerdown', e => { dragging = true; line.setPointerCapt
 line.addEventListener('pointermove', e => { if (dragging) scrubTo(e); });
 line.addEventListener('pointerup', () => { dragging = false; });
 line.addEventListener('pointercancel', () => { dragging = false; });
+// A swipe along the bar scrubs from anywhere on it (round 10, C3): the line puts him under the finger, and a finger
+// that comes down beside it, on Start or Trailhead, carries him along from where he is, as far as it moves. It is a
+// swipe once it has gone further than a tap may wander, so neither button is pressed by it, and Start lets go of him.
+let /** @type {{ x: number, y: number, p: number, on: boolean } | null} */ swipe = null;
+const bar = $('bar'), swipeEnd = () => { swipe = null; };
+bar.addEventListener('pointerdown', e => { if (e.isPrimary && e.pointerType !== 'mouse' && !line.contains(/** @type {Node} */ (e.target))) swipe = { x: e.clientX, y: e.clientY, p: api.progress(), on: false }; });
+bar.addEventListener('pointermove', e => {
+  if (!swipe || !e.isPrimary) return;
+  const d = e.clientX - swipe.x;
+  if (!swipe.on && Math.abs(d) < Math.max(16, Math.abs(e.clientY - swipe.y))) return;
+  if (!swipe.on) { swipe.on = true; pressLost(); }
+  api.scrub(swipe.p + d / line.clientWidth);
+});
+bar.addEventListener('pointerup', swipeEnd); bar.addEventListener('pointercancel', swipeEnd);
+// A second finger anywhere makes it a pinch or a drag.
+addEventListener('pointerdown', e => { if (!e.isPrimary) swipeEnd(); }, true);
 $('thumb').addEventListener('keydown', e => { if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { api.scrub(api.progress() + (e.code === 'ArrowRight' ? 0.02 : -0.02)); e.preventDefault(); e.stopPropagation(); } });
 
 // The look round rests on a destination (round 8, L22): its plank on the junction sign takes the hover look

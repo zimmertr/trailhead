@@ -87,8 +87,8 @@ A walk up the glacier to base camp, where the visitor picks a summit. Each climb
 
 ## 4. Across the site
 
-- **Timeline.** Along the bottom: a mark for each stop, a thumb for him, Start and Stop at the left and the way home at the right. Click to jump, drag to scrub.
-- **Stops and cards.** He stops, the card opens, and one press sends him on.
+- **Timeline.** Along the bottom: a mark for each stop, a thumb for him, Start and Stop at the left and the way home at the right. Click to jump, drag to scrub. A finger can swipe along any of the bar, its buttons included.
+- **Stops and cards.** He stops, the card opens, and one press sends him on. The square in its corner closes it, and so does a swipe up once it has no more to scroll.
 - **Trail map.** A map of the same world: every stop is a dot that takes him there, beside the profile links and the settings.
 - **Click to walk.** A click or tap on a trail walks him there.
 - **Addresses.** Every place and stop has its own path, such as `/sideproject-spires/bluebird`, and so do the page of text (`/page`), the trail register (`/register`), the trail conditions (`/kiosk`), the trail map (`/map`) and the keys (`/keys`). The `#name` form of each, the only one until round 10, still opens it. [Record 0013](architectural-decision-records/0013-addresses-are-paths-and-the-build-writes-a-document-for-each.md).
