@@ -35,6 +35,9 @@ const GLOW: Record<string, Glow> = {
   'larch-rim': { cols: [['farsnow', 1]], rows: 0.6 },
   'larch-rose': { cols: [['farsnow', 0]], rows: 0.6 },
   'larch-range': { cols: [['snow', 2], ['snow', 3]], rows: 0.6 },
+  // Round 10, F7. On the map: the pink the crests' snow takes from the glow, and the orange of the rock round it.
+  'crest-pink': { cols: [['ice', 4]], rows: 1 },
+  'crest-orange': { cols: [['lamp', 0]], rows: 1 },
 }
 // How many pixels of that part of the view are in those colours, as the light is now.
 const glowPixels = (page: Page, scene: string) => page.evaluate(async ({ cols: want, rows, from = 0 }) => {
@@ -258,6 +261,29 @@ test('Proficiency Peak glows pinker than the crest behind it on the map, and is 
   expect(full.peach - after.peach, 'the crest\'s peach with the glow at its full').toBeGreaterThan(1500)
   expect(late.peach - after.peach, 'the crest\'s peach with the climb nine tenths done').toBeLessThan(400)
   expect(late.rose, 'the Peak\'s rose with the climb nine tenths done').toBeGreaterThan(300)
+  expect(problems).toEqual([])
+})
+// Round 10, F7: the snow in the crests' cirques and couloirs takes the alpenglow a step pinker than the rock round it,
+// where it used to go orange and peach with the rock and was lost in it. With Proficiency Peak in view the crests on
+// either side carry about 1,800 pixels of that pink at the glow's full, beside about 2,100 of the rock's orange. Some
+// 110 pixels of the view are the same colour at Dusk with no glow (the ice's palest step), so the pink is counted over
+// what is left once the glow has gone.
+test('the crests\' snow glows pinker than the rock round it', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const problems = await open(page, '/?arrive=0')
+  expect(await page.evaluate(() => (window as unknown as PeakView).__api.showPlace(['pika']))).toBe(true)
+  await atRest(page)
+  await page.evaluate(() => (window as unknown as Scenes).__api.setTheme('dark'))
+  await holdAt(page, 'alpenglow', 1)
+  await expect.poll(() => mixNow(page), { timeout: 15_000 }).toBe(1)
+  const pink = await glowPixels(page, 'crest-pink'), orange = await glowPixels(page, 'crest-orange')
+  await speedTo(page, 8)
+  await expect.poll(() => glowPixels(page, 'crest-orange'), { timeout: 30_000, message: 'the rock\'s orange once the glow has gone' }).toBe(0)
+  await expect.poll(() => glowPixels(page, 'peak-rose'), { timeout: 30_000, message: 'the Peak\'s rose once the glow has gone' }).toBeLessThan(100)
+  const after = await glowPixels(page, 'crest-pink')
+  expect(orange, 'the rock\'s orange with the glow at its full').toBeGreaterThan(800)
+  expect(pink - after, 'the snow\'s pink with the glow at its full').toBeGreaterThan(800)
   expect(problems).toEqual([])
 })
 // In the larch basin, from where the Peak stands large: about 4,500 pixels of the range behind are lit at the full, and

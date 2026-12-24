@@ -420,6 +420,13 @@ export function makeWorld() {
   ALPEN.fin = lit3([R.farsnow[0], R.snow[1], R.snow[0]]); ALPEN.fin[R.gold[6]] = R.farsnow[1];
   ALPEN.rim = lit3([R.farsnow[1], R.farsnow[0], R.snow[1]]);
   ALPEN.last = q => 1 - q ** 6;
+  // The crests' snow (round 10, F7), in their cirques and down their couloirs, takes the glow a step pinker than the
+  // rock round it: pink where the rock goes orange or peach, and rose in its own shade, so the gullies show as lines
+  // of pink for the minute (after a picture of couloirs at sunset, R10-F-light). It used to take the rock's colours
+  // and was lost in them. Each step of the snow keeps a colour of its own, or a cirque's lit and shaded snow would
+  // run into one flat patch. Mount Monolith's snow is its painted picture's and glows as it did.
+  ALPEN.snow = new Uint8Array(256).map((_, c) => c); [R.snow[1], R.snow[1], R.farsnow[0], R.ice[4], R.farsnow[1]].forEach((to, k) => { ALPEN.snow[R.snow[k]] = to; });
+  const SNOWY = new Uint8Array(256).map((_, c) => (RAMP_OF[c] === 'snow' ? 1 : 0));
   // The skyline's alpenglow on one pixel of the map (see the draw): the colour it paints over c there, or c. A function
   // of the pixel, so Reflection Lake's mirror can ask it of Monolith's snow out of view (round 9, E3).
   const skyGlowAt = (x, y, c, glow, climb, mix) => {
@@ -427,7 +434,7 @@ export function makeWorld() {
     const y0 = Math.round((skyTop[x] + skyOwn[x]) / 2), H = Math.round(glowH[x] * glow), cut = y0 + H * glowLeft(climb, glowR[x]);
     if (y < y0 || y >= y0 + H || !glowCut(x, y, cut)) return c;
     const d = (y - y0) / H;
-    return bayer(x, y) < mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow ? ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0][c] : c;
+    return bayer(x, y) < mix * Math.pow(1 - d, 0.8) && bayer(x + 2, y + 1) < glow ? (SNOWY[c] && !LAND.painted[y * WW + x] ? ALPEN.snow : ALPEN[bayer(x + 1, y + 3) < (d - 0.1) / 0.5 ? 1 : 0])[c] : c;
   };
   // The lenticular cloud (E3) over Mount Monolith's summit: its clock and its drawing are in events.js,
   // shared with the lake scene.

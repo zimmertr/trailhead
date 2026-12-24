@@ -58,6 +58,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - A visit's clock starts in the afternoon (`FIRST` in `pixel.js`), so what a visitor sees first is the afternoon and the sunset. A test or a picture that needs the morning asks for it with `time=` in the address.
 - The scenes that look up at summits (base camp, the walk to camp, the larch basin) light them with the map's own alpenglow, at its strength and in its colours (`env.glow()` and `env.alpen`, through `alpenglow()` in `weather.js`), and never keep a glow of their own. A far range in a side scene takes only the rose, in a shallower, thinner band: its pale steps would otherwise all turn orange and draw a stripe along the skyline.
 - Proficiency Peak's granite takes the alpenglow in colours of its own, a step pinker than the crest behind it, and keeps it until every other summit has gone out (`ALPEN.fin`, `ALPEN.rim` and `ALPEN.last` in `world.js`). A side scene that shows the Peak says so in its call to `alpenglow()` (the last argument, as the larch basin does), and its bare rock is then lit from those three.
+- The snow on the map's crests takes the alpenglow from a table of its own (`ALPEN.snow` in `world.js`), a step pinker than the rock round it, with a colour for each step of the snow so a snowfield keeps its lit and shaded sides. Mount Monolith's snow belongs to its painted picture (`LAND.painted`) and takes the rock's colours as before.
 
 ## The Conditions Board
 
