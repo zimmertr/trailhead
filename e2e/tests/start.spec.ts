@@ -2,7 +2,7 @@
 // phone, and until it ended the page drew nothing and answered nothing. It is made a step at a time now, with a stop
 // for the browser between the steps (rest in core.js), and the places the land's rules find come from the bake.
 import { type Page, expect, test } from '@playwright/test'
-import { heed, info, open, origin, plainName } from './support.ts'
+import { heed, info, open, origin, plainName, watch } from './support.ts'
 
 // What the page notes about its own start: every task of 50 ms or more as the browser reports it (when it began and
 // how long it ran), how long each tap waited for its answer, and when the page said it was ready.
@@ -45,6 +45,29 @@ test('the page goes on answering while the map is made', async ({ page, browserN
   const longest = Math.max(0, ...s.tasks.filter(([began]) => began < s.readyAt).map(([, ran]) => ran))
   expect.soft(longest / s.readyAt, `the longest task, ${Math.round(longest)} ms of a start of ${Math.round(s.readyAt)} ms`).toBeLessThan(0.5)
   expect(Math.max(...s.waits) / s.readyAt, `the longest wait of a tap, ${Math.round(Math.max(...s.waits))} ms of a start of ${Math.round(s.readyAt)} ms`).toBeLessThan(0.5)
+  expect(problems).toEqual([])
+})
+
+// The junction's sign drops in as the map comes up, in the frame that takes the "Drawing the world" line away, and
+// that line stays the largest thing the start has painted. Now that the browser paints between the steps, a sign shown
+// before the map is made drops in behind the line, where nobody sees it, and its words then count as the largest
+// paint, at the end of the start and not at its beginning: Lighthouse allows that 3 s, and the map takes longer.
+type Sign = { largest: string[]; drop: string }
+test('the sign drops in as the map comes up, and the largest paint stays the line before it', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the largest paint is read through Chromium alone')
+  await page.addInitScript(() => {
+    const s: Sign = { largest: [], drop: '' }
+    ;(window as unknown as { __sign: Sign }).__sign = s
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) s.largest.push((e as PerformanceEntry & { id: string }).id) }).observe({ type: 'largest-contentful-paint', buffered: true })
+    let ready: unknown
+    Object.defineProperty(window, '__ready', { configurable: true, get: () => ready, set: (v) => { ready = v; if (v === true && !s.drop) s.drop = document.querySelector('#fork .placard')?.getAnimations().map((a) => a.playState).join() ?? 'no sign' } })
+  })
+  const problems = await open(page, '/')
+  await page.locator('#fork .placard').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)))
+  await watch(page)
+  const s = await page.evaluate(() => (window as unknown as { __sign: Sign }).__sign)
+  expect.soft(s.drop, 'the sign\'s drop as the page said it was ready').toBe('running')
+  expect(s.largest.at(-1), 'the largest paint of the start').toBe('status')
   expect(problems).toEqual([])
 })
 
