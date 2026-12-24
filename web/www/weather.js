@@ -2,7 +2,7 @@
 // scene). The map and the forest draw their own. What is here is laid over a part of the frame that is already
 // drawn, in screen pixels, and costs nothing while its strength k is 0. What the weather is comes from
 // world.js (sky): the marine layer, the squall, the map's gusts and its fair-weather clouds.
-import { covered, saw, clamp, lerp, frac, hash, vnoise, bayer, glowLeft, glowCut, warmSky, SKYW, R, DAY, RAMP_OF, STEP_OF, SHADE, LIGHT, veilTable, mixTable } from './core.js';
+import { covered, saw, clamp, lerp, frac, hash, vnoise, bayer, glowLeft, glowCut, warmSky, SKYW, R, DAY, RAMP_OF, STEP_OF, INK, SHADE, LIGHT, veilTable, mixTable } from './core.js';
 
 const pale = c => { const p = DAY[c] || [0, 0, 0]; return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] > 150; };
 // Made when first wanted: each table takes a millisecond or two, and a clear day needs none of them.
@@ -31,9 +31,10 @@ const tables = () => T || (T = {
 // How much of each weather the helpers drew in the last frame, for the browser suite (round 8, K5), as window.__light
 // counts the headlamp's pixels: rain, the streaks; fog, the rows veiled or misted and the cloud sea's columns; snow,
 // the flakes and the rows of a snowy veil; banner, the spindrift's streaks; shade, the rows a cloud's shadow crossed;
-// wet, the pixels of wet stone, and crown, those of them in the upper half of their rock (round 10, F4).
+// wet, the pixels of wet stone, and crown, those of them in the upper half of their rock (round 10, F4); dust, the
+// pixels of a squall's dusting (F8).
 // Numbers only: pixel.js sets them back to 0 as each frame starts, and the forest adds its own rain and fog.
-export const DREW = { rain: 0, fog: 0, snow: 0, banner: 0, shade: 0, wet: 0, crown: 0 };
+export const DREW = { rain: 0, fog: 0, snow: 0, banner: 0, shade: 0, wet: 0, crown: 0, dust: 0 };
 if (typeof window !== 'undefined') window.__weather = DREW;
 
 // Rain: steep streaks leaning a little east, as the forest's.
@@ -215,6 +216,42 @@ export function wetScaled(scr, w, bm, x, y, k) {
     }
   }
   DREW.wet += wet; DREW.crown += crown;
+}
+
+// A dusting of fresh snow (round 10, F8): what the squall leaves on the things that stand in the open at camp and on
+// the walk to it, the tent and the boulders, and not on the ground. It lies inside a drawing's outline along its top,
+// two pixels deep on the crown and one on the shoulders, white above and the snow's shade under, and melts from its
+// edges up to the crown, a pixel at a time (after a picture of a dusted tent and boulders, R10-F-light).
+// dusted(sky, calm): how much of it lies, 0 to 1, from the squall's clock in world.js (sky.dusting). Under reduced
+// motion it is there whole or not at all, with no melting to watch.
+export const dusted = (sky, calm) => { const k = sky ? sky.dusting || 0 : 0; return calm ? (k >= 0.5 ? 1 : 0) : k; };
+// Where it lies on a drawing, found once: for each column whose top is within the upper three tenths of the drawing,
+// the pixel under its outline, and on a drawing of twelve rows or more a second under that on the crown (a small stone
+// with two went all white), and a third here and there, or the tent's cap ended in one clean line like a painted rim. Kept as i, j, how soon the pixel melts (0 last, 255 first) and its row in the cap.
+const capOf = bm => bm.cap || (bm.cap = (() => {
+  const { w, h, d } = bm, T = Array.from({ length: w }, (_, i) => { let j = 0; while (j < h && !d[j * w + i]) j++; return j; }), hi = Math.min(...T), reach = Math.max(1, Math.round((h - hi) * 0.3)), deep = h - hi >= 12 ? 2 : 1, out = [];
+  for (let i = 0; i < w; i++) {
+    const s = 1 - (T[i] - hi) / (reach + 1); if (T[i] >= h || s <= 0) continue;
+    // Under the ink of the outline where there is one, and on the top pixel itself where there is none.
+    for (let r = 0, j = T[i] + (d[T[i] * w + i] === INK ? 1 : 0); r < (s > 0.5 ? deep + (deep > 1 && hash(i >> 1, 1, 179) < 0.4 ? 1 : 0) : 1) && j < h; r++, j++) { const c = d[j * w + i]; if (c && c !== INK) out.push(i, j, Math.round(255 * ((1 - s) * 0.75 + 0.25 * r)), r); }
+  }
+  return Int16Array.from(out);
+})());
+// Dusts a drawing just put with put(bm, sx, sy, flip). x: where it stands in the scene, so that no two melt alike.
+// Only where the drawing itself shows (dry, or wet from the drizzle): what stands in front of it keeps its own colours.
+export function dust(scr, k, bm, sx, sy, flip, x) {
+  if (k <= 0.02) return;
+  const { VW, VH, fb } = scr, C = capOf(bm), x0 = Math.round(flip ? sx - (bm.w - 1 - bm.ox) : sx - bm.ox), y0 = Math.round(sy - bm.oy), top = R.snow[4], under = R.snow[3];
+  let n = 0;
+  for (let q = 0; q < C.length; q += 4) {
+    const i = C[q], j = C[q + 1], X = x0 + (flip ? bm.w - 1 - i : i), Y = y0 + j; if (X < 0 || Y < 0 || X >= VW || Y >= VH) continue;
+    // Its own dice count for more than its place, so the whole cap thins as it shrinks: by place alone nine tenths
+    // of a small stone's dusting lay until the last seconds and then went at once.
+    if (C[q + 2] / 255 * 0.4 + 0.6 * hash(i + x, j, 178) >= k) continue;
+    const at = Y * VW + X, own = bm.d[j * bm.w + i]; if (fb[at] !== own && fb[at] !== SHADE[own]) continue;
+    fb[at] = C[q + 3] || C[q + 2] > 150 ? under : top; n++;
+  }
+  DREW.dust += n;
 }
 
 // The map's alpenglow on a side scene's summits (round 8, L8), at the map's strength and in its colours (env.glow()

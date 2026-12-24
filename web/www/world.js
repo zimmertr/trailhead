@@ -488,11 +488,14 @@ export function makeWorld() {
     return { ...A, f, AX, AY, thr, set: new Set(A.at) }; });
   // Each face: 'covered', 'falling' (from its warning until its debris has faded) or 'bare'.
   const FACE = AVS.map(() => ({ phase: 'covered', start: 0, cover: 1, gone: false }));
-  const AVA = { next: 40, count: 0, last: 0, squall: -1, squallAt: -1, cap: false };
+  const AVA = { next: 40, count: 0, last: 0, squall: -1, squallAt: -1, cap: false, dust: -1 };
   const AV_RELEASE = 4.2, AV_LONG = 75, AV_GAP = [60, 120];
   // The squall, in seconds from its start: the cloud has built by build, the faces whiten over white, the
   // snow stops and the cloud starts to clear at clear, and all is over at end.
   const SQ = { build: 6, white: [10, 21], clear: 21, end: 30 };
+  // How long the dusting it leaves at camp takes to melt (round 10, F8). AVA.dust: when the last squall began, kept
+  // after the squall itself is over.
+  const DUST_MELT = 60;
   // A face with no snow on it, or with its slab already gone.
   const bareNow = F => F.phase === 'bare' || (F.phase === 'falling' && F.gone);
   const snowyFaces = () => FACE.map((F, f) => F.phase === 'covered' ? f : -1).filter(f => f >= 0);
@@ -504,7 +507,7 @@ export function makeWorld() {
   // Which face a serac's spot is on (-1: none of Monolith's, so the Spires' icefall, which is always bare).
   const serFace = SER.map(([x, y]) => AVS.findIndex(A => [0, 1, 2, 3].some(d => A.set.has((y + d) * WW + x))));
   // cap: whether this squall's cloud comes out of the lenticular cloud, which was over the summit as it began (F2).
-  function startSquall(t, env, ox, oy, VW, VH) { AVA.squall = t; AVA.cap = DEBUG.clouds && takeLens(t); const [sx, sy] = spots.summit, ear = env ? hearAt({ VW, VH }, sx - ox, sy - oy) : 0; if (ear > 0.03) env.sfx('wind', ear, sx - ox, sy - oy); }
+  function startSquall(t, env, ox, oy, VW, VH) { AVA.squall = AVA.dust = t; AVA.cap = DEBUG.clouds && takeLens(t); const [sx, sy] = spots.summit, ear = env ? hearAt({ VW, VH }, sx - ox, sy - oy) : 0; if (ear > 0.03) env.sfx('wind', ear, sx - ox, sy - oy); }
   function avalancheStep(t, env, ox, oy, VW, VH) {
     if (!AVS.length) return;
     if (t >= AVA.next) { const snowy = snowyFaces(); if (snowy.length) slide(snowy[Math.floor(hash(AVA.count, 5, 4792) * snowy.length)], t); }
@@ -1078,6 +1081,9 @@ export function makeWorld() {
       w.snow = q < 0 ? 0 : smooth(SQ.build - 3, SQ.build + 2, q) * smooth(SQ.clear + 2, SQ.clear - 3, q);
       w.wind = q < 0 ? 0 : smooth(0, SQ.build - 2, q) * smooth(SQ.end, SQ.clear, q);
       w.banner = q < 0 ? 0 : smooth(SQ.clear - 4, SQ.clear + 1, q) * smooth(SQ.end, SQ.end - 4, q);
+      // dusting (round 10, F8): the snow the squall leaves lying at camp. It settles while the snow falls and melts
+      // over the minute after the last flake, so it is counted from the squall's start, which outlasts the squall.
+      { const d = AVA.dust < 0 ? -1 : t - AVA.dust; w.dusting = d < 0 ? 0 : smooth(SQ.build, SQ.build + 8, d) * smooth(SQ.clear + 2 + DUST_MELT, SQ.clear + 2, d); }
       w.gust = place => gustOver(PLACE[place][0], PLACE[place][1], t);
       w.shade = place => { for (let k = 0; k < 4; k++) { const u = (PLACE[place][0] - fairX(k, t) - 8) / (FAIR[k].cw * 2.2); if (u > -1 && u < 1) return u; } return null; };
       return w; },
@@ -1128,12 +1134,14 @@ export function makeWorld() {
       // shadow comes over; and a clear sky: the marine layer gone and the squall over.
       if (name === 'gustnow') { askGust(spot[0], spot[1], t); return true; }
       if (name === 'shade') { const span = WW + 300, want = spot[0] - 8 - FAIR[0].cw * 1.4 + 150; fairOff = ((want - t * 5) % span + span) % span; if (!PLACE[place]) shadeOn(spot, t); return true; }
-      if (name === 'clear') { const s = weather(t).s; if (s < RAIN.gone) rainAhead += RAIN.gone + 1 - s; if (AVA.squall >= 0) AVA.squall = t - SQ.end; return true; }
+      if (name === 'clear') { const s = weather(t).s; if (s < RAIN.gone) rainAhead += RAIN.gone + 1 - s; if (AVA.squall >= 0) AVA.squall = t - SQ.end; AVA.dust = -1; return true; }
       if (name === 'shower') { const n = Math.floor((t + rainAhead + RAIN.cycle - 10) / RAIN.cycle) + 1; rainAhead = n * RAIN.cycle - t - RAIN.cycle + 10; return true; }
       // An avalanche now: on a face still under snow, picked at random (any face, covered again first, if none
       // is), or on the face asked for (ava0 is the westernmost).
       if (name === 'avalanche' || /^ava\d$/.test(name)) { let f = name === 'avalanche' ? -1 : +name[3]; if (!AVS.length || f >= AVS.length) return false;
         if (f < 0) { const snowy = snowyFaces(), pool = snowy.length ? snowy : AVS.map((_, k) => k); f = pool[Math.floor(hash(Math.floor(t * 10), 8, 4792) * pool.length)]; }
+        // A squall cut short while its snow still falls leaves no dusting either (round 10, F8).
+        if (AVA.squall >= 0 && t - AVA.squall < SQ.clear + 2) AVA.dust = -1;
         AVA.squall = -1; slide(f, t); return true; }
       // The summit squall now: it puts the snow back on every bare face.
       if (name === 'squall') { if (!AVS.length) return false; startSquall(t); return true; }

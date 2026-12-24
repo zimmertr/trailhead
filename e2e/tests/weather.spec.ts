@@ -231,7 +231,7 @@ test('the wind rises at camp and on a climb before the squall\'s first flakes', 
 // weather at full strength: that kind is drawn, and with it gone nothing of it is. Which kinds each scene shows is
 // in its own code: the walk to camp and camp have the Spires' snow banner and cloud shadows, the wall the squall's
 // snow, the lakes the marine layer. Rock is wet wherever there is rock beside his way (round 10, F4).
-type Drawn = { rain: number; fog: number; snow: number; banner: number; shade: number; wet: number; crown: number }
+type Drawn = { rain: number; fog: number; snow: number; banner: number; shade: number; wet: number; crown: number; dust: number }
 type Given = { __weather: Drawn; __sky?: Record<string, unknown> | undefined; __api: { jumpTo: (n: string) => Promise<boolean>; scene: () => string; setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> } }
 const SHOWS: [string, (keyof Drawn)[]][] = [
   ['forest', ['rain', 'fog']],
@@ -312,6 +312,74 @@ test('the slabs of the Bluebird Forecast climb dry as he climbs', async ({ page 
   expect(part).toBeLessThan(foot * 0.8)
   expect(high).toBe(0)
   expect(await at(0.05)).toBeGreaterThan(10_000)
+  expect(problems).toEqual([])
+})
+
+// Round 10, F8: the squall leaves a dusting of snow on the tent and the boulders at camp, and on the boulders along the
+// walk to it, that melts over the minute after the snow stops. window.__weather counts its pixels (dust). The sky says
+// how much of it lies (dusting, 0 to 1): given whole, half and none, the scene draws all of it, less of it and none.
+// Under reduced motion there is no melting to watch: it is there whole while more than half is left, and then gone.
+for (const scene of ['camp', 'approach']) {
+  test(`a squall's dusting lies on what stands in ${scene}, and melts away`, async ({ page }) => {
+    const problems = await open(page, '/?arrive=0')
+    // The walk to camp is looked at from its last steps, where the tent and the island's boulders are in view.
+    if (scene === 'approach') await page.evaluate(async () => { const a = (window as unknown as Given).__api; await a.setRoute('spires'); await a.scrub(0.93) })
+    else expect(await page.evaluate((n) => (window as unknown as Given).__api.jumpTo(n), scene)).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Given).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    await atRest(page)
+    const under = (dusting: number) => page.evaluate(async (k) => {
+      (window as unknown as Given).__sky = { dusting: k }
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      return (window as unknown as Given).__weather.dust
+    }, dusting)
+    expect(await under(0), 'no dusting under a sky that left none').toBe(0)
+    const whole = await under(1), half = await under(0.5)
+    expect(whole, 'the whole dusting').toBeGreaterThan(20)
+    expect(half, 'half melted, some is left').toBeGreaterThan(0)
+    expect(half, 'half melted, less than the whole').toBeLessThan(whole * 0.8)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await under(0.6), 'under reduced motion, whole while more than half is left').toBe(whole)
+    expect(await under(0.4), 'under reduced motion, gone once less than half is left').toBe(0)
+    await page.evaluate(() => { (window as unknown as Given).__sky = undefined })
+    expect(problems).toEqual([])
+  })
+}
+// And the sky's own clock: the squall started by its button at camp, the page's clock run fast and held at each moment.
+// Nothing lies before it; with the snow just over (24 seconds in) the dusting is whole; half a minute on, less of it is
+// left; and 90 seconds in it has all melted. Clear sky takes a dusting away at once.
+test('the squall leaves a dusting at camp that melts over a minute', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Squall = { __weather: Drawn; __api: { jumpTo: (n: string) => Promise<boolean>; scene: () => string; trigger: (name: string) => boolean; now: () => number; setSpeed: (k: number) => void } }
+  const problems = await open(page, '/?arrive=0')
+  expect(await page.evaluate(() => (window as unknown as Squall).__api.jumpTo('camp'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Squall).__api.scene()), { timeout: 15_000 }).toBe('camp')
+  await atRest(page)
+  const dust = () => page.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    return (window as unknown as Squall).__weather.dust
+  })
+  expect(await dust(), 'before the squall').toBe(0)
+  const t0 = await page.evaluate(() => { const a = (window as unknown as Squall).__api; a.setSpeed(0); return a.trigger('squall') ? a.now() : -1 })
+  expect(t0).toBeGreaterThanOrEqual(0)
+  // Runs the clock four times as fast to that many seconds after the squall began, stops it there, and counts.
+  const at = async (s: number) => {
+    await page.evaluate(() => (window as unknown as Squall).__api.setSpeed(4))
+    await page.waitForFunction(([from, secs]) => { const a = (window as unknown as Squall).__api; if (a.now() < (from ?? 0) + (secs ?? 0)) return false; a.setSpeed(0); return true }, [t0, s], { timeout: 45_000 })
+    return dust()
+  }
+  const whole = await at(24), part = await at(55), gone = await at(90)
+  expect(whole, 'with the snow just over').toBeGreaterThan(20)
+  expect(part, 'half a minute on, some is left').toBeGreaterThan(0)
+  expect(part, 'half a minute on, less than the whole').toBeLessThan(whole * 0.8)
+  expect(gone, 'a minute and more on').toBe(0)
+  // A second squall, and Clear sky as its snow stops.
+  expect(await page.evaluate(() => (window as unknown as Squall).__api.trigger('squall'))).toBe(true)
+  const t1 = await page.evaluate(() => (window as unknown as Squall).__api.now())
+  await page.evaluate(() => (window as unknown as Squall).__api.setSpeed(4))
+  await page.waitForFunction((from) => { const a = (window as unknown as Squall).__api; if (a.now() < from + 24) return false; a.setSpeed(0); return true }, t1, { timeout: 45_000 })
+  expect(await dust(), 'the second squall\'s dusting').toBeGreaterThan(20)
+  expect(await page.evaluate(() => (window as unknown as Squall).__api.trigger('clear'))).toBe(true)
+  expect(await dust(), 'after Clear sky').toBe(0)
   expect(problems).toEqual([])
 })
 

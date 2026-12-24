@@ -15,7 +15,7 @@ import { makeRunner, SIDE_STRIDE, cycle } from './tj.js';
 import { marmot, shyPika, haystack, hayCount, hayGrow } from './fauna.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
-import { veil, cloudSea, flurry, spindrift, shadow, alpenglow, wetness, stone, wetStone, wetFace, soak } from './weather.js';
+import { veil, cloudSea, flurry, spindrift, shadow, alpenglow, wetness, stone, wetStone, wetFace, soak, dusted, dust } from './weather.js';
 
 // SW: the near strip's width; he walks LEN of it, from X0, in DUR seconds: LEN1 of flower slope (part
 // one), then LEN2 along the moraine's crest beside the glacier (part two), which starts at XM, then
@@ -560,6 +560,8 @@ function buildApproach() {
       // The drizzle that lies over the valley as cloud wets the outcrops, the moraine and camp's island (round 10, F4).
       const damped = wetness(sky);
       wetFace(scr, damped, main, camX, base, VH, x => g(x) - DROP, 130);
+      // And the squall's snow lies a minute on the boulders and on the tent, as at camp (round 10, F8).
+      const dk = dusted(sky, env.calm);
       // The stream runs: bright flecks travel down it, behind the trail and in front.
       for (let k = 0; k < 14; k++) { const u = frac(t * 0.9 + k / 14), r = Math.round(lerp(150, lipAt(STREAM) + 1, u)), x = Math.round(STREAM + 2 * Math.sin((g(STREAM) + r) / 7) * (r > 2 ? 1 : 0)) - camX; if (x >= 0 && x < VW) scr.set(x, base + g(STREAM) + r, R.white[1]); }
 
@@ -601,7 +603,7 @@ function buildApproach() {
       // Camp comes into view on its island ahead in the last seconds: the tent just behind the trail, smoke
       // from the stove beside it, and Kayti beyond them painting the towers. At Dusk the tent glows as camp's does.
       if (TENT - camX < VW + 30) {
-        list.push({ bm: env.mix > 0.5 ? tentLit : tent, x: TENT, y: g(TENT) - 2 }, { bm: pot, x: STOVE, y: g(STOVE) - 1 });
+        list.push({ bm: env.mix > 0.5 ? tentLit : tent, x: TENT, y: g(TENT) - 2, dust: true }, { bm: pot, x: STOVE, y: g(STOVE) - 1 });
         list.push({ kayti: true, x: KAYTI, y: g(KAYTI) }, { gear: true, x: TENT + 12, y: g(TENT) - 2.5 });
       }
       list.push({ me: true, x: mx, y: g(mx) + 0.5 });
@@ -617,7 +619,7 @@ function buildApproach() {
         else if (th.gear) gear(scr, axe, rope, Math.round(sx), Math.round(sy + 0.5));
         else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
-        } else { scr.put(th.bm, sx, sy, !!th.flip); wetStone(scr, damped, th.bm, sx, sy, !!th.flip, th.x); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
+        } else { scr.put(th.bm, sx, sy, !!th.flip); wetStone(scr, damped, th.bm, sx, sy, !!th.flip, th.x); if (th.dust || th.bm.rock) dust(scr, dk, th.bm, sx, sy, !!th.flip, th.x); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
       }
       if (TENT - camX < VW + 30) { const cx = STOVE - camX, cy = base + g(STOVE) - 7; for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + age * 9 + Math.sin(age * 6 + k)), Math.round(cy - age * 24), age < 0.5 ? R.granite[4] : R.granite[3]); } }
       // Spindrift off the glacier where it is in view, the cloud's shadow over the valley and the ice, the snow.

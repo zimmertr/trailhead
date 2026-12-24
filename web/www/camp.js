@@ -10,7 +10,7 @@ import { makeRunner, sideFig, SIDE_STRIDE, cycle } from './tj.js';
 import { makeKayti } from './people.js';
 import { NAMES } from './content.js';
 import { dice } from './dice.js';
-import { veil, flurry, spindrift, shadow, alpenglow } from './weather.js';
+import { veil, flurry, spindrift, shadow, alpenglow, dusted, dust } from './weather.js';
 
 // The six projects, west to east along the wall (where each summit stands is in paintSpires).
 export const SPIRES = [
@@ -357,8 +357,10 @@ function build(VW, VH, narrow) {
     if (e < 1) front.set(x, y, vnoise(x / 7, y / 3, 271) > 0.64 ? R.snow[ny < 0 ? 4 : 3] : pick('rock', 0.55 - ny * 0.22 + 0.4 * (hash(x >> 1, y >> 1, 272) - 0.5), x, y));
     else if (e < 1.3 && ny > 0.2) front.set(x, y, R.glac[e < 1.14 ? 1 : 2]);
   }
-  const r0 = rng(77);
-  for (let k = 0; k < (narrow ? 6 : 9); k++) { const b = makeBoulder(520 + k, 2.4 + r0() * 3.4), x = Math.round(camp[0] + (r0() - 0.5) * rx * 1.9), y = Math.round(camp[1] + (r0() - 0.5) * ry * 1.5 + 3); for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) { const c = b.d[j * b.w + i]; if (c) front.set(x - b.ox + i, y - b.oy + j, c); } }
+  // The boulders are painted into the picture, and each is kept with its place, for the dusting a squall leaves on
+  // it (round 10, F8).
+  const r0 = rng(77), stones = [];
+  for (let k = 0; k < (narrow ? 6 : 9); k++) { const b = makeBoulder(520 + k, 2.4 + r0() * 3.4), x = Math.round(camp[0] + (r0() - 0.5) * rx * 1.9), y = Math.round(camp[1] + (r0() - 0.5) * ry * 1.5 + 3); stones.push({ b, x, y }); for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) { const c = b.d[j * b.w + i]; if (c) front.set(x - b.ox + i, y - b.oy + j, c); } }
   // A knoll of rock breaks the ice half way to the towers. The goats keep to it, well away from the tent.
   const knoll = [Math.round(X0 + bw * 0.3), Math.round(yh + span * 0.47)], kx = Math.max(19, Math.round(bw * 0.075));
   for (let x = knoll[0] - kx - 3; x <= knoll[0] + kx + 3; x++) {
@@ -372,7 +374,7 @@ function build(VW, VH, narrow) {
   const glowFoot = new Int16Array(VW).fill(yh + 3);
   for (const [x, foot] of feet) if (x >= 0 && x < VW) glowFoot[x] = Math.max(glowFoot[x], foot);
   for (let x = 0; x < VW; x++) if (side.d[yh * VW + x]) glowFoot[x] = 0;
-  return { back, front, geo, camp, rx, yh, knoll, glowFoot };
+  return { back, front, geo, camp, rx, yh, knoll, glowFoot, stones };
 }
 
 // Two ice axes stood in the snow off the tent's west end, picks toward it, one pushed in deeper than the other,
@@ -451,6 +453,10 @@ export function makeCamp() {
       for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v) % (VW + 140)) - 70, c.y * yh * 0.8);
       for (let k = 0; k < 3; k++) { const bx = ((t * 14 + k * 17) % (VW + 120)) - 60; scr.put(bird[(Math.floor(t * 4) + k) & 1], bx + [0, 9, -7][k], yh * 0.3 + [0, 5, 9][k], false); }
       scr.blit(pic.front, 0, 0);
+      // The squall leaves a dusting on the boulders and the tent that melts over the next minute (round 10, F8). The
+      // boulders' goes on before the falling snow's grey, which lies over the whole picture.
+      const dk = dusted(env.sky, env.calm);
+      for (const s of pic.stones) dust(scr, dk, s.b, s.x, s.y, false, s.x);
       // The map's alpenglow on the towers and the far ranges (round 8, L8).
       alpenglow(scr, env, pic.glowFoot, 0.38, 6);
       // The world's weather over the Spires (round 8, E1): the volcano's squall greys the towers and the ice
@@ -476,7 +482,8 @@ export function makeCamp() {
       if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; const [lx, ly] = party(scr, g, t - climbers.at, pair, env.mix, t); if (lx > 0 && lx < VW && ly > 0 && ly < scr.VH && !covered(lx, ly)) saw('climbers'); }
       // The tent, the stove and its smoke, flags on the tops he has stood on.
       const [cx, cy] = camp;
-      scr.put(env.mix > 0.5 ? tentLit : tent, cx - 12, cy, false); scr.put(pot, cx + 9, cy + 3, false);
+      { const bm = env.mix > 0.5 ? tentLit : tent; scr.put(bm, cx - 12, cy, false); dust(scr, dk, bm, cx - 12, cy, false, cx); }
+      scr.put(pot, cx + 9, cy + 3, false);
       gear(scr, axe, rope, cx, cy);
       for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + 9 + age * (9 + 16 * ge) + Math.sin(age * 6 + k)), Math.round(cy - 4 - age * (24 - 8 * ge)), age < 0.5 ? R.white[1] : R.white[0]); }
       for (const g of geo) if (env.done['spire:' + g.id]) scr.blit(flags[Math.floor(t * (5 + 7 * ge)) & 1], g.x - 2, g.top - 14);
