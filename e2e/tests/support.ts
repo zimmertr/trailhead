@@ -77,6 +77,29 @@ export const axe = (page: Page) => new AxeBuilder({ page }).withTags(['wcag2a', 
 // Each violation with the elements it was found on, so a red run says where.
 export const found = (results: Awaited<ReturnType<typeof axe>>) => results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
 
+// Axe with the trail map sheet open (round 10, C1). Its dots stand where the places are, some closer together than 24
+// pixels, so no size of dot could pass the checker's target size there. WCAG lets a small target pass where another
+// control on the page does the same and is big enough, which the names under the map are. So a dot is passed over for
+// that one rule only while its place has a name there of 24 by 24 or more; a crowded dot without one still fails.
+export async function axeMap(page: Page) {
+  await expect(page.locator('.mapbox .dot').first()).toBeVisible()
+  // The sheet fades in as it drops, and text half faded in is counted as low contrast.
+  await page.locator('#sheet > section').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)))
+  const named = await page.evaluate(async () => {
+    const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }>; UI: { map: { dots: Record<string, string> } } } }
+    const big = new Set([...document.querySelectorAll('.key button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width >= 24 && r.height >= 24 }).map((e) => e.textContent))
+    const names = [...Object.entries(W.CARDS).map(([id, c]) => [id, c.title]), ...Object.entries(W.PROJECTS).map(([id, p]) => [id, p.name])] as [string, string][]
+    return names.filter(([, name]) => big.has(name)).map(([id, name]) => W.UI.map.dots[id] ?? name)
+  })
+  const results = await axe(page)
+  for (const v of results.violations) if (v.id === 'target-size') {
+    const excused = await Promise.all(v.nodes.map((n) => page.locator(n.target.join(' ')).evaluate((e, names) => e.matches('.mapbox .dot') && names.includes(e.getAttribute('aria-label') ?? ''), named)))
+    v.nodes = v.nodes.filter((_, i) => !excused[i])
+  }
+  results.violations = results.violations.filter((v) => v.nodes.length > 0)
+  return results
+}
+
 // Puts him at a point along the route the way a visitor does: a click on the timeline.
 export async function scrub(page: Page, p: number) {
   const box = await page.locator('#line').boundingBox()

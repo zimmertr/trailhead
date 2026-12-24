@@ -2,7 +2,7 @@
 // axe by Day and at Dusk and tabbed through, and a whole visit by keyboard.
 import AxeBuilder from '@axe-core/playwright'
 import { type Page, expect, test } from '@playwright/test'
-import { origin, fresh, open, info, axe, found } from './support.ts'
+import { origin, fresh, open, info, axe, axeMap, found } from './support.ts'
 
 // Tabs through the page from its start and says what the keyboard cannot do among the given parts of it:
 // something a pointer can press that Tab never reaches, a thing that takes the focus without showing it,
@@ -50,7 +50,6 @@ const tabWalk = async (page: Page, parts: string[], inside: string | null) => {
 // two small lines on the watch-face card and the ticked entry in the music menu.
 test('every card, sheet and menu passes the accessibility checker by Day and at Dusk, and Tab reaches all of it', async ({ page }) => {
   test.setTimeout(600_000)
-  const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
   const all: string[] = []
   await open(page, '/')
   const slugs = await page.evaluate(async () => {
@@ -62,13 +61,7 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
     await home()
     const note = async (what: string, parts: string[], inside: string | null = null) => {
       await page.waitForTimeout(500)
-      // The trail map's dots stand where the places are, some closer together than 24 pixels, which the checker
-      // counts against them. WCAG lets that pass where another control on the page does the same and is big
-      // enough: the names under the map are those controls. So the dots skip that one rule and no other.
-      const seen = what === 'sheet map'
-        ? [...found(await new AxeBuilder({ page }).withTags(TAGS).exclude('.mapbox .dot').analyze()), ...found(await new AxeBuilder({ page }).withTags(TAGS).include('.mapbox').disableRules(['target-size']).analyze())]
-        : found(await axe(page))
-      for (const m of seen) all.push(`${theme} ${what}: axe ${m}`)
+      for (const m of found(await (what === 'sheet map' ? axeMap(page) : axe(page)))) all.push(`${theme} ${what}: axe ${m}`)
       if (theme === 'light') for (const m of await tabWalk(page, parts, inside)) all.push(`${what}: ${m}`)
     }
     await note('the junction', ['#fork', '#top', '#bar'])
@@ -87,6 +80,23 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
     await page.keyboard.press('Escape')
   }
   expect(all).toEqual([])
+})
+
+// Round 10, C1: the trail map sheet on a phone, where its dots are smaller and closer together than on a desktop. The
+// test above has it at desktop size.
+test('on a phone the trail map sheet passes the accessibility checker by Day and at Dusk', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const problems = await open(page, '/')
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => (window as unknown as { __api: { setTheme: (t: string) => void } }).__api.setTheme(t), theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await page.locator('#b-map').click()
+    await expect(page.locator('#sheet')).toBeVisible()
+    expect(found(await axeMap(page)), theme).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#sheet')).toBeHidden()
+  }
+  expect(problems).toEqual([])
 })
 
 // Round 8, I3: a whole visit with the keyboard alone, as a visitor who asked for reduced motion.

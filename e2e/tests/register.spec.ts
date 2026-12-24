@@ -1,7 +1,7 @@
 // The Trailhead's register and conditions board (round 8, K1): the box and its book, the one
 // click target, the board's Observed and Reported lists, its notice and what counts as observed.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, open, info, axe, found, watch, atRest } from './support.ts'
+import { origin, open, info, axe, axeMap, found, watch, atRest } from './support.ts'
 
 test('the trail register opens from its address', async ({ page }) => {
   const problems = await open(page, '/#register')
@@ -24,6 +24,7 @@ test('the register book opens to its pages and closes back to the box, and its m
   expect(await axe(page).then(found)).toEqual([])
   await page.locator('#book .spot.map').click()
   await expect(page.locator('#sheet')).toBeVisible()
+  expect(await axeMap(page).then(found)).toEqual([])
   expect(problems).toEqual([])
 })
 
