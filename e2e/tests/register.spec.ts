@@ -28,6 +28,38 @@ test('the register book opens to its pages and closes back to the box, and its m
   expect(problems).toEqual([])
 })
 
+// Round 10, H7: the map on the back wall opens the trail map by the keyboard and by a fingertip as it does by a click
+// (above). Enter and Space on it open the sheet, and closing it puts the focus back on the map; on a phone a tap in
+// the middle of the picture is a tap on the map and on nothing else.
+test('the map on the register\'s back wall opens the trail map from the keyboard, and takes the focus back', async ({ page }) => {
+  const problems = await open(page, '/#register')
+  const map = page.locator('#book .spot.map'), sheet = page.locator('#sheet .mapbox')
+  await expect(map).toBeVisible({ timeout: 15_000 })
+  for (const key of ['Enter', 'Space']) {
+    await map.focus()
+    await page.keyboard.press(key)
+    await expect(sheet, key).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(sheet, key).toBeHidden()
+    await expect(map, `${key}: the focus goes back`).toBeFocused()
+  }
+  expect((await info(page))?.route).toBe('register')
+  expect(problems).toEqual([])
+})
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  test('a tap on the map on the register\'s back wall opens the trail map', async ({ page }) => {
+    const problems = await open(page, '/#register')
+    const map = page.locator('#book .spot.map')
+    await expect(map).toBeVisible({ timeout: 15_000 })
+    const box = (await map.boundingBox())!
+    expect(Math.min(box.width, box.height), 'room for a fingertip').toBeGreaterThan(44)
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(page.locator('#sheet .mapbox')).toBeVisible()
+    expect(problems).toEqual([])
+  })
+})
+
 // Round 10, C4: the keyboard's outline goes all the way round the book's slanted shape. The scene draws it, so it is
 // read off the canvas: how many of the rows down each slanted side, and columns along the top and the foot, have the
 // line's colour within a few pixels outside the book, as shares of them all.
