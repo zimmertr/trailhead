@@ -8,7 +8,7 @@
 // line against the sky. The lower ridge (pitches 1 to 4) is dark granite blotched with black lichen,
 // with lime and rust patches; the tower is pale cream with long vertical cracks. Every landmark of the
 // pitch list in ROUND4.md section 5 is one or more blocks below, in the order the route meets them.
-import { covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, DEBUG, saw } from './core.js';
+import { COVER, covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, DEBUG, saw } from './core.js';
 import { goat } from './fauna.js';
 import { Strip, drawStrip, baseline, shell, census } from './side.js';
 import { makeConifer, makeCloud, makeHuckleberry, huckClumps } from './sprites.js';
@@ -899,14 +899,35 @@ function swingAt(tau) {
 }
 // Each of them at a moment: where along the line, in what pose, how far through it, whether moving;
 // and the ropes that are live then.
+function trackAt(k, tau) {
+  const list = SCRIPT.tr[k], m = list.find(s => tau < s.t1) || list[list.length - 1], u = clamp((tau - m.t0) / (m.t1 - m.t0), 0, 1);
+  // Hauled, he comes up in a jerk: most of each lift in its first moments, then he settles.
+  return { d: lerp(m.d0, m.d1, m.pose === 'hauled' ? 1 - (1 - u) ** 3 : u), pose: m.pose, u, moving: m.d0 !== m.d1 && u < 1, dir: Math.sign(m.d1 - m.d0) };
+}
 function stateAt(tau) {
   const out = { ropes: SCRIPT.ropes.filter(r => tau >= r.t0 && tau < r.t1) };
-  for (const k of WHO) {
-    const list = SCRIPT.tr[k], m = list.find(s => tau < s.t1) || list[list.length - 1], u = clamp((tau - m.t0) / (m.t1 - m.t0), 0, 1);
-    // Hauled, he comes up in a jerk: most of each lift in its first moments, then he settles.
-    out[k] = { d: lerp(m.d0, m.d1, m.pose === 'hauled' ? 1 - (1 - u) ** 3 : u), pose: m.pose, u, moving: m.d0 !== m.d1 && u < 1, dir: Math.sign(m.d1 - m.d0) };
-  }
+  for (const k of WHO) out[k] = trackAt(k, tau);
   return out;
+}
+// Round 10, H3: the view looks a little ahead of whoever it follows, to where the script has them LEAD.secs from
+// now, so the next piece and the belay are in the picture before they are reached. It is never more than LEAD.max
+// pixels ahead, and it stops at the moment a fall begins, which the view must not give away. Because it looks
+// along the script and not along the way they face, it comes back to them by itself as they near a stance, and
+// a stop shorter than its reach (a piece going in, a rest) does not move it at all.
+const LEAD = { secs: 0.9, max: 40, in: 4 };
+// How far along the line one of them is dt seconds from tau (dt below zero looks back, for a timeline dragged the other way).
+function soonAt(w, tau, dt) {
+  let to = tau + dt;
+  for (const m of SCRIPT.tr[w]) if (OFF.includes(m.pose)) { if (dt > 0 && m.t0 > tau && m.t0 < to) to = m.t0; else if (dt < 0 && m.t1 <= tau && m.t1 > to) to = m.t1; }
+  return trackAt(w, to).d;
+}
+// The rows of the view the page's panels leave clear: under whatever hangs from its top (the top bar's planks)
+// and over whatever stands on its foot (the route bar, a sign, a phone's card). A panel that does neither, such
+// as the debug panel down one side, takes no rows.
+function clearRows(scr) {
+  let y0 = 0, y1 = scr.VH;
+  for (const r of COVER) { if (r[3] <= 0.3 * scr.VH) y0 = Math.max(y0, r[3]); else if (r[1] >= 0.35 * scr.VH) y1 = Math.min(y1, r[1]); }
+  return y1 - y0 < 80 ? [0, scr.VH] : [Math.ceil(y0), Math.floor(y1)];
 }
 
 const META = {
@@ -1319,6 +1340,11 @@ function buildRidge() {
   // smaller pixels (askS) until they do, and lets them go once the pitch is done.
   const KEEP = 12;
   let askW = 0, askS = 0;
+  // Which way the scene is going, for the look ahead (H3): 1 while it plays, 0 while it stands, -1 while the timeline is
+  // dragged back, eased between them so the view never jumps as he is stopped or set going. tauWas: the frame before's
+  // moment. drew: what the last frame drew and where, for the browser suite.
+  let going = 0, tauWas = 0, drew = null;
+  window.__ridge = () => drew;
   // While a card is open at a belay (H17), the ridge plays on behind it at its own pace, the followers
   // climbing up, until everyone is at the anchor: ahead is how far it has got. When the visitor carries
   // on, the timeline jumps by that much (skip), so nothing is watched twice.
@@ -1394,7 +1420,7 @@ function buildRidge() {
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
-    enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; askW = 0; askS = 0; },
+    enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; askW = 0; askS = 0; going = 0; tauWas = q * DUR; },
     // The pixel size this view asks for (F6, above): the largest whole size at which everyone on a live rope
     // fits across the window, kept until they fit at the usual size with room to spare, so it does not
     // flick back and forth while a climber moves about near the limit.
@@ -1428,9 +1454,29 @@ function buildRidge() {
       const live = S.ropes.filter(r => !r.idle && !r.trail);
       const ends = live.length ? live.map(r => held(r) ? mid(posAt(S[r.a].d), posAt(S[r.b].d)) : posAt(S[r.b].d)) : [posAt(S.tj.d)], at = { x: ends.reduce((a, p) => a + p.x, 0) / ends.length, h: ends.reduce((a, p) => a + p.h, 0) / ends.length };
       const dv = tau - SCRIPT.descT;
+      const base = baseline(scr, env.shown && !String(env.shown).startsWith('wait:'), st) - Math.round(VH * (scr.narrow ? 0.2 : 0.24)), rows = clearRows(scr);
+      { const step = tau - tauWas; tauWas = tau; going = env.calm ? 0 : going + ((step > 1e-6 ? 1 : step < -1e-6 ? -1 : 0) - going) * Math.min(1, env.dt * 3); }
+      let lx = 0, lh = 0;
       if (dv < 0) {
         const tjX = posAt(S.tj.d).x, xs = live.flatMap(r => [posAt(S[r.a].d).x, posAt(S[r.b].d).x]).concat(tjX), lean = scr.narrow ? 0.5 : 0.45;
-        askW = Math.max(...xs) - Math.min(...xs) + 2 * KEEP;        at.x = clamp(at.x, tjX + lean * VW - VW + KEEP, tjX + lean * VW - KEEP);
+        askW = Math.max(...xs) - Math.min(...xs) + 2 * KEEP; at.x = clamp(at.x, tjX + lean * VW - VW + KEEP, tjX + lean * VW - KEEP);
+        // The look ahead (H3): from where each one the view follows is to where they will be, as far as the scene
+        // is going that way. Not for one hanging on the rope, whom the view already holds with the belayer.
+        if (Math.abs(going) > 0.01) {
+          for (const w of live.length ? live.filter(r => !held(r)).map(r => r.b) : ['tj']) { const a = posAt(S[w].d), b = posAt(soonAt(w, tau, LEAD.secs * going)); lx += b.x - a.x; lh += b.h - a.h; }
+          lx /= ends.length; lh /= ends.length;
+          const far = Math.hypot(lx, lh); if (far > LEAD.max) { lx *= LEAD.max / far; lh *= LEAD.max / far; }
+          // It takes nobody out of the picture or under a panel who would be in it without it, and never looks
+          // further away from one who is out of it already: only back towards them. That is judged twice, by
+          // where the view is going and by where it is now (it trails behind by a few pixels while they climb,
+          // and by much more as it comes back to one it had left behind), with LEAD.in to spare up and down.
+          for (const w of WHO) for (const c of [at, { x: camX, h: camH }]) {
+            const q = posAt(S[w].d), sx = q.x - c.x + lean * VW, sy = base + c.h - q.h;
+            lx = clamp(lx, Math.min(0, sx - VW + KEEP), Math.max(0, sx - KEEP));
+            lh = clamp(lh, Math.min(0, rows[0] + 28 + LEAD.in - sy), Math.max(0, rows[1] - 2 - LEAD.in - sy));
+          }
+          at.x += lx; at.h += lh;
+        }
       } else askW = 0;
       if (dv >= 0) { at.x = LIPX + 6; at.h = CAMD; }
       if (dv >= DESC.under) { at.x = LX + 24 + 70 * smooth(UNDER.walk + 1.4, UNDER.walk + 6, dv - DESC.under); at.h = LH + 45; }
@@ -1439,7 +1485,7 @@ function buildRidge() {
       // high up (none at the foot, where there is no wind to speak of).
       const gu = gustAt(t, env.sky), g = gu ? Math.sin(Math.PI * gu[0] / GUSTR.len) : 0, wnd = tau - SCRIPT.descT >= DESC.under ? 0 : windy(camH), wob = 2.5 * wnd * (0.35 + g);
       if (gu && gu[1] !== gustHeard) { gustHeard = gu[1]; if (wnd > 0.12 || typeof gu[1] === 'string') env.sfx(wnd > 0.55 ? 'windHi' : 'wind'); }
-      const base = baseline(scr, env.shown && !String(env.shown).startsWith('wait:'), st) - Math.round(VH * (scr.narrow ? 0.2 : 0.24)), cx = clamp(Math.round(camX - VW * (scr.narrow ? 0.5 : 0.45)), 0, W - VW), rowOf = hh => Math.round(base + camH - hh);
+      const cx = clamp(Math.round(camX - VW * (scr.narrow ? 0.5 : 0.45)), 0, W - VW), rowOf = hh => Math.round(base + camH - hh);
       const sb = R.skyband;
       for (let y = 0; y < VH; y++) {
         const f = clamp((y + 120 - camH * 0.25) / 330, 0, 1) * (sb.length - 1), b0 = Math.floor(f), e = f - b0, row = y * VW;
@@ -1697,6 +1743,8 @@ function buildRidge() {
       windLines(scr, t, wnd, g);
       flurry(scr, t, snowK, 1);
       const me = P.tj; focus.x = Math.round(me.x) - cx; focus.y = rowOf(me.h) - 14;
+      drew = { tau, rows, mid: [Math.round(VW * (scr.narrow ? 0.5 : 0.45)), base], lead: [lx, lh], who: {} };
+      for (const w of WHO) drew.who[w] = { x: Math.round(P[w].x) - cx, y: rowOf(P[w].h), pose: P[w].pose, moving: P[w].moving };
     }
   };
 }

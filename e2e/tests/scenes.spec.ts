@@ -558,6 +558,52 @@ test('the West Ridge raven rolls on its own while it hangs', async ({ page }) =>
   expect(problems).toEqual([])
 })
 
+// What the West Ridge drew in its last frame (window.__ridge): the rows clear of the page's panels, where the view
+// rests the one it follows, how far ahead of them it is looking, and each of the three in the view's pixels.
+type Ridge = { __api: { start: () => void; stop: () => void; scene: () => string }; __ridge: () => { tau: number; rows: [number, number]; mid: [number, number]; lead: [number, number]; who: Record<'tj' | 'lead' | 'red', { x: number; y: number; pose: string; moving: boolean }> } | null }
+type RidgeFrame = NonNullable<ReturnType<Ridge['__ridge']>>
+// Every frame the ridge draws over so many seconds, read in the page so none is missed on a busy machine.
+const ridgeFrames = (page: Page, secs: number) => page.evaluate((ms) => new Promise<RidgeFrame[]>((done) => {
+  const out: RidgeFrame[] = [], t0 = performance.now()
+  const frame = () => { const d = (window as unknown as Ridge).__ridge(); if (d) out.push(d); if (performance.now() - t0 > ms) done(out); else requestAnimationFrame(frame) }
+  requestAnimationFrame(frame)
+}), secs * 1000)
+
+// Round 10, H3: on the West Ridge the view looks a little ahead of whoever it follows, so what they are coming to
+// is in the picture before they reach it. Up the first pitch's crack the leader is drawn under the spot the view
+// rests him on, the view being ahead of him, where it used to trail him; it is never more than 40 pixels ahead, and
+// it takes neither of the two at the foot under the route bar. Stopped, it comes back to him without a jump. A
+// visitor who asked for reduced motion gets none of it: there the view sits on him, as it did.
+test('on the West Ridge the view looks ahead of the leader as he climbs, and comes back to him when he is stopped', async ({ page, browser }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?route=stack&p=0.199')
+  await expect.poll(() => page.evaluate(() => (window as unknown as Ridge).__api.scene()), { timeout: 15_000 }).toBe('wall')
+  await page.evaluate(() => (window as unknown as Ridge).__api.start())
+  const far = (f: RidgeFrame) => Math.hypot(f.lead[0], f.lead[1])
+  const up = (await ridgeFrames(page, 2.6)).filter((f) => f.who.lead.pose === 'lead' && f.who.lead.moving)
+  expect(up.length, 'frames of the leader climbing').toBeGreaterThan(20)
+  expect(Math.max(...up.map(far)), 'never more than 40 pixels ahead').toBeLessThanOrEqual(40.01)
+  expect(Math.max(...up.map((f) => f.lead[1])), 'looking up the crack').toBeGreaterThan(25)
+  const ahead = up.filter((f) => f.lead[1] > 20)
+  expect(ahead.length, 'frames with the view well ahead of him').toBeGreaterThan(10)
+  expect(Math.min(...ahead.slice(Math.floor(ahead.length / 2)).map((f) => f.who.lead.y - f.mid[1])), 'the leader is drawn behind where the view is looking').toBeGreaterThan(5)
+  for (const f of up) for (const w of ['tj', 'red'] as const) expect(f.who[w].y, `${w} stays over the route bar`).toBeLessThanOrEqual(f.rows[1])
+  await page.evaluate(() => (window as unknown as Ridge).__api.stop())
+  const still = await ridgeFrames(page, 2.6)
+  expect(far(still[still.length - 1]!), 'back on him once he has stood a while').toBeLessThan(1)
+  expect(Math.max(...still.slice(1).map((f, k) => Math.abs(far(f) - far(still[k]!)))), 'and it eases there').toBeLessThan(14)
+  expect(problems).toEqual([])
+  const calm = await browser.newPage({ reducedMotion: 'reduce' })
+  const calmProblems = await open(calm, '/?route=stack&p=0.199')
+  await expect.poll(() => calm.evaluate(() => (window as unknown as Ridge).__api.scene()), { timeout: 15_000 }).toBe('wall')
+  await calm.evaluate(() => (window as unknown as Ridge).__api.start())
+  const none = await ridgeFrames(calm, 1.5)
+  expect(none.some((f) => f.who.lead.moving), 'the leader climbs under reduced motion too').toBe(true)
+  expect(Math.max(...none.map(far)), 'with nothing looked ahead').toBe(0)
+  expect(calmProblems).toEqual([])
+  await calm.close()
+})
+
 // Round 9, H1: his work history along the larch approach. A sign stands by the basin's trail for each place he
 // has worked, with a plaque of its name and, under it, the title and the years, and he passes them oldest first:
 // stepping along the walk, each plaque comes nearest the middle of the view in the order of the list.
