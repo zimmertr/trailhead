@@ -1,10 +1,10 @@
-// The samples (round 10, D1): what a project's own app would show, on the card in the summit's place. They are made up and
+// The samples (round 10, D1 and D2): what a project's own app would show, on the card in the summit's place. They are made up and
 // written in content/game/sideproject-spires.yaml, so each is held here to what it says it is. That each fits a phone is in
 // phones.spec.ts, and the accessibility checker and the keyboard's way are in keyboard.spec.ts.
 import { type Page, expect, test } from '@playwright/test'
 import { atRest, jump, open, spotOf } from './support.ts'
 
-type Sample = { from: string; title: string; facts: [string, string][]; head: string[]; rows: string[][]; note: string }
+type Sample = { from: string; title: string; facts: [string, string][]; head: string[]; rows: string[][]; note: string; hours?: number[]; best?: [number, number] }
 const sampleOf = (page: Page, id: string) => page.evaluate(async (k) => ((await import(new URL('./words.js', location.origin).href)) as { W: { PROJECTS: Record<string, { name: string; sample: Sample }> } }).W.PROJECTS[k]!, id)
 const summit = async (page: Page, id: string) => { await jump(page, `sideproject-spires/${id}`); await expect(page.locator('#card-links button')).toBeVisible({ timeout: 20_000 }); await atRest(page) }
 const finds = (page: Page) => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('trailhead.found') ?? '{}') as object))
@@ -70,4 +70,51 @@ test('the workout has the climb\'s own numbers', async ({ page }) => {
   // His set on the bench runs 4.2 s from the click (climb.js), which nothing outside the scene can read.
   expect(sample.facts[0]![1], 'from camp to the end of the set').toBe(clock(climb.top + 4.2))
   expect(sample.facts[1]![1], 'a set for each row').toBe(String(sample.rows.length))
+})
+
+// The weather station shows the forecast at every tap. The first is the find, as before, and the bird comes; a tap while
+// it is still about is not a second find and sends no second bird, but shows the forecast again.
+test('a tap on the weather station shows the forecast, at every tap', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/')
+  const { name, sample } = await sampleOf(page, 'bluebird')
+  await summit(page, 'bluebird')
+  const tap = async () => { const at = await spotOf(page, 'egg'); expect(at, 'the station answers').not.toBeNull(); await page.mouse.click(at![0], at![1]) }
+  expect(await finds(page)).toEqual([])
+  await tap()
+  await shows(page, sample)
+  expect(await finds(page)).toEqual(['egg:bluebird'])
+  await page.locator('#card-go').click()
+  await expect(page.locator('#card-title')).toHaveText(name)
+  await expect(page.locator('#card .hours')).toHaveCount(0)
+  await tap()
+  await shows(page, sample)
+  expect(await finds(page)).toEqual(['egg:bluebird'])
+  // Closed, the summit's card stays closed until the station is tapped again.
+  await page.locator('#card-x').click()
+  await page.locator('#card-x').click()
+  await expect(page.locator('#card')).toBeHidden()
+  await tap()
+  await shows(page, sample)
+  expect(problems).toEqual([])
+})
+
+// The forecast agrees with itself: the score is the mean of the best stretch's hours, which are the ones drawn bright and
+// as many as the best window has, no other stretch as long scores higher, and what it lacks of 100 is what the wind took.
+test('the forecast\'s bars, score and best window agree', async ({ page }) => {
+  await open(page, '/')
+  const { sample } = await sampleOf(page, 'bluebird')
+  await summit(page, 'bluebird')
+  await page.locator('#card-links button').click()
+  const bars = page.locator('#card .hours i'), hours = sample.hours!, [a, b] = sample.best!, long = b - a + 1
+  await expect(bars).toHaveCount(hours.length)
+  expect(await bars.evaluateAll((es) => es.map((e) => (e.className === 'on' ? 1 : 0)))).toEqual(hours.map((_, i) => (i >= a && i <= b ? 1 : 0)))
+  const tall = await bars.evaluateAll((es) => es.map((e) => e.getBoundingClientRect().height / e.parentElement!.getBoundingClientRect().height * 100))
+  tall.forEach((h, i) => expect(Math.abs(h - hours[i]!), `how tall bar ${i} is`).toBeLessThan(3))
+  const mean = (from: number) => hours.slice(from, from + long).reduce((s, h) => s + h, 0) / long, facts = sample.facts.map(([, v]) => v)
+  expect(Math.round(mean(a))).toBe(Number(facts[0]))
+  for (let i = 0; i + long <= hours.length; i++) expect(mean(i), `the stretch from bar ${i}`).toBeLessThanOrEqual(mean(a))
+  const [, from, to] = /(\d+) AM to (\d+) PM/.exec(facts[1]!)!
+  expect(Number(to) + 12 - Number(from)).toBe(long)
+  expect(100 - Number(/-(\d+)/.exec(facts[2]!)![1])).toBe(Number(facts[0]))
 })

@@ -92,7 +92,7 @@ function showCard(id, sound = id === 'summit' ? 'summit' : projectOf(id) ? 'flag
   if (slugOf(id)) setAddress(slugOf(id));
   audio.sfx(sound);
 }
-// What a project's own app would show (round 10, D1), on the same card in the summit's place, in the app's material. The
+// What a project's own app would show (round 10, D1 and D2), on the same card in the summit's place, in the app's material. The
 // thing on the summit opens it, and so does a button among the card's links, which is the keyboard's way. Its button and
 // its square bring the summit's card back. From the keyboard the focus goes along each way; after a click it goes
 // nowhere, so Space still starts him.
@@ -104,6 +104,8 @@ function showSample(sound) {
   hide(card); sampled = true; cardShut = false; card.dataset.kind = s.kind;
   $('card-from').textContent = s.from; $('card-title').textContent = s.title; $('card-read').textContent = s.note;
   $('card-body').replaceChildren(el('dl', { class: 'facts' }, ...s.facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
+    // The bars are a picture of the score and the best window beside them, so a screen reader is not read each one.
+    ...(s.hours ? [el('div', { class: 'hours', 'aria-hidden': 'true' }, ...s.hours.map((n, i) => el('i', { style: 'height:' + n + '%', class: i >= s.best[0] && i <= s.best[1] ? 'on' : '' })))] : []),
     el('table', {}, el('thead', {}, row(s.head, true)), el('tbody', {}, ...s.rows.map(r => row(r, false)))));
   for (const part of ['facts', 'links', 'egg']) $('card-' + part).hidden = true;
   $('card-go').querySelector('span').textContent = UI.card.back;

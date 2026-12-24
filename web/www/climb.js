@@ -1064,6 +1064,8 @@ export function makeClimb() {
         if (st.did === 'stone') { st.left = true; cairnSet(++st.cairn); }
         egg = env.t; env.sfx('egg'); env.found('egg:' + last.id); return true;
       }
+      // The weather station gives its forecast at every tap (round 10, D2), also while the bird it sent for is still about.
+      if (id === 'egg' && env.shown && ROUTES[last.id].kind === 'ridge') env.emit({ type: 'act', id: 'sample' });
       if (id === 'egg' && env.shown && env.t - egg > (ROUTES[last.id].kind === 'ridge' ? BIRD.gone : 6)) { egg = env.t; env.sfx('egg'); env.found('egg:' + last.id); return true; } return false; },
     draw(scr, env, arg, q) {
       zoo.start();

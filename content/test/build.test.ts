@@ -89,6 +89,21 @@ describe('the game words', () => {
     expect(problemsOf(files)).toEqual(['content/game/sideproject-spires.yaml: PROJECTS.hevy-garmin-sync.sample: every row has a cell under each heading'])
   })
 
+  // Round 10, D2: the page marks the best stretch among a sample's hours, so the two come together and the stretch lies in them.
+  it('refuse a sample whose best stretch runs past its hours, and hours with no best stretch', () => {
+    type Hours = { sample: { hours?: number[]; best?: [number, number] } }
+    const problem = 'content/game/sideproject-spires.yaml: PROJECTS.bluebird.sample: the best stretch is a run of the hours, and comes with them'
+    const past = edited('sideproject-spires.yaml', (data) => {
+      const { sample } = data.PROJECTS.bluebird as unknown as Hours
+      sample.best = [4, sample.hours!.length]
+    })
+    expect(problemsOf(past)).toEqual([problem])
+    const none = edited('sideproject-spires.yaml', (data) => {
+      delete (data.PROJECTS.bluebird as unknown as Hours).sample.best
+    })
+    expect(problemsOf(none)).toEqual([problem])
+  })
+
   it('refuse a file that is not YAML, and one that holds no sections', () => {
     const problems = problemsOf([...real(), extra('INTRO: [', 'content/game/a.yaml'), extra('- one\n', 'content/game/b.yaml')])
     expect(problems).toHaveLength(2)

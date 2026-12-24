@@ -345,7 +345,80 @@ export const W = {
    "license": "PolyForm Noncommercial 1.0.0",
    "body": [
     "The weather window finder. It discovers hiking and mountaineering destinations and ranks them by wildfire activity, precipitation, temperature, wind and air quality, so you can find the bluebird day before it gets here."
-   ]
+   ],
+   "sample": {
+    "show": "See the forecast",
+    "kind": "phone",
+    "from": "Peak, 8,306 ft",
+    "title": "#1 Bluebird Forecast",
+    "facts": [
+     [
+      "Bluebird score",
+      "96"
+     ],
+     [
+      "Best window",
+      "Sat, 10 AM to 6 PM"
+     ],
+     [
+      "Points lost",
+      "Wind -4"
+     ]
+    ],
+    "hours": [
+     9,
+     22,
+     41,
+     68,
+     88,
+     93,
+     96,
+     98,
+     99,
+     99,
+     98,
+     97,
+     84,
+     70
+    ],
+    "best": [
+     4,
+     11
+    ],
+    "head": [
+     "Forecast",
+     "Min",
+     "Max",
+     "Avg"
+    ],
+    "rows": [
+     [
+      "AQI",
+      "18",
+      "31",
+      "24"
+     ],
+     [
+      "Cloud deck (ft)",
+      "4,100",
+      "6,900",
+      "5,600"
+     ],
+     [
+      "Precipitation (in/hr)",
+      "0.000",
+      "0.012",
+      "0.002"
+     ],
+     [
+      "Wind (mph)",
+      "3.1",
+      "18.4",
+      "8.2"
+     ]
+    ],
+    "note": "A sample, not a live forecast."
+   }
   },
   "tks": {
    "name": "TJs-Kubernetes-Service",

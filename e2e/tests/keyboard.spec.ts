@@ -68,7 +68,7 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
     }
     await note('the junction', ['#fork', '#top', '#bar'])
     for (const [slug, title] of slugs) { await jump(page, slug); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await note('card ' + slug, ['#card', '#top', '#bar'])
-      // A project's sample (round 10, D1): Enter on its button opens it with the focus on the way back, and Enter there
+      // A project's sample (round 10, D1 and D2): Enter on its button opens it with the focus on the way back, and Enter there
       // gives the summit's card back with the focus on the button that opened it.
       const show = page.locator('#card-links button')
       if (await show.isHidden()) continue
@@ -89,7 +89,7 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
     await page.keyboard.press('Escape')
   }
   expect(all).toEqual([])
-  expect(samples, 'the samples opened, by Day and at Dusk').toBe(2)
+  expect(samples, 'the samples opened, by Day and at Dusk').toBe(4)
 })
 
 // Round 10, C1: the trail map sheet on a phone, where its dots are smaller and closer together than on a desktop. The

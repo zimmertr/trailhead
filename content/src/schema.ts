@@ -32,15 +32,20 @@ const sample = z.strictObject({
   // The button on the summit's card that opens it.
   show: text,
   // What it is drawn as (style.css).
-  kind: z.enum(['watch']),
+  kind: z.enum(['watch', 'phone']),
   from: text,
   title: text,
   facts: z.array(z.tuple([text, text])).min(1),
+  // A score out of 100 for each hour, drawn as bars, and the first and last of the best stretch of them.
+  hours: z.array(z.number().min(0).max(100)).optional(),
+  best: z.tuple([z.int(), z.int()]).optional(),
   // A table: the headings, and a row for each line, its first cell the row's own heading.
   head: texts,
   rows: z.array(texts).min(1),
   note: text,
-}).refine((s) => s.rows.every((row) => row.length === s.head.length), 'every row has a cell under each heading')
+})
+  .refine((s) => s.rows.every((row) => row.length === s.head.length), 'every row has a cell under each heading')
+  .refine((s) => (s.hours ? !!s.best && s.best[0] >= 0 && s.best[0] <= s.best[1] && s.best[1] < s.hours.length : !s.best), 'the best stretch is a run of the hours, and comes with them')
 
 // A project is one summit at Sideproject Spires, and one repo whose numbers
 // the fetcher reads and the API serves. The numbers here are what the game
