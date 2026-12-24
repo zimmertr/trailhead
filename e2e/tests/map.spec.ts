@@ -385,7 +385,7 @@ test('every map animal has five things to do and keeps the engine rules through 
 // bears are out at the forest's edge, which shores have their birds), so that frames.sh can film the same visit twice
 // and compare the pixels. An animal away at its place for the hour is counted at the home it left.
 test('a seed in the address gives the same visit twice, and other seeds other visits', async ({ page }) => {
-  type Crit = { __crit: { items: { critter: string; hx: number; hy: number; away?: { home: number[] } | null }[] } }
+  type Crit = { __crit: { items: { critter: string; hx: number; hy: number; away?: { home: [number, number] } | null }[] } }
   const visit = async (seed: number) => {
     const problems = await open(page, `/?seed=${seed}&arrive=0`)
     const homes = await page.evaluate(() => (window as unknown as Crit).__crit.items.map((a) => { const [x, y] = a.away ? a.away.home : [a.hx, a.hy]; return `${a.critter} ${Math.round(x)},${Math.round(y)}` }))
