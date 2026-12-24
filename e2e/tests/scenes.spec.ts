@@ -1030,23 +1030,28 @@ for (const [what, from, to] of [['the whiteout on Kubernetes-Manifests', 0.36, 0
 // clatter comes up late, well after it went and after it is out of sight, and once (window.__sfx keeps the effects
 // asked for, with the sound on or off). window.__knife gives how he was going in the last frame and where he and
 // the stone were drawn, in the view's pixels.
+type Seen = { mode: string; bank?: boolean; me: [number, number]; stone: [number, number] | null }
+type Knife = { __sfx: string[]; __api: { start: () => void; scene: () => string; view: () => [number, number] }; __knife: () => Seen | null }
+type Fall = Seen & { t: number; heard: number }
+// Sets him going from where the page was opened and reads every frame until the clatter has been heard and a moment
+// more, or for seven seconds: the frame as __knife gives it, when it was, and how many clatters had been asked for.
+const stoneFall = (page: Page) => page.evaluate(() => new Promise<Fall[]>((done) => {
+  const w = window as unknown as Knife, out: Fall[] = [], t0 = performance.now()
+  w.__sfx.length = 0
+  w.__api.start()
+  const frame = () => {
+    const k = w.__knife(), t = performance.now() - t0
+    if (k) out.push({ ...k, t, heard: w.__sfx.filter((n) => n === 'clatter').length })
+    if (t > 7000 || (out.length && out[out.length - 1]!.heard && t - out.find((f) => f.heard)!.t > 800)) done(out); else requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+}))
 test('a stone goes from under his hand on the knife-edge and falls into the haze, with a late clatter', async ({ page }) => {
   test.setTimeout(60_000)
-  type Seen = { mode: string; me: [number, number]; stone: [number, number] | null }
-  type Knife = { __sfx: string[]; __api: { start: () => void; scene: () => string }; __knife: () => Seen | null }
-  const problems = await open(page, '/?route=spire:trailhead&p=0.47')
+  // seed=7 is a visit with the haze under the knife-edge; one with the bank of cloud is in the test after this one.
+  const problems = await open(page, '/?route=spire:trailhead&p=0.47&seed=7')
   await expect.poll(() => page.evaluate(() => (window as unknown as Knife).__api.scene()), { timeout: 15_000 }).toBe('climb')
-  const seen = await page.evaluate(() => new Promise<(Seen & { t: number; heard: number })[]>((done) => {
-    const w = window as unknown as Knife, out: (Seen & { t: number; heard: number })[] = [], t0 = performance.now()
-    w.__sfx.length = 0
-    w.__api.start()
-    const frame = () => {
-      const k = w.__knife(), t = performance.now() - t0
-      if (k) out.push({ ...k, t, heard: w.__sfx.filter((n) => n === 'clatter').length })
-      if (t > 7000 || (out.length && out[out.length - 1]!.heard && t - out.find((f) => f.heard)!.t > 800)) done(out); else requestAnimationFrame(frame)
-    }
-    requestAnimationFrame(frame)
-  }))
+  const seen = await stoneFall(page)
   const first = seen.findIndex((f) => f.stone), fall = seen.filter((f) => f.stone), last = seen.length - 1 - [...seen].reverse().findIndex((f) => f.stone)
   expect(fall.length, 'frames with the stone in them').toBeGreaterThan(20)
   expect(seen[first]!.mode, 'it goes while he is astride').toBe('astride')
@@ -1064,4 +1069,60 @@ test('a stone goes from under his hand on the knife-edge and falls into the haze
   expect(heard!.t, 'after the stone is out of sight').toBeGreaterThan(seen[last]!.t)
   expect(seen[seen.length - 1]!.heard, 'and once').toBe(1)
   expect(problems).toEqual([])
+})
+
+// Round 10, H12: on some visits a bank of cloud lies under the knife-edge in place of the haze, its top level with
+// the far ridges. The visit's dice decide, so a seed in the address repeats it: seed=3 is a visit with the bank and
+// seed=7 one with the haze. On a phone, which sees that far down, a band of the view well under his feet is read
+// from the canvas: with the bank most of it is as pale as cloud, with the haze none of it is. The bank is painted
+// once and does not move (so it is the same for a visitor who asked for reduced motion): read again a second later
+// it is the same pixels. And the stone he knocks off falls into it and is gone at its top, no deeper, with its
+// clatter still to come.
+test('on some visits a bank of cloud lies still under the knife-edge, and takes the stone', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const band = (page: Page) => page.evaluate(async () => {
+    const w = window as unknown as Knife & { __info: { VW: number } }, c = document.querySelector('#c') as HTMLCanvasElement, copy = document.createElement('canvas'), g = copy.getContext('2d', { willReadFrequently: true })!
+    const read = () => {
+      const [W, H] = w.__api.view(), S = W / w.__info.VW, k = w.__knife()!, y = Math.round((k.me[1] + 165) * S), h = Math.round(40 * S)
+      if (y + h > H) throw new Error(`the band at ${y} is off the foot of a view ${H} tall`)
+      copy.width = W; copy.height = H; g.drawImage(c, 0, 0, W, H, 0, 0, W, H)
+      return g.getImageData(0, y, W, h).data
+    }
+    // The view comes to rest on him first: on a busy machine that takes a while, and until then he is drawn elsewhere.
+    for (let was = -1, same = 0, n = 0; same < 4 && n < 100; n++) { const y = w.__knife()!.me[1]; same = y === was ? same + 1 : 0; was = y; await new Promise((r) => { setTimeout(r, 150) }) }
+    const a = read()
+    await new Promise((r) => { setTimeout(r, 1200) })
+    const b = read()
+    let pale = 0, moved = 0
+    for (let i = 0; i < a.length; i += 4) { if (a[i]! > 200) pale++; if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) moved++ }
+    return { pale: pale / (a.length / 4), moved: moved / (a.length / 4), bank: w.__knife()!.bank }
+  })
+  const seen: Record<string, { pale: number; moved: number; bank: boolean | undefined }> = {}
+  for (const [name, seed, reducedMotion] of [['haze', 7, 'no-preference'], ['bank', 3, 'no-preference'], ['again', 3, 'no-preference'], ['calm', 3, 'reduce']] as [string, number, 'reduce' | 'no-preference'][]) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion })
+    const problems = await open(page, `/?route=spire:trailhead&p=0.5&seed=${seed}`)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Knife).__api.scene()), { timeout: 15_000 }).toBe('climb')
+    await expect.poll(() => page.evaluate(() => (window as unknown as Knife).__knife()?.mode), { timeout: 15_000 }).toBe('astride')
+    seen[name] = await band(page)
+    expect(problems).toEqual([])
+    await page.close()
+  }
+  expect(seen.haze!.bank, 'seed 7 has the haze').toBe(false)
+  expect(seen.haze!.pale, 'and no cloud under his feet').toBeLessThan(0.05)
+  for (const name of ['bank', 'again', 'calm']) {
+    expect(seen[name]!.bank, `seed 3 has the bank (${name})`).toBe(true)
+    expect(seen[name]!.pale, `cloud across the view under his feet (${name})`).toBeGreaterThan(0.5)
+    expect(seen[name]!.moved, `and it does not move (${name})`).toBeLessThan(0.005)
+  }
+  expect(seen.again!.pale, 'the same visit twice').toBe(seen.bank!.pale)
+  const page = await browser.newPage()
+  const problems = await open(page, '/?route=spire:trailhead&p=0.47&seed=3')
+  await expect.poll(() => page.evaluate(() => (window as unknown as Knife).__api.scene()), { timeout: 15_000 }).toBe('climb')
+  const fall = await stoneFall(page), drop = fall.filter((f) => f.stone).map((f) => f.stone![1] - f.me[1])
+  expect(drop.length, 'frames with the stone in them').toBeGreaterThan(15)
+  expect(Math.max(...drop), 'it falls as far as the cloud').toBeGreaterThan(120)
+  expect(Math.max(...drop), 'and no further').toBeLessThan(175)
+  expect(fall[fall.length - 1]!.heard, 'its clatter comes up all the same, once').toBe(1)
+  expect(problems).toEqual([])
+  await page.close()
 })

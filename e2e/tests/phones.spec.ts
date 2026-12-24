@@ -86,14 +86,18 @@ test('on a phone every side scene and every kind of climb is painted to the bott
 // (`hazeAt()` in climb.js), so the window ends in no band of one colour. It is held at the phone it was found on and
 // at two taller ones, where the picture sits lower and shows more of the air.
 test('on a phone the knife-edge is painted to the bottom of the window', async ({ page }) => {
-  test.setTimeout(90_000)
-  await page.setViewportSize({ width: 390, height: 844 })
-  const problems = await open(page, '/?arrive=0')
-  for (const [width, height] of [[390, 844], [430, 932], [360, 900]] as [number, number][]) {
-    await page.setViewportSize({ width, height })
-    expect(await climbRows(page, 'trailhead'), `${width} by ${height}`).toBeLessThan(12)
+  test.setTimeout(150_000)
+  // Round 10, H12: under it there is haze on most visits and a bank of cloud on some, by the visit's dice. Both are
+  // held to it: seed=7 is a visit with the haze and seed=3 one with the bank.
+  for (const seed of [7, 3]) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const problems = await open(page, `/?arrive=0&seed=${seed}`)
+    for (const [width, height] of [[390, 844], [430, 932], [360, 900]] as [number, number][]) {
+      await page.setViewportSize({ width, height })
+      expect(await climbRows(page, 'trailhead'), `${width} by ${height}, seed ${seed}`).toBeLessThan(12)
+    }
+    expect(problems).toEqual([])
   }
-  expect(problems).toEqual([])
 })
 
 // What does not fit a window, among everything inside the given parts of the page that shows: something

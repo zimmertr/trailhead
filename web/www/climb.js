@@ -3,6 +3,7 @@
 // way: he sits down and glissades back to camp.
 import { clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, BM, outline, disc, thick } from './core.js';
 import { Strip, drawStrip, baseline, census } from './side.js';
+import { dice } from './dice.js';
 import { makeTent, makeFlag, clump, makeCloud } from './sprites.js';
 import { bluebird, speck } from './fauna.js';
 import { sideFig, frontFig, backFig } from './tj.js';
@@ -252,10 +253,38 @@ function hazeAt(x, y, sx, seed) {
   // The last part of each step breaks up into horizontal streaks of the next, runs of a few pixels to a dozen or so.
   return R.skyband[clamp(k + (e > 0.55 && vnoise(x / 15, y, seed + 71) < (e - 0.55) / 0.45 ? 1 : 0), 7, 13)];
 }
+// Round 10, H12: on some visits (BANK.odds of them, by the visit's dice) a bank of cloud lies under the knife-edge
+// in place of the haze, its top level with the far ridges: the nearer ridge stands out of it and the tops of the
+// farther one are islands in it. Drawn after pictures (design/art/R10-H12/): seen from above and a long way off, so
+// it is row behind row of rounded heaps, thin and close together along its far edge and taller, wider and further
+// apart toward the foot of the view, each lit along its top from the upper left with a hollow between it and the
+// next. It is painted into the strip as the haze is, and does not move.
+const BANK = { odds: 0.35, salt: 9703, top: 40, rows: 14 };
+// The top of row k's heap at x: its base line, and how far the heap over x stands above it.
+function heapAt(k, x, seed) {
+  // No two heaps are a size: the row is pulled wider here and closer there, each heap has its own height, and the
+  // line the row stands on wanders a little.
+  const w = 12 + 7 * k, v = (x + 1.6 * w * (vnoise(x / (w * 2.3), k, seed + 93) - 0.5)) / w + 7 * hash(k, 1, seed + 90), c = Math.floor(v), u = v - c;
+  const arch = Math.sqrt(Math.max(0, 1 - sq(2 * u - 1))), tall = (2 + 1.5 * k) * (0.2 + 0.9 * hash(c, k, seed + 91));
+  return { y: BANK.top + 2 + 3 * k + 1.1 * k * k + (1 + 0.5 * k) * (vnoise(x / (30 + 9 * k), k + 0.5, seed + 94) - 0.5) - tall * arch, u, tall, arch };
+}
+function bankAt(x, y, sx, seed) {
+  // The nearest row whose heap covers this pixel. Above the first row's heaps there is the air, as on any day.
+  let k = BANK.rows - 1, h = heapAt(k, x, seed);
+  while (k > 0 && y < h.y) h = heapAt(--k, x, seed);
+  if (y < h.y) return hazeAt(x, y, sx, seed);
+  const d = y - h.y, tone = k < 3 ? [R.sky[4], R.snow[3], R.snow[4]] : [R.snow[2], R.snow[3], R.snow[4]];
+  // The crown of each heap is lit, deeper on the side the light comes from; under the crown it is in shade down to
+  // where the next row's heaps stand in front of it, and the hollow at each end of a heap is a step darker.
+  const lit = 1 + h.tall * (0.2 + 0.45 * h.arch * (1 - 0.6 * h.u)), under = (d - lit) / (2 + h.tall * 0.5);
+  if (d < lit - 1 || (d < lit && bayer(sx, y) < 0.5)) return tone[2];
+  return ((h.u < 0.07 || h.u > 0.93) && under < 1.2) || bayer(sx, y) < under - 0.6 ? tone[0] : tone[1];
+}
 // How far a block of the knife-edge's crest stands above the line he goes along: nothing, or a pixel or two.
 const toothAt = (cfg, x, seed) => knifeK(cfg, x) > 0.6 && hash(Math.floor(x / 5), 3, seed + 66) > 0.66 ? 1 + Math.round(hash(Math.floor(x / 5), 4, seed + 66)) : 0;
 
-function paint(cfg, seed) {
+function paint(cfg, seed, bank) {
+  const airAt = bank ? bankAt : hazeAt;
   const SW = wOf(cfg), S = new Strip(SW, UP, DOWN), { pts, kind, gap } = cfg, tops = new Int16Array(SW);
   for (let sx = 0; sx < SW; sx++) {
     const x = sx - OFF, inGap = gap && x > gap[0] && x < gap[1], xg = xingAt(cfg, x);
@@ -273,7 +302,7 @@ function paint(cfg, seed) {
     for (let y = inGap ? y0 + 6 : y0; y < DOWN; y++) {
       const d = y - y0; let c;
       // The knife-edge is a thin fin: its face fades into the haze of the air under it.
-      if (d > kd || (kw > 0 && d > kd - 30 && bayer(sx, y) > (kd - d) / 30)) { S.set(sx, y, hazeAt(x, y, sx, seed)); continue; }
+      if (d > kd || (kw > 0 && d > kd - 30 && bayer(sx, y) > (kd - d) / 30)) { S.set(sx, y, airAt(x, y, sx, seed)); continue; }
       if (inGap && d < (cfg.dry ? 150 : 80)) { const e = Math.min(x - gap[0], gap[1] - x); if (e > 3 + d * 0.06 + 2 * vnoise(y / 5, x, seed + 1)) continue; c = pick('glac', 0.42 - d * 0.006 + (x - gap[0] < 6 ? 0.2 : -0.1), sx, y); }
       else if (far && d > 3 + 5 * vnoise(sx / 5, y / 9, seed + 5) && vnoise(sx / 7, y / 26, seed + 10) > 0.3) c = Math.abs(frac(sx / 9 + vnoise(sx / 30, y / 30, seed + 11)) - 0.5) < 0.05 ? R.rock[0] : pick('rock', 0.34 + 0.3 * (vnoise(sx / 2.4, y / 14, seed + 6) - 0.5) - d * 0.0015, sx, y, 0.8);
       else if (!far && d > 9 && kind !== 'wands' && fbm((sx + y * 1.6) / 46, (y - sx * 0.25) / 9, seed + 5, 3) > 0.63) c = pick('rock', 0.62 - 0.5 * frac((y - sx * 0.25) / 9) + 0.2 * (vnoise(sx / 3, y / 3, seed + 6) - 0.5), sx, y, 0.8);
@@ -641,7 +670,17 @@ function stoneAt(s, a) {
 // against the pale face and the haze alike, smaller the further down it is (a block of four from 80 under the
 // crest, one pixel from 130), and over its last 80 the haze takes it. Answers where it was drawn, or nothing once
 // it is gone.
-function fallStone(scr, X, Y, s, a) {
+function fallStone(scr, X, Y, s, a, sink) {
+  // On a visit with the bank of cloud under the knife-edge (H12) the cloud takes it instead, `sink` under the crest:
+  // a wisp is thrown up where it went in, and it is gone.
+  if (sink) {
+    const b = (-40 + Math.sqrt(1600 + 4 * STONE.g * (sink - STONE.g * STONE.hit * STONE.hit))) / (2 * STONE.g), q = a - STONE.hit - b;
+    if (q >= 0) {
+      const [ex] = stoneAt(s, STONE.hit + b);
+      if (q < 0.5) for (let k = 0; k < 4; k++) scr.set(X(ex + (k - 1.5) * (2 + 5 * q)), Y(s.y + sink - 1 - (10 + 3 * (k & 1)) * q + 16 * q * q), k & 1 ? R.snow[4] : R.snow[3]);
+      return null;
+    }
+  }
   if (a < 0.3) for (let k = 0; k < 3; k++) scr.set(X(s.x - 2 + k * 2 - (4 + k) * a), Y(s.y - 2 - (14 + 4 * k) * a + 50 * a * a), R.snow[k === 1 ? 2 : 4]);
   const b = a - STONE.hit, [hx, hy] = stoneAt(s, STONE.hit);
   if (b >= 0 && b < 0.3) for (let k = 0; k < 3; k++) scr.set(X(hx + (k - 1) * 20 * b + 8 * b), Y(hy - (12 + 6 * k) * b + 110 * b * b), k === 1 ? R.rock[4] : INK);
@@ -911,7 +950,10 @@ export function makeClimb() {
   const st = {}, focus = { x: 0, y: 0 };
   const clouds = [0, 1, 2, 3].map(i => ({ bm: makeCloud(640 + i), x: i * 170 + 40, y: 0.1 + (i % 3) * 0.13 + i * 0.02, v: 2.5 + i * 1.2 }));
   let cam = { x: 0, y: 0 }, last = { camX: 0, base: 0, id: '' }, egg = -99;
-  const get = id => { if (!strips[id]) strips[id] = paint(ROUTES[id], 250 + Object.keys(ROUTES).indexOf(id) * 13); return strips[id]; };
+  // Whether the bank of cloud lies under the knife-edge on this visit (H12): thrown once, so it is there or not for
+  // the whole visit, and a seed in the address repeats it.
+  const BANKED = dice(BANK.salt)() < BANK.odds;
+  const get = id => { if (!strips[id]) strips[id] = paint(ROUTES[id], 250 + Object.keys(ROUTES).indexOf(id) * 13, BANKED); return strips[id]; };
 
   // Distance along the slope, so steep ground takes longer than easy ground.
   const arcs = {}, plans = {};
@@ -1338,8 +1380,9 @@ export function makeClimb() {
       // The stone he knocks off the knife-edge (H11), from the climb's own clock, so a dragged timeline puts it where
       // it was. Its clatter comes up only as the climb runs forward over that moment.
       const stone = cfg.astride && me.ph === 'up' ? stoneOf(id) : null, fell = stone ? tau - stone.t : -1;
-      knife = { mode: me.mode, me: [sx, sy], stone: fell >= 0 ? fallStone(scr, X, Y, stone, fell) : null };
-      if (stone && env.running && st.tau < stone.t + STONE.late && tau >= stone.t + STONE.late && tau - st.tau < 0.5) env.sfx('clatter');
+      knife = { mode: me.mode, me: [sx, sy], bank: BANKED, stone: fell >= 0 ? fallStone(scr, X, Y, stone, fell, BANKED ? BANK.top + 3 - stone.y : 0) : null };
+      // Under the bank of cloud (H12) it lands out of sight, and the cloud dulls it.
+      if (stone && env.running && st.tau < stone.t + STONE.late && tau >= stone.t + STONE.late && tau - st.tau < 0.5) env.sfx('clatter', BANKED ? 0.6 : 1);
       st.tau = tau;
       // Under reduced motion the picture pales and comes back instead, most at the moment he moves on (C2). No more
       // than half: the haze's third step turns the storm's blue-grey sky a bright ice blue.
