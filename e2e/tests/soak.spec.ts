@@ -16,6 +16,8 @@ for (const name of ['map', 'crowd']) {
     // the crowded map more animals than the map had before the crowd was put on it.
     expect(r.most, 'the most animals one check saw').toBeGreaterThan(0)
     expect(r.rules, 'the checks that asked the map\'s rules').toBe(60)
+    // And every kind with young was measured against its mother (round 10, E2).
+    expect(Object.keys(r.young ?? {}).sort(), 'the kinds with young').toEqual(['bear', 'goat', 'moose'])
     if (name === 'crowd') {
       expect(r.before, 'the animals on the map before the crowd').toBeGreaterThan(0)
       expect(r.most, 'the animals on the crowded map').toBeGreaterThan(r.before ?? Infinity)

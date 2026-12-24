@@ -215,9 +215,8 @@ export function makeCritters(W, opts = {}) {
   // Where the trees stand, so a wandering animal goes round them, and the ground just behind anything
   // tall (a tree, a snag, a big rock), where it would stand hidden.
   // bole: the feet of the trees, pixel by pixel, each an oval 9 across and 5 deep round the trunk, kept inside the
-  // cell the tree stands in, where no animal is put down (clear). (Until round 10 the whole cell was the trunk. An
-  // animal that came up to one, to rub it or to butt heads beside it, stood in the cell and found no way out of it, and
-  // three trees in a row closed off a strip of meadow the kid had to come back through.)
+  // cell the tree stands in, where no animal is put down (clear). (Until round 10 the whole cell was the trunk, and an
+  // animal that came up to one, to rub it or to butt heads beside it, stood in the cell and found no way out of it.)
   const CELL = 8, GW = Math.ceil(NW / CELL), GH = Math.ceil(NH / CELL), wood = new Uint8Array(GW * GH), bole = new Uint8Array(NW * NH), hid = new Uint8Array(GW * GH);
   for (const th of W.things) {
     if (th.tree) { const cx = Math.floor(th.x / CELL), cy = Math.floor(th.y / CELL); wood[cy * GW + cx] = 1;
@@ -273,7 +272,13 @@ export function makeCritters(W, opts = {}) {
   // The ground is asked about at the pixel the animal is drawn on (round 8, D1: asked at the exact spot, one
   // could be drawn a pixel past where it may be, which the engine rules count).
   const pass = (x, y) => { x = Math.round(x); y = Math.round(y); return !bole[y * NW + x] && col.canBe('land', x, y, 0); };
-  const walker = (kind, f, x0, y0, o) => { const own = o.ok; o = { ...o, ok: (x, y) => own(x, y) && col.canBe('land', Math.round(x), Math.round(y), 0) }; const [x, y] = settle(o.ok, x0, y0); items.push({ critter: kind, col: 'land', walker: true, f, bm: f.graze, x, y, hx: x, hy: y, h0: [x, y], st: o.start || 'graze', until: 2 + rand() * 12, flip: rand() < 0.5, tx: x, ty: y, fx: x, fy: y, ...o }); };
+  // A young animal is put down where its mother could walk straight to it (round 10, E2), so it is never across a stream
+  // from her or up on another bench: one kid was, and could not get to her however long it looked. Where the spot meant for it
+  // is not such ground, it takes the nearest beside her that is, 12 to a side or 5 in front or behind, so that it is not on
+  // top of her, and failing that the spot where she stands.
+  const settleBy = (M, ok, x, y) => { const by = (px, py) => ok(px, py) && way(pass, M.x, M.y, px, py), near = (px, py) => (Math.abs(px - M.x) >= 12 || Math.abs(py - M.y) >= 5) && by(px, py);
+    for (const at of [settle(ok, x, y), settle(near, M.x + 14, M.y + 5)]) if (by(...at)) return at; return [M.x, M.y]; };
+  const walker = (kind, f, x0, y0, o) => { const own = o.ok; o = { ...o, ok: (x, y) => own(x, y) && col.canBe('land', Math.round(x), Math.round(y), 0) }; const [x, y] = o.mum ? settleBy(o.mum, o.ok, x0, y0) : settle(o.ok, x0, y0); items.push({ critter: kind, col: 'land', walker: true, f, bm: f.graze, x, y, hx: x, hy: y, h0: [x, y], st: o.start || 'graze', until: 2 + rand() * 12, flip: rand() < 0.5, tx: x, ty: y, fx: x, fy: y, ...o }); };
   // The herd keeps together: each elk strays only a little from its own place in it.
   // One herd, its bull first, each elk at its own place round where the bull stands. Made by a function, as the
   // other kinds below are, since the debug panel can put a group on every home (TJ, round 8). herd: which herd or
@@ -349,6 +354,8 @@ export function makeCritters(W, opts = {}) {
     for (let r = 4; r <= 26; r += 2) for (let k = 0; k < 12; k++) { const o = [Math.round(Math.cos(k / 12 * TAU) * r), Math.round(Math.sin(k / 12 * TAU) * r * 0.6)]; if (land(M.fx + o[0], M.fy + o[1]) && way(land, M.fx, M.fy, M.fx + o[0], M.fy + o[1])) return o; }
     return [0, 1]; };
   const toSide = a => { a.st = 'walk'; a.goal = 'mum'; a.hop = a.lift = 0; a.off = besideHer(a, 21 + rand() * 5, 3 + rand() * 4); };
+  // The same for one that has fallen behind: with water or a bank in the straight way to her side it goes round (wayBack).
+  const toHer = (a, t) => { toSide(a); if (landWay(a.fx, a.fy, a.mum.fx + a.off[0], a.mum.fy + a.off[1])) return; if (wayBack(a, t)) a.goal = 'round'; };
   function cubStep(a, dt, t) {
     const M = a.mum, B = a.sib, side = a.n ? 1 : -1, dM = Math.hypot(a.fx - M.fx, (a.fy - M.fy) / 0.6);
     if (a.st === 'climb') {
@@ -380,11 +387,12 @@ export function makeCritters(W, opts = {}) {
       const dx = a.tx - a.fx, dy = a.ty - a.fy, d = Math.hypot(dx, dy);
       if (d >= 0.8) {
         const st = Math.min(d, CUB.v * dt), nx = a.fx + dx / d * st, ny = a.fy + dy / d * st;
-        // Water or a cliff ahead: it makes straight for her instead, along the way she came, or waits.
-        if (!land(nx, ny) && land(a.fx, a.fy)) { if (a.goal === 'mum' && Math.abs(a.off[0]) > 5) a.off = [side * 5, 6]; else { a.pose = 'look'; rest(a, t, 1.5); a.bm = a.f.look; } return; }
+        // Water or a cliff ahead: it goes round to her, or makes straight for her along the way she came, or waits.
+        if (!land(nx, ny) && land(a.fx, a.fy)) { if (a.goal === 'mum' && dM > CUB.near && wayBack(a, t)) { a.goal = 'round'; return; } if (a.goal === 'mum' && Math.abs(a.off[0]) > 5) a.off = [side * 5, 6]; else { a.pose = 'look'; rest(a, t, 1.5); a.bm = a.f.look; } return; }
         a.fx = nx; a.fy = ny; a.x = Math.round(a.fx); a.y = Math.round(a.fy);
         if (Math.abs(dx) > 0.5) a.flip = dx < 0; a.bm = a.f.walk[Math.floor(t * 7 + a.n) & 1]; return;
       }
+      if (a.goal === 'round') { if (dM > CUB.near) toHer(a, t); else toSide(a); return; }
       if (a.goal === 'trunk') { a.st = 'climb'; a.t0 = t; a.hold = 1.5 + rand() * 2.5; return; }
       if (a.goal === 'dig' && M.st === 'act' && M.act === 'dig') { a.st = 'dig'; a.goal = null; a.flip = a.hole < a.fx; a.until = M.until + 0.5 + 0.7 * a.n; return; }
       if (a.goal === 'lean') { a.st = 'lean'; a.goal = null; a.t0 = t; a.flip = a.trunk.x < a.fx; a.until = t + 3 + rand() * 2.5; return; }
@@ -393,7 +401,7 @@ export function makeCritters(W, opts = {}) {
       a.pose = 'look'; rest(a, t, 1 + rand() * 3);
     }
     a.bm = a.pose === 'sniff' ? a.f.sniff : a.f.look;
-    if (M.st === 'walk' ? dM > CUB.near : dM > CUB.far) { toSide(a); return; }
+    if (M.st === 'walk' ? dM > CUB.near : dM > CUB.far) { toHer(a, t); return; }
     // She has begun to dig (H2): it comes round to the hole, across it from her, and digs too. Once for each time she digs.
     if (M.st === 'act' && M.act === 'dig' && a.dug !== M.t0) { a.dug = M.t0; const d = dirOf(M), x = M.fx + d * (24 + 2 * a.n), y = M.fy + (a.n ? 6 : -1);
       if (land(x, y) && landWay(a.fx, a.fy, x, y)) { a.tx = x; a.ty = y; a.hole = M.fx + d * 13; a.goal = 'dig'; a.st = 'walk'; return; } }
@@ -489,6 +497,13 @@ export function makeCritters(W, opts = {}) {
   const setOut = (a, P) => { const k = furthest(a, P); if (k < 0) return false; a.legs = P.slice(k); [a.tx, a.ty] = P[k]; a.st = a.dart ? 'run' : 'walk'; return true; };
   const onWay = a => a.legs && a.legs[0][0] === a.tx && a.legs[0][1] === a.ty ? a.legs : null;
   const nextLeg = a => { const L = onWay(a); a.legs = null; if (!L || L.length < 2) return false; [a.fx, a.fy] = L[0]; a.x = Math.round(a.fx); a.y = Math.round(a.fy); if (setOut(a, L.slice(1))) return true; a.goal = null; return false; };
+  // A young animal that has fallen behind and cannot walk straight to its mother asks for a way to her (round 10, E2) and
+  // walks the first straight piece of it, and at the end of that it asks again, since she moves too. With no way to her it
+  // asks again in four seconds, and works round in the meantime as it always did. True when it has set off, and when the
+  // frame's looks ran out before the way was found: it waits where it is for the next frame.
+  const wayBack = (a, t) => { const M = a.mum; if (t < (a.askAt || 0)) return false;
+    const P = routeFind(a.fx, a.fy, (x, y) => Math.hypot(x - M.fx, (y - M.fy) / 0.6) < 16 ? [x, y] : null, 340, true); if (P === undefined) { a.tx = a.fx; a.ty = a.fy; return true; }
+    if (!P || !setOut(a, P)) { a.askAt = t + 4; return false; } a.legs = null; return true; };
   // The way starts at the middle of the cell its home is in, but the animal stands anywhere about its home when the hour
   // sends it off, and a walk can end short of the way (a step it may not take, a bugle, another in the way). So when it
   // can walk straight to none of the next points of its way, it works back onto it pixel by pixel: the nearest ground
@@ -546,7 +561,7 @@ export function makeCritters(W, opts = {}) {
   // A mother the hour puts at its place at once (a page opened at that hour) takes her young with her, each to
   // ground of its own beside her where it stood beside her at home (round 8, K2); after that they follow her as always.
   const youngWith = a => { const [hx, hy] = a.away.home;
-    for (const b of items) if (b.mum === a) { const [x, y] = settle(b.ok || a.ok, a.hx + clamp(b.fx - hx, -18, 18), a.hy + clamp(b.fy - hy, -10, 10)); b.fx = b.tx = b.x = x; b.fy = b.ty = b.y = y; b.path = null; b.homing = false; } };
+    for (const b of items) if (b.mum === a) { const [x, y] = settleBy(a, b.ok || a.ok, a.hx + clamp(b.fx - hx, -18, 18), a.hy + clamp(b.fy - hy, -10, 10)); b.fx = b.tx = b.x = x; b.fy = b.ty = b.y = y; b.path = null; b.homing = false; } };
   // The part of the day has changed (or the page has just opened, first): each animal takes up what its row says.
   const byHour = (a, t, first) => { const h = hourOf(a);
     if (h.roam) { if (a.r0 == null) a.r0 = a.r; a.r = a.r0 * h.roam; } else if (a.r0 != null) { a.r = a.r0; a.r0 = null; }
@@ -721,8 +736,9 @@ export function makeCritters(W, opts = {}) {
         const [tx, ty] = spotNear(a, cx, cy);
         if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return; }
       }
-      // No straight way to her (a trunk or a bend of the creek between them): it works round, to any spot it can
-      // reach that is 6 or more nearer her.
+      // No straight way to her (a trunk or a bend of the creek between them): it finds a way round to her (wayBack). With
+      // none, it works round, to any spot it can reach that is 6 or more nearer her.
+      if (lag && a.mum && wayBack(a, t)) return;
       if (lag) { const dNow = Math.hypot(a.fx - cx, a.fy - cy); for (let k = 0; k < 12; k++) { const an = rand() * TAU, rr = 10 + 22 * rand(), tx = a.fx + Math.cos(an) * rr, ty = a.fy + Math.sin(an) * rr * 0.6; if (Math.hypot(tx - cx, ty - cy) < dNow - 6 && a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return; } }
         // One making for a home that moved with the hour looks again in a moment, and after a dozen looks stays where it is.
         if (a.homing) { a.wait = t + 2.5; a.tries = (a.tries || 0) + 1; if (a.tries > 12) a.homing = false; } }
@@ -2045,7 +2061,7 @@ export function makeCritters(W, opts = {}) {
       const all = items.filter(a => a.critter === kind && !a.mum);
       // Its young go with it, each to ground of its own beside her (the ground a kid had at the old home,
       // moved over, may be a cliff at the new one).
-      const put = (a, x, y) => { const [sx, sy] = a.ok ? settle(a.ok, x, y) : [x, y], dx = sx - a.hx, dy = sy - a.hy; for (const b of [a, ...items.filter(k => k.mum === a)]) { b.away = null; b.path = null; b.homing = false; b.places = null; [b.hx, b.hy] = b !== a && (b.ok || a.ok) ? settle(b.ok || a.ok, sx + clamp(b.hx - a.hx, -18, 18), sy + clamp(b.hy - a.hy, -10, 10)) : [b.hx + dx, b.hy + dy]; b.fx = b.tx = b.x = b.hx; b.fy = b.ty = b.y = b.hy; if (b.walker) b.st = 'graze'; else if (b.cub) rest(b, nowT, 1); } };
+      const put = (a, x, y) => { const [sx, sy] = a.ok ? settle(a.ok, x, y) : [x, y], dx = sx - a.hx, dy = sy - a.hy; for (const b of [a, ...items.filter(k => k.mum === a)]) { b.away = null; b.path = null; b.homing = false; b.places = null; [b.hx, b.hy] = b !== a && (b.ok || a.ok) ? settleBy(a, b.ok || a.ok, sx + clamp(b.hx - a.hx, -18, 18), sy + clamp(b.hy - a.hy, -10, 10)) : [b.hx + dx, b.hy + dy]; b.fx = b.tx = b.x = b.hx; b.fy = b.ty = b.y = b.hy; if (b.walker) b.st = 'graze'; else if (b.cub) rest(b, nowT, 1); } };
       const perchOn = (a, lift) => { a.perch = a.lift = lift; a.r = lift ? 0 : 16; };
       // One animal stands for each group: a herd's bull, a band's first ram, a mother, a sow. home: which of its
       // kind's homes the group is on. One that has not been put anywhere yet is on the home nearest where it began.

@@ -339,6 +339,48 @@ test('a walker that steps aside does not step back to where it was', async ({ pa
   expect(problems).toEqual([])
 })
 
+// Round 10, E2: young that find their way. On the crowded map, where every kind stands on every home it has, each young
+// animal starts where its mother could walk straight to it: the kid of one of the goats' homes started across a stream.
+type Young = { critter: string; cub?: boolean; mum?: Young | null; roamer?: boolean; x: number; y: number; fx: number; fy: number }
+type Nursery = { __crit: { items: Young[]; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __api: { spawnList: () => { kind: string }[]; spawn: (kind: string, i: number | 'all') => boolean } }
+test('every young animal starts on ground its mother can walk straight to', async ({ page }) => {
+  const problems = await stopped(page, '/?homes=0&seed=1&arrive=0&time=100')
+  const young = await page.evaluate(() => {
+    const w = window as unknown as Nursery, out: { kind: string; at: string; dry: boolean; far: number }[] = []
+    for (const k of new Set(w.__api.spawnList().map((s) => s.kind))) w.__api.spawn(k, 'all')
+    for (const a of w.__crit.items) {
+      const m = a.mum
+      if (!m) continue
+      const n = 400, dry = Array.from({ length: n + 1 }, (_, k) => k / n).every((s) => w.__crit.collide.canBe('land', Math.round(m.x + (a.x - m.x) * s), Math.round(m.y + (a.y - m.y) * s), 0))
+      out.push({ kind: a.critter, at: `${a.x}, ${a.y}`, dry, far: Math.round(Math.hypot(a.x - m.x, (a.y - m.y) / 0.6)) })
+    }
+    return out
+  })
+  expect([...new Set(young.map((y) => y.kind))].sort()).toEqual(['bear', 'goat', 'moose'])
+  expect(young.filter((y) => !y.dry || y.far > 40)).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// A kid, a calf and a cub, each put where one was left behind in the soaks and its mother where she was, with no
+// straight way between them. She stays where she is, and it is beside her within half a minute.
+test('a kid, a calf and a cub left behind each find a way back to the mother', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=100')
+  const rows: [string, [number, number], [number, number]][] = [['goat', [1781, 460], [1665, 454]], ['moose', [1504, 742], [1463, 807]], ['bear', [764, 1061], [700, 965]]]
+  await page.evaluate((all) => {
+    for (const [kind, at, hers] of all) {
+      const a = (window as unknown as Nursery).__crit.items.find((b) => b.critter === kind && b.mum) as Young
+      for (const [b, [x, y]] of [[a.mum as Young, hers], [a, at]] as [Young, [number, number]][]) Object.assign(b, { fx: x, fy: y, x, y, tx: x, ty: y, st: b.cub ? 'idle' : 'look', until: 1e9, goal: null, path: null, homing: false })
+    }
+  }, rows)
+  const far = () => page.evaluate((kinds) => kinds.map((k) => { const a = (window as unknown as Nursery).__crit.items.find((b) => b.critter === k && b.mum) as Young, m = a.mum as Young; return Math.round(Math.hypot(a.fx - m.fx, (a.fy - m.fy) / 0.6)) }), rows.map((r) => r[0]))
+  for (const d of await far()) expect(d, 'left behind').toBeGreaterThan(100)
+  for (let s = 0; s < 60 && (await far()).some((d) => d > 35); s++) await page.clock.runFor(500)
+  for (const [i, d] of (await far()).entries()) expect(d, `how far the ${rows[i]?.[0]}'s young is from its mother`).toBeLessThanOrEqual(35)
+  expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  expect(problems).toEqual([])
+})
+
 // Round 9, D6: now and then the osprey comes to Reflection Lake and takes the trout that has just jumped. A click
 // on it steps through its kinds of visit, and the fourth is the trout's: it hangs high a moment, then, where a
 // fishing visit would still be hovering, it is down at the water a little way on, where it takes the trout.
