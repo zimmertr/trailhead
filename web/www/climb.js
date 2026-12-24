@@ -8,7 +8,7 @@ import { bluebird, speck } from './fauna.js';
 import { sideFig, frontFig, backFig } from './tj.js';
 import { T as JUNCTION } from './land.js';
 import { NAMES, FINDS, UI } from './content.js';
-import { flurry, spindrift } from './weather.js';
+import { flurry, spindrift, veil as haze } from './weather.js';
 
 const W = 1000, OFF = 320, UP = 340, DOWN = 240, SX = 262;
 // What the wind can lift: snow and ice (round 8, E1).
@@ -1179,15 +1179,19 @@ export function makeClimb() {
       if (sea > 0) inversion(scr, Y(cfg.sea[0]), camX, t, sea, 0, sx, 1 - out, x => base + hOf(pts, x + camX - OFF));
       // The blown snow closes over the slope, thinnest around him, and the wands lead through it: the
       // nearest in full colour, the next only as shapes.
+      // For a visitor who asked for reduced motion the snow never hides the slope: it pales under a still haze,
+      // and every wand stands in it, since there is nothing for the far ones to be lost in (round 10, C2).
       if (kind === 'wands' && me.ph === 'up') {
-        veil(scr, white, [R.snow[3], R.snow[4]], sx, sy - 12);
+        const blown = env.calm ? 0 : white;
+        veil(scr, blown, [R.snow[3], R.snow[4]], sx, sy - 12);
         for (let wx = 20; wx < SXr; wx += 38) {
           if (xingAt(cfg, wx, 8)) continue;
-          const away = Math.abs(wx - me.x), ghost = white > 0.35 && away > 60; if (white > 0.35 && away > 132) continue;
+          const away = Math.abs(wx - me.x), ghost = blown > 0.35 && away > 60; if (blown > 0.35 && away > 132) continue;
           const wy = hOf(pts, wx); if (sea > 0.5 && wy > cfg.sea[0] + 6 && away > 60) continue; for (let j = 1; j < 15; j++) scr.set(X(wx), Y(wy - j), ghost ? R.snow[2] : R.wood[3]);
           const fl = Math.floor(t * (6 + 6 * gust) + wx) & 1; for (let i = 1; i < 5; i++) for (let j = 0; j < 3; j++) scr.set(X(wx) - i, Y(wy - 15 + j + (fl && i > 2 ? 1 : 0)), ghost ? R.snow[2] : R.blaze[j === 0 ? 2 : 1]);
           scr.set(X(wx), Y(wy - 15), ghost ? R.snow[2] : R.wood[4]);
         }
+        if (env.calm) haze(scr, 0.5 * white, 0, VH, true);
       }
 
       // Himself.
@@ -1241,7 +1245,9 @@ export function makeClimb() {
       else { const rimed = cfg.brk && me.ph === 'up'; bm = ((me.mode === 'wind' && windK > 0.25) || (gust > 0.3 && up < 0.9) ? (rimed ? fig.windR : fig.wind) : (rimed ? fig.walkR : fig.walk))[env.moving ? Math.floor(Math.abs(d) / 3.6) % 6 : 1]; flip = !!me.back; }
       if (bm) { scr.put(bm, sx + Math.round(dx), sy + dy, flip); }
       if (held) scr.put(STONES[STACK[st.cairn][0]], held[0], held[1], false);
-      if (me.cut != null) whiteOut(scr, smooth(0, 0.35, me.cut) * (1 - smooth(0.65, 1, me.cut)));
+      // Under reduced motion the picture pales and comes back instead, most at the moment he moves on (C2). No more
+      // than half: the haze's third step turns the storm's blue-grey sky a bright ice blue.
+      if (me.cut != null) { if (env.calm) haze(scr, 0.5 * smooth(0, 0.5, me.cut) * (1 - smooth(0.5, 1, me.cut)), 0, VH, true); else whiteOut(scr, smooth(0, 0.35, me.cut) * (1 - smooth(0.65, 1, me.cut))); }
       if (cfg.cable && me.ph === 'up') lanyards(scr, X, Y, cfg, pts, pl, arc(id), xAt, arcAt, tau, sx + Math.round(dx), sy + dy, me);
       focus.x = sx; focus.y = sy - 14;
       // After a set on hevy-garmin-sync's bench, the workout goes over from Hevy to Garmin in a notice over his
@@ -1299,8 +1305,10 @@ export function makeClimb() {
       }
       // He pushes off in a burst of snow, and the glissade is under way. Only while he runs: scrubbed to this
       // moment and held there, the burst would leave the screen half white (round 6, note 3).
-      const puff = env.running ? 1 - Math.abs(tau - (pl.tPush + 0.02)) / 0.28 : 0;
-      if (puff > 0) for (let y = 0; y < VH; y++) { const row = y * VW; for (let x = 0; x < VW; x++) if (bayer(x, y) < puff * 1.3) fb[row + x] = R.snow[4]; }
+      // Under reduced motion no burst: a thin haze comes and goes over twice as long (round 10, C2).
+      const puff = env.running ? 1 - Math.abs(tau - (pl.tPush + 0.02)) / (env.calm ? 0.56 : 0.28) : 0;
+      if (env.calm) haze(scr, 0.6 * smooth(0, 1, puff), 0, VH, true);
+      else if (puff > 0) for (let y = 0; y < VH; y++) { const row = y * VW; for (let x = 0; x < VW; x++) if (bayer(x, y) < puff * 1.3) fb[row + x] = R.snow[4]; }
       // Through the binoculars: the picture closes on the eyepiece and opens on the Trailhead far below as a
       // round view centred on the cats. It stays until he is done looking: the arrows, WASD or a drag move
       // it anywhere over the map, and space or the BACK button under it closes it again.

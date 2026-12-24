@@ -605,3 +605,45 @@ test('a faint rainbow stands over the far shore by the lake as the drizzle ends'
   await expect.poll(lifting.n, { timeout: 10_000, message: "the bow's colours over the far shore" }).toBeGreaterThan(before + 60)
   expect(lifting.problems).toEqual([])
 })
+
+// Round 10, C2: for a visitor who asked for reduced motion, neither of the climbs' two white screens fills the
+// picture: the snow that closes over him in the maze on Kubernetes-Manifests, and the burst he pushes off in at the
+// top of a glissade. Each stretch is run through at half speed with every frame read: how much of the view its two
+// commonest colours take at the most. Without the setting that is all but a few flakes, which shows that the reading
+// catches it. from is where he starts running, and the readings go from there to `to`, both along the climb.
+const fullest = (page: Page, from: number, to: number) => page.evaluate(async ([from, to]) => {
+  type Run = { __api: { scrub: (p: number) => void; key: (code: string) => void; view: () => [number, number]; running: () => boolean }; __info: { p: number } }
+  const w = window as unknown as Run, c = document.querySelector('#c') as HTMLCanvasElement, copy = document.createElement('canvas'), g = copy.getContext('2d', { willReadFrequently: true })!
+  const frame = () => new Promise((r) => { requestAnimationFrame(r) })
+  w.__api.scrub(from!)
+  for (let i = 0; i < 60; i++) await frame()
+  if (!w.__api.running()) w.__api.key('Space')
+  let most = 0, frames = 0
+  for (const end = performance.now() + 30_000; w.__info.p < to! && performance.now() < end; await frame()) {
+    const [W, H] = w.__api.view(); if (copy.width !== W || copy.height !== H) { copy.width = W; copy.height = H }
+    g.drawImage(c, 0, 0, W, H, 0, 0, W, H)
+    const seen = new Map<number, number>()
+    for (const v of new Uint32Array(g.getImageData(0, 0, W, H).data.buffer)) seen.set(v, (seen.get(v) ?? 0) + 1)
+    const [a = 0, b = 0] = [...seen.values()].sort((x, y) => y - x)
+    most = Math.max(most, (a + b) / (W * H)); frames++
+  }
+  return { most, frames, p: w.__info.p }
+}, [from, to])
+for (const [what, from, to] of [['the whiteout on Kubernetes-Manifests', 0.36, 0.42], ["the glissade's burst of snow", 0.885, 0.92]] as [string, number, number][]) {
+  test(`${what} fades instead of filling the screen under reduced motion`, async ({ browser }) => {
+    const most: Record<string, number> = {}
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      const page = await browser.newPage({ reducedMotion, viewport: { width: 1280, height: 720 } })
+      const problems = await open(page, '/?route=spire:kubernetes-manifests&speed=0.5&time=30')
+      await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe('climb')
+      const run = await fullest(page, from, to)
+      expect(run.p, 'he ran the whole stretch').toBeGreaterThanOrEqual(to)
+      most[reducedMotion] = run.most
+      expect(problems).toEqual([])
+      await page.close()
+    }
+    expect(most['no-preference']).toBeGreaterThan(0.95)
+    // Four fifths in the storm, whose cloud is two tones over a slope that stays in sight.
+    expect(most.reduce).toBeLessThan(0.9)
+  })
+}
