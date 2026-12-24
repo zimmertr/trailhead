@@ -81,7 +81,7 @@ A walk up the glacier to base camp, where the visitor picks a summit; held inste
 | Bluebird Forecast | Waits out the drizzle under a boulder, then crosses talus, scrambles a gully and its rib, and steps across a cleft to a clear summit | A weather station |
 | TJs-Kubernetes-Service | The icefall: seracs, a snow bridge, ladders over crevasses and one tall wall of ice | A server rack |
 | hevy-garmin-sync | A steep snow couloir between two spires, kicked up with an ice axe | A weight bench |
-| trailhead | Over the notch and astride a thin fin of rock | Coin-operated binoculars |
+| trailhead | Over the notch and astride a thin fin of rock | Coin-operated binoculars that look back down on the map, twice as close with plus or a pinch |
 | yggdrasil | A via ferrata: a steel cable, iron rungs and a fixed ladder | The world tree |
 | Kubernetes-Manifests | The crevasse maze in a whiteout, out of the cloud at the top | A cairn that keeps a stone from each visit |
 

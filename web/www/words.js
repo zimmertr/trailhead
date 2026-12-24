@@ -735,8 +735,15 @@ export const W = {
   "viewer": {
    "back": "BACK",
    "hint": [
-    "ARROWS: LOOK   SPACE: BACK",
-    "DRAG TO LOOK"
+    [
+     "ARROWS: LOOK",
+     "+ AND -: ZOOM",
+     "SPACE: BACK"
+    ],
+    [
+     "DRAG TO LOOK",
+     "PINCH TO ZOOM"
+    ]
    ]
   },
   "found": "Found: {name}. {n} of {of} on the kiosk checklist.",

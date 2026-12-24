@@ -194,7 +194,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   let /** @type {Leg} */ drawn = null, tr = null, scrubbing = 0, stillAt = performance.now() / 1000;
   // Held down, Space or the Start button doubles his pace for as long as it is held.
   const FAST = 2; let fast = false, pace = 1;
-  const look = { x: 0, y: 0 }, FREE = { x0: -150, x1: 150, y0: -40, y1: 40 };
+  const look = { x: 0, y: 0 }, FREE = { x0: -150, x1: 150, y0: -40, y1: 40, k: 1 };
   let panTo = null;   // where the debug panel has sent the view (round 6, note 26)
   // A moving thing the view was sent to (round 9, C5): the view keeps to it until it ends, then goes back to him.
   // key: its name; seen: it has been out since; from: the page's clock (ms) at which the follow begins, after a debug
@@ -616,11 +616,14 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // Where a mouse rests, for things that notice being looked at; the frame turns it into the picture's pixels.
     if (e.pointerType === 'mouse') ptrCss = [e.clientX, e.clientY];
     if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
-    if (dragging === 'pinch' || dragging === 'held') { if (dragging === 'pinch' && touches.size === 2) { const [d, mid] = spread(); if (pinch0 > 0) zoomTo(pinchZ * d / pinch0, mid); } return; }
+    // Off the map a pinch goes to the scene, if it has a closer look of its own (the binoculars; round 10, H13),
+    // once the fingers are a quarter further apart or nearer than they came down.
+    if (dragging === 'pinch' || dragging === 'held') { if (dragging === 'pinch' && touches.size === 2) { const [d, mid] = spread(); if (pinch0 > 0) { zoomTo(pinchZ * d / pinch0, mid); if (drawn.scene.closer && Math.abs(Math.log(d / pinch0)) > 0.22) drawn.scene.closer(d > pinch0 ? 1 : -1, env); } } return; }
     if (dragging === 'look' && lastPt) {
-      const k = (window.devicePixelRatio || 1) / scr.S;
+      // A look box may say how close its view is drawn (k, the binoculars'): a drag then moves it that much less.
+      const b = env.lookBox, k = (window.devicePixelRatio || 1) / scr.S / (b.k || 1);
       moved += Math.abs(e.clientX - lastPt[0]) + Math.abs(e.clientY - lastPt[1]);
-      const b = env.lookBox, push = (v, d, lo, hi) => { const over = d < 0 ? lo - v : v - hi; return v + d * (over > 0 ? Math.max(0, 1 - over / 26) : 1); };
+      const push = (v, d, lo, hi) => { const over = d < 0 ? lo - v : v - hi; return v + d * (over > 0 ? Math.max(0, 1 - over / 26) : 1); };
       look.x = push(look.x, -(e.clientX - lastPt[0]) * k, b.x0, b.x1); look.y = push(look.y, -(e.clientY - lastPt[1]) * k, b.y0, b.y1);
       lastPt = [e.clientX, e.clientY];
       return;

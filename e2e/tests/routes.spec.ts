@@ -158,6 +158,57 @@ test('Glissade to camp sets off at once from inside the binoculars', async ({ pa
   expect(problems).toEqual([])
 })
 
+// Round 10, H13: through the binoculars, plus and minus, or two fingers moved apart and together, bring the view
+// twice as close and back. Twice as close, each pixel of the map is drawn as a block of four, which is what is read
+// here: in a box of the round view just above its BACK button, the blocks of four that are not all one colour (the
+// least of the four ways the blocks can lie). The map behind keeps its size, and the key is taken, so nothing
+// else answers it. Each finger of the pinch is a pointer event sent by hand, as on the map.
+for (const how of ['the keys', 'a pinch']) {
+  test(`the binoculars' view comes twice as close and back by ${how}`, async ({ page }) => {
+    const problems = await open(page, '/#sideproject-spires/trailhead')
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('egg')), { timeout: 15_000 }).not.toBeNull()
+    const spot = await page.evaluate(() => window.__api.hitAt('egg'))
+    if (!spot) throw new Error('the binoculars are not on the page')
+    await page.mouse.click(spot[0], spot[1])
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('back')), { timeout: 5_000 }).not.toBeNull()
+    const mixed = () => page.evaluate(() => {
+      const back = window.__api.hitAt('back'), k = (window.devicePixelRatio || 1) / (window.__info as unknown as { S: number }).S
+      if (!back) return -1
+      const w = 60, h = 40, copy = document.createElement('canvas'); copy.width = w; copy.height = h
+      const g = copy.getContext('2d', { willReadFrequently: true })!
+      g.drawImage(document.querySelector('#c') as HTMLCanvasElement, Math.round(back[0] * k) - 12, Math.round(back[1] * k) - 60, w, h, 0, 0, w, h)
+      const d = new Uint32Array(g.getImageData(0, 0, w, h).data.buffer)
+      let least = w * h
+      for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as [number, number][]) {
+        let n = 0
+        for (let y = oy; y + 1 < h; y += 2) for (let x = ox; x + 1 < w; x += 2) { const c = d[y * w + x]; if (d[y * w + x + 1] !== c || d[(y + 1) * w + x] !== c || d[(y + 1) * w + x + 1] !== c) n++ }
+        least = Math.min(least, n)
+      }
+      return least
+    })
+    const fingers = (from: number, to: number) => page.evaluate(([from, to]) => {
+      const c = document.getElementById('c') as HTMLCanvasElement, back = window.__api.hitAt('back') ?? [innerWidth / 2, innerHeight / 2], x = back[0] + 30, y = back[1] - 120
+      const fire = (type: string, id: number, px: number) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 11, clientX: px, clientY: y, bubbles: true, cancelable: true }))
+      fire('pointerdown', 11, x - from); fire('pointerdown', 12, x + from)
+      for (let n = 1; n <= 8; n++) { const at = from + (to - from) * n / 8; fire('pointermove', 11, x - at); fire('pointermove', 12, x + at) }
+      fire('pointerup', 11, x - to); fire('pointerup', 12, x + to)
+    }, [from, to] as [number, number])
+    const drawnAt = () => page.evaluate(() => (window.__info as unknown as { S: number }).S)
+    const size = await drawnAt()
+    expect(await mixed(), 'the view as it opens is not drawn in blocks of four').toBeGreaterThan(40)
+    if (how === 'the keys') {
+      // The key is taken: the page's own answer to it (the map's zoom) does not hear it.
+      expect(await page.evaluate(() => { const e = new KeyboardEvent('keydown', { code: 'Equal', key: '=', bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented })).toBe(true)
+    } else await fingers(40, 160)
+    await expect.poll(mixed, { timeout: 5_000, message: 'twice as close, every pixel is a block of four' }).toBe(0)
+    if (how === 'the keys') await page.keyboard.press('Minus'); else await fingers(160, 40)
+    await expect.poll(mixed, { timeout: 5_000, message: 'and back' }).toBeGreaterThan(40)
+    expect(await drawnAt(), 'the size the scene is drawn at').toBe(size)
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('back'))).not.toBeNull()
+    expect(problems).toEqual([])
+  })
+}
+
 // The route bar's Trailhead button is the way home that is always on screen (PRD, requirement 7). Part way up the
 // peak it takes him back to the junction; on a climb it says Camp and takes him back to base camp, with the camp's
 // menu of summits up. Round 8, K5.

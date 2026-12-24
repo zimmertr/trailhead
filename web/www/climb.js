@@ -747,7 +747,7 @@ function inversion(scr, y0, camX, t, a, band, sx, bowl, surf) {
 // The word in the burst over the rack, five pixels wide and seven tall, a row of bits per line.
 const GLYPH = { A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], C: [14, 17, 16, 16, 16, 17, 14], D: [30, 17, 17, 17, 17, 17, 30], E: [31, 16, 16, 30, 16, 16, 31], F: [31, 16, 16, 30, 16, 16, 16], G: [15, 16, 16, 23, 17, 17, 14], H: [17, 17, 17, 31, 17, 17, 17], I: [14, 4, 4, 4, 4, 4, 14], J: [7, 2, 2, 2, 2, 18, 12], K: [17, 18, 20, 24, 20, 18, 17], L: [16, 16, 16, 16, 16, 16, 31], M: [17, 27, 21, 21, 17, 17, 17],
   N: [17, 25, 25, 21, 19, 19, 17], O: [14, 17, 17, 17, 17, 17, 14], P: [30, 17, 17, 30, 16, 16, 16], Q: [14, 17, 17, 17, 21, 18, 13], R: [30, 17, 17, 30, 20, 18, 17], S: [15, 16, 16, 14, 1, 1, 30], T: [31, 4, 4, 4, 4, 4, 4], U: [17, 17, 17, 17, 17, 17, 14], V: [17, 17, 17, 17, 17, 10, 4], W: [17, 17, 17, 21, 21, 27, 17], X: [17, 17, 10, 4, 10, 17, 17], Y: [17, 17, 10, 4, 4, 4, 4], Z: [31, 1, 2, 4, 8, 16, 31],
-  0: [14, 17, 19, 21, 25, 17, 14], 1: [4, 12, 4, 4, 4, 4, 14], 2: [14, 17, 1, 2, 4, 8, 31], 3: [30, 1, 1, 14, 1, 1, 30], 4: [2, 6, 10, 18, 31, 2, 2], 5: [31, 16, 30, 1, 1, 17, 14], 6: [6, 8, 16, 30, 17, 17, 14], 7: [31, 1, 2, 4, 8, 8, 8], 8: [14, 17, 17, 14, 17, 17, 14], 9: [14, 17, 17, 15, 1, 2, 12], '!': [4, 4, 4, 4, 4, 0, 4], ':': [0, 4, 4, 0, 4, 4, 0], '.': [0, 0, 0, 0, 0, 12, 12], '-': [0, 0, 0, 31, 0, 0, 0] };
+  0: [14, 17, 19, 21, 25, 17, 14], 1: [4, 12, 4, 4, 4, 4, 14], 2: [14, 17, 1, 2, 4, 8, 31], 3: [30, 1, 1, 14, 1, 1, 30], 4: [2, 6, 10, 18, 31, 2, 2], 5: [31, 16, 30, 1, 1, 17, 14], 6: [6, 8, 16, 30, 17, 17, 14], 7: [31, 1, 2, 4, 8, 8, 8], 8: [14, 17, 17, 14, 17, 17, 14], 9: [14, 17, 17, 15, 1, 2, 12], '!': [4, 4, 4, 4, 4, 0, 4], ':': [0, 4, 4, 0, 4, 4, 0], '.': [0, 0, 0, 0, 0, 12, 12], '-': [0, 0, 0, 31, 0, 0, 0], '+': [0, 4, 4, 31, 4, 4, 0] };
 // A word drawn in pixels, capitals only: each letter 5 wide and 7 high, a pixel between them.
 // k is the size of a dot: 2 writes it twice as large.
 function letters(scr, word, x, y, c, k = 1) { [...word].forEach((ch, i) => (GLYPH[ch] || []).forEach((bits, j) => { for (let b = 0; b < 5; b++) if (bits & (16 >> b)) for (let v = 0; v < k * k; v++) scr.set(x + (i * 6 + b) * k + v % k, y + j * k + Math.floor(v / k), c); })); }
@@ -770,16 +770,32 @@ function syncNotice(scr, cx, y, u, t, k) {
   else { for (const [i, j] of [[22, 5], [23, 6], [24, 4]]) set(i, j, R.white[1]); for (let n = 0; n < 4; n++) set(12 + n * 2, 5, R.jay[3]); }
 }
 
-// Under the binoculars' round view: a BACK button, and under that a line on how to look about and leave
-// (the keys where there is a keyboard, a drag where there is not). k is the size of a dot. Gives the
-// button's box on the screen, for taps.
-function viewerUI(scr, cx, y, k) {
+// Under the binoculars' round view: a BACK button, and under that how to look about, come closer and leave
+// (the keys where there is a keyboard, a drag and a pinch where there is not), as many of its parts on a line as
+// fit in `room`, the round view's own width, so the lines stay clear of the card beside it. k is the size of a
+// dot. Gives the button's box on the screen, for taps.
+function viewerUI(scr, cx, y, k, room) {
   const word = UI.viewer.back, w = (word.length * 6 - 1 + 12) * k, h = 13 * k, x = cx - (w >> 1);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const e = i < k || j < k || i >= w - k || j >= h - k; scr.set(x + i, y + j, e ? INK : j < 2 * k ? R.wood[3] : j >= h - 2 * k ? R.wood[1] : R.wood[2]); }
   letters(scr, word, x + 6 * k + k, y + 3 * k + k, R.wood[0], k); letters(scr, word, x + 6 * k, y + 3 * k, R.white[1], k);
-  const hint = UI.viewer.hint[window.matchMedia && window.matchMedia('(hover: none)').matches ? 1 : 0];
-  letters(scr, hint, cx - Math.round((hint.length * 6 - 1) * k / 2), y + h + 5 * k, R.rock[4], k);
+  const wide = s => (s.length * 6 - 1) * k, lines = [];
+  for (const part of UI.viewer.hint[window.matchMedia && window.matchMedia('(hover: none)').matches ? 1 : 0]) { const on = lines.length && lines[lines.length - 1] + '   ' + part; if (on && wide(on) <= room) lines[lines.length - 1] = on; else lines.push(part); }
+  lines.forEach((hint, n) => letters(scr, hint, cx - Math.round(wide(hint) / 2), y + h + (5 + 9 * n) * k, R.rock[4], k));
   return [x, y, x + w, y + h];
+}
+// The binoculars' closer look (round 10, H13): the middle of the round view at (cx, cy) drawn k times the size, out
+// to r from it. The rows are read from a copy, since the enlarged picture lands on the rows it is made from. It runs
+// every frame the view is close, so the copy is made a row at a time and which column each pixel across the view
+// reads (lensAt) is worked out once a frame, not once a pixel.
+let lens = null, lensAt = null;
+function magnify(scr, cx, cy, r, k) {
+  const { VW, VH, fb } = scr, h = Math.ceil(r / k) + 1, n = 2 * h + 1, x0 = Math.max(0, cx - h), x1 = Math.min(VW, cx + h + 1), whole = x1 - x0 === n;
+  if (!lens || lens.length < n * n) lens = new Uint8Array(n * n);
+  if (!lensAt || lensAt.length < 2 * r + 1) lensAt = new Int16Array(2 * r + 1);
+  for (let j = -h; j <= h; j++) { const y = cy + j, o = (j + h) * n, on = y >= 0 && y < VH && x1 > x0; if (!on || !whole) lens.fill(0, o, o + n); if (on) lens.set(fb.subarray(y * VW + x0, y * VW + x1), o + x0 - cx + h); }
+  for (let i = -r; i <= r; i++) lensAt[i + r] = Math.floor(i / k);
+  const i0 = Math.max(-r, -cx), i1 = Math.min(r, VW - 1 - cx);
+  for (let j = -r; j <= r; j++) { const y = cy + j; if (y < 0 || y >= VH) continue; const row = (Math.floor(j / k) + h) * n + h, o = y * VW + cx; for (let i = i0; i <= i1; i++) fb[o + i] = lens[row + lensAt[i + r]]; }
 }
 
 // The bluebird's visit, in seconds after the station is clicked: when its circling ends, when it has
@@ -1075,11 +1091,13 @@ export function makeClimb() {
   const BUSY = { icefall: 1.5 };
   // The binoculars on trailhead (round 5, T59): once he is at them the view stays open, and can be moved
   // about, until it is closed with space or its BACK button. `close` is when that was asked for, `keys`
-  // the direction keys held down.
+  // the direction keys held down. `zT` is how close the view is asked to be, 1 or 2 (round 10, H13), and `z` how
+  // close it is drawn, which follows.
   let bino = null;
+  const nearer = (z, env) => { if (!bino || bino.close != null || bino.zT === z) return; bino.zT = z; env.sfx('step'); };
   // The view can be moved anywhere over the map (round 6, note 17): its box is worked out each frame from the
   // map's size and the view's radius, so the round view's middle reaches every edge.
-  const VIEW = { x0: -110, x1: 110, y0: -80, y1: 46, speed: 260, open: 1.35, shut: 1.2 };
+  const VIEW = { x0: -110, x1: 110, y0: -80, y1: 46, k: 1, speed: 260, open: 1.35, shut: 1.2 };
   const shutView = t => { if (bino && bino.close == null && t - egg > VIEW.open) bino.close = t; };
   const busyFor = kind => kind === 'wands' ? CAIRN[st.did] || 0 : BUSY[kind] || 0;
   const busy = t => last.ph === 'up' && ROUTES[last.id] && ((!!bino && !bino.going) || t - egg < busyFor(ROUTES[last.id].kind));
@@ -1132,14 +1150,19 @@ export function makeClimb() {
     // Glissade to camp with the binoculars up (note 18): they start closing now and no longer hold him, and
     // the burst of snow as he pushes off covers the rest of the closing.
     go(env) { if (!bino) return; if (bino.close == null) bino.close = env.t; bino.going = true; },
-    // While the binoculars are open the keys are theirs: the arrows and WASD move the view, space closes it.
-    key(code, down) {
+    // While the binoculars are open the keys are theirs: the arrows and WASD move the view, plus and minus bring it
+    // twice as close and back (so the map behind is not zoomed by them), space closes it.
+    key(code, down, env) {
       if (!bino) return false;
       const dir = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' }[code];
       if (dir) { bino.keys[dir] = down; return true; }
       if (code === 'Space') { if (down) shutView(last.t); return true; }
+      const z = { Equal: 2, NumpadAdd: 2, Minus: 1, NumpadSubtract: 1 }[code];
+      if (z) { if (down) nearer(z, env); return true; }
       return false;
     },
+    // Two fingers moved apart (1) or together (-1) on the picture do the same.
+    closer(way, env) { nearer(way > 0 ? 2 : 1, env); },
     pick(sx, sy) {
       // Through the binoculars only the BACK button can be pressed, and a tap elsewhere does nothing.
       if (bino) { const b = last.back; return b && sx >= b[0] && sx <= b[2] && sy >= b[1] && sy <= b[3] ? { named: true, x: sx, y: sy, act: 'back' } : { named: true, x: sx, y: sy }; }
@@ -1154,7 +1177,7 @@ export function makeClimb() {
     },
     act(id, env) {
       if (id === 'back') { shutView(env.t); return true; }
-      if (id === 'egg' && env.shown && ROUTES[last.id].kind === 'bridge' && !bino && env.t - egg > 6) { egg = env.t; bino = { close: null, keys: {} }; env.look.x = env.look.y = 0; env.sfx('egg'); env.found('egg:' + last.id); return true; }
+      if (id === 'egg' && env.shown && ROUTES[last.id].kind === 'bridge' && !bino && env.t - egg > 6) { egg = env.t; bino = { close: null, keys: {}, z: 1, zT: 1 }; env.look.x = env.look.y = 0; env.sfx('egg'); env.found('egg:' + last.id); return true; }
       // The cairn: one stone a visit to the summit, until it holds its full dozen. After that, and on a second
       // click the same visit, he pats it.
       if (id === 'egg' && env.shown && ROUTES[last.id].kind === 'wands') {
@@ -1484,12 +1507,17 @@ export function makeClimb() {
         if (u < 1.05) scr.iris(ex, ey, all * (1 - smooth(0.7, 1.05, u)) - 4);
         else if (shut < 0.3) {
           const vx = Math.round(scr.narrow ? VW * 0.5 : VW * 0.64), vy = Math.round(scr.narrow ? VH * 0.24 : VH * 0.42), r = scr.narrow ? Math.min(VW * 0.42, VH * 0.2) : Math.min(VH * 0.34, VW * 0.2);
-          if (env.mapSize) { const [MW, MH] = env.mapSize; VIEW.x0 = r - JUNCTION.x - 12; VIEW.x1 = MW - r - JUNCTION.x - 12; VIEW.y0 = r - JUNCTION.y + 10; VIEW.y1 = MH - r - JUNCTION.y + 10; }
-          const K = bino.keys, L = env.look; L.x = clamp(L.x + ((K.r ? 1 : 0) - (K.l ? 1 : 0)) * VIEW.speed * env.dt, VIEW.x0, VIEW.x1); L.y = clamp(L.y + ((K.d ? 1 : 0) - (K.u ? 1 : 0)) * VIEW.speed * env.dt, VIEW.y0, VIEW.y1);
-          env.lookBox = VIEW;
-          if (env.mapStill) env.mapStill(Math.round(JUNCTION.x + 12 - vx + clamp(L.x, VIEW.x0, VIEW.x1) + 2 * Math.sin(u * 0.9)), Math.round(JUNCTION.y - 10 - vy + clamp(L.y, VIEW.y0, VIEW.y1) + Math.cos(u * 0.7))); else fb.fill(R.navy[0]);
+          // Twice as close (round 10, H13) the view eases in over a fifth of a second, or cuts under reduced motion.
+          // The round view then takes in half as much of the map, so its middle goes that much nearer each edge,
+          // and the keys and a drag move it half as fast over the map, the same speed across the glass.
+          const z = bino.z = env.calm ? bino.zT : clamp(bino.zT, bino.z - 5 * env.dt, bino.z + 5 * env.dt), rz = r / z;
+          if (env.mapSize) { const [MW, MH] = env.mapSize; VIEW.x0 = rz - JUNCTION.x - 12; VIEW.x1 = MW - rz - JUNCTION.x - 12; VIEW.y0 = rz - JUNCTION.y + 10; VIEW.y1 = MH - rz - JUNCTION.y + 10; }
+          const K = bino.keys, L = env.look; L.x = clamp(L.x + ((K.r ? 1 : 0) - (K.l ? 1 : 0)) * VIEW.speed / z * env.dt, VIEW.x0, VIEW.x1); L.y = clamp(L.y + ((K.d ? 1 : 0) - (K.u ? 1 : 0)) * VIEW.speed / z * env.dt, VIEW.y0, VIEW.y1);
+          VIEW.k = z; env.lookBox = VIEW;
+          if (env.mapStill) env.mapStill(Math.round(JUNCTION.x + 12 - vx + clamp(L.x, VIEW.x0, VIEW.x1) + 2 / z * Math.sin(u * 0.9)), Math.round(JUNCTION.y - 10 - vy + clamp(L.y, VIEW.y0, VIEW.y1) + Math.cos(u * 0.7) / z)); else fb.fill(R.navy[0]);
+          if (z > 1) magnify(scr, vx, vy, Math.ceil(r), z);
           scr.iris(vx, vy, r * Math.min(smooth(1.05, VIEW.open, u), shut < 0 ? 1 : 1 - smooth(0, 0.3, shut)) - 2);
-          if (u > VIEW.open && shut < 0) last.back = viewerUI(scr, vx, Math.round(vy + r) + 7, scr.small ? 2 : 1);
+          if (u > VIEW.open && shut < 0) last.back = viewerUI(scr, vx, Math.round(vy + r) + 7, scr.small ? 2 : 1, 2 * r);
         } else scr.iris(ex, ey, all * smooth(0.3, 0.65, shut) - 4);
       }
     }

@@ -62,6 +62,8 @@ export interface Scene {
   skip?(): number
   go?(env: object): void
   key?(code: string, down: boolean, env: object): boolean
+  // Two fingers moved apart (1) or together (-1) on a scene that has a closer look of its own (the binoculars).
+  closer?(way: number, env: object): void
   pick?(x: number, y: number): Hit | null
   // x, y: the spot of the view that was clicked, where what it sets off is heard from.
   act?(id: string, env: object, x: number, y: number): boolean
