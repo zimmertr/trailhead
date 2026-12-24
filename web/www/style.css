@@ -240,7 +240,17 @@ td, th + th { padding-left: calc(var(--px) * 2); text-align: right; white-space:
 #music .plank { justify-content: flex-start; min-height: 24px; padding: 0 calc(var(--px) * 3); white-space: nowrap; }
 #music .plank[aria-checked="true"] { background: #3d6c2a; }
 #music .rule { margin: calc(var(--px) * 2) 0; }
-#music > div { display: flex; flex-direction: column; gap: var(--px); }
+#music > div, #music .lists { display: flex; flex-direction: column; gap: var(--px); }
+/* In a window too short for the whole menu the two lists give way and scroll by themselves, so Sound off and the
+   sliders stay in view under them (round 10, G2). The lists keep three rows at least; in a window shorter still the
+   placard scrolls, as it did. Their padding is room for the planks' shadows and the focus ring, which a box that
+   scrolls cuts off at its edge, and the margin takes it back. No scrollbar, which would narrow the planks: while
+   there is more below, the lists fade out at their foot as a card does (.more, app.js), and what the arrows reach
+   stops clear of the fade. */
+#music > :first-child { min-height: 0; }
+#music .lists { min-height: 78px; overflow: auto; scrollbar-width: none; margin: 0 calc(var(--px) * -2) calc(var(--px) * -2); padding: 0 calc(var(--px) * 2) calc(var(--px) * 2); scroll-padding-bottom: 28px; }
+#music .lists > *, #music .rule { flex: none; }
+#music .lists.more { mask: linear-gradient(#000 calc(100% - 28px), transparent calc(100% - var(--px) * 2)); }
 #music .vol { display: grid; grid-template-columns: 5em 1fr; align-items: center; padding: 0 calc(var(--px) * 3); }
 .name { position: fixed; z-index: 1; transform: translate(-50%, calc(-100% - var(--lift, 0) * 1px)); filter: brightness(calc(1 + var(--lift, 0) * 0.035)); padding: 0 calc(var(--px) * 2); font-family: var(--small); font-size: 15px; line-height: 1.2; white-space: nowrap; color: var(--routed); background: var(--wood-2); border: var(--px) solid var(--ink); box-shadow: 0 var(--px) 0 var(--shade); pointer-events: none; }
 .name::after { content: ""; position: absolute; left: calc(50% + var(--off, 0px)); top: 100%; width: var(--px); height: calc(var(--px) * 3); margin-left: calc(var(--px) * -.5); background: var(--ink); }

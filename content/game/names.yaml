@@ -134,7 +134,8 @@ TRACK_NAMES:
   - Larch March
   - Tarn at Noon
   - Glissade
-# The sets of instruments. The last three are round 8's (E3), under the names TJ picked.
+# The sets of instruments, in the order web/www/audio.js holds them. Mallets, Quartet and Winds are round 8's (E3), under
+# the names TJ picked. The last three are round 10's (G2), and their names are drafts for him.
 SET_NAMES:
   - Console
   - Handheld
@@ -142,3 +143,6 @@ SET_NAMES:
   - Mallets
   - Quartet
   - Winds
+  - Dulcimer
+  - Trail band
+  - Strings and drums

@@ -37,7 +37,7 @@ const was = earlier && fs.existsSync('/out/sound/' + earlier + '.json') ? JSON.p
 console.log('music, integrated loudness in LUFS (a set down the side, a tune across)');
 console.log(col('', 22) + out.tunes.map((_, k) => pad('T' + (k + 1), 7)).join('') + pad('mean', 8) + pad('peak', 7));
 out.music.forEach((row, s) => console.log(col(out.sets[s], 22) + row.map(m => pad(f1(m.I), 7)).join('') + pad(f1(row.reduce((a, m) => a + m.I, 0) / row.length), 8) + pad(f1(Math.max(...row.map(m => m.peak))), 7)));
-console.log(col('mean of the six', 22) + out.tunes.map((_, k) => pad(f1(out.music.reduce((a, r) => a + r[k].I, 0) / out.music.length), 7)).join(''));
+console.log(col('mean of the sets', 22) + out.tunes.map((_, k) => pad(f1(out.music.reduce((a, r) => a + r[k].I, 0) / out.music.length), 7)).join(''));
 const all = out.music.flat().map(m => m.I);
 console.log('  ' + out.tunes.map((n, k) => 'T' + (k + 1) + ' ' + n).join(', '));
 console.log('  spread: ' + f1(Math.min(...all)) + ' to ' + f1(Math.max(...all)) + ' (' + f1(Math.max(...all) - Math.min(...all)) + ' LU)');

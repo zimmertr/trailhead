@@ -76,10 +76,10 @@ export const TRACKS = [
       drum: line('k - h - s - h - | k - h h s - h - | k - h - s - h - | k - h h s - h h | k - h - s - h - | k - h h s - h - | k - h - s - h - | k - s - s s s -') } }
 ];
 
-// The same notes through six different sets of instruments. A set names the wave each voice uses, how
+// The same notes through nine different sets of instruments. A set names the wave each voice uses, how
 // loud the drums are, and how the effects are pitched.
 // level and fxVol even the sets out (round 8, I4), by the audio lab's numbers (tools/pixel/sound.sh). level is
-// how much the set's music is turned up so that all six play a tune at one loudness. fxVol is how loud an
+// how much the set's music is turned up so that they all play a tune at one loudness. fxVol is how loud an
 // effect's square and triangle notes play through the set's own voices, so that an effect is as loud
 // whichever set is on. tunes: struck bars ring for a fixed time, so a busy tune comes out louder through the
 // mallets than a slow one; these put its seven tunes level with each other.
@@ -92,9 +92,16 @@ export const SETS = [
   // drums. still: no vibrato on a held note, since a struck bar has none.
   { lead: 'mallet', arp: 'mallet', bass: 'tom', fx: { square: 'triangle', triangle: 'triangle' }, drums: 1.2, pitch: 1, perc: true, still: true, level: 1.68, tunes: [0.99, 1.23, 0.86, 1.11, 0.81, 1.11, 0.94], fxVol: { square: 1.57 } },
   { lead: 'bow', arp: 'pizz', bass: 'bow', fx: { square: 'triangle', triangle: 'sine' }, drums: 0, pitch: 1, level: 1.84, fxVol: { square: 1.57, triangle: 0.55 } },
-  { lead: 'flute', arp: 'reed', bass: 'bassoon', fx: { square: 'sine', triangle: 'sine' }, drums: 0.35, pitch: 1.5, level: 1.36, fxVol: { square: 0.78, triangle: 0.49 } }
+  { lead: 'flute', arp: 'reed', bass: 'bassoon', fx: { square: 'sine', triangle: 'sine' }, drums: 0.35, pitch: 1.5, level: 1.36, fxVol: { square: 0.78, triangle: 0.49 } },
+  // Round 10, G2: three more out of the same voices, one for each place that still played the first set (PLACE_SETS below).
+  // Struck strings for the larch basin's open granite: plucked, with wooden bars round them, and no drums.
+  { lead: 'pizz', arp: 'mallet', bass: 'pizz', fx: { square: 'triangle', triangle: 'sine' }, drums: 0, pitch: 1, still: true, level: 2.25, fxVol: { square: 1.57, triangle: 0.55 } },
+  // Players who could carry it in for the walk to camp: a clarinet over plucked strings and a bowed bass, the drums far back.
+  { lead: 'reed', arp: 'pizz', bass: 'bow', fx: { square: 'sine', triangle: 'sine' }, drums: 0.35, pitch: 1.5, level: 1.64, fxVol: { square: 0.78, triangle: 0.49 } },
+  // The climbs above it: bowed strings over bars, with toms and drums that keep on like steps in snow.
+  { lead: 'bow', arp: 'mallet', bass: 'tom', fx: { square: 'triangle', triangle: 'triangle' }, drums: 0.9, pitch: 1, perc: true, level: 1.79, tunes: [1, 1.14, 0.9, 1.08, 0.86, 1.09, 0.96], fxVol: { square: 1.57 } }
 ];
-// How loud each built voice plays beside the plain waves, so the six sets sit at one level.
+// How loud each built voice plays beside the plain waves, so the sets sit at one level.
 const VOICES = { mallet: 1.5, tom: 1.3, bow: 0.9, pizz: 1.7, flute: 1.1, reed: 0.5, bassoon: 0.42 };
 
 // Their names are words on the page, so they live with the rest of the words.
@@ -105,9 +112,10 @@ TRACKS.forEach((tr, i) => { tr.name = TRACK_NAMES[i]; }); SETS.forEach((st, i) =
 // March now belongs to the larch basin.
 const PLACES = { world: [0, 4], out: [6, 0], forest: [1, 5], lakeside: [5, 1], larches: [4, 5], wall: [2, 4], approach: [0, 3], camp: [3, 4], climb: [3, 6], offroute: [3] };
 // Which set of instruments plays where while the music style is on Auto (round 8, H14): winds in the
-// rainforest, the quartet at the lake, mallets on the ridge, and the music box at camp once it is Dusk.
-// Anywhere else it is the first set. The numbers are places in SETS.
-const PLACE_SETS = { forest: 5, lakeside: 4, wall: 3 }, CAMP_AT_DUSK = 2;
+// rainforest, the quartet at the lake, mallets on the ridge, and the music box at camp once it is Dusk. Round 10, G2:
+// the larch basin, the walk to camp and the Spires' climbs each have their own. Anywhere else (the map, camp by Day)
+// it is the first set. The numbers are places in SETS, and a visitor's pick is kept by its number, so a new set goes last.
+const PLACE_SETS = { forest: 5, lakeside: 4, wall: 3, larches: 6, approach: 7, climb: 8 }, CAMP_AT_DUSK = 2;
 
 // How far an effect at the view's edge leans to its side (sfx() below): one ear is turned up by this and the other down.
 const LEAN = 0.5;

@@ -645,13 +645,16 @@ function musicMenu(open) {
   const play = i => () => { audio.start(); if (audio.muted()) audio.setMuted(false); audio.pick(i); };
   // A menu may hold only its items, so the sliders sit under it in the same placard, outside the menu itself.
   music.replaceChildren(el('div', { role: 'menu', 'aria-label': UI.map.music },
-    el('p', { class: 'from', text: UI.map.music }),
-    item(UI.auto(audio.autoTrack()), !off && k.auto, play(-1)),
-    ...TRACK_NAMES.map((n, i) => item(n, !off && !k.auto && k.index === i, play(i))),
-    el('p', { class: 'from', text: UI.map.musicStyle }),
-    // Auto picks the set of instruments by the place, as it picks the tune (round 8, H14).
-    item(UI.auto(set.autoName), set.auto, () => { audio.start(); audio.setSet(-1); }),
-    ...SET_NAMES.map((n, i) => item(n, !set.auto && set.index === i, () => { audio.start(); audio.setSet(i); audio.sfx('flag'); })),
+    // The two lists are a box of their own, which scrolls where the window is too short for the whole menu (round 10,
+    // G2): Sound off and the sliders under it stay in view whatever the lists hold.
+    el('div', { class: 'lists' },
+      el('p', { class: 'from', text: UI.map.music }),
+      item(UI.auto(audio.autoTrack()), !off && k.auto, play(-1)),
+      ...TRACK_NAMES.map((n, i) => item(n, !off && !k.auto && k.index === i, play(i))),
+      el('p', { class: 'from', text: UI.map.musicStyle }),
+      // Auto picks the set of instruments by the place, as it picks the tune (round 8, H14).
+      item(UI.auto(set.autoName), set.auto, () => { audio.start(); audio.setSet(-1); }),
+      ...SET_NAMES.map((n, i) => item(n, !set.auto && set.index === i, () => { audio.start(); audio.setSet(i); audio.sfx('flag'); }))),
     el('div', { class: 'rule' }),
     item(UI.soundOff, off, () => audio.setMuted(true))),
     // How loud the music and the effects are (round 9, F1), kept between visits. Letting go of the effects' slider
@@ -665,6 +668,9 @@ function musicMenu(open) {
   /** @type {HTMLElement} */ (music.querySelector('[aria-checked="true"]') || music.querySelector('button')).focus();
   audio.sfx('open');
 }
+// While the lists have more below they fade out at their foot (style.css), as a card does (C7). Asked every frame, for
+// the window can change under an open menu.
+function fadeMusic() { const l = music.hidden ? null : music.querySelector('.lists'); if (l) l.classList.toggle('more', l.scrollHeight - l.clientHeight - l.scrollTop > 2); }
 music.addEventListener('keydown', e => {
   const items = [...allIn(music, 'button, input')], at = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
   if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { items[(at + (e.code === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); e.preventDefault(); e.stopPropagation(); }
@@ -946,7 +952,7 @@ addEventListener('resize', () => { nameBox = null; });
   if (skyLine && !debug.hidden) { const s = UI.debug.skyLine(api.skyNow()); if (skyLine.textContent !== s) skyLine.textContent = s; }
   if (!debug.hidden) syncEvents();
   if (!atFork || forkShut) hide(fork); else fork.hidden = false;
-  fadeCard();
+  fadeCard(); fadeMusic();
   lightPlank(fork.hidden ? null : api.resting());
   if (!book.hidden) api.lightBook(!!book.querySelector('.open:focus-visible'));
   { const text = shown && cardShut ? LABELS[shown] || (PROJECTS[shown] ? PROJECTS[shown].name : CARDS[shown].title) : atFork && forkShut ? DEST_NAMES.trailhead : '';

@@ -697,7 +697,10 @@ export const W = {
   "Music box",
   "Mallets",
   "Quartet",
-  "Winds"
+  "Winds",
+  "Dulcimer",
+  "Trail band",
+  "Strings and drums"
  ],
  "UI": {
   "name": "TJ Zimmerman",

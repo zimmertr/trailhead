@@ -1,6 +1,6 @@
 // The music and the sound (round 8, K1): the music menu, the sets of instruments and Auto, and
 // the sound stopping while the page is out of sight.
-import { type Page, expect, test } from '@playwright/test'
+import { type Locator, type Page, expect, test } from '@playwright/test'
 import { heard, open, axe, found } from './support.ts'
 
 // One button for the music and the sound (round 6, note 29): the first click turns sound on if the
@@ -11,8 +11,8 @@ test('the music button opens its menu, and Sound off turns the sound off', async
   await button.click()
   if (await menu.isHidden()) await button.click()
   await expect(menu).toBeVisible()
-  // Auto and seven tunes, Auto and six sets of instruments, and Sound off.
-  await expect(menu.getByRole('menuitemradio')).toHaveCount(16)
+  // Auto and seven tunes, Auto and nine sets of instruments (six before round 10, G2), and Sound off.
+  await expect(menu.getByRole('menuitemradio')).toHaveCount(19)
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
   await button.click()
@@ -23,11 +23,11 @@ test('the music button opens its menu, and Sound off turns the sound off', async
   expect(problems).toEqual([])
 })
 
-// Round 8, E3: three more sets of instruments, each picked from the music menu and each playing the tune.
-test('the three new sets of instruments can be picked and play', async ({ page, browserName }) => {
+// Round 8, E3, and round 10, G2: three more sets of instruments each, picked from the music menu and each playing the tune.
+test('the six sets of instruments that rounds 8 and 10 added can be picked and play', async ({ page, browserName }) => {
   const problems = await open(page, '/')
   const button = page.locator('#b-track'), menu = page.locator('#music')
-  for (const name of ['Mallets', 'Quartet', 'Winds']) {
+  for (const name of (await words(page)).sets.slice(3)) {
     await button.click()
     if (await menu.isHidden()) await button.click()
     await menu.getByRole('menuitemradio', { name, exact: true }).click()
@@ -66,8 +66,9 @@ test('the sound stops while the page is out of sight and comes back with it', as
 })
 
 // Round 8, H14: on Auto the music picks the instruments by the place as it picks the tune: winds in the
-// rainforest, the quartet at the lake, mallets on the ridge and the music box at camp after Dusk. A set picked
-// by hand stays until Auto is picked again.
+// rainforest, the quartet at the lake, mallets on the ridge and the music box at camp after Dusk. Round 10, G2: the
+// larch basin, the walk to camp and a Spires climb have a set each too (the last three, by their places in the list).
+// A set picked by hand stays until Auto is picked again.
 test('on Auto the set of instruments follows the place, and a set picked by hand stays', async ({ page, browserName }) => {
   type Band = { __set: () => { name: string; auto: boolean; autoName: string }; __api: { jumpTo: (n: string) => Promise<boolean> } }
   const problems = await open(page, '/')
@@ -79,7 +80,8 @@ test('on Auto the set of instruments follows the place, and a set picked by hand
   if (await menu.isVisible()) await page.keyboard.press('Escape')
   if (heard(browserName)) await expect.poll(() => page.evaluate(() => window.__sound()), { timeout: 5_000 }).toBe(true)
   expect(await playing()).toBe('Console')
-  for (const [scene, name] of [['forest', 'Winds'], ['lakeside', 'Quartet'], ['wall', 'Mallets'], ['camp', 'Console']] as [string, string][]) {
+  const [larches = '', approach = '', climb = ''] = (await words(page)).sets.slice(6)
+  for (const [scene, name] of [['forest', 'Winds'], ['lakeside', 'Quartet'], ['larches', larches], ['wall', 'Mallets'], ['approach', approach], ['climb', climb], ['camp', 'Console']] as [string, string][]) {
     expect(await go(scene), scene).toBe(true)
     await expect.poll(playing, { timeout: 8_000, message: scene }).toBe(name)
   }
@@ -187,6 +189,64 @@ test('the music and the effects each have a slider, kept between visits', async 
   expect(await volume()).toEqual([1, 0.3])
   menu = await menuOpen(page)
   await expect(menu.getByRole('slider').nth(1)).toHaveValue('30')
+  expect(problems).toEqual([])
+})
+
+// Round 10, G2: with nine sets the menu is taller than a short window. Sound off and the two sliders stay in view
+// under the lists, which scroll by themselves: at 1280 by 640 all three are where a click lands on them with nothing
+// scrolled, the last set is reached with the wheel and with the arrows and can be chosen, and whatever the arrows reach
+// is wholly inside the lists' box. A phone on its side keeps the three in view too.
+test('in a short window the music menu\'s lists scroll, and Sound off and the sliders stay in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 })
+  const problems = await open(page, '/')
+  const w = await words(page)
+  const lastSet = w.sets.at(-1) ?? ''
+  const volume = () => page.evaluate(() => (window as unknown as { __volume: () => number[] }).__volume())
+  // In view: inside the window, and the thing a click at its middle lands on, as it stands.
+  const inView = (el: Locator) => el.evaluate((e) => { const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && !!at && (at === e || e.contains(at)) })
+  // Inside the lists: none of it past the top or the foot of the box that scrolls.
+  const inLists = (el: Locator) => el.evaluate((e) => { const r = e.getBoundingClientRect(), l = e.closest('.lists')?.getBoundingClientRect(); return !!l && r.top >= l.top - 0.5 && r.bottom <= l.bottom + 0.5 })
+  let menu = await menuOpen(page)
+  const foot = (m: Locator) => [m.getByRole('menuitemradio', { name: w.off, exact: true }), m.getByRole('slider').nth(0), m.getByRole('slider').nth(1)]
+  for (const [k, el] of foot(menu).entries()) expect(await inView(el), `in view as the menu opens, ${k}`).toBe(true)
+  // Each slider answers a click: at its middle it is half way.
+  for (const k of [0, 1]) await menu.getByRole('slider').nth(k).click()
+  expect(await volume()).toEqual([0.5, 0.5])
+  // The lists hold more than shows, and say so with their fade. The wheel over them brings up the last set.
+  const lists = menu.locator('.lists'), last = menu.getByRole('menuitemradio', { name: lastSet, exact: true })
+  await expect(lists).toHaveClass(/more/)
+  expect(await inLists(last), 'the last set, before any scrolling').toBe(false)
+  await lists.hover()
+  await page.mouse.wheel(0, 3000)
+  await expect.poll(() => inLists(last)).toBe(true)
+  await expect(lists).not.toHaveClass(/more/)
+  for (const [k, el] of foot(menu).entries()) expect(await inView(el), `in view with the lists scrolled, ${k}`).toBe(true)
+  expect(await inView(last), 'the last set, scrolled to').toBe(true)
+  await last.click()
+  await expect(menu).toBeHidden()
+  // The set changes at the bottom of a short fade.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __set: () => { auto: boolean; index: number } }).__set()), { message: 'the last set, playing' }).toMatchObject({ auto: false, index: w.sets.length - 1 })
+  // The arrows walk down both lists from the top, and each thing they reach is brought wholly into the lists' box.
+  menu = await menuOpen(page)
+  await expect(menu.getByRole('menuitemradio', { name: lastSet, exact: true }), 'the last set, chosen').toHaveAttribute('aria-checked', 'true')
+  await menu.getByRole('menuitemradio').first().focus()
+  const inMenu = await menu.locator('.lists').getByRole('menuitemradio').count()
+  for (let i = 1; i < inMenu; i++) {
+    await page.keyboard.press('ArrowDown')
+    expect(await inLists(page.locator(':focus')), `the arrows, ${i}`).toBe(true)
+  }
+  await expect(menu.getByRole('menuitemradio', { name: lastSet, exact: true })).toBeFocused()
+  // One more is Sound off, under the lists.
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitemradio', { name: w.off, exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  // A phone on its side: the three are in view there too, and Sound off answers its click.
+  await page.setViewportSize({ width: 568, height: 320 })
+  menu = await menuOpen(page)
+  for (const [k, el] of foot(menu).entries()) expect(await inView(el), `in view at 568 by 320, ${k}`).toBe(true)
+  await foot(menu)[0]!.click()
+  await expect(menu).toBeHidden()
+  await expect(page.locator('#b-track')).toContainText(w.off)
   expect(problems).toEqual([])
 })
 

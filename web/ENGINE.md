@@ -138,7 +138,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - The world's pixels (`--px`) are 1 wide on a phone, so a size written in them is half or a third of what it is on a desktop. Anything that can be tapped has a floor: `min-height: max(calc(var(--px) * 9), 24px)`. Nothing to tap is under 24 by 24. The route's slider, the register's Close and links answer a tap in 44 by 44, drawn no bigger: a `::before` laid past the element (`style.css`), as the trail map's dots do. A link's reaches round its middle and is laid out from inside its border, so it is 48 there to be 44 with the border; the slider's and Close's reach upward, since the screen ends just below them. None has a `z-index`, so a card's sticky foot stays over the links that scroll under it. The stylesheet's budget is tight, so the reasons live here, not in its comments.
 - The trail map's dots stand where the places are, some closer together than 24 pixels, so no size would give each a target of its own. Each crowded place is therefore a name under the map too, 24 pixels tall. The browser suite passes a crowded dot only while its place has such a name (`axeMap()` in `support.ts`).
 - What sits under the top bar is placed with `--under`, never with a count of pixels: the page measures the bar (`topHeight()` in `app.js` sets `--top`), which can be two lines tall on a phone.
-- A card, a placard or a page that is too tall scrolls. Nothing in it shrinks to make room (`flex-shrink: 0` on what it holds).
+- A card, a placard or a page that is too tall scrolls. Nothing in it shrinks to make room (`flex-shrink: 0` on what it holds). The music menu scrolls its two lists alone, to keep what is under them in view (Music, below).
 - A new card, sheet or menu is added to the browser test "on a phone ... every card, sheet and menu fits", which opens each at five phone sizes.
 - A card's button sits in `.foot`. On a phone the foot sticks to the card's foot and takes the card's own background and frame. A new kind of card sets its padding through `--cl`, `--cr` and `--cb`, never `padding`, so the strip reaches its edges. While the card holds more than it shows (`fadeCard()` in `app.js`), it fades out above that strip in its own background and frame, which the fade inherits, so a new kind needs no colour for it.
 - A finger's gestures belong to what they start on (`app.js`). A swipe along the route bar scrubs, from its buttons too, and only once it has gone further than a tap may wander. A swipe up closes a card only when it started with nothing left to scroll. A second finger ends either, so a pinch is never taken for one, and a swipe on the canvas stays a look round (or the binoculars' own).
@@ -146,10 +146,11 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 
 ## Music
 
-- On Auto the tune and the set of instruments both follow the place: `PLACES` and `PLACE_SETS` in `audio.js`, with the scene's name as the key. A new scene gets a line in `PLACES`, and one in `PLACE_SETS` if it should not play the first set.
+- On Auto the tune and the set of instruments both follow the place: `PLACES` and `PLACE_SETS` in `audio.js`, with the scene's name as the key. A new scene gets a line in `PLACES`, and one in `PLACE_SETS` if it should not play the first set. A new set goes last in `SETS`: a visitor's pick is kept by its number.
 - The tune and the set change only at the bottom of a fade (`fadeTo()`), never in the middle of a bar.
 - A tune or a set the visitor picked by hand stays until they pick Auto again, and is kept between visits.
 - The music menu's two sliders set how loud the music and the effects are (the effects' takes the place's background sound with it), and are kept between visits. They scale gains after the measured balance, so the loudness checks below measure them at full.
+- The music menu's two lists are a box of their own (`.lists`, built in `musicMenu()` in `app.js`). Where the window is too short for the whole menu that box scrolls and the rest does not, so Sound off and the sliders stay in view; while it holds more below, it fades out at its foot (`fadeMusic()`). A new tune or set lands in it by itself. Anything else added to the menu goes under the lists only if it must stay in view, for it takes its room from them.
 
 ## Loudness
 
