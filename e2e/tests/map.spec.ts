@@ -640,8 +640,8 @@ test('the glaciers end in a wall of blue ice at both moraine lakes', async ({ pa
 test('only the Spires\' own wall meets the sky between the second summit and the third', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
   const got = await page.evaluate(async () => {
-    const land = (await import(new URL('./land.js', location.origin).href)) as { NW: number; VD: number; LAND: { depth: Float32Array; mat: Uint8Array; MATS: string[] }; buildTerrain: () => { spots: { spireTops: [number, number][] } } }
-    const { NW, VD, LAND } = land, tops = land.buildTerrain().spots.spireTops, others: string[] = []
+    const land = (await import(new URL('./land.js', location.origin).href)) as { NW: number; VD: number; LAND: { depth: Float32Array; mat: Uint8Array; MATS: string[] }; buildTerrain: () => Promise<{ spots: { spireTops: [number, number][] } }> }
+    const { NW, VD, LAND } = land, tops = (await land.buildTerrain()).spots.spireTops, others: string[] = []
     for (let x = tops[1]![0]; x <= tops[2]![0]; x++) {
       let y = 0; while (LAND.depth[y * NW + x]! >= VD) y++
       const kind = LAND.MATS[LAND.mat[y * NW + x]!]!; if (kind !== 'wall') others.push(`${kind} at ${x},${y}`)
