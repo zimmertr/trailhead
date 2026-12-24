@@ -15,7 +15,7 @@ import { makeRunner, SIDE_STRIDE, cycle } from './tj.js';
 import { marmot, shyPika, haystack, hayCount, hayGrow } from './fauna.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
-import { veil, cloudSea, flurry, spindrift, shadow, alpenglow } from './weather.js';
+import { veil, cloudSea, flurry, spindrift, shadow, alpenglow, wetness, stone, wetStone, wetFace, soak } from './weather.js';
 
 // SW: the near strip's width; he walks LEN of it, from X0, in DUR seconds: LEN1 of flower slope (part
 // one), then LEN2 along the moraine's crest beside the glacier (part two), which starts at XM, then
@@ -414,7 +414,7 @@ function buildApproach() {
   // Subalpine firs: a few small ones on the drop behind (far, so small), bigger ones on the near slope,
   // never on the snow or the stream; rocks and heather between. A marmot on a rock behind the trail
   // where a rib stands proud a little past the stream, and another below the trail near the snow.
-  const things = [];
+  const things = [], boulder = (seed, r) => stone(makeBoulder(seed, r));
   const spire = (seed, H) => makeConifer(seed, H, Math.max(5, Math.round(H * 0.28)), 'conifer', Math.max(5, Math.round(H / 4.5)), { ragged: seed & 1, tufts: true });
   for (let x = 20; x < SW0 - 20; x += 12 + rand() * 36) {
     const back = rand() < 0.3, r = back ? -2 - Math.round(rand() * 3) : 12 + Math.round(rand() * 150);
@@ -422,7 +422,7 @@ function buildApproach() {
     const H = back ? Math.round(16 + rand() * 18) : Math.round(22 + rand() * 26 + r * 0.08);
     things.push({ tree: spire(750 + things.length, H), x: Math.round(x), y: g(x) + r, gone: inSnow(x, r) });
   }
-  for (let n = 0; n < 34; n++) { const x = Math.round(rand() * SW0), r = rand() < 0.35 ? -2 - Math.round(rand() * 3) : 8 + Math.round(rand() * 120); if (inSnow0(x, r) || Math.abs(x - STREAM) < 8 || mor(x) > 0.1 || (r < 0 && x > ICE0 - 20)) continue; things.push({ ...(rand() < 0.5 ? { bm: makeBoulder(760 + n, r < 0 ? 2 + rand() * 3 : 3 + rand() * 6) } : { bm: makeBush(770 + (n % 3), 'heather') }), x, y: g(x) + r, gone: inSnow(x, r) }); }
+  for (let n = 0; n < 34; n++) { const x = Math.round(rand() * SW0), r = rand() < 0.35 ? -2 - Math.round(rand() * 3) : 8 + Math.round(rand() * 120); if (inSnow0(x, r) || Math.abs(x - STREAM) < 8 || mor(x) > 0.1 || (r < 0 && x > ICE0 - 20)) continue; things.push({ ...(rand() < 0.5 ? { bm: boulder(760 + n, r < 0 ? 2 + rand() * 3 : 3 + rand() * 6) } : { bm: makeBush(770 + (n % 3), 'heather') }), x, y: g(x) + r, gone: inSnow(x, r) }); }
   // The moraine's stones: big blocks the glacier dropped, sitting on the crest beside the trail and
   // standing out of the flank below it, more of them the further he goes.
   const rs = rng(777);
@@ -430,24 +430,24 @@ function buildApproach() {
     const front = rs() < 0.7, r = front ? 6 + Math.round(sq(rs()) * 200) : -2 - Math.round(rs() * 2);
     // None on the ice past the moraine's edge, where only what the glacier carries lies.
     if (rs() > mor(x - (front ? r * 0.9 : 0)) || x > edge(front ? r : 0) - 6) continue;
-    things.push({ bm: makeBoulder(790 + (things.length % 40), front ? 4 + rs() * (5 + r * 0.05) : 3 + rs() * 3), x: Math.round(x), y: g(x) + r });
+    things.push({ bm: boulder(790 + (things.length % 40), front ? 4 + rs() * (5 + r * 0.05) : 3 + rs() * 3), x: Math.round(x), y: g(x) + r });
   }
   // On the ice: a few stones the glacier is carrying down, and the island's bigger blocks round its rim.
   const ri = rng(795);
   for (let x = XG + 60; x < SW - 20; x += 50 + ri() * 110) {
     const r = 8 + Math.round(sq(ri()) * 170), big = 2 + ri() * 3;
     if (x < edge(r) + 14 || island(x, r) > -0.6) continue;
-    things.push({ bm: makeBoulder(830 + (things.length % 20), big), x: Math.round(x), y: g(x) + r });
+    things.push({ bm: boulder(830 + (things.length % 20), big), x: Math.round(x), y: g(x) + r });
   }
   for (let k = 0; k < 11; k++) {
     const a = ri() * 2 * Math.PI, x = Math.round(IX + Math.cos(a) * IA * (0.78 + 0.2 * ri())), r = Math.round(2 + Math.sin(a) * (Math.sin(a) < 0 ? 5 : 8)), big = 2.4 + ri() * 3.4;
     if (Math.abs(r - 1) < 4 || (r < 4 && x > TENT - 18 && x < KAYTI + 46)) continue;
-    things.push({ bm: makeBoulder(850 + k, big), x, y: g(x) + r });
+    things.push({ bm: boulder(850 + k, big), x, y: g(x) + r });
   }
   const rib = x => -fbm(x / 50, 4, 728, 2);
   let m1 = STREAM + 80, bv = 1; for (let x = STREAM + 50; x < STREAM + 200; x += 4) { const v = rib(x); if (v < bv) { bv = v; m1 = x; } }
   const m2 = SNOW - SNOW_W - 40;
-  const M = [{ x: m1, y: g(m1) - 7, rock: makeBoulder(780, 8), seen: -9 }, { x: m2, y: g(m2) + 22, rock: makeBoulder(781, 10), seen: -9 }];
+  const M = [{ x: m1, y: g(m1) - 7, rock: boulder(780, 8), seen: -9 }, { x: m2, y: g(m2) + 22, rock: boulder(781, 10), seen: -9 }];
   for (let i = things.length - 1; i >= 0; i--) if (M.some(m => Math.abs(things[i].x - m.x) < 24 && Math.abs(things[i].y - m.y) < 18)) things.splice(i, 1);
   for (let i = things.length - 1; i >= 0; i--) if (things[i].gone) things.splice(i, 1);
   for (const m of M) { things.push({ bm: m.rock, x: m.x, y: m.y }); let top = 0; while (top < m.rock.h && !m.rock.d[top * m.rock.w + m.rock.ox]) top++; m.top = m.rock.oy - top; }
@@ -455,13 +455,15 @@ function buildApproach() {
   // it, the middle one on the crest's far side and the others just below the trail. Each has a rock
   // to sit on and a smaller one beside it, and the gap between the two is where it bolts to.
   const P = [0.2, 0.5, 0.8].map((u, k) => {
-    const x = Math.round(XM + 50 + (LEN2 - 130) * u), y = g(x) + (k === 1 ? -3 : 12 + 3 * k), rock = makeBoulder(860 + k, 6.5), side = makeBoulder(864 + k, 4);
+    const x = Math.round(XM + 50 + (LEN2 - 130) * u), y = g(x) + (k === 1 ? -3 : 12 + 3 * k), rock = boulder(860 + k, 6.5), side = boulder(864 + k, 4);
     let top = 0; while (top < rock.h && !rock.d[top * rock.w + rock.ox]) top++;
     const hx = x + rock.w - rock.ox + 1;
     return { x, y, rock, side, sx: hx + 1 + side.ox, hx, top: rock.oy - top, shy: shyPika() };
   });
   for (let i = things.length - 1; i >= 0; i--) if (P.some(p => things[i].x > p.x - 18 && things[i].x < p.sx + 16 && Math.abs(things[i].y - p.y) < 12)) things.splice(i, 1);
   for (const p of P) { things.push({ bm: p.rock, x: p.x, y: p.y }, { bm: p.side, x: p.sx, y: p.y + 1 }); for (const [dx, dy] of [[0, -1], [0, -2], [1, -1]]) main.set(p.hx + dx, p.y + dy, INK); }
+  // The wet colours of the outcrops, the moraine and camp's island (round 10, F4), once everything is painted in.
+  soak(main);
   // The first one's haystack (round 9, G4), as the larch basin's pika has: at the foot of its rock, a stem more
   // each time he passes, kept between visits, and a rustle when the pika is clicked.
   const hay = { p: P[0], x: P[0].x - P[0].rock.ox - 2, y: P[0].y + 1, n: 0, passed: false, was: null, stir: -9, still: null, tossed: null, bm: null };
@@ -555,6 +557,9 @@ function buildApproach() {
       // The river glints far below.
       if (!sink) for (let n = 0; n < 8; n++) { const fx = Math.round(hash(n, 1, 730) * 1300), x = fx - Math.round(camX * P_FLOOR); if (x < 0 || x >= VW || frac(t * 0.6 + hash(n, 2, 730)) > 0.3) continue; scr.set(x, fl + Math.round(riverY(fx)), R.white[1]); }
       drawStrip(scr, main, camX, base, false, R.moss[1]);
+      // The drizzle that lies over the valley as cloud wets the outcrops, the moraine and camp's island (round 10, F4).
+      const damped = wetness(sky);
+      wetFace(scr, damped, main, camX, base, VH, x => g(x) - DROP, 130);
       // The stream runs: bright flecks travel down it, behind the trail and in front.
       for (let k = 0; k < 14; k++) { const u = frac(t * 0.9 + k / 14), r = Math.round(lerp(150, lipAt(STREAM) + 1, u)), x = Math.round(STREAM + 2 * Math.sin((g(STREAM) + r) / 7) * (r > 2 ? 1 : 0)) - camX; if (x >= 0 && x < VW) scr.set(x, base + g(STREAM) + r, R.white[1]); }
 
@@ -612,7 +617,7 @@ function buildApproach() {
         else if (th.gear) gear(scr, axe, rope, Math.round(sx), Math.round(sy + 0.5));
         else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
-        } else { scr.put(th.bm, sx, sy, !!th.flip); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
+        } else { scr.put(th.bm, sx, sy, !!th.flip); wetStone(scr, damped, th.bm, sx, sy, !!th.flip, th.x); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
       }
       if (TENT - camX < VW + 30) { const cx = STOVE - camX, cy = base + g(STOVE) - 7; for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + age * 9 + Math.sin(age * 6 + k)), Math.round(cy - age * 24), age < 0.5 ? R.granite[4] : R.granite[3]); } }
       // Spindrift off the glacier where it is in view, the cloud's shadow over the valley and the ice, the snow.

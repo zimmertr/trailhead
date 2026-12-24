@@ -15,7 +15,7 @@ import { makeConifer, makeCloud, makeHuckleberry, huckClumps } from './sprites.j
 import { sideFig, frontFig, backFig, SIDE_RUN, SIDE_STRIDE, cycle, KITS } from './tj.js';
 import { makeCragPair, PAIR } from './people.js';
 import { NAMES } from './content.js';
-import { veil, flurry } from './weather.js';
+import { veil, flurry, wetness, wetFace, soak } from './weather.js';
 
 const W = 1500, UP = 520, DOWN = 680;
 // The foot of the face: level with the start at the left, falling away to the right, so the drop
@@ -1140,6 +1140,9 @@ function buildRidge() {
   // The crest: the highest rock in every column, which the rope lies over where the route goes north.
   const CREST = new Int16Array(W);
   for (let x = 0; x < W; x++) { let y = 0; while (y < main.h && !ID[y * W + x]) y++; CREST[x] = main.up - y; }
+  // The crest evened out over 12 columns either way, for how the wall dries (round 10, F4): from the crest itself, a
+  // block standing up a few columns wide dried in a stripe straight down the face under it.
+  const DRIES = Array.from(CREST, (_, x) => { let n = 0; for (let i = -12; i <= 12; i++) n += CREST[clamp(x + i, 0, W - 1)]; return -n / 25; });
   // Where each piece sits: in the nearest crack or joint (a dark pixel with rock above it and on both
   // sides, so never the outline against the sky) within reach of the spot above and beside his feet,
   // so every cam is seen in a real crack; failing that, on the rock below the spot. bi is the
@@ -1280,6 +1283,8 @@ function buildRidge() {
     for (let k = 1; k <= 4; k++) main.set(EAST(hf + 10) + k, -(hf + 10), INK);
     return { x: EAST(hf + 3) + 2, h: hf + 3 };
   })();
+  // The wall's wet colours (round 10, F4), once everything is painted in.
+  soak(main);
   const underAt = (w, a) => {
     const L = LANDS[w];
     if (w === 'tj' && a < UNDER.land) {
@@ -1668,6 +1673,8 @@ function buildRidge() {
       };
       for (const w of WHO) if (P[w].where === 'n') draw1(w);
       drawStrip(scr, main, cx, base + camH, false, R.grass[0]);
+      // The marine layer's drizzle wets the granite (round 10, F4), and it dries from the crest down.
+      wetFace(scr, wetness(env.sky), main, cx, base + camH, VH, x => DRIES[clamp(x, 0, W - 1)], 130);
       if (dv >= DESC.under) {
         paintMany(scr, SNOW, cx, rowOf(0));
         // The steps TJ kicks, a pit every 4 px behind him.

@@ -81,8 +81,9 @@ test('the bergs and floes drift with a gust and stay on their water', async ({ p
 // and the trail are dark while they are wet and dry from the top down.
 test('rain rings the lake and no fish jumps, and the lakeside boulders dry from the top down', async ({ page }) => {
   type Wet = { rings: number; fish: boolean; rock: number; crown: number; trail: number }
-  type Rain = { __wet: Wet; __sky?: Record<string, unknown> | undefined; __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean; scene: () => string; jumpTo: (n: string) => Promise<boolean> } }
-  const wet = () => page.evaluate(() => ({ ...(window as unknown as Rain).__wet }))
+  type Rain = { __wet: Wet; __weather?: Drawn; __sky?: Record<string, unknown> | undefined; __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean; scene: () => string; jumpTo: (n: string) => Promise<boolean> } }
+  // The boulders' wet stone is counted with the weather helpers', which are not loaded on the map.
+  const wet = () => page.evaluate(() => { const w = window as unknown as Rain; return { ...w.__wet, rock: w.__weather?.wet ?? 0, crown: w.__weather?.crown ?? 0 } })
   // Half a minute into the marine layer the drizzle is at its hardest, and it carries to Reflection Lake.
   const problems = await open(page, '/?rain=40')
   await page.evaluate(() => (window as unknown as Rain).__api.showEvent('calm'))
@@ -229,15 +230,15 @@ test('the wind rises at camp and on a climb before the squall\'s first flakes', 
 // weather.js (and the forest's own) drew in the last frame. Each scene is given a clear sky and then one kind of
 // weather at full strength: that kind is drawn, and with it gone nothing of it is. Which kinds each scene shows is
 // in its own code: the walk to camp and camp have the Spires' snow banner and cloud shadows, the wall the squall's
-// snow, the lakes the marine layer.
-type Drawn = { rain: number; fog: number; snow: number; banner: number; shade: number }
+// snow, the lakes the marine layer. Rock is wet wherever there is rock beside his way (round 10, F4).
+type Drawn = { rain: number; fog: number; snow: number; banner: number; shade: number; wet: number; crown: number }
 type Given = { __weather: Drawn; __sky?: Record<string, unknown> | undefined; __api: { jumpTo: (n: string) => Promise<boolean>; scene: () => string; setRoute: (r: string) => Promise<void>; scrub: (p: number) => Promise<void> } }
 const SHOWS: [string, (keyof Drawn)[]][] = [
   ['forest', ['rain', 'fog']],
-  ['lakeside', ['rain', 'fog', 'shade']],
-  ['larches', ['shade']],
-  ['wall', ['snow']],
-  ['approach', ['fog', 'snow', 'banner', 'shade']],
+  ['lakeside', ['rain', 'fog', 'shade', 'wet']],
+  ['larches', ['shade', 'wet']],
+  ['wall', ['snow', 'wet']],
+  ['approach', ['fog', 'snow', 'banner', 'shade', 'wet']],
   ['camp', ['snow', 'banner', 'shade']],
   ['climb', ['snow', 'banner']],
 ]
@@ -265,6 +266,52 @@ test('each side scene draws the weather it is given, and none when the sky is cl
     }
   }
   await page.evaluate(() => { (window as unknown as Given).__sky = undefined })
+  expect(problems).toEqual([])
+})
+
+// Round 10, F4: the rock in the high scenes is dark while the drizzle has it wet, and dries from the top down, by the
+// lakeside's own helper. window.__weather counts the pixels of wet stone (wet) and those of them in the upper half of
+// their rock (crown).
+for (const scene of ['larches', 'wall', 'approach']) {
+  test(`the rock in ${scene} dries from the top down`, async ({ page }) => {
+    const problems = await open(page, '/?arrive=0')
+    expect(await page.evaluate((n) => (window as unknown as Given).__api.jumpTo(n), scene)).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Given).__api.scene()), { timeout: 15_000 }).toBe(scene)
+    // How wet the ground is, s seconds into the marine layer's round, and what a frame drawn under that sky counted:
+    // the second frame after the sky is given, so the count is never an earlier sky's on a slow runner.
+    const under = (wet: number, s: number) => page.evaluate(async ([k, at]) => {
+      (window as unknown as Given).__sky = { wet: k, s: at }
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const w = (window as unknown as Given).__weather
+      return { wet: w.wet, crown: w.crown }
+    }, [wet, s] as [number, number])
+    const soaked = await under(1, 70)
+    expect(soaked.crown, 'the tops are wet too').toBeGreaterThan(0)
+    const half = await under(0.35, 105)
+    expect(half.wet, 'some is still wet').toBeGreaterThan(0)
+    expect(half.wet, 'less than when it was soaked').toBeLessThan(soaked.wet)
+    expect(half.crown / soaked.crown, 'the tops have dried further than the rest').toBeLessThan(0.5 * (half.wet - half.crown) / (soaked.wet - soaked.crown))
+    expect((await under(0, 130)).wet, 'and it dries out').toBe(0)
+    await page.evaluate(() => { (window as unknown as Given).__sky = undefined })
+    expect(problems).toEqual([])
+  })
+}
+// The Bluebird Forecast climb has a drizzle of its own: its slabs are wet at the foot and dry as he climbs, by how far
+// he has gone and not by the clock, so a climb scrubbed back is wet again.
+test('the slabs of the Bluebird Forecast climb dry as he climbs', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0&debug=-clouds')
+  await page.evaluate(() => (window as unknown as Given).__api.setRoute('spire:bluebird'))
+  const at = async (p: number) => {
+    await page.evaluate((q) => (window as unknown as Given).__api.scrub(q), p)
+    await page.waitForTimeout(1500)
+    return page.evaluate(() => (window as unknown as Given).__weather.wet)
+  }
+  const foot = await at(0.05), part = await at(0.55), high = await at(0.84)
+  expect(foot).toBeGreaterThan(10_000)
+  expect(part).toBeGreaterThan(0)
+  expect(part).toBeLessThan(foot * 0.8)
+  expect(high).toBe(0)
+  expect(await at(0.05)).toBeGreaterThan(10_000)
   expect(problems).toEqual([])
 })
 

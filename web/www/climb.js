@@ -9,7 +9,7 @@ import { bluebird, speck } from './fauna.js';
 import { sideFig, frontFig, backFig } from './tj.js';
 import { T as JUNCTION } from './land.js';
 import { NAMES, FINDS, UI } from './content.js';
-import { flurry, spindrift, veil as haze } from './weather.js';
+import { flurry, spindrift, veil as haze, wetFace, soak } from './weather.js';
 import { SPIRES, SUMMITS, paintSpires, tower } from './camp.js';
 
 const W = 1000, OFF = 320, UP = 340, DOWN = 240, SX = 262;
@@ -179,6 +179,8 @@ function crag(x, y, sx, seed, base, dry) {
 // over the slope on its uphill side, so the ground under its prow stays dry. `roofAt` is the underside
 // of the prow at x (the rain stops there), or null where there is none.
 const roofAt = (cfg, x) => { const at = cfg.wait[0]; return x < at - 10 || x > at + 18 ? null : hOf(cfg.pts, at - 10) - 11 - (x - at + 10) * 1.3; };
+// The row the climbs' rock ends at above the walk in, a little over the highest summit, for how it dries (F4).
+const ROCKTOP = -330;
 function shelter(S, cfg, seed) {
   const at = cfg.wait[0], pts = cfg.pts, x0 = at - 82, x1 = at + 18, g0 = hOf(pts, x0);
   for (let x = x0; x <= x1; x++) {
@@ -365,7 +367,8 @@ function paint(cfg, seed, bank) {
   // Tufts of grass in the cracks along the top of the dry rock, never on the walls.
   if (cfg.dry) for (let x = 4; x < sxOf(cfg) + 40; x++) if (!wallAt(cfg, x) && !wallAt(cfg, x + 2) && hash(x, 1, seed + 84) > 0.88) { const y0 = Math.round(hOf(pts, x)) - 1; for (let k = 0; k < 3; k++) { const hgt = 1 + Math.round(hash(x, k + 2, seed + 84) * 2); for (let j = 0; j < hgt; j++) S.set(x + OFF + k - 1, y0 - j, j === hgt - 1 ? R.grass[3] : R.grass[1]); } }
   if (kind === 'ridge' && !cfg.sx) for (let x = 236; x < 300; x++) { const y0 = Math.round(hOf(pts, x)); for (let k = 0; k < 4 - Math.abs(x - 300) * 0.02; k++) S.set(x + OFF + k + 6, y0 + k + (x > 292 ? x - 292 : 0), R.snow[4]); }
-  return S;
+  // Bluebird Forecast's slabs get their wet colours, for its rain (round 10, F4).
+  return cfg.wait ? soak(S) : S;
 }
 
 // Ice climbing, as numbers. The ice is a frozen fall WIDE pixels across on the face of a step, and he
@@ -1252,6 +1255,11 @@ export function makeClimb() {
       // The icefall's seracs stand behind the route.
       if (kind === 'icefall' && me.ph === 'up') for (const s of seracs) scr.put(s.bm, X(s.x), Y(hOf(pts, s.x) + 7), false);
       drawStrip(scr, S, camX, base, false, R.snow[1]);
+      // Bluebird Forecast's slabs are dark while it rains, and dry in patches from the summit down as he climbs (round 10,
+      // F4). The ground under the boulder's prow, which the rain does not reach, stays dry.
+      if (wl) { const damped = { k: 1 - clamp((tau - tTurn - 1.3) / (0.92 * pl.tSum - tTurn - 1.3), 0, 1), soaking: false };
+        wetFace(scr, damped, S, camX, base, VH, () => ROCKTOP, -ROCKTOP);
+        if (damped.k > 0.02) for (let x = cfg.wait[0] - 9; x < cfg.wait[0] + 18; x++) for (let y = Math.ceil(roofAt(cfg, x)), y1 = hOf(pts, x) + 3 + 3 * vnoise(x / 4, 1, 177); y < y1; y++) { const c = S.get(x + OFF, y); if (c) scr.set(X(x), Y(y), c); } }
       // As the snow thickens, everything dark goes behind it (rock, the far wands, the edge of the slope) while the snow at his feet stays.
       if (heavy > 0.02) veil(scr, heavy * 0.85, [R.snow[1], R.snow[2]], X(me.x), Y(me.y) - 12, pale);
       // His tracks stay in the snow behind him: boot prints on the way up, one long groove on the way down.

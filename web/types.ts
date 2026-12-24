@@ -203,7 +203,7 @@ declare global {
     __rain: () => number
     __beds: () => Record<string, number>
     __sky?: object
-    __weather?: { rain: number; fog: number; snow: number; banner: number; shade: number }
+    __weather?: { rain: number; fog: number; snow: number; banner: number; shade: number; wet: number; crown: number }
     __cats?: { force(cat: string, trick: string, t: number, o: { dur: number }): void }
   }
   // Firefox's, not in the compiler's own list yet.

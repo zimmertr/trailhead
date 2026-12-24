@@ -2,7 +2,7 @@
 // scene). The map and the forest draw their own. What is here is laid over a part of the frame that is already
 // drawn, in screen pixels, and costs nothing while its strength k is 0. What the weather is comes from
 // world.js (sky): the marine layer, the squall, the map's gusts and its fair-weather clouds.
-import { covered, saw, clamp, lerp, frac, hash, vnoise, bayer, glowLeft, glowCut, warmSky, SKYW, R, DAY, RAMP_OF, SHADE, LIGHT, veilTable, mixTable } from './core.js';
+import { covered, saw, clamp, lerp, frac, hash, vnoise, bayer, glowLeft, glowCut, warmSky, SKYW, R, DAY, RAMP_OF, STEP_OF, SHADE, LIGHT, veilTable, mixTable } from './core.js';
 
 const pale = c => { const p = DAY[c] || [0, 0, 0]; return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] > 150; };
 // Made when first wanted: each table takes a millisecond or two, and a clear day needs none of them.
@@ -18,7 +18,11 @@ const tables = () => T || (T = {
   // The sky's own bands each go a few steps paler instead, so its gradient stays smooth (mixed like the rest,
   // two of them landed on one much paler colour and left a stripe across the sky).
   grey: [0.22, 0.4, 0.56, 0.7].map((a, l) => { const g = mixTable(R.snow[2], a, ['snow', 'far', 'farsnow', 'ice', 'rock', 'granite', 'nebel', 'white']).slice(), sb = R.skyband; sb.forEach((c, i) => { g[c] = sb[Math.min(sb.length - 1, i + 2 * (l + 1))]; }); return g; }),
-  white: [0.3, 0.55, 0.8].map(a => mixTable(R.snow[4], a)) });
+  white: [0.3, 0.55, 0.8].map(a => mixTable(R.snow[4], a)),
+  // The patches a wet face dries in: a tile of soft noise that wraps without a seam, each spot blended with the noise
+  // a tile away, as the marine layer's is on the map. Asked for afresh at every pixel, it would cost a phone its frame.
+  patch: new Uint8Array(PW * PH).map((_, i) => { const x = i % PW, y = (i / PW) | 0, n = (a, b) => 0.7 * vnoise(a / 15, b / 8, 175) + 0.3 * vnoise(a / 5, b / 3, 176), u = x / PW, v = y / PH;
+    return 255 * ((1 - u) * (1 - v) * n(x, y) + u * (1 - v) * n(x - PW, y) + (1 - u) * v * n(x, y - PH) + u * v * n(x - PW, y - PH)); }) });
 // They are made ahead, once the browser is idle after this module has arrived, which is long before he
 // reaches a scene that uses them (round 8, I5: made by the first frame that wanted them, they cost that
 // frame 20 to 28 ms on a phone four times slower than this machine, and it was dropped).
@@ -26,9 +30,10 @@ const tables = () => T || (T = {
 
 // How much of each weather the helpers drew in the last frame, for the browser suite (round 8, K5), as window.__light
 // counts the headlamp's pixels: rain, the streaks; fog, the rows veiled or misted and the cloud sea's columns; snow,
-// the flakes and the rows of a snowy veil; banner, the spindrift's streaks; shade, the rows a cloud's shadow crossed.
+// the flakes and the rows of a snowy veil; banner, the spindrift's streaks; shade, the rows a cloud's shadow crossed;
+// wet, the pixels of wet stone, and crown, those of them in the upper half of their rock (round 10, F4).
 // Numbers only: pixel.js sets them back to 0 as each frame starts, and the forest adds its own rain and fog.
-export const DREW = { rain: 0, fog: 0, snow: 0, banner: 0, shade: 0 };
+export const DREW = { rain: 0, fog: 0, snow: 0, banner: 0, shade: 0, wet: 0, crown: 0 };
 if (typeof window !== 'undefined') window.__weather = DREW;
 
 // Rain: steep streaks leaning a little east, as the forest's.
@@ -133,6 +138,83 @@ export function shadow(scr, u, y0, y1) {
     const mid = cx + (y - y0) * 0.7, w = half * (0.8 + 0.2 * Math.sin(y / 17 + 1)), row = y * VW;
     for (let x = Math.max(0, Math.round(mid - w)); x < Math.min(VW, Math.round(mid + w)); x++) { const d = Math.abs(x - mid) / w; if (d < 0.86 || ((x + y) & 1)) fb[row + x] = SHADE[fb[row + x]]; }
   }
+}
+
+// Wet stone (round 10, F4; the lakeside's since round 8, H6), for every scene with rock in it: a step darker, speckled
+// by the drops as the drizzle sets in, dark while the ground is wet, and dry again from the top down. A spot's `down`
+// is how far it lies from the top of its rock (0) to its foot (1).
+// wetness(sky): k, how wet the ground is; soaking, while the drizzle is still setting in.
+export const wetness = sky => ({ k: sky ? sky.wet || 0 : 0, soaking: !!sky && sky.s < 40 });
+// Whether the spot at x, y of the scene's own ground is wet: n, noise from 0 to 1, makes it dry in ragged patches.
+export const damp = (w, x, y, salt, down, n) => (w.soaking ? hash(x, y, salt) < w.k : down + 0.6 * (n - 0.5) >= (1 - w.k) * 1.6 - 0.3);
+// A drawing of a stone, marked with the row its crown is in, which is what makes wetStone() take it for one.
+export const stone = bm => { let top = 0; while (top < bm.h - 1 && !bm.d.subarray(top * bm.w, (top + 1) * bm.w).some(c => c)) top++; bm.rock = top + 1; return bm; };
+// The same stone a step darker, made the first time it rains on it (what lies on it, the journal, keeps its colours).
+const wetBm = bm => bm.wet || (bm.wet = bm.d.map(c => RAMP_OF[c] === 'rock' ? SHADE[c] : 0));
+// Wets a stone just drawn with put(bm, sx, sy, flip). x: where it stands in the scene, for its own speckle.
+export function wetStone(scr, w, bm, sx, sy, flip, x) {
+  if (w.k <= 0.02 || !bm.rock) return;
+  const D = wetBm(bm), x0 = flip ? sx - (bm.w - 1 - bm.ox) : sx - bm.ox, y0 = sy - bm.oy, line = bm.rock - 1 + (1 - w.k) * (bm.h - bm.rock);
+  for (let j = 0; j < bm.h; j++) for (let i = 0; i < bm.w; i++) { const c = D[j * bm.w + (flip ? bm.w - 1 - i : i)]; if (c && (w.soaking ? hash(i + x, j, 173) < w.k : j >= line + (bayer(i, j) < 0.5 ? 1 : 0))) { scr.set(x0 + i, y0 + j, c); DREW.wet++; if (j < (bm.rock - 1 + bm.h) / 2 - 1) DREW.crown++; } }
+}
+// Rock painted into a picture (a strip from side.js, or a drawing put on with blitScaled) is wet from a copy of the
+// picture made once, as its scene is built: soak(s) gives s.wet, each pixel of stone a step darker and everything else
+// 0. An edge that catches the light (two steps or more over what is above it, and not a speck on its own) keeps its
+// colour: a dark face with its edges still bright is what makes rock look wet, where one darkened all over looked
+// shaded. Worked out in every frame, for every pixel of the view, it cost a slow phone 5 ms a frame. tops: also the
+// row each column of the picture begins at (s.tops), for a drawing that dries from its own skyline.
+const STONY = new Uint8Array(256).map((_, c) => ['rock', 'granite', 'gold'].includes(RAMP_OF[c]) ? SHADE[c] : 0), PW = 128, PH = 64;
+const LIT = new Uint8Array(256).map((_, c) => (STONY[c] ? STEP_OF[c] : 0));
+export function soak(s, tops = false) {
+  const d = s.d, w = s.w, out = s.wet = new Uint8Array(d.length);
+  for (let i = 0, x = 0; i < d.length; i++, x = x === w - 1 ? 0 : x + 1) {
+    const c = STONY[d[i]]; if (!c) continue;
+    const l = LIT[d[i]]; if (i >= w && l - LIT[d[i - w]] > 1 && ((x > 0 && LIT[d[i - 1]] >= l) || (x < w - 1 && LIT[d[i + 1]] >= l))) continue;
+    out[i] = c;
+  }
+  if (tops) s.tops = Int16Array.from({ length: w }, (_, x) => { let y = 0; while (y < s.h - 1 && !d[y * w + x]) y++; return y; });
+  return s;
+}
+let HEADS = new Int16Array(0);
+// Wets the rock of the strip s just drawn (its column camX at the left edge, its line on row baseY), down to row y1.
+// top(x): the row, from that line, the rock begins at in the strip's column x, and deep: how far under that the last
+// of it dries.
+export function wetFace(scr, w, s, camX, baseY, y1, top, deep) {
+  if (w.k <= 0.02) return;
+  camX = Math.round(camX); baseY = Math.round(baseY);
+  const { VW, VH, fb } = scr, D = s.wet, sw = s.w, N = tables().patch;
+  if (HEADS.length < VW) HEADS = new Int16Array(VW);
+  let first = 1e9; for (let x = 0; x < VW; x++) { const t = HEADS[x] = Math.round(top(camX + x)); if (t < first) first = t; }
+  // No row above y0 can be wet (see damp): the patches move the drying's line by three tenths of the depth at most.
+  const y0 = Math.max(0, baseY - s.up, w.soaking ? 0 : Math.floor(baseY + first + deep * ((1 - w.k) * 1.6 - 0.6))), b = Math.min(VH, y1, baseY - s.up + s.h), x0 = (camX % sw + sw) % sw;
+  let wet = 0, crown = 0;
+  for (let y = y0; y < b; y++) {
+    const r = y - baseY, row = (r + s.up) * sw, nr = (r & (PH - 1)) * PW;
+    for (let x = 0, i = y * VW, sx = x0; x < VW; x++, i++) {
+      const c = D[row + sx]; if (++sx === sw) sx = 0;
+      if (!c) continue;
+      const down = clamp((r - HEADS[x]) / deep, 0, 1); if (!damp(w, camX + x, r, 174, down, N[nr + ((camX + x) & (PW - 1))] / 255)) continue;
+      fb[i] = c; wet++; if (down < 0.5) crown++;
+    }
+  }
+  DREW.wet += wet; DREW.crown += crown;
+}
+// The same for a drawing just put on with blitScaled(fb, VW, VH, bm, x, y, k): each column dries from its own top to
+// the drawing's foot, and the drops and the patches are the drawing's own, so they grow with it.
+export function wetScaled(scr, w, bm, x, y, k) {
+  if (w.k <= 0.02) return;
+  const { VW, VH, fb } = scr, D = bm.wet, T = bm.tops, bw = bm.w, bh = bm.h, N = tables().patch;
+  const wd = Math.round(bw * k), h = Math.round(bh * k), x0 = Math.round(x - bm.ox * k), y0 = Math.round(y - bm.oy * k);
+  let wet = 0, crown = 0;
+  for (let j = Math.max(0, -y0); j < h && y0 + j < VH; j++) {
+    const sj = Math.min(bh - 1, Math.floor(j / k)), row = (y0 + j) * VW + x0, nr = (sj & (PH - 1)) * PW;
+    for (let i = Math.max(0, -x0); i < wd && x0 + i < VW; i++) {
+      const si = Math.min(bw - 1, Math.floor(i / k)), c = D[sj * bw + si]; if (!c) continue;
+      const down = (sj - T[si]) / (bh - T[si]); if (!damp(w, si, sj, 174, down, N[nr + (si & (PW - 1))] / 255)) continue;
+      fb[row + i] = c; wet++; if (down < 0.5) crown++;
+    }
+  }
+  DREW.wet += wet; DREW.crown += crown;
 }
 
 // The map's alpenglow on a side scene's summits (round 8, L8), at the map's strength and in its colours (env.glow()
