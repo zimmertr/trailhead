@@ -653,6 +653,63 @@ test('for the haul the view holds all three clear of the panels, and pulls back 
   await calm.close()
 })
 
+// Round 10, H2: where the West Ridge is windy and cold, whoever is belaying is drawn hunched and shivers. Cold is
+// where the hoods are up (from the third belay on) or while the squall's snow is on the ridge. window.__ridge gives
+// each of the three as drawn: how tall the drawing stands, whether it is the cold one, whether a shiver is going
+// through it and which of the shiver's two frames it is. Low on the first pitch on a clear day the woman belays
+// upright and never shivers. At the third belay she is hunched (four pixels shorter, and still about 22 tall, which
+// is the size it has to read at), a shiver comes and goes, and in it she trembles several times a second. Under
+// reduced motion the tremble is slow. And low down the squall chills her too.
+test('a belayer on the West Ridge is hunched and shivers where it is cold, and not where it is not', async ({ page, browser }) => {
+  test.setTimeout(150_000)
+  type Cold = { tall: number; cold: boolean; shiver: boolean; shake: number; pose: string }
+  type Held = { __api: { scene: () => string; trigger: (n: string) => boolean }; __ridge: () => { who: { red: Cold } } | null }
+  // The woman as drawn in every frame over so many seconds, with the scene held where it was opened.
+  const watch = (pg: Page, secs: number) => pg.evaluate((ms) => new Promise<(Cold & { t: number })[]>((done) => {
+    const out: (Cold & { t: number })[] = [], t0 = performance.now()
+    const frame = () => { const d = (window as unknown as Held).__ridge(), t = performance.now() - t0; if (d) out.push({ ...d.who.red, t }); if (t > ms) done(out); else requestAnimationFrame(frame) }
+    requestAnimationFrame(frame)
+  }), secs * 1000)
+  const at = async (pg: Page, p: number) => {
+    const problems = await open(pg, `/?route=stack&p=${p}`)
+    await expect.poll(() => pg.evaluate(() => (window as unknown as Held).__api.scene()), { timeout: 15_000 }).toBe('wall')
+    await expect.poll(() => pg.evaluate(() => (window as unknown as Held).__ridge()?.who.red.pose), { timeout: 15_000 }).toBe('belay')
+    return problems
+  }
+  // The shortest time, in ms, between one change of the shiver's frame and the next: how fast she trembles. Read as
+  // time and not as a count, so a busy machine that draws few frames reads the same.
+  const quickest = (fs: (Cold & { t: number })[]) => {
+    const at = fs.slice(1).filter((f, k) => f.shiver && fs[k]!.shiver && f.shake !== fs[k]!.shake).map((f) => f.t)
+    return Math.min(Infinity, ...at.slice(1).map((t, k) => t - at[k]!))
+  }
+  const problems = await at(page, 0.199)
+  const low = await watch(page, 3.2)
+  expect(low.every((f) => !f.cold && !f.shiver), 'low on a clear day she is not cold').toBe(true)
+  const upright = low[0]!.tall
+  // The squall's snow reaches the ridge a few seconds after it starts, and then she is cold there too.
+  expect(await page.evaluate(() => (window as unknown as Held).__api.trigger('squall'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Held).__ridge()!.who.red.cold), { timeout: 45_000, message: 'cold in the squall' }).toBe(true)
+  expect(problems).toEqual([])
+  const high = await browser.newPage()
+  const highProblems = await at(high, 0.441)
+  const up = await watch(high, 6)
+  expect(up.every((f) => f.cold), 'at the third belay she is cold').toBe(true)
+  expect(Math.max(...up.map((f) => f.tall)), 'and drawn hunched').toBeLessThanOrEqual(upright - 3)
+  expect(Math.min(...up.map((f) => f.tall)), 'at a size that still reads').toBeGreaterThanOrEqual(20)
+  expect(up.some((f) => f.shiver), 'a shiver goes through her').toBe(true)
+  expect(up.some((f) => !f.shiver), 'and passes').toBe(true)
+  expect(quickest(up), 'in it she trembles several times a second').toBeLessThan(300)
+  expect(highProblems).toEqual([])
+  await high.close()
+  const calm = await browser.newPage({ reducedMotion: 'reduce' })
+  const calmProblems = await at(calm, 0.441)
+  const slow = await watch(calm, 6)
+  expect(slow.some((f) => f.shiver), 'under reduced motion she shivers too').toBe(true)
+  expect(quickest(slow), 'slowly').toBeGreaterThan(400)
+  expect(calmProblems).toEqual([])
+  await calm.close()
+})
+
 // Round 9, H1: his work history along the larch approach. A sign stands by the basin's trail for each place he
 // has worked, with a plaque of its name and, under it, the title and the years, and he passes them oldest first:
 // stepping along the walk, each plaque comes nearest the middle of the view in the order of the list.

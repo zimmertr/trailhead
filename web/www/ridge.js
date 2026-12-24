@@ -967,6 +967,15 @@ function kitFrames(kit, cord = R.teal) {
     bump: [sideFig(kit, { lean: 0, hands: [[1, 4], [-1, 6]] }), sideFig(kit, { lean: 1, hands: [[6, 4], [-1, 6]] })],
     belay: [sideFig(kit, { lean: 0, look: 'up', hands: [[4, -2], [0, 6]] }), sideFig(kit, { lean: 0, look: 'up', hands: [[5, 1], [1, 5]] })],
     tbelay: [sideFig(kit, { lean: 2, look: 'down', hands: [[5, 1], [2, 6]] }), sideFig(kit, { lean: 2, look: 'down', hands: [[3, 5], [5, 2]] })],
+    // Round 10, H2: the same two, cold, drawn after a picture (design/art/R10-H2/). Hunched over bent
+    // knees, the head sunk into the collar and the elbows in. `pay` is the hands working the rope while the
+    // other climbs, `wait` the rope held still in both hands close in at the chest. Each comes twice, the
+    // second with the shoulders a pixel further over and the hands where they were: one after the other
+    // they are the shiver.
+    cold: Object.fromEntries([['belay', 'up', [[3, 0], [1, 5]], [[4, 2], [2, 4]]], ['tbelay', 'down', [[4, 2], [2, 6]], [[3, 5], [4, 3]]]].map(([pose, look, h0, h1]) => {
+      const fig = (hands, k, at) => sideFig(kit, { lean: 3 + k, crouch: 2, head: [0, 1], look: at, hands: hands.map(([x, y]) => [x - k, y]) });
+      return [pose, { pay: [h0, h1].map(h => [0, 1].map(k => fig(h, k, look))), wait: [0, 1].map(k => fig([[3, 3], [2, 4]], k, look === 'down' ? look : undefined)) }];
+    })),
     holding: holding(true),
     place: [backFig(kit, { hands: [[-5, -13], [7, -9]], feet: [[-4, 12], [4, 11]], tool: holding(true) }), backFig(kit, { hands: [[-5, -12], [6, -16]], feet: [[-4, 12], [4, 11]] })],
     anchor: [0, 1].map(f => backFig(kit, { hands: [[-4, -14 + f], [4, -13 - f]], feet: [[-3, 12], [3, 12]] })),
@@ -1103,6 +1112,26 @@ function puff(scr, x, y, u, t) {
     const v = (u - b) / 0.4; if (v < 0 || v > 1) continue;
     const cx = x + Math.round(v * 10), cy = y - Math.round(v * 2 + 0.6 * Math.sin(t * 6)), r = 1 + Math.round(v * 1.5);
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + 0.5 && (v < 0.6 || ((dx + dy + Math.floor(t * 8)) & 1))) scr.set(cx + dx, cy + dy, dx * dx + dy * dy < r * r * 0.4 && v < 0.5 ? R.white[1] : R.farsnow[1]);
+  }
+}
+// How tall a drawing stands: the rows from its topmost pixel down to its feet. For the browser suite, which reads
+// from it that a cold belayer is drawn hunched and still at a size that reads.
+const TALL = new WeakMap();
+function tallOf(bm) {
+  if (!TALL.has(bm)) { let y = 0; while (y < bm.h && !bm.d.subarray(y * bm.w, y * bm.w + bm.w).some(v => v)) y++; TALL.set(bm, bm.oy - y); }
+  return TALL.get(bm);
+}
+// Round 10, H2: how much of the squall's snow on the ridge makes a belayer cold below the height the hoods go up,
+// and the shiver's timing: one every `every` seconds, for `part` of that, the three of them `apart` seconds out of step.
+const COLD = 0.25, SHIVER = { every: 2.8, part: 0.5, apart: 1.1 };
+// The marks of a shiver, as a cartoon draws them: two short curved ticks behind the head and two before it, in the
+// wind lines' pale colours, a pixel further out on every other frame (k). x, y are the figure's feet; f says it
+// faces left.
+function shiver(scr, x, y, f, k) {
+  const m = f ? -1 : 1;
+  for (const [dx, dy, out] of [[-6, -19, -1], [-8, -15, -1], [10, -18, 1], [11, -13, 1]]) {
+    const px = x + m * (dx + out * k);
+    scr.set(px, y + dy, R.white[1]); scr.set(px + m * out, y + dy + 1, R.white[1]); scr.set(px + m * out, y + dy + 2, R.white[1]); scr.set(px, y + dy + 3, R.farsnow[1]);
   }
 }
 function buildRidge() {
@@ -1558,7 +1587,7 @@ function buildRidge() {
       const rateOf = w => { const r = S.ropes.find(r => r.a === w); return r && S[r.b].moving; };
       const draw1 = w => {
         const s = P[w], fr = w === 'red' && tau < SCRIPT.lidAt ? BARE : (s.hood ? FH : F)[w], sx = Math.round(s.x) - cx, sy = rowOf(s.h);
-        const put = (bm, x, y, f) => { scr.put(bm, x, y, f); s.fig = { x, y, f, back: bm.oy === 28, side: bm.oy === 36 }; };
+        const put = (bm, x, y, f) => { scr.put(bm, x, y, f); s.fig = { x, y, f, back: bm.oy === 28, side: bm.oy === 36, tall: tallOf(bm) }; };
         const u = s.u, flick = Math.floor(t * 3) & 1;
         if (s.pose === 'sit') { pair.snack(scr, 1, sx, sy, t, 0); return; }
         if (s.pose === 'summit') {
@@ -1615,7 +1644,21 @@ function buildRidge() {
         if (s.pose === 'anchor') { put(fr.anchor[flick], sx, sy - 12, false); return; }
         if (s.pose === 'fall') { put(fr.fall[Math.floor(t * 20) & 1], sx, sy - 12, false); return; }
         // Belaying: side-on, facing whoever is on the rope; paying out from below, taking in from above.
-        if (s.pose === 'belay' || s.pose === 'tbelay') { const r = S.ropes.find(r => r.a === w), c = r && P[r.b], face = c ? c.x < s.x : s.pose === 'tbelay'; put(fr[s.pose][rateOf(w) ? flick : 0], sx, sy, face); return; }
+        if (s.pose === 'belay' || s.pose === 'tbelay') {
+          const r = S.ropes.find(r => r.a === w), c = r && P[r.b], face = c ? c.x < s.x : s.pose === 'tbelay', pay = rateOf(w);
+          // A cold belayer (H2): where the hoods are up, or while the squall's snow is on the ridge. Hunched all
+          // the while, and every few seconds a shiver goes through them, each in their own time. Under reduced
+          // motion the shiver is slow.
+          s.cold = s.hood || snowK > COLD;
+          if (!s.cold) put(fr[s.pose][pay ? flick : 0], sx, sy, face);
+          else {
+            s.shiver = frac((t + SHIVER.apart * WHO.indexOf(w)) / SHIVER.every) < SHIVER.part;
+            const k = s.shiver ? Math.floor(t * (env.calm ? 1.5 : 9)) & 1 : 0, fs = fr.cold[s.pose];
+            put(pay ? fs.pay[flick][k] : fs.wait[k], sx, sy, face); if (s.shiver) shiver(scr, sx, sy, face, k);
+            s.shake = k;
+          }
+          return;
+        }
         // High up, someone waiting at a stance blows on their hands now and then, and the breath blows away.
         if (s.hood && !s.moving && s.pose === 'stand') { const kk = frac((t + 2.9 * WHO.indexOf(w)) / 7); if (kk < 0.32) { put(fr.blow[Math.floor(t * 3) & 1], sx, sy, false); puff(scr, sx + 8, sy - 18, kk / 0.32, t); return; } }
         put(fr.idle, sx, sy, false);
@@ -1764,7 +1807,7 @@ function buildRidge() {
       flurry(scr, t, snowK, 1);
       const me = P.tj; focus.x = Math.round(me.x) - cx; focus.y = rowOf(me.h) - 14;
       drew = { tau, rows, S: scr.S, S0: scr.S0, mid: [Math.round(VW * (scr.narrow ? 0.5 : 0.45)), base], lead: [lx, lh], who: {} };
-      for (const w of WHO) drew.who[w] = { x: Math.round(P[w].x) - cx, y: rowOf(P[w].h), pose: P[w].pose, moving: P[w].moving };
+      for (const w of WHO) drew.who[w] = { x: Math.round(P[w].x) - cx, y: rowOf(P[w].h), pose: P[w].pose, moving: P[w].moving, tall: P[w].fig ? P[w].fig.tall : 0, cold: !!P[w].cold, shiver: !!P[w].shiver, shake: P[w].shake || 0 };
     }
   };
 }
