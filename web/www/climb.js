@@ -1004,6 +1004,9 @@ export function makeClimb() {
     dur: arg => plan(arg.id).dur,
     stops: arg => { const pl = plan(arg.id); return [{ id: arg.id, at: pl.tSum / pl.dur }]; },
     elev: (arg, q) => -where(arg.id, q * plan(arg.id).dur).y,
+    // The way he goes up, for camp to trace on the wall (round 10, D5): his own spot every tenth of a second from the
+    // foot to the summit, [how far along, how far up], each from 0 to 1.
+    line(arg) { const top = where(arg.id, plan(arg.id).tSum), out = []; for (let tau = T_UP; tau < plan(arg.id).tSum; tau += 0.1) { const w = where(arg.id, tau); out.push([w.x / top.x, w.y / top.y]); } return [...out, [1, 1]]; },
     cues(arg) {
       const cfg = ROUTES[arg.id], pl = plan(arg.id), D = pl.dur, out = [{ at: pl.tPush / D, name: 'glissade' }, { at: (pl.tBot - 0.05) / D, name: 'step' }];
       if (cfg.gap) for (let tau = T_UP; tau < pl.tSum; tau += 0.02) if (where(arg.id, tau).x > cfg.gap[0] - 4) { out.push({ at: tau / D, name: cfg.kind === 'bridge' ? 'crack' : 'step' }); if (cfg.kind === 'bridge') out.push({ at: (tau + 0.05) / D, name: 'jump' }); break; }

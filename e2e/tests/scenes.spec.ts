@@ -2,7 +2,7 @@
 // basin, Mount Monolith over the forest's rim, the rainbow in the fall's spray, the glacier lilies, the ice
 // axes and rope at camp, and the climbers on the wall.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, atRest } from './support.ts'
+import { open, info, atRest, spotOf } from './support.ts'
 
 type Scenes = { __api: { scene: () => string; jumpTo: (n: string) => Promise<boolean>; saw: () => Set<string>; setTheme: (t: string) => void } }
 const goTo = async (page: Page, scene: string) => {
@@ -652,6 +652,122 @@ test('each of the other summits has its own thing on its top', async ({ page }) 
   for (const t of tops) expect(t.ink, `outline over ${t.id}`).toBeGreaterThan(8)
   expect(new Set(tops.map((t) => t.shape)).size, 'five different things').toBe(5)
   expect(problems).toEqual([])
+})
+
+// Round 10, D5: a summit held at camp has its climb's line drawn up the wall, dotted, and he has not set off; let go,
+// he still has not, and a plain click afterwards sends him. The line is held to the climb itself: each point of it is
+// where the climb puts him. Held with the mouse on the wall, with a finger, with the mouse on the summit's name, and
+// with Space on its plank in the card, the keyboard's way.
+type Traced = { __trace: () => { id: string; dots: [number, number][] } | null; __api: { route: () => string; view: () => [number, number]; labels: () => { id: string; x: number; y: number }[]; trace: (id: string | null) => boolean } }
+const tracedNow = (page: Page) => page.evaluate(() => (window as unknown as Traced).__trace())
+const routeNow = (page: Page) => page.evaluate(() => (window as unknown as Traced).__api.route())
+// Whether the line is up: whole, from the foot of the tower to its top, in the line's own colour on the canvas.
+const wholeLine = async (page: Page, id: string) => {
+  await expect.poll(async () => (await tracedNow(page))?.id, { timeout: 10_000 }).toBe(id)
+  await page.waitForTimeout(1500)
+  const line = await page.evaluate(async () => {
+    const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][] }
+    const w = window as unknown as Traced, [W, H] = w.__api.view(), t = w.__trace()!, copy = document.createElement('canvas'); copy.width = W; copy.height = H
+    const g = copy.getContext('2d', { willReadFrequently: true })!
+    g.drawImage(document.querySelector('#c') as HTMLCanvasElement, 0, 0, W, H, 0, 0, W, H)
+    const shown = t.dots.filter(([x, y]) => [...g.getImageData(x, y, 1, 1).data.slice(0, 3)].join() === core.DAY[core.R.yellow![1]!]!.join())
+    return { dots: t.dots, shown: shown.length }
+  })
+  expect(line.dots.length, 'dots up the wall').toBeGreaterThan(20)
+  expect(line.shown, 'dots seen on the canvas').toBeGreaterThan(line.dots.length * 0.9)
+  const [, foot] = line.dots[0]!, [, top] = line.dots[line.dots.length - 1]!
+  expect(foot - top, 'how far up the wall it goes').toBeGreaterThan(40)
+}
+test('a summit held at camp shows its climb up the wall, and a click still sets off', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await openAt(page, 'spires', 0.999, 'camp')
+  let spot: [number, number] | null = null
+  await expect.poll(async () => (spot = await spotOf(page, 'spire:')), { timeout: 10_000 }).not.toBeNull()
+  const id = (await page.evaluate(([x, y]) => (window as unknown as { __api: { pickAt: (x: number, y: number) => string } }).__api.pickAt(x, y), spot!)).slice(6)
+  await page.mouse.move(...spot!)
+  await page.mouse.down()
+  await wholeLine(page, id)
+  expect(await routeNow(page), 'still at camp while it is held').toBe('spires')
+  await page.mouse.up()
+  await page.waitForTimeout(500)
+  expect(await routeNow(page), 'letting go is no click').toBe('spires')
+  // The line goes by itself a while after.
+  await expect.poll(() => tracedNow(page), { timeout: 10_000 }).toBeNull()
+  // The summit's name, held.
+  const tag = page.locator(`#names [data-spire="${id}"]`), box = (await tag.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await wholeLine(page, id)
+  await page.mouse.up()
+  await page.waitForTimeout(500)
+  expect(await routeNow(page), 'nor is letting go of the name').toBe('spires')
+  // A click is a click.
+  await page.mouse.click(...spot!)
+  await expect.poll(() => routeNow(page), { timeout: 5_000 }).toBe(`spire:${id}`)
+  expect(problems).toEqual([])
+})
+test('Space held on a summit\'s plank traces its climb, and pressed it sets off', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0#sideproject-spires')
+  const plank = page.locator('#card-menu [data-spire="yggdrasil"]')
+  await expect(plank).toBeVisible({ timeout: 15_000 })
+  await atRest(page)
+  await plank.focus()
+  await page.keyboard.down('Space')
+  await wholeLine(page, 'yggdrasil')
+  await page.keyboard.up('Space')
+  await page.waitForTimeout(500)
+  expect(await routeNow(page), 'letting go of Space is no click').toBe('spires')
+  await expect(plank, 'the focus stays for the next press').toBeFocused()
+  await page.keyboard.press('Space')
+  await expect.poll(() => routeNow(page), { timeout: 5_000 }).toBe('spire:yggdrasil')
+  expect(problems).toEqual([])
+})
+test.describe('by touch', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  test('a finger held on a summit traces its climb, and a tap sets off', async ({ page }) => {
+    const problems = await openAt(page, 'spires', 0.999, 'camp')
+    let spot: [number, number] | null = null
+    await expect.poll(async () => (spot = await spotOf(page, 'spire:')), { timeout: 10_000 }).not.toBeNull()
+    const [x, y] = spot!, id = (await page.evaluate(([a, b]) => (window as unknown as { __api: { pickAt: (x: number, y: number) => string } }).__api.pickAt(a, b), spot!)).slice(6)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await wholeLine(page, id)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(500)
+    expect(await routeNow(page), 'lifting the finger is no tap').toBe('spires')
+    await page.touchscreen.tap(x, y)
+    await expect.poll(() => routeNow(page), { timeout: 5_000 }).toBe(`spire:${id}`)
+    expect(problems).toEqual([])
+  })
+})
+test('a traced climb is the way the climb goes, and is there whole at once under reduced motion', async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 } })
+  const problems = await openAt(page, 'spires', 0.999, 'camp')
+  const order = await page.evaluate(async () => ((await import(new URL('./camp.js', location.origin).href)) as { SPIRES: { id: string }[] }).SPIRES.map((s) => s.id))
+  for (const id of order) {
+    // The first frame that draws it draws all of it, and every dot is on the climb: how high it is there against how
+    // high the climb has him that far along (elev and dur, which the timeline and the walk themselves use).
+    const off = await page.evaluate(async (id) => {
+      const w = window as unknown as Traced, climb = ((await import(new URL('./climb.js', location.origin).href)) as { makeClimb: () => { line: (a: { id: string }) => [number, number][]; elev: (a: { id: string }, q: number) => number; stops: (a: { id: string }) => { at: number }[] } }).makeClimb()
+      w.__api.trace(id)
+      let t = w.__trace()
+      for (let i = 0; i < 300 && !(t && t.id === id && t.dots.length); i++) { await new Promise((r) => { requestAnimationFrame(r) }); t = w.__trace() }
+      const first = t!.dots.length
+      await new Promise((r) => { setTimeout(r, 400) })
+      const dots = w.__trace()!.dots, x0 = dots[0]![0], x1 = dots[dots.length - 1]![0], y0 = dots[0]![1], y1 = dots[dots.length - 1]![1]
+      // The climb's own way, as a cloud of points laid on the same stretch of wall.
+      const at = climb.stops({ id })[0]!.at, high = climb.elev({ id }, at), way = climb.line({ id })
+      const heights = Array.from({ length: 400 }, (_, i) => climb.elev({ id }, at * i / 399) / high)
+      const lineOff = Math.max(...way.map(([, v]) => Math.min(...heights.map((h) => Math.abs(h - v)))))
+      const dotOff = Math.max(...dots.map(([x, y]) => Math.min(...way.slice(1).map(([u, v], i) => { const [a, b] = way[i]!, px = (k: number, m: number) => [x0 + (x1 - x0) * k, y0 + (y1 - y0) * m], [ax, ay] = px(a, b), [bx, by] = px(u, v), l = (bx! - ax!) ** 2 + (by! - ay!) ** 2, q = l ? Math.max(0, Math.min(1, ((x - ax!) * (bx! - ax!) + (y - ay!) * (by! - ay!)) / l)) : 0; return Math.hypot(ax! + (bx! - ax!) * q - x, ay! + (by! - ay!) * q - y) }))))
+      return { first, all: dots.length, lineOff, dotOff }
+    }, id)
+    expect(off.first, `${id} whole in its first frame`).toBe(off.all)
+    expect(off.lineOff, `${id}'s line against the climb's heights`).toBeLessThan(0.02)
+    expect(off.dotOff, `${id}'s dots off its line, in pixels`).toBeLessThan(3)
+  }
+  expect(problems).toEqual([])
+  await page.close()
 })
 
 // Round 10, C2: for a visitor who asked for reduced motion, neither of the climbs' two white screens fills the

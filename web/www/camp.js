@@ -116,6 +116,21 @@ function party(scr, g, u, who, mix = 0, t = 0) {
   return [lx, ly];
 }
 
+// A climb's line up its tower (round 10, D5), dotted as a guidebook marks one on a photograph. line is the way he goes
+// (climb.js, line()), [along, up] from 0 to 1: a climb runs from its left to its summit, so it is laid from the west
+// side of the tower's foot to its top. k: how much of it shows, from the foot up. fade: how many of the dots are gone.
+// By Day the dots are yellow and at Dusk they take the lamps' light, since the yellow goes as dark as the rock then. On
+// a small screen, whose pixels are half the size, they are two wide. Answers the dots it drew.
+function topo(scr, g, line, k, fade, mix) {
+  const wide = scr.small ? 2 : 1, step = wide + 2, c = mix > 0.5 ? R.lamp[1] : R.yellow[1], dots = [], at = ([u, v]) => [g.x - g.w * 0.34 * (1 - u), g.by - 2 - (g.h - 3) * v];
+  let [x, y] = at(line[0]), left = 0;
+  for (const p of line) { const [x1, y1] = at(p), d = Math.hypot(x1 - x, y1 - y); for (; left <= d; left += step) { const q = d ? left / d : 0; dots.push([Math.round(x + (x1 - x) * q), Math.round(y + (y1 - y) * q)]); } left -= d; x = x1; y = y1; }
+  const n = Math.ceil(dots.length * k), out = dots.slice(0, n).filter((_, i) => hash(i, 1, 4903) >= fade);
+  // Each dot has a dark pixel under it, so the line shows on the snow as it does on the rock.
+  for (const [dx, dy] of out) for (let i = 0; i < wide; i++) { scr.set(dx + i, dy, c); scr.set(dx + i, dy + 1, R.rock[0]); }
+  return out;
+}
+
 // A goat out in the middle distance: the same cream animal as the big one in fauna.js, drawn to a few
 // pixels. pose: 'stand', 'look' with the head up, 'graze' with it down.
 function farGoat(pose, kid) {
@@ -393,13 +408,21 @@ export function makeCamp() {
 
   function fit(scr) { const k = scr.VW + 'x' + scr.VH; if (k !== key) { key = k; pic = build(scr.VW, scr.VH, scr.narrow); } }
 
+  // The climb traced on the wall: { id, line, t0, t1, dots }, t0 when it was asked for and t1 when it was let go of.
+  // It draws itself in over DRAWN seconds, stays while it is held and STAYS after that, since a fingertip hides much
+  // of a tower while it is down, and goes over its last half second.
+  let traced = null; const DRAWN = 1.2, STAYS = 4;
+  window.__trace = () => (traced ? { id: traced.id, dots: traced.dots } : null);
+
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     name: 'camp',
+    // Traces the climb of this summit, or lets go of the one that is up (no id).
+    trace(id, line) { if (id) traced = { id, line, t0: now, t1: null, dots: [] }; else if (traced && traced.t1 == null) traced.t1 = now; },
     dur: () => 1.4,
     stops: () => [{ id: 'base-camp', at: 1 }],
     elev: () => 0,
-    enter(scr) { fit(scr); sat = null; },
+    enter(scr) { fit(scr); sat = null; traced = null; },
     // The debug panel's start button: a party sets out up a tower now.
     trigger(name) { if (name !== 'climbers') return false; climbers = sendClimbers(); return true; },
     focus: () => focus,
@@ -442,6 +465,12 @@ export function makeCamp() {
       for (const g of geo) if (g.h > hi * 0.78) for (let k = 0; k < 14; k++) {
         const age = frac(t * 0.42 + k / 14 + g.x * 0.01), x = Math.round(g.x + 2 + age * (20 + (k % 4) * 5)), y = Math.round(g.top + 1 - Math.sin(age * 2.6) * 3 + (k % 3) - age * 2);
         if (age < 0.55 || bayer(x, y) > (age - 0.55) / 0.45) scr.set(x, y, age < 0.3 ? R.snow[4] : R.snow[3]);
+      }
+      // Under reduced motion the line is there whole at once, and gone at once.
+      if (traced) {
+        const age = t - traced.t0, over = traced.t1 == null ? 0 : t - Math.max(traced.t1, traced.t0 + DRAWN) - STAYS;
+        if (over > (env.calm ? 0 : 0.5)) traced = null;
+        else traced.dots = topo(scr, geo.find(g => g.id === traced.id), traced.line, env.calm ? 1 : clamp(age / DRAWN, 0, 1), env.calm ? 0 : clamp(over / 0.5, 0, 1), env.mix);
       }
       // The pair are a line on the conditions board: observed once the leader is on the screen clear of the page's panels.
       if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; const [lx, ly] = party(scr, g, t - climbers.at, pair, env.mix, t); if (lx > 0 && lx < VW && ly > 0 && ly < scr.VH && !covered(lx, ly)) saw('climbers'); }

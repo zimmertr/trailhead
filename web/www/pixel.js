@@ -54,6 +54,10 @@ const SPIRES = ['bluebird', 'tks', 'hevy-garmin-sync', 'trailhead', 'yggdrasil',
 // The weather's start buttons (world.js, trigger), and which country's sky each side scene is under.
 const WEATHER = ['shower', 'squall', 'gustnow', 'shade', 'clear'], COUNTRY = { forest: 'lake', lakeside: 'lake', larches: 'peak', wall: 'peak', approach: 'spires', camp: 'spires', climb: 'spires' };
 
+// How long a press on one of camp's summits, or on its name (app.js), is held before it traces the climb instead of
+// starting it, in ms: past any click, and before a phone takes a long touch for its own.
+export const HOLD = 450;
+
 // breakAt is for testing what happens when something goes wrong: a scene's name makes that scene throw
 // the first time it is drawn, 'load:' and a name makes it fail to build, 'renderer' breaks the frame itself.
 /**
@@ -569,6 +573,17 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   /** @returns {[number, number[]]} */
   const spread = () => { const [a, b] = [...touches.values()]; return [Math.hypot(a[0] - b[0], a[1] - b[1]), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]; };
   canvas.addEventListener('wheel', e => { if (drawn.s !== 'world') return; e.preventDefault(); acted(); const dy = clamp(e.deltaY * (e.deltaMode === 1 ? 30 : 1), -240, 240); zoomTo((zT || scr.S) * Math.exp(-dy * 0.0016), [e.clientX, e.clientY]); }, { passive: false });
+  // A press held still on one of camp's summits (round 10, D5) traces its climb on the wall, and is then no click.
+  // tracing: the summit held now, on the wall or by its name, or null.
+  let holdT = 0, heldOn = false, /** @type {string | null} */ tracing = null;
+  canvas.addEventListener('pointerdown', e => {
+    clearTimeout(holdT); heldOn = false;
+    if (touches.size || !drawn.scene.trace) return;
+    const act = (probe(...toView(e), e.pointerType !== 'mouse') || {}).act || '';
+    if (act.startsWith('spire:')) holdT = setTimeout(() => { if (dragging === 'look' && moved < 5) heldOn = api.trace(act.slice(6)); }, HOLD);
+  });
+  // A long touch would otherwise bring up the phone's own menu over the line.
+  canvas.addEventListener('contextmenu', e => { if (heldOn) e.preventDefault(); });
   canvas.addEventListener('pointerdown', e => { touches.set(e.pointerId, [e.clientX, e.clientY]); pressHit = touches.size === 1 && !!(probe(...toView(e), e.pointerType !== 'mouse') || {}).act; if (touches.size > 1) { if (touches.size === 2) { dragging = 'pinch'; pinch0 = spread()[0]; pinchZ = zT || scr.S; lastPt = null; } try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } return; } dragging = 'look'; recentre = false; moved = 0; lastPt = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } });
   canvas.addEventListener('pointermove', e => {
     // Where a mouse rests, for things that notice being looked at; the frame turns it into the picture's pixels.
@@ -587,12 +602,13 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   });
   const endLook = e => {
     touches.delete(e.pointerId);
+    clearTimeout(holdT); if (heldOn) api.trace(null);
     // A press on something that answers stirs him once it turns out not to be a click on it.
     if (pressHit && !(dragging === 'look' && moved < 5 && e.type === 'pointerup')) lastStir = simT;
     pressHit = false;
     // After a pinch the finger still down neither drags nor clicks.
     if (dragging === 'pinch' || dragging === 'held') { dragging = touches.size ? 'held' : null; lastPt = null; return; }
-    if (dragging === 'look' && moved < 5 && e.type === 'pointerup') {
+    if (dragging === 'look' && moved < 5 && e.type === 'pointerup' && !heldOn) {
       const [x, y] = toView(e), h = probe(x, y, e.pointerType !== 'mouse');
       if (!h || !h.act) lastStir = simT;
       if (!h) walkTo(x, y);
@@ -857,6 +873,15 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     spires: () => SPIRES.slice(),
     // Names to pin on the scene, in CSS pixels: the six summits at base camp, the four places on the map.
     labels() { const k = scr.S / (window.devicePixelRatio || 1); return drawn.scene.labels && !tr ? drawn.scene.labels().map(l => { const [x, y] = glidePoint(l.x * k, l.y * k); return { ...l, x, y }; }) : []; },
+    // At camp, draws this summit's climb up its tower, or lets go of the one that is up (null). The way he goes is the
+    // climb's own, so its code is fetched if it is not here yet. False where nothing can be traced.
+    trace(id) {
+      const s = drawn.scene; if (!s.trace || tr) return false;
+      tracing = id;
+      if (!id) { s.trace(null); return true; }
+      need(['climb']).then(() => { if (drawn.scene !== s || !scenes.climb.line) return; s.trace(id, scenes.climb.line({ id })); if (tracing !== id) s.trace(null); });
+      return true;
+    },
     // Puts him at a milestone by name, with its card open.
     goto(id) { const s = stops.find(q => q.id === id); if (!s) return false; if (s.leg.scene.later) { const r = route; wake().then(() => { if (route === r) api.goto(id); }); return true; } running = false; scrubbing = 0.16; p = s.at; shown = null; showStop(s); return true; },
     info: () => ({ lengths: world.lengths() }),

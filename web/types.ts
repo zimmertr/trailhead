@@ -66,6 +66,9 @@ export interface Scene {
   trigger?(name: string, t: number, place?: string): boolean
   labels?(): Tag[]
   animals?(): unknown[]
+  // Camp's: draws a climb's line up its tower, or lets go of it (null). A climb's: that line, foot to summit.
+  trace?(id: string | null, line?: number[][]): void
+  line?(arg: LegArg): number[][]
   pages?(): Pages | null
   view?(v: string): number
   // The map's alone.
@@ -153,6 +156,7 @@ export interface Api {
   mapImage(x: number, y: number, w: number, h: number): HTMLCanvasElement
   spires(): string[]
   labels(): Tag[]
+  trace(id: string | null): boolean
   goto(id: string): boolean
   info(): { lengths: { lake: number; loop: number; stack: number; spires: number } }
   facts(n: string, k?: number): object | null

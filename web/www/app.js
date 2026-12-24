@@ -1,7 +1,7 @@
 // @ts-check
 // The page around the world: the junction sign, the cards, the route along the bottom, and the
 // sheets that open over it (trail map, kiosk, register, keys, plain page).
-import { mount, fetchAhead } from './pixel.js';
+import { mount, fetchAhead, HOLD } from './pixel.js';
 import { makeAudio } from './audio.js';
 import { LINKS, INTRO, DESTINATIONS, CARDS, PROJECTS, SPIRE_ORDER, LABELS, ENDS, REGISTER, HELP, CONSOLE, FINDS, UI, NAMES, DEST_NAMES, TRACK_NAMES, SET_NAMES, ago } from './content.js';
 import { HANDS, INKS, shortDate } from './kiosk.js';
@@ -80,7 +80,7 @@ function showCard(id) {
   const menu = $('card-menu'); menu.replaceChildren(); menu.hidden = id !== 'base-camp';
   if (id === 'base-camp') {
     const done = api.done();
-    for (const s of SPIRE_ORDER) menu.append(el('li', {}, el('button', { class: 'plank choice', onclick: () => climb(s) }, el('i', { class: 'arrow up' }), el('span', { text: PROJECTS[s].name }), el('small', { text: done['spire:' + s] ? UI.card.climbed : '' }))));
+    for (const s of SPIRE_ORDER) menu.append(el('li', {}, el('button', { class: 'plank choice', 'data-spire': s, onclick: () => climb(s) }, el('i', { class: 'arrow up' }), el('span', { text: PROJECTS[s].name }), el('small', { text: done['spire:' + s] ? UI.card.climbed : '' }))));
     menu.append(el('li', {}, el('button', { class: 'plank choice', onclick: walkOut }, el('i', { class: 'arrow left' }), el('span', { text: UI.card.walkOut }))));
   }
   $('card-egg').hidden = !pr; if (pr) $('card-egg').textContent = pr.clue;
@@ -888,6 +888,20 @@ $('thumb').addEventListener('keydown', e => { if (e.code === 'ArrowLeft' || e.co
 let litPlank = null;
 function lightPlank(route) { if (route === litPlank) return; litPlank = route; for (const b of allIn($('signs'), '[data-route]')) b.classList.toggle('on', b.dataset.route === route); }
 const names = $('names'); let nameKey = '', nameBox = null;
+// A summit's name at camp, on the wall or in the card's menu, answers a held press as the summit does (round 10, D5):
+// it traces the climb, and letting go is then no click. Space held on it is the keyboard's way; pressed, it is a
+// click, as before, since a button's click comes when Space is let go.
+{ let hold = 0, traced = false;
+  const spireOf = e => { const b = e.target.closest('[data-spire]'); return b && b.getAttribute('data-spire'); };
+  const down = e => { if (e.repeat) return; clearTimeout(hold); traced = false; const id = spireOf(e); if (id && !e.button && (e.type !== 'keydown' || e.code === 'Space')) hold = setTimeout(() => { traced = api.trace(id); }, HOLD); };
+  for (const box of [names, $('card-menu')]) {
+    box.addEventListener('pointerdown', down); box.addEventListener('keydown', down);
+    // Taken before the button hears it. After a pointer the focus goes nowhere, as after any click.
+    box.addEventListener('click', e => { if (!traced) return; traced = false; e.stopPropagation(); const on = /** @type {HTMLElement} */ (document.activeElement); if (e.detail && on) on.blur(); }, true);
+    box.addEventListener('contextmenu', e => { if (traced) e.preventDefault(); });
+  }
+  for (const ev of ['pointerup', 'pointercancel', 'keyup', 'blur']) addEventListener(ev, () => { clearTimeout(hold); if (traced) api.trace(null); });
+}
 addEventListener('resize', () => { nameBox = null; });
 (function tick() {
   requestAnimationFrame(tick);
@@ -917,7 +931,7 @@ addEventListener('resize', () => { nameBox = null; });
   // On the walk to camp a tower tapped from afar carries its name for a moment (round 8, L21): the same tag,
   // but not a button, since the climb starts from camp.
   const labels = sheet.hidden && plain.hidden ? api.labels() : [], done = api.done(), key = labels.map(l => l.id + (done[l.id.startsWith('go:') ? l.id.slice(3) : 'spire:' + l.id] ? '+' : '')).join('|');
-  if (key !== nameKey) { nameKey = key; nameBox = null; names.replaceChildren(...labels.map(l => { const go = l.id.startsWith('go:'); if (l.sub) return el('div', { class: 'name' }, el('span', { text: l.name }), el('small', { text: l.sub })); if (l.tag) return el('div', { class: 'name' + (done['spire:' + l.id] ? ' done' : ''), text: l.name }); return el('button', { class: 'name' + (done[go ? l.id.slice(3) : 'spire:' + l.id] ? ' done' : ''), text: l.name, onclick: e => { e.currentTarget.blur(); if (go) send(l.id.slice(3)); else climb(l.id); } }); })); }
+  if (key !== nameKey) { nameKey = key; nameBox = null; names.replaceChildren(...labels.map(l => { const go = l.id.startsWith('go:'); if (l.sub) return el('div', { class: 'name' }, el('span', { text: l.name }), el('small', { text: l.sub })); if (l.tag) return el('div', { class: 'name' + (done['spire:' + l.id] ? ' done' : ''), text: l.name }); return el('button', { class: 'name' + (done[go ? l.id.slice(3) : 'spire:' + l.id] ? ' done' : ''), text: l.name, ...(go ? {} : { 'data-spire': l.id }), onclick: e => { e.currentTarget.blur(); if (go) send(l.id.slice(3)); else climb(l.id); } }); })); }
   if (!nameBox) { nameBox = { t: $('top').getBoundingClientRect().bottom + 4, b: $('bar').getBoundingClientRect().top - 6, w: innerWidth, sizes: [...kidsOf(names)].map(b => [b.offsetWidth, b.offsetHeight]) }; }
   // A place that is out of view keeps its name at the nearest edge, so he can be sent there from anywhere on the map.
   const put = [];
