@@ -30,7 +30,7 @@ const GLOW: Record<string, Glow> = {
 }
 // How many pixels of that part of the view are in those colours, as the light is now.
 const glowPixels = (page: Page, scene: string) => page.evaluate(async ({ cols: want, rows, from = 0 }) => {
-  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][]; SHADE: Uint8Array }
+  const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][]; SHADE: Uint8Array }
   const mix = (window as unknown as { __api: { clock: () => { mix: number } } }).__api.clock().mix
   const cols = want.map(([ramp, step, dark]) => { const i = core.R[ramp]?.[step] ?? 0; return dark ? core.SHADE[i] ?? 0 : i }).map((i) => [0, 1, 2].map((k) => { const a = core.DAY[i]?.[k] ?? 0; return Math.round(a + ((core.DUSK[i]?.[k] ?? 0) - a) * mix) }))
   const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }, y0 = Math.floor(v.VH * from), h = Math.floor(v.VH * rows) - y0
@@ -71,7 +71,7 @@ for (const scene of ['camp', 'approach', 'larches', 'lakeside']) {
 // Round 9, E2: the alpenglow goes out by climbing off the summits, the lowest first, where it used to fade on all of
 // them at once. For each column of camp's view, the topmost row in the glow's colours (-1 for none).
 const glowTops = (page: Page) => page.evaluate(async ({ cols: want, rows }) => {
-  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
+  const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
   const cols = want.map(([ramp, step]) => core.R[ramp]?.[step] ?? 0).map((i) => [0, 1, 2].map((k) => core.DUSK[i]?.[k] ?? 0))
   const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }, h = Math.floor(v.VH * rows)
   const copy = document.createElement('canvas'); copy.width = v.VW; copy.height = h
@@ -127,7 +127,7 @@ type E3 = { __api: { now: () => number; setSpeed: (k: number) => void; zoom: (d:
 // How warm the sky in the top half of the view is: the mean step of its pixels on the sky's band (higher is nearer
 // the horizon's peach), at Dusk.
 const skyWarmth = (page: Page) => page.evaluate(async () => {
-  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DUSK: number[][] }
+  const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DUSK: number[][] }
   const steps = new Map((core.R.skyband ?? []).map((c, k) => [(core.DUSK[c] ?? []).join(), k]))
   const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }, h = Math.floor(v.VH * 0.45)
   const copy = document.createElement('canvas'); copy.width = v.VW; copy.height = h
@@ -141,7 +141,7 @@ const skyWarmth = (page: Page) => page.evaluate(async () => {
 // How many pixels on the lake are the alpenglow's orange and ochre a shade darker, as the mirror paints them. The
 // lake's box is a share of the view, as the view is aimed below (the box is the lake's, at 1280 by 720).
 const lakeGlow = (page: Page) => page.evaluate(async () => {
-  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DUSK: number[][]; SHADE: Uint8Array }
+  const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DUSK: number[][]; SHADE: Uint8Array }
   const want = [core.R.lamp?.[0] ?? 0, core.R.ochre?.[3] ?? 0].map((i) => (core.DUSK[core.SHADE[i] ?? 0] ?? []).join())
   const c = document.querySelector('#c') as HTMLCanvasElement, v = window.__info as unknown as { VW: number; VH: number }
   const x0 = Math.floor(v.VW * 0.16), y0 = Math.floor(v.VH * 0.31), w = Math.floor(v.VW * 0.17), h = Math.floor(v.VH * 0.08)
@@ -295,7 +295,7 @@ test('a roped pair climbs a tower when the start button sends one', async ({ pag
 // Round 9, E4: at Dusk the pair wear headlamps, a dot of light each in the glacier party's colours. Counted in a box
 // round the leader's red jacket (found in its colour as the light is now): none by Day, and at Dusk at least one.
 const lampsByLeader = (page: Page) => page.evaluate(async () => {
-  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
+  const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
   const mix = (window as unknown as { __api: { clock: () => { mix: number } } }).__api.clock().mix
   const now = (i: number) => [0, 1, 2].map((k) => { const a = core.DAY[i]?.[k] ?? 0; return Math.round(a + ((core.DUSK[i]?.[k] ?? 0) - a) * mix) }).join()
   const red = core.DAY.findIndex((c) => c?.join() === '222,78,44'), lamps = [core.R.lamp?.[0] ?? 0, core.R.lamp?.[1] ?? 0].map(now), jacket = now(red)
@@ -444,7 +444,7 @@ test('the jay and the deer in the forest answer a click', async ({ page }) => {
 // where it answers a click), in the lamp's colours as the light is now: none by Day, some at Dusk. The owl blinks now
 // and then, so it is read a few times.
 const owlShine = (page: Page) => page.evaluate(async () => {
-  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
+  const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
   const w = window as unknown as { __api: { clock: () => { mix: number }; hitAt: (a: string) => [number, number] | null }; __info: { VW: number; VH: number; S: number } }
   const at = w.__api.hitAt('owl'), i = w.__info, k = (window.devicePixelRatio || 1) / i.S
   if (!at) return -1
@@ -479,7 +479,7 @@ test('at Dusk the forest owl\'s eyes catch the light', async ({ page }) => {
 // Counted as the lamp's colours, as the light is now, in the lower 60% of the view (the alpenglow lights only the
 // towers above it): none by Day, the tent's worth at Dusk.
 const lampLow = (page: Page) => page.evaluate(async () => {
-  const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
+  const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][]; DUSK: number[][] }
   const mix = (window as unknown as { __api: { clock: () => { mix: number } } }).__api.clock().mix
   const now = (n: number) => [0, 1, 2].map((c) => { const v = core.DAY[n]?.[c] ?? 0; return Math.round(v + ((core.DUSK[n]?.[c] ?? 0) - v) * mix) }).join()
   const lamps = [core.R.lamp?.[0] ?? 0, core.R.lamp?.[1] ?? 0].map(now)
@@ -529,7 +529,7 @@ test('the pikas\' haystacks take a stem each time he passes, and keep it', async
   }
   // The heap grows with its stems, and tossed it differs from still.
   const sizes = await page.evaluate(async () => {
-    const f = (await import(new URL('./fauna.js', location.href).href)) as { haystack: (n: number, s?: boolean) => { w: number; h: number; d: Uint8Array } }
+    const f = (await import(new URL('./fauna.js', location.origin).href)) as { haystack: (n: number, s?: boolean) => { w: number; h: number; d: Uint8Array } }
     const a = f.haystack(0), b = f.haystack(24), s = f.haystack(12), t = f.haystack(12, true)
     let diff = 0; for (let i = 0; i < s.d.length; i++) if (s.d[i] !== t.d[i]) diff++
     return { small: a.w * a.h, big: b.w * b.h, diff }
@@ -565,7 +565,7 @@ test('the larch basin has a sign for each place he has worked, passed oldest fir
   type Walk = { __api: { scrub: (p: number) => void, scene: () => string } }
   const problems = await open(page, '/?route=stack&p=0.07')
   await expect.poll(() => page.evaluate(() => (window as unknown as Walk).__api.scene()), { timeout: 15_000 }).toBe('larches')
-  const work = await page.evaluate(async () => ((await import(new URL('./words.js', location.href).href)) as { W: { WORK: { name: string, title: string, years: string }[] } }).W.WORK)
+  const work = await page.evaluate(async () => ((await import(new URL('./words.js', location.origin).href)) as { W: { WORK: { name: string, title: string, years: string }[] } }).W.WORK)
   expect(work.length, 'the work history').toBeGreaterThan(1)
   const best = new Map<string, [number, number]>(), subs = new Map<string, string>()
   for (let k = 0; k <= 25; k++) {
@@ -591,8 +591,8 @@ test('a faint rainbow stands over the far shore by the lake as the drizzle ends'
     const problems = await open(page, `/?route=lake&p=0.85&rain=${rain}`)
     await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe('lakeside')
     const rgb = await page.evaluate(async () => {
-      const core = (await import(new URL('./core.js', location.href).href)) as { DAY: number[][] }
-      const life = (await import(new URL('./life.js', location.href).href)) as { BOW: number[] }
+      const core = (await import(new URL('./core.js', location.origin).href)) as { DAY: number[][] }
+      const life = (await import(new URL('./life.js', location.origin).href)) as { BOW: number[] }
       return life.BOW.map((c) => core.DAY[c]!)
     })
     return { problems, n: () => count(page, rgb, [0, 0, 1, 0.5]) }

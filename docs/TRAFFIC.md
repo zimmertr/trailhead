@@ -15,6 +15,10 @@ flowchart LR
 
 The chart (zimmertr/trailhead-helm) owns the routes: `web` on every path of the site's hosts, `api` on `/api` and below, and `admin` only on its own home-network host and Gateway. Istio policies let only the gateway reach the three, and refuse any request to `admin` that carries `CF-Connecting-IP`, the mark of a request from the internet. The metrics port is never on a Service.
 
+### The site's addresses
+
+`web` answers three kinds of path ([`web/nginx.conf`](../web/nginx.conf), record [0013](architectural-decision-records/0013-addresses-are-paths-and-the-build-writes-a-document-for-each.md)): a file of the game as it is, an address of the site (`/reflection-lake/who`) with the document the build wrote for it, and anything else with a 404 that carries the game, which shows the off-route page. The list of addresses is the documents themselves, written from the slugs in `content/game/`.
+
 ### Client identity
 
 The API's rate limit counts each client by the `CF-Connecting-IP` header alone (`clientBucket` in [`api/src/client.ts`](../api/src/client.ts), record [0011](architectural-decision-records/0011-client-identity-comes-from-cf-connecting-ip-alone.md)): an IPv4 address as itself, an IPv6 address by its /64, and a request without a valid address in one shared bucket. The socket address is the gateway's and `X-Forwarded-For` is the caller's to write, so neither is read. The gateway must strip `CF-Connecting-IP` from any request that didn't come through Cloudflare. No service logs a client address.

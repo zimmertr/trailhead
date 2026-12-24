@@ -30,7 +30,7 @@ test('a name in the trail map\'s legend moves the view to its place', async ({ p
   await expect(sheet).toBeVisible()
   expect(await names.locator('button').count(), 'every name is a button').toBe((await names.textContent())!.split(/, | and /).length)
   // The last of the map's signs (the list starts with them), so far from where the visit starts.
-  const signs = await page.evaluate(async () => Object.values(((await import(new URL('./content.js', location.href).href)) as { SIGNS: Record<string, string> }).SIGNS).filter((n) => !n.includes(',')))
+  const signs = await page.evaluate(async () => Object.values(((await import(new URL('./content.js', location.origin).href)) as { SIGNS: Record<string, string> }).SIGNS).filter((n) => !n.includes(',')))
   await names.locator('button', { hasText: signs.at(-1) ?? '' }).click()
   await expect(sheet).toBeHidden()
   await atRest(page)
@@ -54,7 +54,7 @@ test('the trail map sheet\'s Close, backdrop, dots, planks, links and debug sign
   const problems = await open(page, '/?arrive=0')
   type Words = { LINKS: Record<string, [string, string]>; UI: { map: { plain: string }; kiosk: { title: string }; register: { link: string }; keys: { title: string } } }
   const w = await page.evaluate(async () => {
-    const { LINKS, UI } = (await import(new URL('./content.js', location.href).href)) as Words
+    const { LINKS, UI } = (await import(new URL('./content.js', location.origin).href)) as Words
     return { links: ['resume', 'linkedin', 'github', 'strava', 'peakbagger', 'mountainproject'].map((k) => LINKS[k]), page: UI.map.plain, board: UI.kiosk.title, register: UI.register.link, keys: UI.keys.title }
   })
   const sheet = page.locator('#sheet'), plank = (name: string) => page.locator('#sheet .side .plank', { hasText: name })
@@ -615,8 +615,8 @@ test('the page says when the view has come to rest', async ({ page }) => {
 test('the glaciers end in a wall of blue ice at both moraine lakes', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
   const walls = await page.evaluate(async () => {
-    const land = (await import(new URL('./land.js', location.href).href)) as { NW: number; LAND: { g: Uint8Array; painted: Uint8Array } }
-    const core = (await import(new URL('./core.js', location.href).href)) as { RAMP_OF: Record<number, string> }
+    const land = (await import(new URL('./land.js', location.origin).href)) as { NW: number; LAND: { g: Uint8Array; painted: Uint8Array } }
+    const core = (await import(new URL('./core.js', location.origin).href)) as { RAMP_OF: Record<number, string> }
     const { g, painted } = land.LAND, NW = land.NW, kind = (x: number, y: number) => core.RAMP_OF[g[y * NW + x]!]
     // The moraine lakes are the tarn water painted into the mountain's picture; the top of each column's water.
     const top = new Map<number, number>()

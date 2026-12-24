@@ -2,7 +2,7 @@
 // axe by Day and at Dusk and tabbed through, and a whole visit by keyboard.
 import AxeBuilder from '@axe-core/playwright'
 import { type Page, expect, test } from '@playwright/test'
-import { origin, fresh, open, info, axe, axeMap, found } from './support.ts'
+import { origin, fresh, jump, open, info, axe, axeMap, found } from './support.ts'
 
 // Tabs through the page from its start and says what the keyboard cannot do among the given parts of it:
 // something a pointer can press that Tab never reaches, a thing that takes the focus without showing it,
@@ -53,7 +53,7 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
   const all: string[] = []
   await open(page, '/')
   const slugs = await page.evaluate(async () => {
-    const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { slug: string; title: string }>; PROJECTS: Record<string, { name: string }> } }
+    const { W } = await import(new URL('./words.js', location.origin).href) as { W: { CARDS: Record<string, { slug: string; title: string }>; PROJECTS: Record<string, { name: string }> } }
     return [...Object.values(W.CARDS).filter((c) => c.slug).map((c) => [c.slug, c.title]), ...Object.entries(W.PROJECTS).map(([id, p]) => ['sideproject-spires/' + id, p.name])] as [string, string][]
   })
   for (const theme of ['light', 'dark']) {
@@ -65,9 +65,9 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
       if (theme === 'light') for (const m of await tabWalk(page, parts, inside)) all.push(`${what}: ${m}`)
     }
     await note('the junction', ['#fork', '#top', '#bar'])
-    for (const [slug, title] of slugs) { await page.goto(`${origin}/#${slug}`); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await note('card ' + slug, ['#card', '#top', '#bar']) }
-    await page.goto(`${origin}/#nowhere-at-all`); await expect(page.locator('#card-title')).toHaveText(/off route/i, { timeout: 20_000 }); await note('off route', ['#card', '#top', '#bar'])
-    for (const sheet of ['map', 'keys', 'kiosk']) { await page.goto(`${origin}/#${sheet}`); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await expect(page.locator('#sheet')).toHaveAccessibleName(/\S/); await note('sheet ' + sheet, ['#sheet'], '#sheet'); await page.keyboard.press('Escape'); if (await page.locator('#sheet').isVisible()) all.push(`sheet ${sheet}: Escape does not close it`) }
+    for (const [slug, title] of slugs) { await jump(page, slug); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await note('card ' + slug, ['#card', '#top', '#bar']) }
+    await jump(page, 'nowhere-at-all'); await expect(page.locator('#card-title')).toHaveText(/off route/i, { timeout: 20_000 }); await note('off route', ['#card', '#top', '#bar'])
+    for (const sheet of ['map', 'keys', 'kiosk']) { await jump(page, sheet); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await expect(page.locator('#sheet')).toHaveAccessibleName(/\S/); await note('sheet ' + sheet, ['#sheet'], '#sheet'); await page.keyboard.press('Escape'); if (await page.locator('#sheet').isVisible()) all.push(`sheet ${sheet}: Escape does not close it`) }
     await fresh(page, 'register'); await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 20_000 }); await note('the register box', ['#book', '#book-x'])
     await page.locator('#book .spot.open').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#book .page.right')).toBeVisible(); await note('the register book', ['#book', '#book-x'])
     await page.keyboard.press('Escape'); await page.waitForTimeout(1500); if (await page.locator('#book').isVisible()) all.push('the register book: Escape does not close the register')
@@ -277,7 +277,7 @@ test('each key on the Keys sheet does what it says', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
   type Api = { __api: { stops: () => { id: string; at: number }[] } }
   const now = async () => (await info(page)) as unknown as { p: number; running: boolean; S: number }
-  const theme = await page.evaluate(async () => ((await import(new URL('./content.js', location.href).href)) as { UI: { theme: Record<string, string> } }).UI.theme)
+  const theme = await page.evaluate(async () => ((await import(new URL('./content.js', location.origin).href)) as { UI: { theme: Record<string, string> } }).UI.theme)
   // Nothing picked yet: Space does not set him off.
   await page.keyboard.press('Space')
   await page.waitForTimeout(400)

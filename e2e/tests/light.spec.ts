@@ -237,7 +237,7 @@ test('one dust devil comes in the first minute of a visit\'s afternoon', async (
 // the flowers' too) changed from the frame before: a handful with reduced motion, nearly every frame without. The animals,
 // clouds and mist are switched off, so what moves is the water and the plants.
 const waterSteps = (page: import('@playwright/test').Page) => page.evaluate(async () => {
-  const { DAY, R } = (await import(new URL('./core.js', location.href).href)) as { DAY: number[][]; R: Record<string, number[]> }
+  const { DAY, R } = (await import(new URL('./core.js', location.origin).href)) as { DAY: number[][]; R: Record<string, number[]> }
   const water = new Set([...(R.water ?? []), ...(R.sea ?? [])].map((k) => (DAY[k] ?? []).join()))
   const c = document.getElementById('c') as HTMLCanvasElement, g = c.getContext('2d') as CanvasRenderingContext2D
   let prev: Uint8ClampedArray | null = null, steps = 0, frames = 0

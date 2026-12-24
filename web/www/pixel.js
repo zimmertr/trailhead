@@ -32,7 +32,7 @@ const MAKERS = {
 const AHEAD = ['./forest.js', './lakeside.js', './side.js', './weather.js'];
 export function fetchAhead() {
   const heard = new AbortController();
-  const first = () => { heard.abort(); whenIdle(() => { for (const href of AHEAD) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href })); }); };
+  const first = () => { heard.abort(); whenIdle(() => { for (const file of AHEAD) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: new URL(file, import.meta.url).href })); }); };
   for (const type of ['pointermove', 'pointerdown', 'keydown', 'touchstart']) addEventListener(type, first, { capture: true, passive: true, signal: heard.signal });
 }
 const READY = ['forest', 'lakeside', 'wall', 'camp', 'climb', 'offroute', 'larches', 'approach', 'register'];

@@ -39,8 +39,8 @@ test('ice calves into the moraine lakes below Mount Monolith, from its start but
   // Where it happens: water painted into the mountain's picture, with the blue of the ice wall just above it.
   const spot = await page.evaluate(async () => {
     const p = (window as unknown as Calve).__life.where('tarncalve'); if (!p) return null
-    const land = (await import(new URL('./land.js', location.href).href)) as { NW: number; LAND: { g: Uint8Array; painted: Uint8Array } }
-    const core = (await import(new URL('./core.js', location.href).href)) as { RAMP_OF: Record<number, string> }
+    const land = (await import(new URL('./land.js', location.origin).href)) as { NW: number; LAND: { g: Uint8Array; painted: Uint8Array } }
+    const core = (await import(new URL('./core.js', location.origin).href)) as { RAMP_OF: Record<number, string> }
     const at = (x: number, y: number) => y * land.NW + x, [x, y] = p as [number, number]
     return { painted: land.LAND.painted[at(x, y)] === 1, water: core.RAMP_OF[land.LAND.g[at(x, y)]!], above: core.RAMP_OF[land.LAND.g[at(x, y - 1)]!] }
   })

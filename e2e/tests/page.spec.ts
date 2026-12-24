@@ -1,7 +1,7 @@
 // The page round the canvas (round 8, L23 to L27): the card's button, the stop labels on a phone, the clock's
 // button, photo mode and the release on the conditions board.
 import { type Page, expect, test } from '@playwright/test'
-import { atRest, info, open, origin, unfonted } from './support.ts'
+import { atRest, info, jump, open, origin, unfonted } from './support.ts'
 
 type Clock = { mode: string; t: number; speed: number }
 const setClock = (page: Page, c: Partial<Clock>) => page.evaluate((c) => (window as unknown as { __api: { setClock: (c: Partial<Clock>) => void } }).__api.setClock(c), c)
@@ -48,7 +48,7 @@ for (const [width, height] of [[320, 568], [375, 667]] as [number, number][]) {
     await page.setViewportSize({ width, height })
     const problems = await open(page, '/')
     const kinds = await page.evaluate(async () => {
-      const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { slug: string; title: string; kind: string; go?: string | null }>; PROJECTS: Record<string, { name: string }> } }
+      const { W } = await import(new URL('./words.js', location.origin).href) as { W: { CARDS: Record<string, { slug: string; title: string; kind: string; go?: string | null }>; PROJECTS: Record<string, { name: string }> } }
       const one: Record<string, [string, string]> = {}
       for (const c of Object.values(W.CARDS)) if (c.slug && c.go && !one[c.kind]) one[c.kind] = [c.slug, c.title]
       for (const [id, p] of Object.entries(W.PROJECTS).slice(0, 1)) one.project = ['sideproject-spires/' + id, p.name]
@@ -57,7 +57,7 @@ for (const [width, height] of [[320, 568], [375, 667]] as [number, number][]) {
     expect(Object.keys(kinds).sort()).toEqual(['guide', 'journal', 'map', 'project', 'rack', 'sign', 'summit', 'watch'])
     const misses: string[] = []
     for (const [kind, [slug, title]] of Object.entries(kinds)) {
-      await page.goto(`${origin}/#${slug}`)
+      await jump(page, slug)
       await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 })
       await page.waitForTimeout(300)
       for (const end of [false, true]) {
@@ -364,7 +364,7 @@ test('the conditions board says what the weather is doing', async ({ page }) => 
 test('the tab brings back a closed junction sign or card, and hides while a sheet is open', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
   const w = await page.evaluate(async () => {
-    const { DEST_NAMES, LABELS, CARDS } = (await import(new URL('./content.js', location.href).href)) as { DEST_NAMES: Record<string, string>; LABELS: Record<string, string>; CARDS: Record<string, { title: string }> }
+    const { DEST_NAMES, LABELS, CARDS } = (await import(new URL('./content.js', location.origin).href)) as { DEST_NAMES: Record<string, string>; LABELS: Record<string, string>; CARDS: Record<string, { title: string }> }
     return { home: DEST_NAMES.trailhead ?? '', who: LABELS.who ?? CARDS.who?.title ?? '' }
   })
   const tab = page.locator('#tab')

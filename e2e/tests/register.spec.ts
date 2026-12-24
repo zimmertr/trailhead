@@ -155,7 +155,7 @@ test('the roped pair at camp are a line on the board, observed only when clear o
   const scene = () => page.evaluate(() => (window as unknown as Camp).__api.scene())
   // The line as the board writes it: who, then where, with a capital.
   const text = await page.evaluate(async () => {
-    const { W } = (await import(new URL('./words.js', location.href).href)) as { W: { UI: { kiosk: { sightings: { who: Record<string, string>; where?: string }[] } } } }
+    const { W } = (await import(new URL('./words.js', location.origin).href)) as { W: { UI: { kiosk: { sightings: { who: Record<string, string>; where?: string }[] } } } }
     const s = W.UI.kiosk.sightings.find((l) => 'climbers' in l.who)
     const line = s ? [s.who.climbers, s.where].filter(Boolean).join(' ') : ''
     return line.charAt(0).toUpperCase() + line.slice(1)
@@ -233,7 +233,7 @@ test('the register\'s notice counts what has been observed, and its lines fit th
     // One thing for every name on the board, and those of them the game has reported are the observed ones
     // (it also reports a few that the board does not list, the ravens over the meadow for one).
     const [n, of] = await page.evaluate(async () => {
-      const { W } = await import(new URL('./words.js', location.href).href) as { W: { UI: { kiosk: { sightings: { who: Record<string, string> }[] } } } }
+      const { W } = await import(new URL('./words.js', location.origin).href) as { W: { UI: { kiosk: { sightings: { who: Record<string, string> }[] } } } }
       const names = W.UI.kiosk.sightings.flatMap((s) => Object.keys(s.who)), saw = (window as unknown as Board).__api.saw()
       return [names.filter((k) => saw.has(k)).length, names.length]
     })
@@ -269,7 +269,7 @@ test('the pointer on the register or the board lights one outline round both', a
 type Said = { cleared: string; clear: string; open: string; lake: string; signed: string; thanks: string; allDone: string; camp: string; bluebird: string }
 const said = (page: Page) => page.evaluate(async () => {
   type UI = { UI: { map: { cleared: string; clear: string; lake: [string] }; kiosk: { open: string }; register: { signed: string; thanks: string }; allDone: string }; CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }> }
-  const { UI, CARDS, PROJECTS } = (await import(new URL('./content.js', location.href).href)) as UI
+  const { UI, CARDS, PROJECTS } = (await import(new URL('./content.js', location.origin).href)) as UI
   return { cleared: UI.map.cleared, clear: UI.map.clear, open: UI.kiosk.open, lake: UI.map.lake[0], signed: UI.register.signed, thanks: UI.register.thanks, allDone: UI.allDone, camp: CARDS['base-camp']?.title ?? '', bluebird: PROJECTS.bluebird?.name ?? '' } satisfies Said
 })
 const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key)
@@ -412,7 +412,7 @@ test('every line of the board can become Observed', async ({ page, browserName }
   const problems = await open(page, '/?arrive=0')
   await page.locator('#fork-x').click()
   const lines = await page.evaluate(async () => {
-    const { W } = (await import(new URL('./words.js', location.href).href)) as { W: { UI: { kiosk: { sightings: { lead?: string; who: Record<string, string> }[] } } } }
+    const { W } = (await import(new URL('./words.js', location.origin).href)) as { W: { UI: { kiosk: { sightings: { lead?: string; who: Record<string, string> }[] } } } }
     return W.UI.kiosk.sightings.flatMap((s) => Object.keys(s.who).map((k): [string, boolean] => [k, !!s.lead]))
   })
   expect(lines.length).toBeGreaterThan(40)

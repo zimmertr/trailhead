@@ -22,8 +22,14 @@ check "the game's modules are served as JavaScript" "$(curl -s -o /dev/null -w '
 check "the baked ground is served" "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$url/ground.png")" "200 image/png"
 check "the render tools' own pages are not served" "$(curl -s -o /dev/null -w '%{http_code}' "$url/relief.html")" "404"
 check "/fonts redirects to /fonts/ without naming a host" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$url/fonts")" "301 $url/fonts/"
+for path in /reflection-lake /reflection-lake/who /sideproject-spires/bluebird /page; do
+  check "$path is the pixel world" "$(curl -s -w '%{http_code}' "$url$path" | grep -c -e '<canvas id="c"' -e '^200$')" "2"
+done
+check "an address's document answers nowhere else" "$(curl -s -o /dev/null -w '%{http_code}' "$url/pages/page.html")" "404"
 check "a missing page is a 404" "$(curl -s -o /dev/null -w '%{http_code}' "$url/nowhere")" "404"
-for path in / /app.js /healthz /nowhere /version.json; do
+check "and still the pixel world, for its off-route page" "$(curl -s "$url/nowhere/at-all" | grep -c '<canvas id="c"')" "1"
+check "the log names the path asked for, without its query" "$(curl -s -o /dev/null "$url/nowhere?who=me"; docker logs "$name" | tail -1 | jq -r '"\(.path) \(.status)"')" "/nowhere 404"
+for path in / /app.js /healthz /nowhere /reflection-lake/who /version.json; do
   headers=$(curl -s -D - -o /dev/null "$url$path")
   check "$path carries the policy" "$(grep -ci "^content-security-policy: default-src 'none'" <<<"$headers")" "1"
   check "$path carries nosniff" "$(grep -ci '^x-content-type-options: nosniff' <<<"$headers")" "1"

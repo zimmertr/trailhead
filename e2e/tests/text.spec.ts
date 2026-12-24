@@ -1,7 +1,7 @@
 // The page of text and the project cards (round 8, K1): the page and its old address, the
 // keyboard, the cards' numbers with the API up or down, axe, and the way back from a broken world.
 import { type Page, type Route, expect, test } from '@playwright/test'
-import { origin, LIVE, open, axe, found, watch } from './support.ts'
+import { origin, LIVE, jump, open, axe, found, watch } from './support.ts'
 
 test('the page shows the picture of the map and every card', async ({ page }) => {
   const problems = await open(page, '/#page')
@@ -52,7 +52,7 @@ test('a project card says how long ago the API read its numbers', async ({ page 
   await expect(lines).toHaveCount(6)
   await expect(lines.first()).toHaveText('Read from GitHub 3 hours ago')
   await expect(lines.nth(1)).toHaveText(day)
-  await page.goto(`${origin}/#sideproject-spires/tks`)
+  await jump(page, 'sideproject-spires/tks')
   await expect(page.locator('#card-title')).toHaveText('TJs-Kubernetes-Service')
   await expect(page.locator('#card-read')).toHaveText(day)
   expect(problems).toEqual([])
@@ -126,20 +126,20 @@ test('every card shows every part of it its table holds', async ({ page }) => {
   test.setTimeout(120_000)
   const problems = await open(page, '/')
   const slugs = await page.evaluate(async () => {
-    const { CARDS, PROJECTS } = (await import(new URL('./content.js', location.href).href)) as Tables
+    const { CARDS, PROJECTS } = (await import(new URL('./content.js', location.origin).href)) as Tables
     return [...Object.entries(CARDS).map(([id, c]): [string, string] => [id, c.slug || 'nowhere-at-all']), ...Object.keys(PROJECTS).map((id): [string, string] => [id, 'sideproject-spires/' + id])]
   })
   expect(slugs.length).toBeGreaterThan(14)
   const misses: string[] = []
   for (const [id, slug] of slugs) {
-    await page.goto(`${origin}/#${slug}`)
+    await jump(page, slug)
     await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
     await expect.poll(() => page.evaluate(async (k) => {
-      const { CARDS, PROJECTS } = (await import(new URL('./content.js', location.href).href)) as Tables
+      const { CARDS, PROJECTS } = (await import(new URL('./content.js', location.origin).href)) as Tables
       return document.getElementById('card-title')?.textContent === (CARDS[k]?.title ?? PROJECTS[k]?.name)
     }, id), { timeout: 20_000, message: `the card ${id} opens at #${slug}` }).toBe(true)
     for (const m of await page.evaluate(async (k) => {
-      const { CARDS, PROJECTS, LINKS, UI } = (await import(new URL('./content.js', location.href).href)) as Tables
+      const { CARDS, PROJECTS, LINKS, UI } = (await import(new URL('./content.js', location.origin).href)) as Tables
       const c = CARDS[k], p = PROJECTS[k], out: string[] = []
       const $ = (id: string) => document.getElementById(id) as HTMLElement, shows = (id: string) => !$(id).hidden && $(id).checkVisibility()
       const texts = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent ?? '')
@@ -173,7 +173,7 @@ test('the page of text holds every card\'s words and links', async ({ page }) =>
   const problems = await open(page, '/#page')
   await expect(page.locator('#plain')).toBeVisible()
   const misses = await page.evaluate(async () => {
-    const { CARDS, PROJECTS, LINKS } = (await import(new URL('./content.js', location.href).href)) as Tables
+    const { CARDS, PROJECTS, LINKS } = (await import(new URL('./content.js', location.origin).href)) as Tables
     const plain = document.getElementById('plain') as HTMLElement, out: string[] = []
     const h3 = new Set([...plain.querySelectorAll('h3')].map((h) => h.textContent)), lines = new Set([...plain.querySelectorAll('p, li')].map((e) => e.textContent))
     const hrefs = new Set([...plain.querySelectorAll('a')].map((a) => a.getAttribute('href')))
@@ -202,7 +202,7 @@ test('a page whose storage is refused still plays, finds and clears', async ({ p
   await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError') } }))
   const problems = await open(page, '/?arrive=0')
   const w = await page.evaluate(async () => {
-    const { FINDS, UI } = (await import(new URL('./content.js', location.href).href)) as { FINDS: Record<string, [string, string]>; UI: { map: { clear: string; cleared: string } } }
+    const { FINDS, UI } = (await import(new URL('./content.js', location.origin).href)) as { FINDS: Record<string, [string, string]>; UI: { map: { clear: string; cleared: string } } }
     return { cats: [FINDS.doot?.[0] ?? 'doot', FINDS.peevers?.[0] ?? 'peevers'], clear: UI.map.clear, cleared: UI.map.cleared }
   })
   expect(await page.evaluate(() => { try { return typeof localStorage } catch (e) { return (e as DOMException).name } })).toBe('SecurityError')

@@ -236,7 +236,7 @@ test('the trail map shows the trail walked this visit', async ({ page }) => {
     await page.locator('#b-map').click()
     await expect(page.locator('#sheet .mapbox canvas')).toBeVisible()
     const n = await page.evaluate(async () => {
-      const { DAY, R } = (await import(new URL('./core.js', location.href).href)) as { DAY: number[][]; R: Record<string, number[]> }
+      const { DAY, R } = (await import(new URL('./core.js', location.origin).href)) as { DAY: number[][]; R: Record<string, number[]> }
       const [r, g, b] = DAY[R.pink?.[1] ?? 0] as number[], c = document.querySelector('#sheet .mapbox canvas') as HTMLCanvasElement
       const d = (c.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, c.width, c.height).data
       let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === r && d[i + 1] === g && d[i + 2] === b) n++

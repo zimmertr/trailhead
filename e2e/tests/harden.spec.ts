@@ -11,7 +11,7 @@ const crit = (page: Page) => page.evaluate(() => (window as unknown as Crit).__c
 // frame makes none of it.
 test('the off-route page has its snow carved before its first frame', async ({ page }) => {
   const problems = await open(page, '/')
-  const made = () => page.evaluate(async () => { const m = (await import(new URL('./offroute.js', location.href).href)) as { fieldMade: () => Field }; return m.fieldMade() })
+  const made = () => page.evaluate(async () => { const m = (await import(new URL('./offroute.js', location.origin).href)) as { fieldMade: () => Field }; return m.fieldMade() })
   // The module arrives as the off-route page is asked for; the map is still on screen while the idle time carves.
   await expect.poll(async () => { const f = await made(); return f ? f.rows === f.VH && f.inFrame === 0 : false }, { timeout: 10_000 }).toBe(true)
   expect((await info(page))?.scene).toBe('world')

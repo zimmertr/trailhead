@@ -50,6 +50,10 @@ export async function fresh(page: Page, hash: string): Promise<void> {
   await page.goto(`${origin}/#${hash}`)
 }
 
+// Takes the open page to another address without loading it again, as a link within it would. The page puts each place's
+// path in the address, so going to /#slug from there would load the page afresh, and with it the light a test set.
+export const jump = (page: Page, slug: string) => page.evaluate((s) => { location.hash = s }, slug)
+
 // Opens an address of the game and returns everything the page complained
 // about: a thrown error, a console error or warning, a file that isn't there.
 export async function open(page: Page, address: string): Promise<string[]> {
@@ -86,7 +90,7 @@ export async function axeMap(page: Page) {
   // The sheet fades in as it drops, and text half faded in is counted as low contrast.
   await page.locator('#sheet > section').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)))
   const named = await page.evaluate(async () => {
-    const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }>; UI: { map: { dots: Record<string, string> } } } }
+    const { W } = await import(new URL('./words.js', location.origin).href) as { W: { CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }>; UI: { map: { dots: Record<string, string> } } } }
     const big = new Set([...document.querySelectorAll('.key button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width >= 24 && r.height >= 24 }).map((e) => e.textContent))
     const names = [...Object.entries(W.CARDS).map(([id, c]) => [id, c.title]), ...Object.entries(W.PROJECTS).map(([id, p]) => [id, p.name])] as [string, string][]
     return names.filter(([, name]) => big.has(name)).map(([id, name]) => W.UI.map.dots[id] ?? name)

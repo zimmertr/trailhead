@@ -9,6 +9,7 @@ import { OX, OY, BAKE } from './land.js';
 import { DEBUG } from './core.js';
 import { TRICKS } from './cats.js';
 import { plainPage } from './page.js';
+import { ADDRESSES, slugOf } from './addresses.js';
 import { dice } from './dice.js';
 
 const $ = id => document.getElementById(id);
@@ -53,7 +54,6 @@ const liveNumbers = () => liveAsked || (liveAsked = !liveFrom ? Promise.resolve(
     if (live.fetchedAt) Object.assign(p, { read: live.fetchedAt });
   }
 }).catch(() => {}));
-const slugOf = id => CARDS[id] ? CARDS[id].slug : PROJECTS[id] ? 'sideproject-spires/' + id : '';
 
 // ------------------------------------------------------------------ cards
 
@@ -87,7 +87,9 @@ function showCard(id) {
   $('card-draft').hidden = !((c && c.draft) || (pr && false));
   const go = $('card-go'); go.hidden = go.parentElement.hidden = id === 'base-camp'; go.querySelector('span').textContent = pr ? UI.card.glissade : c.go || '';
   card.hidden = false; card.scrollTop = 0; audio.focus(1);
-  setAddress(slugOf(id));
+  // The off-route card has no address of its own: the one that led nowhere stays, so Back from it goes on to where he
+  // came from. Put at the Trailhead's instead, as it was before round 10, Back only ever led to the card again.
+  if (slugOf(id)) setAddress(slugOf(id));
   audio.sfx(id === 'summit' ? 'summit' : pr ? 'flag' : 'stop');
 }
 function hideCard() { shown = null; cardShut = false; hide(card); audio.focus(0); }
@@ -257,30 +259,48 @@ function drawProfile(p) {
 
 // ------------------------------------------------------------------ addresses
 
-function setAddress(slug) { try { if (decodeURIComponent(location.hash.slice(1)) !== slug) history.pushState(null, '', slug ? '#' + slug : location.pathname + location.search); } catch { /* sandboxed frames may refuse */ } }
-// Round 4's page of text lived at #plain; round 5 (J2) calls it the page, as its top-bar button does.
+// An address is a path (/reflection-lake/who) where the server knows them all, which web's build says in a meta tag
+// whose content is the root they hang from. Without it (the artifact, the tools, any plain folder) only what follows
+// a # reaches the page, so there it is a #name. A #name opens its place on the site too: it was the only form until
+// round 10, and links still carry it (record 0013).
+/** @type {HTMLMetaElement} */
+const pathsFrom = document.querySelector('meta[name="trailhead:paths"]');
+const ROOT = pathsFrom ? pathsFrom.content : null;
+// The #names of earlier rounds. Round 3's lake and peak were About Lake and The Stack (L7), and round 4's page of text
+// was plain; round 5 (J2) calls it the page, as its top-bar button does.
 const OLD_SLUGS = [['about-lake', 'reflection-lake'], ['the-stack', 'proficiency-peak'], ['plain', 'page']];
-async function navigate(hash) {
+// A stray % is not an encoded letter: such an address goes nowhere, and must not stop the page.
+const decoded = s => { try { return decodeURIComponent(s); } catch { return s; } };
+// The slug the address names now, however it is written, and '' at the Trailhead.
+function slugNow() {
+  const name = decoded(location.hash.replace(/^#\/?/, ''));
+  for (const [was, now] of OLD_SLUGS) if (name === was || name.startsWith(was + '/')) return now + name.slice(was.length);
+  if (name || ROOT === null || !location.pathname.startsWith(ROOT)) return name;
+  const path = decoded(location.pathname.slice(ROOT.length));
+  return path === 'index.html' ? '' : path;
+}
+const addressOf = slug => ROOT !== null ? ROOT + slug + location.search : slug ? '#' + slug : location.pathname + location.search;
+function setAddress(slug) { try { if (slugNow() !== slug) history.pushState(null, '', addressOf(slug)); } catch { /* sandboxed frames may refuse */ } }
+async function navigate(slug) {
   if (worldDown) return;
-  let slug = decodeURIComponent((hash || '').replace(/^#\/?/, ''));
-  // Round 3's addresses (L7): the lake and the peak were About Lake and The Stack.
-  for (const [was, now] of OLD_SLUGS) if (slug === was || slug.startsWith(was + '/')) { slug = now + slug.slice(was.length); try { history.replaceState(null, '', '#' + slug); } catch { /* sandboxed */ } }
+  const to = ADDRESSES.get(slug);
+  // A place come to by another form of its address shows the one form, put in its place so that Back does not stop at
+  // both. An address that goes nowhere is left as it was asked for.
+  if (to || !slug) try { const one = new URL(addressOf(slug), location.href).href; if (slugNow() === slug && location.href !== one) history.replaceState(null, '', one); } catch { /* sandboxed */ }
   // Back in history from the page to where it was opened: the world is as he left it.
   if (!plain.hidden && plainWas !== null && slug === plainWas) return closePlain();
   closeSheet(); closePlain();
   if (!slug) return home();
-  if (slug === 'register') return openBook();
-  if (slug === 'kiosk') return openKiosk(true);
-  if (slug === 'map' || slug === 'keys') return openSheet(slug);
-  if (slug === 'page') return openPlain();
+  if (to && to.panel === 'register') return openBook();
+  if (to && to.panel === 'kiosk') return openKiosk(true);
+  if (to && to.panel === 'page') return openPlain();
+  if (to && to.panel) return openSheet(to.panel);
   // Anywhere else is away from the register, whose book, notice and Close button go with it (round 8, K5: they stayed
   // up over the forest, with no route bar, when a place was picked on the trail map from inside the register).
   inBook(false);
-  const dest = DESTINATIONS.find(d => d.slug === slug && d.route !== 'spires');
-  if (dest) { await api.setRoute(dest.route); buildMarks(); hideCard(); return; }
-  const id = Object.keys(CARDS).find(k => CARDS[k].slug === slug) || (slug.startsWith('sideproject-spires/') && PROJECTS[slug.split('/')[1]] ? slug.split('/')[1] : null);
-  if (!id) { await api.setRoute('off-route'); buildMarks(); api.goto('off-route'); api.find('offroute'); return; }
-  await api.setRoute(PROJECTS[id] ? 'spire:' + id : CARDS[id].route); buildMarks(); api.goto(id);
+  if (!to) { await api.setRoute('off-route'); buildMarks(); api.goto('off-route'); api.find('offroute'); return; }
+  await api.setRoute(to.route); buildMarks();
+  if (to.id) api.goto(to.id); else hideCard();
 }
 
 // ------------------------------------------------------------------ sheets
@@ -443,7 +463,7 @@ function openDebug(on) {
     ...(actors.length ? [el('h3', { text: D.acts }), el('div', { class: 'row' }, actor, doing, el('button', { class: 'plank', onclick: startAct }, el('span', { text: D.actStart })))] : []),
     el('h3', { text: D.cats }), el('div', { class: 'row' }, cat, trick, el('button', { class: 'plank', onclick: () => { if (window.__cats) window.__cats.force(cat.value, trick.value, api.now(), { dur: 8 }); audio.sfx('step'); } }, el('span', { text: D.set }))),
     el('h3', { text: D.scene }), ...Object.keys(D.scenes).filter(s => s !== 'offroute').map(s => el('button', { class: 'plank', onclick: () => { hideCard(); closeSheet(); api.jumpTo(s).then(() => { buildMarks(); openDebug(true); }); audio.sfx('step'); } }, el('span', { text: D.scenes[s] }))),
-    el('button', { class: 'plank', onclick: () => navigate('#off-route') }, el('span', { text: D.offRoute })),
+    el('button', { class: 'plank', onclick: () => navigate('off-route') }, el('span', { text: D.offRoute })),
     // The sound test (P3): every effect, each part of every tune, each place's background, as named in audio.js.
     el('h3', { text: D.sounds }), el('p', { class: 'legend', text: D.effects }), el('div', { class: 'chips' }, ...audio.fxNames().map(n => el('button', { class: 'plank', onclick: () => { audio.start(); audio.sfx(n); } }, el('span', { text: n })))),
     el('p', { class: 'legend', text: D.tunesH }), ...audio.tunes().map((n, k) => el('div', { class: 'row tune' }, el('span', { text: n }), el('button', { class: 'plank', onclick: () => audio.preview(k, 'a') }, el('span', { text: 'A' })), el('button', { class: 'plank', onclick: () => audio.preview(k, 'b') }, el('span', { text: 'B' })))),
@@ -461,9 +481,9 @@ function openDebug(on) {
 // dots placed from the routes themselves (`api.mapDots()`), so they follow the map when it changes.
 function trailMap() {
   const MAP = api.mapFrame(), box = el('div', { class: 'mapbox', style: `aspect-ratio:${MAP.w}/${MAP.h}` }), cv = api.mapImage(MAP.x + OX, MAP.y + OY, MAP.w, MAP.h); box.append(cv);
-  api.mapDots().then(dots => { for (const { id, x, y, big } of dots.filter(d => d.id === '' || UI.map.dots[d.id] || CARDS[d.id] || PROJECTS[d.id])) { const name = id === '' ? UI.map.title : UI.map.dots[id] || (CARDS[id] ? CARDS[id].title : PROJECTS[id].name); box.append(el('button', { class: 'dot' + (big ? ' big' : ''), style: `left:${(x - MAP.x) / MAP.w * 100}%;top:${(y - MAP.y) / MAP.h * 100}%`, 'aria-label': name, onclick: () => navigate('#' + slugOf(id)) }, el('span', { text: name }))); } });
+  api.mapDots().then(dots => { for (const { id, x, y, big } of dots.filter(d => d.id === '' || UI.map.dots[d.id] || CARDS[d.id] || PROJECTS[d.id])) { const name = id === '' ? UI.map.title : UI.map.dots[id] || (CARDS[id] ? CARDS[id].title : PROJECTS[id].name); box.append(el('button', { class: 'dot' + (big ? ' big' : ''), style: `left:${(x - MAP.x) / MAP.w * 100}%;top:${(y - MAP.y) / MAP.h * 100}%`, 'aria-label': name, onclick: () => navigate(slugOf(id)) }, el('span', { text: name }))); } });
   // Under the map, the same places as words: every milestone is a link.
-  const lengths = api.info().lengths, list = ids => el('ul', {}, ...ids.map(id => el('li', {}, el('button', { text: CARDS[id] ? CARDS[id].title : PROJECTS[id].name, onclick: () => navigate('#' + slugOf(id)) }))));
+  const lengths = api.info().lengths, list = ids => el('ul', {}, ...ids.map(id => el('li', {}, el('button', { text: CARDS[id] ? CARDS[id].title : PROJECTS[id].name, onclick: () => navigate(slugOf(id)) }))));
   const { lake, stack, spires } = /** @type {Record<string, [string, (km: number) => string]>} */ (/** @type {unknown} */ (UI.map));
   const key = el('div', { class: 'key' },
     el('div', {}, el('h3', { text: lake[0] }), el('small', { text: lake[1](lengths.loop) }), list(['who', 'mountains', 'note'])),
@@ -473,9 +493,9 @@ function trailMap() {
   const side = el('div', { class: 'side' },
     el('h3', { text: UI.map.elsewhere }), el('ul', { class: 'links' }, ...['resume', 'linkedin', 'github', 'strava', 'peakbagger', 'mountainproject'].map(linkLi)),
     el('h3', { text: UI.map.onMap }),
-    el('button', { class: 'plank', onclick: () => navigate('#page') }, el('span', { text: UI.map.plain })),
-    el('button', { class: 'plank', onclick: () => navigate('#kiosk') }, el('span', { text: UI.kiosk.title })),
-    el('button', { class: 'plank', onclick: () => navigate('#register') }, el('span', { text: UI.register.link }), el('small', { text: all ? UI.register.canSign : UI.register.canRead })),
+    el('button', { class: 'plank', onclick: () => navigate('page') }, el('span', { text: UI.map.plain })),
+    el('button', { class: 'plank', onclick: () => navigate('kiosk') }, el('span', { text: UI.kiosk.title })),
+    el('button', { class: 'plank', onclick: () => navigate('register') }, el('span', { text: UI.register.link }), el('small', { text: all ? UI.register.canSign : UI.register.canRead })),
     // The Keys sheet, which a phone has no button for in the top bar, holds photo mode's (round 8, L26).
     el('button', { class: 'plank', onclick: () => openSheet('keys') }, el('span', { text: UI.keys.title })),
     el('h3', { text: UI.map.settings }),
@@ -492,7 +512,7 @@ function trailMap() {
 // game served without the file, as the render tools serve it.
 let rel = null;
 function release() {
-  fetch('version.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null).then(j => {
+  fetch(new URL('version.json', import.meta.url), { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null).then(j => {
     rel = j && typeof j.version === 'string' ? j : { version: 'dev', commit: 'dev', builtAt: 'dev' };
     const cells = sheet.hidden ? [] : $('sheet-body').querySelectorAll('.board > div:nth-child(-n+3) dd');
     releaseLines().forEach((t, i) => { if (cells[i]) cells[i].textContent = t; });
@@ -535,11 +555,11 @@ function openPlain() {
   // Without the world, the way back loads the page again from the Trailhead (round 6, note 28): after the debug
   // panel breaks the map on purpose that is all it takes, and after a real failure it is the one thing to try.
   plain.replaceChildren(...plainPage(el, {
-    back: worldDown ? el('button', { class: 'plank', onclick: () => { location.href = location.pathname; } }, el('span', { text: CARDS['off-route'].go })) : el('button', { class: 'plank', onclick: leavePlain }, el('span', { text: UI.plain.back })),
+    back: worldDown ? el('button', { class: 'plank', onclick: () => { location.href = ROOT ?? location.pathname; } }, el('span', { text: CARDS['off-route'].go })) : el('button', { class: 'plank', onclick: leavePlain }, el('span', { text: UI.plain.back })),
     between: [worldDown ? el('p', { class: 'legend', text: UI.plain.down }) : null, still],
     draft: $('card-draft').textContent
   }));
-  if (plain.hidden) { plainFrom = document.activeElement; const was = decodeURIComponent(location.hash.slice(1)); plainWas = was === 'page' || was === 'plain' ? null : was; }
+  if (plain.hidden) { plainFrom = document.activeElement; const was = slugNow(); plainWas = was === 'page' ? null : was; }
   if (!worldDown) setAddress('page');
   plain.hidden = false; plain.scrollTop = 0; if (api && !worldDown) api.stop();
   if (api && api.cover) api.cover([], true);
@@ -659,7 +679,7 @@ try {
   if (breakAt === 'mount') throw new Error('Broken on purpose: the start');
   // A visit that opens at the Trailhead shows the sign before the first frame, so the map's first frame is
   // already framed round it and the camera has nothing to catch up on (T1). The page's tick keeps it right after.
-  fork.hidden = !!(new URLSearchParams(location.search).get('route') || location.hash.length > 1);
+  fork.hidden = !!(new URLSearchParams(location.search).get('route') || slugNow());
   // A visit that opens at the Trailhead opens on him running in from the foot of the map (round 8, J13).
   // arrive=0 in the address has him stood at the junction from the first frame, for screenshots.
   api = await mount(canvasOf('c'), {
@@ -706,7 +726,7 @@ try {
   // ?debug=roam,taps,-trees opens the panel with those outlines on and those layers off.
   // ?debug=collide:boat shows that kind's no-go areas.
   if (q.get('debug') != null) { for (const k of q.get('debug').split(',')) { const off = k.startsWith('-'), key = off ? k.slice(1) : k; if (key.startsWith('collide:')) DEBUG.collide = key.slice(8); else if (key in DEBUG) DEBUG[key] = !off; } document.body.classList.toggle('no-labels', !DEBUG.labels); openDebug(true); }
-  if (location.hash.length > 1 && !q.get('route')) await navigate(location.hash);
+  if (slugNow() && !q.get('route')) await navigate(slugNow());
   audio.ambience('world'); audio.onchange = syncTop;
   // Where a browser lets a page make sound unasked (Firefox says so), the music starts with the page.
   try { if (navigator.getAutoplayPolicy && navigator.getAutoplayPolicy('audiocontext') === 'allowed') audio.start(); } catch { /* not every browser can say */ }
@@ -736,13 +756,13 @@ for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventList
 // window loses focus, the page is put away or a phone's screen sleeps, and comes back when he does.
 for (const [ev, gone] of /** @type {[string, boolean][]} */ ([['blur', true], ['pagehide', true], ['focus', false], ['pageshow', false]])) addEventListener(ev, () => audio.away(gone || document.hidden));
 document.addEventListener('visibilitychange', () => audio.away(document.hidden || !document.hasFocus()));
-addEventListener('popstate', () => navigate(location.hash));
+addEventListener('popstate', () => navigate(slugNow()));
 // Space and the Start button: a press starts or stops him. Held for more than a quarter of a second, he goes
 // faster for as long as it is held, and carries on at his own pace when it is let go.
 const press = { down: false, was: false, held: false, t: 0 };
 // The space bar does nothing until the visitor has picked where to go (T36): a plank, a name tag, the menu,
 // the timeline, a trail point, or an address that names a route. From then on it starts and stops him.
-let chosen = !!(new URLSearchParams(location.search).get('route') || location.hash.length > 1);
+let chosen = !!(new URLSearchParams(location.search).get('route') || slugNow());
 function pressDown() { if (press.down) return; press.down = true; press.held = false; press.was = api.running(); audio.start(); if (!press.was) api.start(); clearTimeout(press.t); press.t = setTimeout(() => { if (press.down) { press.held = true; api.boost(true); } }, 250); }
 function pressUp() { if (!press.down) return; press.down = false; clearTimeout(press.t); if (press.held) api.boost(false); else if (press.was) api.stop(); }
 addEventListener('blur', () => { if (press.down) { press.down = false; clearTimeout(press.t); api.boost(false); } });
@@ -763,7 +783,7 @@ function musicButton() { if (!soundAsked && !audio.live() && !audio.muted()) { s
 $('b-track').addEventListener('click', musicButton);
 $('b-dusk').addEventListener('click', e => { pressed(e).blur(); toggleDusk(); });
 $('b-help').addEventListener('click', e => { const b = pressed(e); b.blur(); openSheet('keys', e.detail ? null : b); });
-$('b-page').addEventListener('click', () => navigate('#page'));
+$('b-page').addEventListener('click', () => navigate('page'));
 // The debug menu is public (T9): its button sits next to Keys (not on a phone, where the trail map's foot opens it).
 $('b-debug').addEventListener('click', e => { pressed(e).blur(); openDebug(debug.hidden); });
 $('close').addEventListener('click', closeSheet);

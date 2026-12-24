@@ -1,7 +1,7 @@
 // The opening and the routes (round 8, K1): he runs in as the page opens, every route draws,
 // the lake's scenes load as he needs them, he carries on up the Spires' trail when sent on, and the off-route page.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, LIVE, open, info, scrub, watch, spotOf, unfonted } from './support.ts'
+import { origin, LIVE, jump, open, info, scrub, watch, spotOf, unfonted } from './support.ts'
 
 // The words the tests compare against, read from the game's own tables in the page (round 8, K5): each card's
 // title by its id, each summit's name, the route bar's home button on the map and on a climb, the lines a scene
@@ -422,12 +422,14 @@ test('the debug panel\'s Break this scene puts him on the off-route page and say
 // The addresses a link can carry (round 8, K5): a place's own address sets him on its route with no card up, the
 // Spires' opens base camp, round 3's addresses for the lake and the peak open the same cards as the new ones and
 // the address is rewritten to the new one, and a leading slash is let pass. The page of text opened from a card
-// goes back to that card with its own Back button, and the browser's Back from a card goes to the Trailhead.
+// goes back to that card with its own Back button, and the browser's Back from a card goes to the Trailhead. Since
+// round 10 the address shows a path however it was asked for (addresses.spec.ts has the rest).
 test('addresses that name a place, old addresses, and Back from the page of text and from a card', async ({ page }) => {
   const problems = await open(page, '/#proficiency-peak')
   const words = await said(page)
-  const go = (hash: string) => page.evaluate((h) => { location.hash = h }, hash)
-  const card = page.locator('#card'), title = page.locator('#card-title'), hash = () => page.evaluate(() => decodeURIComponent(location.hash))
+  const go = (slug: string) => jump(page, slug)
+  const card = page.locator('#card'), title = page.locator('#card-title'), address = () => page.evaluate(() => location.pathname + location.hash)
+  await expect.poll(address).toBe('/proficiency-peak')
   await expect.poll(() => where(page)).toEqual({ route: 'stack', p: 0, scene: 'world' })
   await expect(card).toBeHidden()
   await go('reflection-lake')
@@ -442,7 +444,7 @@ test('addresses that name a place, old addresses, and Back from the page of text
     await go(old)
     await expect(title).toHaveText(words.cards[id]!, { timeout: 15_000 })
     await expect(card).toBeVisible()
-    await expect.poll(hash).toBe(`#${now}`)
+    await expect.poll(address).toBe(`/${now}`)
   }
   await go('/page')
   await expect(page.locator('#plain')).toBeVisible()
@@ -452,12 +454,12 @@ test('addresses that name a place, old addresses, and Back from the page of text
   await expect(title).toHaveText(words.cards.who!, { timeout: 15_000 })
   await page.keyboard.press('KeyP')
   await expect(page.locator('#plain')).toBeVisible()
-  await expect.poll(hash).toBe('#page')
+  await expect.poll(address).toBe('/page')
   await page.locator('#plain .band button').click()
   await expect(page.locator('#plain')).toBeHidden()
   await expect(card).toBeVisible()
   await expect(title).toHaveText(words.cards.who!)
-  await expect.poll(hash).toBe('#reflection-lake/who')
+  await expect.poll(address).toBe('/reflection-lake/who')
   // The browser's Back from a card opened at the Trailhead goes back to the Trailhead, with no card up.
   await page.goto('/?arrive=0')
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
@@ -467,7 +469,7 @@ test('addresses that name a place, old addresses, and Back from the page of text
   await page.goBack()
   await expect.poll(() => where(page), { timeout: 15_000 }).toEqual({ route: 'lake', p: 0, scene: 'world' })
   await expect(card).toBeHidden()
-  expect(await hash()).toBe('')
+  expect(await address()).toBe('/')
   expect(problems).toEqual([])
 })
 
@@ -556,7 +558,7 @@ test('the run is eight frames from the side and six from the front and back, eve
   const problems = await open(page, '/?arrive=0')
   const runs = await page.evaluate(async () => {
     type BM = { d: Uint8Array }
-    const tj = (await import(new URL('./tj.js', location.href).href)) as { makeRunner: (k: string) => Record<string, BM[]>; cycle?: (set: BM[], k: number) => BM; SIDE_STRIDE?: number }
+    const tj = (await import(new URL('./tj.js', location.origin).href)) as { makeRunner: (k: string) => Record<string, BM[]>; cycle?: (set: BM[], k: number) => BM; SIDE_STRIDE?: number }
     const out: Record<string, { n: number; changes: number[]; byStride: number[] }> = {}
     for (const kit of ['trail', 'wall', 'plunge', 'alpine']) for (const set of ['side', 'down', 'up']) {
       const f = tj.makeRunner(kit)[set] ?? []
@@ -583,7 +585,7 @@ test('the run is eight frames from the side and six from the front and back, eve
 // before the walk is done there is none.
 type Aim = { look: (x: number, y: number) => void; setClock: (c: object) => void }
 const purpleByTent = async (page: Page) => {
-  const tent = await page.evaluate(async () => { const m = (await import(new URL('./land.js', location.href).href)) as { LAND: { C: { isle: number[] }; toY: (u: number, v: number) => number } }; const c = m.LAND.C.isle; return [c[0]! - 3, m.LAND.toY(c[0]! - 3, c[1]! - 2)] as [number, number] })
+  const tent = await page.evaluate(async () => { const m = (await import(new URL('./land.js', location.origin).href)) as { LAND: { C: { isle: number[] }; toY: (u: number, v: number) => number } }; const c = m.LAND.C.isle; return [c[0]! - 3, m.LAND.toY(c[0]! - 3, c[1]! - 2)] as [number, number] })
   await page.evaluate(() => (window.__api as unknown as Aim).setClock({ mode: 'day' }))
   // look() is from where the view rests, so the aim is corrected by where the view ends up.
   let lx = 0, ly = 0
@@ -594,7 +596,7 @@ const purpleByTent = async (page: Page) => {
     lx += Math.round(tent[0] - i.VW / 2 - i.o.x); ly += Math.round(tent[1] - i.VH / 2 - i.o.y)
   }
   return page.evaluate(async ([tx, ty]) => {
-    const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][] }
+    const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][] }
     const want = (core.R.lupine ?? []).map((k) => (core.DAY[k] ?? []).join())
     const i = window.__info as unknown as { o: { x: number; y: number }; VW: number; VH: number }, x0 = tx - i.o.x - 4, y0 = ty - i.o.y - 14
     const copy = document.createElement('canvas'); copy.width = 32; copy.height = 20

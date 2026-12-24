@@ -1,7 +1,7 @@
 // Phones (round 8, K1): the Debug button in the top bar, the scenes painted to the bottom of a
 // tall window, and every card, sheet and menu fitting with what can be tapped big enough.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, fresh, open, info, axe, found, atRest } from './support.ts'
+import { origin, fresh, jump, open, info, axe, found, atRest } from './support.ts'
 
 // On a phone the Debug button stays in the top bar and opens its panel (round 8, note 23). The bar's planks
 // all fit across the screen at the widths phones come in.
@@ -137,14 +137,14 @@ for (const [width, height] of [[320, 568], [360, 740], [390, 844], [844, 390], [
     const note = async (what: string, parts: string[]) => { await page.waitForTimeout(400); for (const m of await misfits(page, [...parts, '#top', '#bar'])) all.push(`${what}: ${m}`) }
     const problems = await open(page, '/')
     const slugs = await page.evaluate(async () => {
-      const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { slug: string; title: string }>; PROJECTS: Record<string, { name: string }> } }
+      const { W } = await import(new URL('./words.js', location.origin).href) as { W: { CARDS: Record<string, { slug: string; title: string }>; PROJECTS: Record<string, { name: string }> } }
       return [...Object.values(W.CARDS).filter((c) => c.slug).map((c) => [c.slug, c.title]), ...Object.entries(W.PROJECTS).map(([id, p]) => ['sideproject-spires/' + id, p.name])] as [string, string][]
     })
     expect(slugs.length).toBeGreaterThan(10)
     await note('the junction', ['#fork'])
-    for (const [slug, title] of slugs) { await page.goto(`${origin}/#${slug}`); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await expect(page.locator('#card')).toBeVisible(); await note('card ' + slug, ['#card', '#tab']) }
-    await page.goto(`${origin}/#nowhere-at-all`); await expect(page.locator('#toast')).toBeVisible({ timeout: 20_000 }); await note('off route', ['#card', '#tab', '#toast'])
-    for (const sheet of ['map', 'keys', 'kiosk']) { await page.goto(`${origin}/#${sheet}`); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await note('sheet ' + sheet, ['#sheet']) }
+    for (const [slug, title] of slugs) { await jump(page, slug); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await expect(page.locator('#card')).toBeVisible(); await note('card ' + slug, ['#card', '#tab']) }
+    await jump(page, 'nowhere-at-all'); await expect(page.locator('#toast')).toBeVisible({ timeout: 20_000 }); await note('off route', ['#card', '#tab', '#toast'])
+    for (const sheet of ['map', 'keys', 'kiosk']) { await jump(page, sheet); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await note('sheet ' + sheet, ['#sheet']) }
     await fresh(page, 'register'); await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 20_000 }); await note('the register box', ['#book', '#book-x'])
     await page.locator('#book .spot.open').click(); await expect(page.locator('#book .page.right')).toBeVisible(); await note('the register book', ['#book', '#book-x'])
     // On the smallest phone the hand needs more rows than a page has: the page scrolls, and takes the keyboard.
@@ -180,7 +180,7 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720]] as [number, 
     await expect(page.locator('#bar')).toBeVisible()
     all.push(...await missed(page, '#thumb', true))
     const slug = await page.evaluate(async () => {
-      const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { slug: string; links: string[] }> } }
+      const { W } = await import(new URL('./words.js', location.origin).href) as { W: { CARDS: Record<string, { slug: string; links: string[] }> } }
       return Object.values(W.CARDS).find((c) => c.slug && c.links.length)?.slug ?? ''
     })
     await page.goto(`${origin}/#${slug}`)

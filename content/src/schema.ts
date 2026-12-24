@@ -12,7 +12,7 @@ const table = z.record(z.string(), text)
 // Strict throughout, so a misspelt field fails the build instead of vanishing.
 const card = z.strictObject({
   route: text,
-  // The card's address after the #. Empty for the off-route card, which has none.
+  // The card's address, after the site's / (record 0013). Empty for the off-route card, which has none.
   slug: z.string().regex(/^([a-z0-9-]+(\/[a-z0-9-]+)?)?$/, 'a place, or a place and a stop, in lowercase words joined by hyphens'),
   kind: text,
   from: text,

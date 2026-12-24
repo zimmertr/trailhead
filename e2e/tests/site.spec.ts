@@ -166,7 +166,7 @@ test("the page preloads the fonts of the first view's text, and no others", asyn
     const family = (s: string) => s.split(',')[0]!.replace(/["']/g, '').trim()
     const files = new Map<string, string>()
     for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) if (rule instanceof CSSFontFaceRule) files.set(/fonts\/[\w-]+\.woff2/.exec(rule.cssText)?.[0] ?? '', family(rule.style.getPropertyValue('font-family')))
-    const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="font"]')].map((l) => files.get(l.getAttribute('href') ?? '') ?? `no face for ${l.getAttribute('href')}`)
+    const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="font"]')].map((l) => files.get(/fonts\/[\w-]+\.woff2/.exec(l.href)?.[0] ?? '') ?? `no face for ${l.getAttribute('href')}`)
     const drawn = [...document.querySelectorAll('#top *, #fork *, #bar *')].filter((n) => n.getClientRects().length > 0 && [...n.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && c.textContent?.trim()))
     return { preloaded: links.sort(), used: [...new Set(drawn.map((n) => family(getComputedStyle(n).fontFamily)))].sort() }
   })
