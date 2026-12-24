@@ -708,6 +708,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     skyNow: () => world.skyNow(simT),
     // How hard it is raining in the sky the scenes are shown, 0 to 1 (round 8, H15: the lakeside's rain is heard).
     rainNow: () => env.sky ? env.sky.rain || 0 : 0,
+    showerNow: () => world.shower(),
     async jumpTo(name) {
       const r = Object.keys(ROUTES).find(k => !/back|home/.test(k) && ROUTES[k]().some(([n]) => n === name)); if (!r) return false;
       await api.setRoute(r); const l = legs.find(g => g.s === name); if (l) await api.scrub(l.t0 + 0.03 * (l.t1 - l.t0)); return true;

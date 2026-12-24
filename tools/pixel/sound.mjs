@@ -51,16 +51,17 @@ console.log('\neffects by where in the view they happen, the loudest 400 ms in L
   for (const [name, r] of Object.entries(grounds)) console.log(col(name, 12) + pad(f1(r.alone.I), 7) + pad(f1(r.alone.peak), 8) + pad(f1(r.over.I), 10) + pad(f1(r.over.peak), 8)); } }
 console.log('\nbeds, integrated loudness in LUFS');
 for (const name of AMB) console.log(col(name, 12) + pad(f1(out.amb[name].I), 7) + pad(f1(out.amb[name].peak), 8));
-console.log(col('rain, heavy', 12) + pad(f1(out.rain.I), 7) + pad(f1(out.rain.peak), 8));
+console.log('\nthe weather\'s beds at their heaviest: LUFS and peak alone, and over a place\'s own bed');
+for (const [name, s] of Object.entries(out.sky)) console.log(col(name, 12) + pad(f1(s.alone.I), 7) + pad(f1(s.alone.peak), 8) + pad(f1(s.over.I), 10) + pad(f1(s.over.peak), 8) + '   ' + s.amb + ', ' + f1(out.amb[s.amb].I) + ' without it');
 console.log('\nthe pile-up, peak in dBFS (0 clips)');
-out.pile.forEach((p, s) => console.log(col(out.sets[s], 22) + pad(f1(p.peak), 7) + '  ' + p.tune + ', ' + p.bed + ', rain, ' + p.fx.join(' ')));
+out.pile.forEach((p, s) => console.log(col(out.sets[s], 22) + pad(f1(p.peak), 7) + '  ' + p.tune + ', ' + p.bed + ', ' + p.sky + ', ' + p.fx.join(' ')));
 if (was) {
   console.log('\nchanged by more than half a unit since ' + earlier);
   const diff = (what, a, b, key) => { if (a && b && Math.abs(a[key] - b[key]) > 0.5) console.log('  ' + col(what, 34) + pad(f1(b[key]), 7) + ' to ' + pad(f1(a[key]), 6)); };
   out.music.forEach((row, s) => row.forEach((m, k) => diff(out.sets[s] + ', ' + out.tunes[k], m, was.music[s] && was.music[s][k], 'I')));
   for (const name of Object.keys(out.fx)) out.fx[name].forEach((m, s) => diff(name + ', set ' + (s + 1), m, was.fx[name] && was.fx[name][s], 'M'));
   for (const name of AMB) diff('bed: ' + name, out.amb[name], was.amb[name], 'I');
-  diff('rain', out.rain, was.rain, 'I');
+  for (const name of Object.keys(out.sky)) diff('weather: ' + name, out.sky[name].alone, was.sky ? was.sky[name] && was.sky[name].alone : name === 'rain' && was.rain, 'I');
   out.pile.forEach((p, s) => diff('pile-up peak, ' + out.sets[s], p, was.pile[s], 'peak'));
 }
 // The balance.

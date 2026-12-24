@@ -1,7 +1,7 @@
 // The sky (round 8, K1): the clock's Auto, the weather in every scene, the ice that drifts with
 // a gust, rain on the lake and the lakeside, and the squall that comes round while the map is not on screen.
 import { expect, test } from '@playwright/test'
-import { origin, open, watch } from './support.ts'
+import { origin, open, watch, atRest } from './support.ts'
 
 // A visitor who asked for reduced motion: AUTO holds Day even at an hour that would be Dusk (round 5, K1).
 // 330 s into the 390 s cycle is Dusk since round 6 (note 32), when the day became three quarters of it.
@@ -141,6 +141,46 @@ test('the squall comes round off the map, and the lakeside sounds of rain when i
   await rain(0)
   await expect.poll(heard, { timeout: 5_000 }).toBe(0)
   await page.evaluate(() => { (window as unknown as High).__sky = undefined })
+  expect(problems).toEqual([])
+})
+
+// Round 10, G4: the map sounds of the shower in the west while it is in view: whole with the rain in the middle of the
+// view, less with the rain toward the view's edge, nothing once the view has left it, and nothing once the sky clears.
+// rain=45 opens the page with the drizzle at its heaviest and some 25 seconds of it left.
+test('the map sounds of the shower while it is in view, less the farther off it falls', async ({ page }) => {
+  type Hears = { __beds: () => Record<string, number>; __info: { o: { x: number; y: number }; VW: number; VH: number }; __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean; look: (x: number, y: number) => void } }
+  const problems = await open(page, '/?arrive=0&rain=45')
+  const heard = () => page.evaluate(() => (window as unknown as Hears).__beds())
+  const view = () => page.evaluate(() => { const { o, VW, VH } = (window as unknown as Hears).__info; return { o, VW, VH } })
+  // The view with nothing looked at, as the page opens at the junction: what look() counts from.
+  await page.evaluate(() => (window as unknown as Hears).__api.look(0, 0))
+  await atRest(page)
+  const rest = await view()
+  // The shower's own button looks to where its front comes to rest. The view is read once it has come to rest there
+  // and not after a fixed wait: on a machine that draws few frames the pan is still under way then, and goes on pulling
+  // the view back from wherever the test looks next.
+  const ms = await page.evaluate(() => (window as unknown as Hears).__api.showEvent('shower'))
+  await page.waitForTimeout(ms)
+  await atRest(page)
+  const there = await view(), front = there.o.x + there.VW / 2
+  // The view's middle so many views' widths east of there.
+  const from = async (east: number) => {
+    await page.evaluate(([x, y]) => (window as unknown as Hears).__api.look(x ?? 0, y ?? 0), [front + (east - 0.5) * rest.VW - rest.o.x, there.o.y - rest.o.y])
+    await atRest(page)
+    return (await heard()).shower ?? -1
+  }
+  const inIt = await from(-0.35), near = await from(0.15), far = await from(0.35), gone = await from(0.85)
+  expect(inIt).toBeGreaterThan(0.9)
+  expect(near).toBeLessThan(inIt)
+  expect(far).toBeLessThan(near)
+  expect(far).toBeGreaterThan(0)
+  expect(gone).toBe(0)
+  // Back over the rain it is heard again, until the sky clears. (By half, and not by nine tenths as above: the drizzle
+  // thins from 29 seconds in, and a slow machine may be that far on.) The lake's own rain is the lakeside's and not heard here.
+  expect(await from(-0.35)).toBeGreaterThan(0.5)
+  expect((await heard()).rain).toBe(0)
+  expect(await page.evaluate(() => (window as unknown as Hears).__api.trigger('clear'))).toBe(true)
+  await expect.poll(async () => (await heard()).shower, { timeout: 5_000 }).toBe(0)
   expect(problems).toEqual([])
 })
 

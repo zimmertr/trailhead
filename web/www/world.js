@@ -574,6 +574,17 @@ export function makeWorld() {
   const frontAt = (wy, w) => w.front + 26 * Math.sin(wy / 37 + w.n) + 14 * Math.sin(wy / 11 + 2 * w.n);
   // How much of the fog that lies at a spot is in, for the mist and the sea's bank (critters.js).
   const fogIn = (wx, wy, w) => Math.max(w.fog, w.deck * 0.8) * clamp((frontAt(wy, w) + 70 - wx) / 90, 0, 1);
+  // How loud the shower is heard on the map (round 10, G4): as heavy as the drizzle is, times how near the view's
+  // middle the nearest of it falls, 1 when the middle is in it and 0 when the last of it leaves the view's edge. It
+  // falls where drizzle() lets it: west of the front, over the ground the fog and the deck can lie on.
+  let showerK = 0;
+  const showerAt = (w, ox, oy, VW, VH) => {
+    let near = 1; const cx = ox + VW / 2, cy = oy + VH / 2;
+    for (let y = 0; y < WH; y += 6) { if (FX0[y] < 0 && DX0[y] < 0) continue;
+      const x0 = Math.min(FX0[y] < 0 ? WW : FX0[y], DX0[y] < 0 ? WW : DX0[y]), x1 = Math.min(Math.max(FX1[y], DX1[y]), frontAt(y, w)); if (x1 < x0) continue;
+      near = Math.min(near, Math.max((cx - x1) / (VW / 2), (x0 - cx) / (VW / 2), Math.abs(y - cy) / (VH / 2))); }
+    return w.rain * (1 - Math.max(0, near));
+  };
   // The deck's churn: a tile of soft noise, wider than tall as stratus is, that slides slowly through it
   // so it never sits still. It wraps without a seam: each spot blends the noise there with the noise a
   // tile away, by how near the tile's edge it lies. (A first tile of small cells read as polka dots.)
@@ -1042,6 +1053,7 @@ export function makeWorld() {
       w.gust = place => gustOver(PLACE[place][0], PLACE[place][1], t);
       w.shade = place => { for (let k = 0; k < 4; k++) { const u = (PLACE[place][0] - fairX(k, t) - 8) / (FAIR[k].cw * 2.2); if (u > -1 && u < 1) return u; } return null; };
       return w; },
+    shower: () => showerK,
     // The mountain's clock while another scene is on screen (round 8, H15): the faces slide and the summit
     // squall comes round as they do on the map, unseen and unheard, so the sky a high scene reads is the
     // one the map would show. The view given is nowhere, so nothing is sounded or counted as observed.
@@ -1273,6 +1285,7 @@ export function makeWorld() {
       if (DEBUG.mist && !LITE.on) crit.mist(scr, ox, oy, t, env.hideMe ? null : here);
       DREW.bog = DEBUG.mist && !LITE.on && env.mix > 0.3 && bogT && spots.bog ? bogMist(fb, VW, VH, ox, oy, spots.bog, bogT, BOGV, smooth(0.3, 0.9, env.mix), t) : 0;
       if (DEBUG.clouds && sky.rain > 0.02) drizzle(scr, ox, oy, t, sky, W.fog, W.deck, frontAt, STREAK);
+      if (!env.fixed) showerK = DEBUG.clouds && sky.rain > 0.02 ? showerAt(sky, ox, oy, VW, VH) : 0;
       // The conditions board's weather, the tide and the cats, when they are in the view (round 8, F2).
       if (DEBUG.clouds && frontAt(oy + VH / 2, sky) > ox + 40) { if (sky.deck > 0.5) saw('marine'); if (sky.rain > 0.5) saw('rain'); }
       { const p = crit.findPool(t); if (p && tideSeen(scr, p, ox, oy)) saw('tide'); }

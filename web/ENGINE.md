@@ -37,7 +37,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - A clock that the sky depends on runs in every scene. `tick()` in `world.js` steps the mountain's (the slides and the squall) while another scene is on screen, with a view that is nowhere, so it sounds nothing and nothing counts as observed. Weather that starts from a clock gets its step there.
 - A squall that starts while any of the lenticular cloud is over the summit takes it (`takeLens()` in `events.js`): the cloud thickens and sinks, and the squall's own cloud comes up inside it (`AVA.cap` in `world.js`). Both scenes that show the cloud draw it from `drawLens()`, so both see it go, and it stays away until its next round.
 - A cloud's shadow on the map is `cloudShade()` in `world.js`, one step of `SHADE`: the fair-weather clouds' and the squall's, which lies on the flower parkland between the mountain's foot and Reflection Lake (`PARK`, read off the land) while its cloud sits on the summit.
-- Rain that is heard is one sound whose level follows the sky (`rain()` in `audio.js`, set every frame from `app.js`), never a clip started and stopped.
+- Weather that is heard is a bed of its own over the place's: a line in `SKY` in `audio.js`, whose level follows the sky (`audio.weather(name, k)`, set every frame from `app.js`), never a clip started and stopped. The lakeside has the rain on its water, and the map the shower in the west, as loud as it is heavy and near the middle of the view. A new one gets a place to be heard over in the sound lab's `SKY`.
 - The debug panel says what the sky is doing in one line (`skyNow()` in `world.js`, the words in `debug.sky`). New weather that lasts gets a name there.
 
 ## Events
@@ -161,8 +161,8 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - Every effect can be heard: its peak is above -40 dBFS. Filtered noise is far quieter than its volume number suggests (a low rumble keeps a hundredth of the noise's power), so a noise effect's number may be well over 1.
 - An effect that happens somewhere says where: `env.sfx(name, loud, x, y)`, in the view's pixels as they reach the screen (a frame that is mirrored afterwards gives the mirrored x). It then plays quieter toward the view's edge and to that side (`sfx()` in `audio.js`). A click passes its own spot to the scene's `act()`. What the page itself sounds (a sign, a card, a find's jingle), and what he does where he stands on his route, gives no place and plays from the middle.
 - His footsteps: a scene that draws him on his feet calls `env.foot(steps, ground)` with the steps he has taken so far and what is under him, best as a function that gives the ground's colour beside his feet. `pixel.js` sounds each new step while he runs by himself, as rock or snow where most of that ground is, and as dirt where it cannot tell. It is not called on a jump, a ladder, or hands and feet. A minute of steps on any ground stays 18 LU or more under the music.
-- A place's bed sits between -44 and -35 LUFS, under the music and never gone.
-- Nothing clips. The loudest tune, the loudest bed, heavy rain and the five loudest effects at once, three times over, stay under -1 dBFS.
+- A place's bed sits between -44 and -35 LUFS, under the music and never gone. The weather's sit there too, and at their heaviest raise the place's own by 2 LU or more.
+- Nothing clips. The loudest tune, the loudest bed, the loudest weather and the five loudest effects at once, three times over, stay under -1 dBFS.
 
 ## Cost
 

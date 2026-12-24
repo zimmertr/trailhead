@@ -21,7 +21,8 @@
 //   own side, and as loud on one speaker as one that leans to neither (round 10, G1),
 //   a minute of his footsteps on any ground at least 18 LU under the music and never under -50 LUFS, and the quietest
 //   tune within 0.2 LU of itself with them under it (round 10, G3),
-//   every bed between -44 and -35 LUFS,
+//   every bed between -44 and -35 LUFS, the weather's too, and each of those at least 2 LU over the place's own bed at its
+//   heaviest, so that it is heard to come (round 10, G4),
 //   the pile-up's peak at or under -1 dBFS.
 
 // The page the lab is run in: one of the game's own origin with nothing on it, for audio.js to be imported into.
@@ -29,6 +30,8 @@
 export const PAGE = { path: '/__sound.html', body: '<!doctype html><title>sound</title>' };
 // The places whose beds are measured.
 export const AMB = ['world', 'forest', 'lakeside', 'wall', 'larches', 'approach', 'camp'];
+// The weather's beds (audio.js, SKY), each with a place it is heard in.
+export const SKY = { rain: 'lakeside', shower: 'world' };
 
 // The effects measured by where they happen, and the places: none given, the middle, and the middle of three edges.
 const PLACED = ['bugle', 'splash', 'clack', 'horn'], WHERE = { none: null, middle: [0, 0], left: [-1, 0], right: [1, 0], bottom: [0, 1] };
@@ -54,7 +57,7 @@ function setup() {
       return { left: top(kw[0]), right: top(kw[1]), mono: top(weigh(sum)) }; }
     return { I: kept.length ? r(lufs(mean(kept))) : -99, M: blocks.length ? r(lufs(Math.max(...blocks))) : -99, peak: r(20 * Math.log10(Math.max(peak, 1e-6))) };
   }
-  // One render. job: { secs, set, track, music, amb, rain, at: [[seconds, effect name, how loud, where], ...], from, to, ears }
+  // One render. job: { secs, set, track, music, amb, sky, skyAt, at: [[seconds, effect name, how loud, where], ...], from, to, ears }
   window.render = async job => {
     const { makeAudio } = await import('./audio.js');
     localStorage.clear();
@@ -73,9 +76,10 @@ function setup() {
     // are effects with their own lines in the report, so a bed is measured without them.
     timers.forEach((t, n) => { if (n > 0 || !job.music) t.dead = true; });
     if (job.amb) { audio.ambience(job.amb); timers.forEach((t, n) => { if (n > 0) t.dead = true; }); }
-    if (job.rain && audio.rain) audio.rain(job.rain);   // a build from before round 8 has no rain
     const due = (job.at || []).slice().sort((p, q) => p[0] - q[0]);
-    const tick = t => { for (const tm of timers) while (!tm.dead && tm.next <= t) { tm.fn(); tm.next += tm.every; } while (due.length && due[0][0] <= t) audio.sfx(...due.shift().slice(1)); };
+    let sky = job.sky;
+    const tick = t => { if (sky && t >= (job.skyAt || 0)) { if (audio.weather) audio.weather(sky, 1); else if (sky === 'rain' && audio.rain) audio.rain(1); sky = null; }   // a build from before round 10 has only the rain
+      for (const tm of timers) while (!tm.dead && tm.next <= t) { tm.fn(); tm.next += tm.every; } while (due.length && due[0][0] <= t) audio.sfx(...due.shift().slice(1)); };
     tick(0);
     for (let t = 0.05; t < job.secs; t += 0.05) ctx.suspend(t).then(() => { tick(t); ctx.resume(); });
     const buf = await ctx.startRendering();
@@ -91,7 +95,7 @@ export async function measure(page, origin) {
   await page.evaluate(setup);
   const facts = await page.evaluate(() => window.facts());
   const render = job => page.evaluate(j => window.render(j), job);
-  const out = { tunes: facts.tunes.map(t => t.name), sets: facts.sets, music: [], fx: {}, place: {}, run: {}, amb: {}, rain: {}, pile: [] };
+  const out = { tunes: facts.tunes.map(t => t.name), sets: facts.sets, music: [], fx: {}, place: {}, run: {}, amb: {}, sky: {}, pile: [] };
   // Every tune through every set: one whole play (the first part, the second, the first again), measured from
   // 2 seconds in, once the music has faded up.
   for (let s = 0; s < facts.sets.length; s++) { out.music.push([]); for (let k = 0; k < facts.tunes.length; k++) out.music[s].push(await render({ secs: facts.tunes[k].secs + 1.5, set: s, track: k, music: true, from: 2 })); }
@@ -107,16 +111,18 @@ export async function measure(page, origin) {
   for (const name of facts.fx.filter(n => /^step[A-Z]/.test(n))) { const at = Array.from({ length: 180 }, (_, i) => [2 + i / 3, name]);
     if (!out.run.tune) out.run.tune = { name: facts.tunes[quiet].name, alone: await render(tune) };
     out.run[name] = { alone: await render({ secs: 62, set: 0, at, from: 2 }), over: await render({ ...tune, at }) }; }
-  // Every place's bed, alone, and the rain at its heaviest over the quietest bed.
+  // Every place's bed, alone, and each of the weather's at its heaviest, alone and over the bed of a place it is heard in.
+  // Over it, the weather starts a second and a bit later, as it does in the game: started at once, the two play the same
+  // stretch of the same noise together and come out 3 dB louder than they are.
   for (const name of AMB) out.amb[name] = await render({ secs: 20, set: 0, amb: name, from: 2 });
-  out.rain = await render({ secs: 12, set: 0, rain: 1, from: 4 });
-  // The pile-up: for each set, its loudest tune, the loudest bed, heavy rain, and the five loudest effects all at
-  // once, three times over. What matters here is the peak: under 0 dBFS nothing clips.
-  const loudBed = AMB.reduce((b, n) => (out.amb[n].I > out.amb[b].I ? n : b), AMB[0]);
+  for (const [name, amb] of Object.entries(SKY)) out.sky[name] = { amb, alone: await render({ secs: 12, set: 0, sky: name, from: 4 }), over: await render({ secs: 20, set: 0, amb, sky: name, skyAt: 1.35, from: 5 }) };
+  // The pile-up: for each set, its loudest tune, the loudest bed, the loudest weather, and the five loudest effects all
+  // at once, three times over. What matters here is the peak: under 0 dBFS nothing clips.
+  const loudBed = AMB.reduce((b, n) => (out.amb[n].I > out.amb[b].I ? n : b), AMB[0]), loudSky = Object.keys(SKY).reduce((b, n) => (out.sky[n].alone.I > out.sky[b].alone.I ? n : b));
   for (let s = 0; s < facts.sets.length; s++) {
     const k = out.music[s].reduce((b, m, n) => (m.I > out.music[s][b].I ? n : b), 0);
     const top = facts.fx.slice().sort((p, q) => out.fx[q][s].peak - out.fx[p][s].peak).slice(0, 5);
-    out.pile.push({ tune: facts.tunes[k].name, bed: loudBed, fx: top, ...(await render({ secs: 16, set: s, track: k, music: true, amb: loudBed, rain: 1, at: [4, 8, 12].flatMap(t => top.map(n => [t, n])) })) });
+    out.pile.push({ tune: facts.tunes[k].name, bed: loudBed, sky: loudSky, fx: top, ...(await render({ secs: 16, set: s, track: k, music: true, amb: loudBed, sky: loudSky, at: [4, 8, 12].flatMap(t => top.map(n => [t, n])) })) });
   }
   return out;
 }
@@ -139,6 +145,9 @@ export function balance(out) {
     if (r.alone.I < -50 || r.alone.I > mean - 18) bad.push('a minute of ' + name + ' is at ' + f1(r.alone.I) + ' LUFS, outside -50 to 18 under the music');
     if (Math.abs(r.over.I - tune.alone.I) > 0.2) bad.push('a minute of ' + name + ' takes the music from ' + f1(tune.alone.I) + ' to ' + f1(r.over.I) + ' LUFS'); }
   for (const name of AMB) if (out.amb[name].I < -44 || out.amb[name].I > -35) bad.push('the bed of ' + name + ' is at ' + f1(out.amb[name].I) + ' LUFS, outside -44 to -35');
+  for (const [name, s] of Object.entries(out.sky)) {
+    if (s.alone.I < -44 || s.alone.I > -35) bad.push('the weather\'s ' + name + ' is at ' + f1(s.alone.I) + ' LUFS, outside -44 to -35');
+    if (s.over.I - out.amb[s.amb].I < 2) bad.push('the weather\'s ' + name + ' takes the bed of ' + s.amb + ' only from ' + f1(out.amb[s.amb].I) + ' to ' + f1(s.over.I) + ' LUFS'); }
   out.pile.forEach((p, s) => { if (p.peak > -1) bad.push('the pile-up through ' + out.sets[s] + ' peaks at ' + f1(p.peak) + ' dBFS'); });
   const fxSpread = Math.max(...Object.values(out.fx).map(row => Math.max(...row.map(m => m.M)) - Math.min(...row.map(m => m.M))));
   return { bad, mean, spread: Math.max(...all.map(v => Math.abs(v - mean))), fxSpread, pilePeak: Math.max(...out.pile.map(p => p.peak)) };

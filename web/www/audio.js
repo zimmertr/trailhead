@@ -121,7 +121,7 @@ const PLACE_SETS = { forest: 5, lakeside: 4, wall: 3, larches: 6, approach: 7, c
 const LEAN = 0.5;
 
 export function makeAudio() {
-  let ctx = null, master, music, trim, tone0, fx, amb, noiseBuf, muted = false, step = 0, nextAt = 0, cur = 0, set = 0, ownSet = null, dark = false, auto = true, place = 'world', turn = 0, loops = 0, level = 0.22, swap = null, pulse = null, ambName = '', ambNodes = [], ambTimer = null, rainG = null, rainK = 0;
+  let ctx = null, master, music, trim, tone0, fx, amb, noiseBuf, muted = false, step = 0, nextAt = 0, cur = 0, set = 0, ownSet = null, dark = false, auto = true, place = 'world', turn = 0, loops = 0, level = 0.22, swap = null, pulse = null, ambName = '', ambNodes = [], ambTimer = null;
   // The music follows the place unless the visitor has picked a track by hand, and a pick is kept between visits.
   // The music menu's two sliders (round 9, F1): how loud the music and the effects are, 0 to 1, kept between
   // visits. The effects' slider takes the place's background sound with it.
@@ -387,6 +387,15 @@ export function makeAudio() {
     else if (name === 'larches') ambTimer = setInterval(() => { const r = Math.random(); if (ctx.state === 'running' && r < 0.35) FX[r < 0.2 ? 'eep' : 'kraa'](ctx.currentTime + Math.random() * 0.5); }, 3200);
   }
 
+  // The weather's beds, each as [filter, frequency, q, how loud] of the noise. Rain on the lake (round 8, H15): a soft hiss
+  // with a lower patter under it. The shower in the west, over the rainforest (round 10, G4): rain on leaves, so a duller,
+  // rounder hiss than on open water, over a murmur.
+  const SKY = {
+    rain: [['highpass', 4500, 0.5, 0.05], ['bandpass', 1400, 0.8, 0.035]],
+    shower: [['bandpass', 2900, 0.6, 0.075], ['bandpass', 750, 0.5, 0.045]]
+  };
+  const sky = Object.fromEntries(Object.keys(SKY).map(n => [n, { g: null, k: 0 }]));
+
   const out = {
     start,
     // A name with no effect is an effect that has gone silent, so it says so, and the browser suite fails on that.
@@ -409,13 +418,14 @@ export function makeAudio() {
         let to = bus; if (side) { const both = ctx.createChannelMerger(2); to = ctx.createGain(); both.connect(bus); [-1, 1].forEach((ear, c) => { const g = ctx.createGain(); g.gain.value = 1 + ear * LEAN * side; to.connect(g); g.connect(both, 0, c); }); fx = to; }
         if (k < 1) { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = k; lp.type = 'lowpass'; lp.frequency.value = 1200 + 10000 * k; g.connect(lp); lp.connect(to); fx = g; } FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } finally { fx = bus; } },
     ambience,
-    // Rain on the lake (round 8, H15): a soft hiss with a lower patter under it, as loud as the drizzle is
-    // heavy (k, 0 to 1). It is built the first time it rains with the sound on, and is silent between showers.
-    rain(k) { k = Math.round(Math.max(0, Math.min(1, k || 0)) * 20) / 20; if (k === rainK && (rainG || !k || !ctx)) return; rainK = k; if (!ctx) return;
-      if (!rainG) { rainG = ctx.createGain(); rainG.gain.value = 0; rainG.connect(amb);
-        for (const [type, freq, q, vol] of [['highpass', 4500, 0.5, 0.05], ['bandpass', 1400, 0.8, 0.035]]) { const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = noiseBuf; n.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol; n.connect(f); f.connect(g); g.connect(rainG); n.start(); } }
-      rainG.gain.setTargetAtTime(k, ctx.currentTime, 0.5); },
-    rainLevel: () => rainK,
+    // The weather's own beds, over the place's: one of SKY by its name, at k, 0 to 1. Each is built the first time it is
+    // wanted with the sound on, and is silent between times.
+    weather(name, k) { k = Math.round(Math.max(0, Math.min(1, k || 0)) * 20) / 20; const b = sky[name]; if (k === b.k && (b.g || !k || !ctx)) return; b.k = k; if (!ctx) return;
+      if (!b.g) { b.g = ctx.createGain(); b.g.gain.value = 0; b.g.connect(amb);
+        for (const [type, freq, q, vol] of SKY[name]) { const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = noiseBuf; n.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol; n.connect(f); f.connect(g); g.connect(b.g); n.start(); } }
+      b.g.gain.setTargetAtTime(k, ctx.currentTime, 0.5); },
+    // How loud each of them is now.
+    weatherNow: () => Object.fromEntries(Object.entries(sky).map(([n, b]) => [n, b.k])),
     muted: () => muted,
     // Whether anything can be heard yet: a browser holds the sound back until the first click, tap or key.
     live: () => !!ctx && ctx.state === 'running',

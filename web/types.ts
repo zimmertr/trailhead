@@ -114,6 +114,7 @@ export interface Api {
   doAct(i: number, name: string): boolean
   skyNow(): string[]
   rainNow(): number
+  showerNow(): number
   jumpTo(name: string): Promise<boolean>
   setRoute(r: string): Promise<void>
   go(dest: string): Promise<'start' | 'turn' | 'on' | 'home' | null>
@@ -199,6 +200,7 @@ declare global {
     __set: () => unknown
     __volume: () => number[]
     __rain: () => number
+    __beds: () => Record<string, number>
     __sky?: object
     __weather?: { rain: number; fog: number; snow: number; banner: number; shade: number }
     __cats?: { force(cat: string, trick: string, t: number, o: { dur: number }): void }
