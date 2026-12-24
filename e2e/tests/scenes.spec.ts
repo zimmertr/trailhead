@@ -559,8 +559,9 @@ test('the West Ridge raven rolls on its own while it hangs', async ({ page }) =>
 })
 
 // What the West Ridge drew in its last frame (window.__ridge): the rows clear of the page's panels, where the view
-// rests the one it follows, how far ahead of them it is looking, and each of the three in the view's pixels.
-type Ridge = { __api: { start: () => void; stop: () => void; scene: () => string }; __ridge: () => { tau: number; rows: [number, number]; mid: [number, number]; lead: [number, number]; who: Record<'tj' | 'lead' | 'red', { x: number; y: number; pose: string; moving: boolean }> } | null }
+// rests the one it follows, how far ahead of them it is looking, each of the three in the view's pixels (their
+// feet), and the pixel size it was drawn at beside the window's own.
+type Ridge = { __api: { start: () => void; stop: () => void; scene: () => string }; __ridge: () => { tau: number; rows: [number, number]; S: number; S0: number; mid: [number, number]; lead: [number, number]; who: Record<'tj' | 'lead' | 'red', { x: number; y: number; pose: string; moving: boolean }> } | null }
 type RidgeFrame = NonNullable<ReturnType<Ridge['__ridge']>>
 // Every frame the ridge draws over so many seconds, read in the page so none is missed on a busy machine.
 const ridgeFrames = (page: Page, secs: number) => page.evaluate((ms) => new Promise<RidgeFrame[]>((done) => {
@@ -601,6 +602,54 @@ test('on the West Ridge the view looks ahead of the leader as he climbs, and com
   expect(none.some((f) => f.who.lead.moving), 'the leader climbs under reduced motion too').toBe(true)
   expect(Math.max(...none.map(far)), 'with nothing looked ahead').toBe(0)
   expect(calmProblems).toEqual([])
+  await calm.close()
+})
+
+// Round 10, H4: for the haul the view holds all three in one frame, him on the rope and the two hauling above,
+// with a figure's height of room between them and the page's panels. On a desktop there is the room for that at
+// the window's own pixel size, and the view only moves down to make it (the leader's head used to sit 13 pixels
+// under the top bar). A phone held sideways has not the height, so there the view pulls back to smaller pixels
+// while he hangs and closes in again once he is at the anchor. A visitor who asked for reduced motion keeps the
+// size, a change of which would be a cut, and still has all three clear of the panels.
+test('for the haul the view holds all three clear of the panels, and pulls back where there is not the room', async ({ page, browser }) => {
+  test.setTimeout(240_000)
+  const FIG = 26, HAUL = ['rig', 'pull', 'heave']
+  // From just before he comes off to the three of them on the summit, and of those frames the ones of the haul.
+  const play = async (pg: Page) => {
+    const problems = await open(pg, '/?route=stack&p=0.6489')
+    await expect.poll(() => pg.evaluate(() => (window as unknown as Ridge).__api.scene()), { timeout: 15_000 }).toBe('wall')
+    await pg.evaluate(() => (window as unknown as Ridge).__api.start())
+    // Every frame until the three have been on the summit a few seconds of the climb's own clock, however long a busy
+    // machine takes over it.
+    const all = await pg.evaluate(() => new Promise<RidgeFrame[]>((done) => {
+      const out: RidgeFrame[] = [], t0 = performance.now()
+      const frame = () => { const d = (window as unknown as Ridge).__ridge(); if (d) out.push(d); if ((d && d.tau > 96.5) || performance.now() - t0 > 60_000) done(out); else requestAnimationFrame(frame) }
+      requestAnimationFrame(frame)
+    }))
+    const haul = all.filter((f) => HAUL.includes(f.who.lead.pose))
+    expect(haul.length, 'frames of the haul').toBeGreaterThan(40)
+    expect(problems).toEqual([])
+    return { all, haul }
+  }
+  const over = (f: RidgeFrame) => Math.min(f.who.lead.y, f.who.red.y) - FIG - f.rows[0], under = (f: RidgeFrame) => f.rows[1] - f.who.tj.y
+  const desk = await play(page)
+  expect(Math.min(...desk.haul.map(over)), 'room over the heads of the two hauling, on a desktop').toBeGreaterThanOrEqual(FIG - 3)
+  expect(Math.min(...desk.haul.map(under)), 'room under his feet, on a desktop').toBeGreaterThanOrEqual(FIG - 3)
+  expect(new Set(desk.haul.map((f) => f.S)).size, 'and the pixels stay the size they were').toBe(1)
+  const side = await browser.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3 })
+  const flat = await play(side)
+  expect(Math.max(...flat.haul.map((f) => f.S)), 'on a phone held sideways the view has pulled back').toBeLessThan(flat.haul[0]!.S0)
+  expect(Math.min(...flat.haul.map(over)), 'room over the heads of the two hauling, pulled back').toBeGreaterThanOrEqual(FIG - 3)
+  expect(Math.min(...flat.haul.map(under)), 'room under his feet, pulled back').toBeGreaterThanOrEqual(FIG - 3)
+  const end = flat.all[flat.all.length - 1]!
+  expect(end.who.tj.pose, 'the film runs on to the summit').toBe('summit')
+  expect(end.S, 'and it has closed in again').toBe(end.S0)
+  await side.close()
+  const calm = await browser.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, reducedMotion: 'reduce' })
+  const still = await play(calm)
+  expect(new Set(still.haul.map((f) => f.S)).size, 'under reduced motion the pixels stay the size they were').toBe(1)
+  expect(Math.min(...still.haul.map(over)), 'with the two hauling under the top bar').toBeGreaterThanOrEqual(0)
+  expect(Math.min(...still.haul.map(under)), 'and him over the route bar').toBeGreaterThanOrEqual(0)
   await calm.close()
 })
 

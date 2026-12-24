@@ -915,6 +915,9 @@ function stateAt(tau) {
 // along the script and not along the way they face, it comes back to them by itself as they near a stance, and
 // a stop shorter than its reach (a piece going in, a rest) does not move it at all.
 const LEAD = { secs: 0.9, max: 40, in: 4 };
+// Round 10, H4: how much of the haul's own framing the view has at a moment. None until she has caught him, all of
+// it while he hangs and is hauled, none again once he is at the anchor.
+const haulK = tau => SCRIPT.whipAt > 0 ? smooth(SCRIPT.whipAt + 0.6, SCRIPT.whipAt + 1.6, tau) * (1 - smooth(SCRIPT.upAt, SCRIPT.upAt + 0.6, tau)) : 0;
 // How far along the line one of them is dt seconds from tau (dt below zero looks back, for a timeline dragged the other way).
 function soonAt(w, tau, dt) {
   let to = tau + dt;
@@ -1340,6 +1343,11 @@ function buildRidge() {
   // smaller pixels (askS) until they do, and lets them go once the pitch is done.
   const KEEP = 12;
   let askW = 0, askS = 0;
+  // Round 10, H4: the same for the haul, up and down. askH is the height the three of them need, and clearK how
+  // much of the view's height the page's panels leave clear. FIG: a figure's height. AIR: the room kept over the
+  // heads of the two hauling and under his feet.
+  const FIG = 26, AIR = 26;
+  let askH = 0, clearK = 1;
   // Which way the scene is going, for the look ahead (H3): 1 while it plays, 0 while it stands, -1 while the timeline is
   // dragged back, eased between them so the view never jumps as he is stopped or set going. tauWas: the frame before's
   // moment. drew: what the last frame drew and where, for the browser suite.
@@ -1420,14 +1428,14 @@ function buildRidge() {
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
-    enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; askW = 0; askS = 0; going = 0; tauWas = q * DUR; },
+    enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; askW = 0; askH = 0; askS = 0; going = 0; tauWas = q * DUR; },
     // The pixel size this view asks for (F6, above): the largest whole size at which everyone on a live rope
     // fits across the window, kept until they fit at the usual size with room to spare, so it does not
     // flick back and forth while a climber moves about near the limit.
     scale(scr) {
-      const wd = scr.VW * scr.S, fit = Math.max(1, Math.floor(wd / Math.max(1, askW)));
+      const wd = scr.VW * scr.S, hd = clearK * scr.VH * scr.S, fit = Math.max(1, Math.min(Math.floor(wd / Math.max(1, askW)), askH ? Math.floor(hd / askH) : scr.S0));
       if (fit < scr.S0) askS = askS ? Math.min(askS, fit) : fit;
-      else if (askS && askW < 0.85 * wd / scr.S0) askS = 0;
+      else if (askS && askW < 0.85 * wd / scr.S0 && askH < 0.85 * hd / scr.S0) askS = 0;
       return askS || scr.S0;
     },
     focus: () => focus,
@@ -1460,6 +1468,18 @@ function buildRidge() {
       if (dv < 0) {
         const tjX = posAt(S.tj.d).x, xs = live.flatMap(r => [posAt(S[r.a].d).x, posAt(S[r.b].d).x]).concat(tjX), lean = scr.narrow ? 0.5 : 0.45;
         askW = Math.max(...xs) - Math.min(...xs) + 2 * KEEP; at.x = clamp(at.x, tjX + lean * VW - VW + KEEP, tjX + lean * VW - KEEP);
+        // The haul (H4): the view moves just far enough up or down to have the three of them, from the heads of
+        // the two hauling to his feet, AIR clear of the page's panels (in the middle of the clear rows where
+        // there is not room for that), and asks for the height they need: the height from where he hangs before
+        // the first yank, so the view stays back until he is up. A visitor who asked for reduced motion gets
+        // the framing and no change of size, which would be a cut.
+        const hk = haulK(tau);
+        askH = 0; clearK = (rows[1] - rows[0]) / VH;
+        if (hk > 0) {
+          const top = Math.max(posAt(S.lead.d).h, posAt(S.red.d).h) + FIG, foot = posAt(S.tj.d).h - 4, lo = rows[0] + AIR - base + top, hi = rows[1] - AIR - base + foot;
+          if (!env.calm) askH = top - (posAt(trackAt('tj', SCRIPT.rigAt).d).h - 4) + 2 * AIR;
+          at.h = lerp(at.h, lo <= hi ? clamp(at.h, lo, hi) : (lo + hi) / 2, hk);
+        }
         // The look ahead (H3): from where each one the view follows is to where they will be, as far as the scene
         // is going that way. Not for one hanging on the rope, whom the view already holds with the belayer.
         if (Math.abs(going) > 0.01) {
@@ -1477,7 +1497,7 @@ function buildRidge() {
           }
           at.x += lx; at.h += lh;
         }
-      } else askW = 0;
+      } else { askW = 0; askH = 0; }
       if (dv >= 0) { at.x = LIPX + 6; at.h = CAMD; }
       if (dv >= DESC.under) { at.x = LX + 24 + 70 * smooth(UNDER.walk + 1.4, UNDER.walk + 6, dv - DESC.under); at.h = LH + 45; }
       camX += (at.x - camX) * k; camH += (at.h - camH) * k;
@@ -1743,7 +1763,7 @@ function buildRidge() {
       windLines(scr, t, wnd, g);
       flurry(scr, t, snowK, 1);
       const me = P.tj; focus.x = Math.round(me.x) - cx; focus.y = rowOf(me.h) - 14;
-      drew = { tau, rows, mid: [Math.round(VW * (scr.narrow ? 0.5 : 0.45)), base], lead: [lx, lh], who: {} };
+      drew = { tau, rows, S: scr.S, S0: scr.S0, mid: [Math.round(VW * (scr.narrow ? 0.5 : 0.45)), base], lead: [lx, lh], who: {} };
       for (const w of WHO) drew.who[w] = { x: Math.round(P[w].x) - cx, y: rowOf(P[w].h), pose: P[w].pose, moving: P[w].moving };
     }
   };
