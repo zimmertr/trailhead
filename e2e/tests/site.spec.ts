@@ -153,6 +153,25 @@ for (const { family, line } of FONTS) {
   })
 }
 
+// A font the first view uses and the page does not preload is asked for only once the sign is laid out: on a slow
+// connection the sign stood in the fallback face for most of a second. One it preloads and does not use holds the
+// others up. So the page preloads the faces of the first view's own text (the top bar, the junction sign and the
+// route bar) and no others (round 10, B6).
+test("the page preloads the fonts of the first view's text, and no others", async ({ page }) => {
+  const problems = await open(page, '/')
+  const { preloaded, used } = await page.evaluate(() => {
+    const family = (s: string) => s.split(',')[0]!.replace(/["']/g, '').trim()
+    const files = new Map<string, string>()
+    for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) if (rule instanceof CSSFontFaceRule) files.set(/fonts\/[\w-]+\.woff2/.exec(rule.cssText)?.[0] ?? '', family(rule.style.getPropertyValue('font-family')))
+    const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="font"]')].map((l) => files.get(l.getAttribute('href') ?? '') ?? `no face for ${l.getAttribute('href')}`)
+    const drawn = [...document.querySelectorAll('#top *, #fork *, #bar *')].filter((n) => n.getClientRects().length > 0 && [...n.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && c.textContent?.trim()))
+    return { preloaded: links.sort(), used: [...new Set(drawn.map((n) => family(getComputedStyle(n).fontFamily)))].sort() }
+  })
+  expect(used.length).toBeGreaterThan(0)
+  expect(preloaded).toEqual(used)
+  expect(problems).toEqual([])
+})
+
 test("every letter of the site's words is drawn by each pixel font", async ({ page }) => {
   const problems = await open(page, '/')
   await page.evaluate(() => document.fonts.ready)

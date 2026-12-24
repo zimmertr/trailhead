@@ -104,6 +104,7 @@ export const spotOf = (page: Page, act: string) => page.evaluate((a) => {
 }, act)
 
 // Firefox warns that the fonts preloaded for the first view, the junction sign, went unused for a few seconds when
-// the page opens straight into a route with no card or toast up (docs/IDEAS.md, Preload Only What the First View
-// Uses). A test that opens there passes over that one note; everything else the page says counts (round 8, K5).
+// the page opens straight into a route with no card or toast up. Preloading fewer cannot quiet it: the sign is drawn
+// in all four (site.spec.ts holds that; round 10, B6), and the page does not know the address when it names them. A
+// test that opens there passes over that one note; everything else the page says counts (round 8, K5).
 export const unfonted = (problems: string[]) => problems.filter((p) => !/preloaded with link preload was not used/.test(p))
