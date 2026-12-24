@@ -1585,6 +1585,9 @@ function buildRidge() {
       }
       const bumping = S.tj.pose === 'bump';
       const rateOf = w => { const r = S.ropes.find(r => r.a === w); return r && S[r.b].moving; };
+      // TJ's footsteps, and not the other two's: n steps so far, on the ground under s, or on 'rock' where the ground is not
+      // in the strip (the ledge, which is drawn by itself). Two pixels down, since a crest's edge is ragged. On the summit and the way off he walks by the clock, both feet.
+      const walks = (w, n, s) => { if (w === 'tj') env.foot(n, typeof s === 'string' ? s : (dx, dy) => main.get(s.x + dx, dy + 2 - s.h)); };
       const draw1 = w => {
         const s = P[w], fr = w === 'red' && tau < SCRIPT.lidAt ? BARE : (s.hood ? FH : F)[w], sx = Math.round(s.x) - cx, sy = rowOf(s.h);
         const put = (bm, x, y, f) => { scr.put(bm, x, y, f); s.fig = { x, y, f, back: bm.oy === 28, side: bm.oy === 36, tall: tallOf(bm) }; };
@@ -1592,14 +1595,14 @@ function buildRidge() {
         if (s.pose === 'sit') { pair.snack(scr, 1, sx, sy, t, 0); return; }
         if (s.pose === 'summit') {
           const v = s.sv, wk = WALKS[w], five = FIVES.find(q => (q.a === w || q.b === w) && v > q.at - 0.5 && v < q.at + 0.5);
-          if (wk && v > wk[0] && v < wk[1]) { put(cycle(fr.side, t * 1.5), sx, sy, false); return; }
+          if (wk && v > wk[0] && v < wk[1]) { walks(w, t * 3, s); put(cycle(fr.side, t * 1.5), sx, sy, false); return; }
           if (five) { const other = P[five.a === w ? five.b : five.a]; put(fr.five, sx, sy, other.x < s.x); return; }
           if (w === 'red' && v > 4.0) { put(fr.sit, sx, sy, false); return; }
           // Before her turn, TJ and the leader face each other; after the fives they face out, east.
           put(fr.idle, sx, sy, v < 1.4 && w === 'lead' ? true : v < 4.0 && w === 'red' ? false : false); return;
         }
         if (s.pose === 'desc') {
-          if (s.dp === 'walk') { put(cycle(fr.side, t * 1.5), sx, sy, s.left); return; }
+          if (s.dp === 'walk') { walks(w, t * 3, dv < DESC.under ? s : 'rock'); put(cycle(fr.side, t * 1.5), sx, sy, s.left); return; }
           if (s.dp === 'rig') { put(fr.rig[Math.floor(t * 3) & 1], sx, sy, true); return; }
           if (s.dp === 'toss') { put(fr.toss, sx, sy, false); return; }
           if (s.dp === 'clip') { put(fr.clip[Math.floor(t * 4) & 1], sx, sy, true); return; }
@@ -1620,7 +1623,7 @@ function buildRidge() {
         if (s.pose === 'rig') { put(fr.rig[Math.floor(t * 3) & 1], sx, sy, true); return; }
         if (s.pose === 'pull') { put(fr.reach, sx, sy, true); return; }
         if (s.pose === 'heave') { put(fr.yard[u < 0.5 ? 0 : 1], sx, sy, true); return; }
-        if (s.pose === 'walk' || (s.moving && !s.steep && s.pose !== 'drop')) { put(env.moving && s.moving ? cycle(fr.side, s.d / SIDE_STRIDE) : fr.idle, sx, sy, s.dir < 0); return; }
+        if (s.pose === 'walk' || (s.moving && !s.steep && s.pose !== 'drop')) { if (env.moving && s.moving) walks(w, s.d / SIDE_STRIDE, s); put(env.moving && s.moving ? cycle(fr.side, s.d / SIDE_STRIDE) : fr.idle, sx, sy, s.dir < 0); return; }
         if (s.pose === 'drop') { put(u < 0.25 || u > 0.85 ? fr.idle : fr.crouch, sx, sy, true); return; }
         if (s.pose === 'rack') { put(fr.rack[Math.floor(t * 1.5) & 1], sx, sy, true); return; }
         if (s.pose === 'lid') { put(fr.lid[tau < SCRIPT.lidAt ? 0 : 1], sx, sy, false); return; }

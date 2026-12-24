@@ -1234,8 +1234,9 @@ export function makeWorld() {
       for (const th of list) {
         const dl = liftAt(th.x, th.y), oy = OY + dl;
         if (th.me) {
-          const set = (env.moving || env.arrive) && !(leg.walkTo && q > leg.walkTo) ? (facing === 'side' ? runner.side : facing === 'up' ? runner.up : runner.down) : (facing === 'side' ? runner.sideIdle : facing === 'up' ? runner.upIdle : runner.downIdle);
-          const bm = cycle(set, Math.abs(leg.to - leg.from) * q * here.P.len / (facing === 'side' ? SIDE_STRIDE : FRONT_STRIDE));
+          const goes = (env.moving || env.arrive) && !(leg.walkTo && q > leg.walkTo), set = goes ? (facing === 'side' ? runner.side : facing === 'up' ? runner.up : runner.down) : (facing === 'side' ? runner.sideIdle : facing === 'up' ? runner.upIdle : runner.downIdle);
+          const strides = Math.abs(leg.to - leg.from) * q * here.P.len / (facing === 'side' ? SIDE_STRIDE : FRONT_STRIDE), bm = cycle(set, strides);
+          if (goes) env.foot(strides, (dx, dy) => ground[(Math.round(th.y) + dy) * WW + Math.round(th.x) + dx]);
           // Ground nearer the camera than he is stands in front of him: what was there is put back over him.
           const X = Math.round(th.x - ox), Y = Math.round(th.y - oy), vMe = vOn(leg.path, th.x, th.y), x0 = Math.max(0, X - 12), x1 = Math.min(VW - 1, X + 12), y0 = Math.max(0, Y - 30), y1 = Math.min(VH - 1, Y + 3);
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) saved[n++] = fb[y * VW + x]; }

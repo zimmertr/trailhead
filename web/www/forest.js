@@ -944,6 +944,7 @@ function buildForest() {
         const sx = th.x - camX;
         if (th.me) {
           const bm = snack ? sit[Math.floor(t * 1.5) & 1] : env.moving ? (hop ? run.side[4] : cycle(run.side, d / SIDE_STRIDE)) : run.sideIdle[0];
+          if (env.moving && !hop) env.foot(d / SIDE_STRIDE, (dx, dy) => main.get(mx + dx, my + dy));
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
           scr.shadow(Math.round(sx), Math.round(base + my), 5, 1);
           scr.put(bm, sx, base + my - hop + (snack ? 2 : 0), face < 0);

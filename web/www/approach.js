@@ -606,6 +606,7 @@ function buildApproach() {
         if (th.me) {
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
           scr.shadow(Math.round(sx), Math.round(base + g(mx)), 5 - Math.min(2, hop), 1);
+          if (env.moving && !hop) env.foot(d / SIDE_STRIDE, (dx, dy) => main.get(mx + dx, my + dy));
           scr.put(env.moving ? (hop ? run.side[3] : cycle(run.side, d / SIDE_STRIDE)) : run.sideIdle[0], sx, base + my, false);
         } else if (th.kayti) kayti.draw(scr, Math.round(sx), Math.round(sy), t, t - waved < 1.6);
         else if (th.gear) gear(scr, axe, rope, Math.round(sx), Math.round(sy + 0.5));

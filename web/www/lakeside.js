@@ -653,6 +653,7 @@ function buildLakeside() {
             continue;
           }
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
+          if (env.moving) env.foot(d / SIDE_STRIDE, (dx, dy) => main.get(mx + dx, my + dy));
           const bm = snack ? sit[Math.floor(t * 1.5) & 1] : env.moving ? cycle(run.side, d / SIDE_STRIDE) : env.shown === 'mountains' ? mapFig : env.shown === 'note' ? writeFig[Math.floor(t * 3) & 1] : run.sideIdle[0];
           scr.shadow(Math.round(sx), Math.round(base + my), 5, 1);
           scr.put(bm, sx, base + my + (snack ? 2 : 0), false);

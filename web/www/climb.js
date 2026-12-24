@@ -1375,6 +1375,9 @@ export function makeClimb() {
       else if (me.mode === 'kick') { bm = fig.kick[env.moving ? Math.floor(Math.abs(d) / 3) & 3 : 0]; breath(scr, sx + 7, sy - 16, t, 0.7); }
       else if (cfg.wait && me.ph === 'up') bm = fig.hike[env.moving ? Math.floor(Math.abs(d) / 3.6) % 6 : 1];
       else { const rimed = cfg.brk && me.ph === 'up'; bm = ((me.mode === 'wind' && windK > 0.25) || (gust > 0.3 && up < 0.9) ? (rimed ? fig.windR : fig.wind) : (rimed ? fig.walkR : fig.walk))[env.moving ? Math.floor(Math.abs(d) / 3.6) % 6 : 1]; flip = !!me.back; }
+      // His footsteps, where he walks: a step for each foot, half a cycle of six frames of 3.6. None on hands and feet, on
+      // iron or on a jump.
+      if (env.moving && !me.lad && (me.mode === 'walk' || me.mode === 'hike' || me.mode === 'wind')) env.foot(Math.abs(d) / 10.8, (dx, dy) => S.get(me.x + OFF + dx, me.y + dy));
       if (bm) { scr.put(bm, sx + Math.round(dx), sy + dy, flip); }
       if (held) scr.put(STONES[STACK[st.cairn][0]], held[0], held[1], false);
       // The stone he knocks off the knife-edge (H11), from the climb's own clock, so a dragged timeline puts it where

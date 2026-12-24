@@ -19,6 +19,8 @@
 //   every effect within 3 LU of itself from set to set, and its peak above -40 dBFS, so it can be heard,
 //   an effect in the middle of the view as loud as one with no place, one at its edge quieter and 9.5 LU louder on its
 //   own side, and as loud on one speaker as one that leans to neither (round 10, G1),
+//   a minute of his footsteps on any ground at least 18 LU under the music and never under -50 LUFS, and the quietest
+//   tune within 0.2 LU of itself with them under it (round 10, G3),
 //   every bed between -44 and -35 LUFS,
 //   the pile-up's peak at or under -1 dBFS.
 
@@ -89,14 +91,22 @@ export async function measure(page, origin) {
   await page.evaluate(setup);
   const facts = await page.evaluate(() => window.facts());
   const render = job => page.evaluate(j => window.render(j), job);
-  const out = { tunes: facts.tunes.map(t => t.name), sets: facts.sets, music: [], fx: {}, place: {}, amb: {}, rain: {}, pile: [] };
+  const out = { tunes: facts.tunes.map(t => t.name), sets: facts.sets, music: [], fx: {}, place: {}, run: {}, amb: {}, rain: {}, pile: [] };
   // Every tune through every set: one whole play (the first part, the second, the first again), measured from
   // 2 seconds in, once the music has faded up.
   for (let s = 0; s < facts.sets.length; s++) { out.music.push([]); for (let k = 0; k < facts.tunes.length; k++) out.music[s].push(await render({ secs: facts.tunes[k].secs + 1.5, set: s, track: k, music: true, from: 2 })); }
   // Every effect through every set, alone.
   for (const name of facts.fx) { out.fx[name] = []; for (let s = 0; s < facts.sets.length; s++) out.fx[name].push(await render({ secs: 7, set: s, at: [[0, name]] })); }
-  // A few effects by where in the view they happen (round 10, G1): with no place, in the middle, and at each edge.
-  for (const name of PLACED) { out.place[name] = {}; for (const [where, at] of Object.entries(WHERE)) out.place[name][where] = await render({ secs: 3, set: 0, at: [[0, name, 1, at]], ears: true }); }
+  // A few effects by where in the view they happen (round 10, G1): with no place, in the middle, and at each edge. A second
+  // in, as the footsteps below are two seconds in: the browser's limiter takes a moment to settle after it is made, and an
+  // effect in the very first tenth of a second, as those above are, comes out up to 12 dB quieter than it plays later.
+  for (const name of PLACED) { out.place[name] = {}; for (const [where, at] of Object.entries(WHERE)) out.place[name][where] = await render({ secs: 4, set: 0, at: [[1, name, 1, at]], ears: true }); }
+  // A minute of his footsteps on each ground at three a second (round 10, G3), alone, and then with the quietest tune over
+  // them, beside a minute of that tune alone: what the steps add to it is what they would mask.
+  const quiet = facts.tunes.map((_, k) => k).reduce((b, k) => (out.music[0][k].I < out.music[0][b].I ? k : b), 0), tune = { secs: 62, set: 0, track: quiet, music: true, from: 2 };
+  for (const name of facts.fx.filter(n => /^step[A-Z]/.test(n))) { const at = Array.from({ length: 180 }, (_, i) => [2 + i / 3, name]);
+    if (!out.run.tune) out.run.tune = { name: facts.tunes[quiet].name, alone: await render(tune) };
+    out.run[name] = { alone: await render({ secs: 62, set: 0, at, from: 2 }), over: await render({ ...tune, at }) }; }
   // Every place's bed, alone, and the rain at its heaviest over the quietest bed.
   for (const name of AMB) out.amb[name] = await render({ secs: 20, set: 0, amb: name, from: 2 });
   out.rain = await render({ secs: 12, set: 0, rain: 1, from: 4 });
@@ -124,6 +134,10 @@ export function balance(out) {
     if (!near(p.left.left - p.left.right, 9.5, 0.3) || !near(p.right.right - p.right.left, 9.5, 0.3)) bad.push(name + ' at the edge of the view does not lean 9.5 LU to its side');
     if (!near(p.left.mono, p.bottom.mono, 0.1) || !near(p.right.mono, p.bottom.mono, 0.1)) bad.push(name + ' loses level on one speaker when it leans');
     if (p.none.mono - p.bottom.mono < 3) bad.push(name + ' at the edge of the view is not quieter than in the middle'); }
+  const { tune, ...grounds } = out.run;
+  for (const [name, r] of Object.entries(grounds)) {
+    if (r.alone.I < -50 || r.alone.I > mean - 18) bad.push('a minute of ' + name + ' is at ' + f1(r.alone.I) + ' LUFS, outside -50 to 18 under the music');
+    if (Math.abs(r.over.I - tune.alone.I) > 0.2) bad.push('a minute of ' + name + ' takes the music from ' + f1(tune.alone.I) + ' to ' + f1(r.over.I) + ' LUFS'); }
   for (const name of AMB) if (out.amb[name].I < -44 || out.amb[name].I > -35) bad.push('the bed of ' + name + ' is at ' + f1(out.amb[name].I) + ' LUFS, outside -44 to -35');
   out.pile.forEach((p, s) => { if (p.peak > -1) bad.push('the pile-up through ' + out.sets[s] + ' peaks at ' + f1(p.peak) + ' dBFS'); });
   const fxSpread = Math.max(...Object.values(out.fx).map(row => Math.max(...row.map(m => m.M)) - Math.min(...row.map(m => m.M))));

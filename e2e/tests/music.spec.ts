@@ -279,6 +279,96 @@ test('the music changes only at the bottom of a fade', async ({ page, browserNam
   expect(problems).toEqual([])
 })
 
+// Round 10, G3: he is heard to run, and his footsteps follow the ground: dirt in the walk to camp's meadow, rock on its
+// moraine and snow on its glacier. window.__steps keeps the last 50, with the sound on or off. Three a second at a run and
+// at twice that speed, none while he stands or the line is dragged, and none of them in the log of the other effects.
+type Runner = { __steps: string[]; __sfx: string[]; __api: { jumpTo: (n: string) => Promise<boolean>; scene: () => string; scrub: (p: number) => Promise<void>; start: () => void; stop: () => void; boost: (on: boolean) => void; progress: () => number; routeTime: (r: string) => Promise<number>; facts: (n: string) => { dur: number } } }
+test('his footsteps sound as the ground does, three a second, and only while he runs', async ({ page }) => {
+  // Its own waits come to 16 seconds, and beside another page's drawing it took 41.
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?arrive=0')
+  const steps = () => page.evaluate(() => (window as unknown as Runner).__steps.slice())
+  const clear = () => page.evaluate(() => { (window as unknown as Runner).__steps.length = 0 })
+  expect(await page.evaluate(() => (window as unknown as Runner).__api.jumpTo('approach'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Runner).__api.scene()), { timeout: 15_000 }).toBe('approach')
+  // Where the walk to camp begins on the route's line and how much of it it takes: jumpTo() lands 3 hundredths in.
+  const [from, long] = await page.evaluate(async () => { const a = (window as unknown as Runner).__api, w = a.facts('approach').dur / await a.routeTime('spires'); return [a.progress() - 0.03 * w, w] as const })
+  for (const [at, ground] of [[0.1, 'stepDirt'], [0.5, 'stepRock'], [0.77, 'stepSnow']] as [number, string][]) {
+    await page.evaluate((p) => (window as unknown as Runner).__api.scrub(p), from + at * long)
+    await page.waitForTimeout(500)
+    await clear()
+    await page.waitForTimeout(700)
+    expect(await steps(), `standing, ${at}`).toEqual([])
+    // The line dragged on a little at a time moves his legs through four strides or so, and none of them is heard.
+    for (let i = 1; i <= 6; i++) {
+      await page.evaluate((p) => (window as unknown as Runner).__api.scrub(p), from + (at + 0.006 * i) * long)
+      await page.waitForTimeout(80)
+    }
+    expect(await steps(), `dragged, ${at}`).toEqual([])
+    for (const fast of [false, true]) {
+      await page.evaluate((p) => (window as unknown as Runner).__api.scrub(p), from + at * long)
+      const [n, ms] = await page.evaluate(async (on) => {
+        const w = window as unknown as Runner, wait = (t: number) => new Promise((r) => setTimeout(r, t))
+        w.__api.boost(on); w.__api.start(); await wait(300); w.__steps.length = 0; const t0 = performance.now(); await wait(1500)
+        return [w.__steps.length, performance.now() - t0] as const
+      }, fast)
+      expect(new Set(await steps()), `running, ${at}, ${fast}`).toEqual(new Set([ground]))
+      // Never above the rule on a busy machine, which may show fewer, though never one alone in a second and a half.
+      expect(n / (ms / 1000), `steps a second, ${at}, ${fast}`).toBeLessThan(5)
+      expect(n, `steps in a second and a half, ${at}, ${fast}`).toBeGreaterThanOrEqual(2)
+    }
+    await page.evaluate(() => { const a = (window as unknown as Runner).__api; a.boost(false); a.stop() })
+  }
+  expect((await page.evaluate(() => (window as unknown as Runner).__sfx)).filter((n) => /^step[A-Z]/.test(n))).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// Round 10, G3: what window.__steps cannot say, since it keeps a step with the sound on or off. Before the visitor's first
+// click there is no sound to play one through. And while the window is out of focus the sound's clock stands still, so a
+// step asked for then would wait and sound with every other at the moment the visitor came back: three a second, for as
+// long as they were away. So none is made then. The page's sound is counted here by what it makes to play, every
+// oscillator and every stretch of noise; the music makes none while the sound is stopped, so whatever is made then is an effect.
+test('his footsteps make nothing to play before the first click, or while the window is out of focus', async ({ page, browserName }) => {
+  test.skip(!heard(browserName), 'this engine plays no sound here, so there is nothing to count')
+  type Counted = Runner & { __made: number; __sounds: number }
+  await page.addInitScript(() => {
+    const w = window as unknown as Counted, Real = window.AudioContext
+    w.__made = 0; w.__sounds = 0
+    window.AudioContext = class extends Real {
+      constructor() { super(); w.__sounds++ }
+      override createOscillator() { w.__made++; return super.createOscillator() }
+      override createBufferSource() { w.__made++; return super.createBufferSource() }
+    }
+  })
+  const problems = await open(page, '/?arrive=0')
+  const sound = () => page.evaluate(() => window.__sound())
+  const count = () => page.evaluate(() => { const w = window as unknown as Counted; return { steps: w.__steps.length, made: w.__made, sounds: w.__sounds } })
+  expect(await page.evaluate(() => (window as unknown as Runner).__api.jumpTo('approach'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Runner).__api.scene()), { timeout: 15_000 }).toBe('approach')
+  // A tenth of the way along the walk to camp, where the test above runs him for seconds on end, and off he goes.
+  const at = await page.evaluate(async () => { const a = (window as unknown as Runner).__api, w = a.facts('approach').dur / await a.routeTime('spires'); return a.progress() + 0.07 * w })
+  const run = () => page.evaluate(async (p) => { const w = window as unknown as Runner; await w.__api.scrub(p); w.__steps.length = 0; w.__api.start() }, at)
+  // Nothing clicked yet: his steps are asked for, and the page has made no sound to play them through.
+  await run()
+  await expect.poll(async () => (await count()).steps, { timeout: 10_000 }).toBeGreaterThan(2)
+  expect(await count()).toMatchObject({ made: 0, sounds: 0 })
+  await page.locator('#b-track').click()
+  await expect.poll(sound, { timeout: 5_000 }).toBe(true)
+  // The window loses focus with the game still drawn: he runs on, his steps are asked for, and nothing is made to play.
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect.poll(sound, { timeout: 5_000 }).toBe(false)
+  await run()
+  const before = await count()
+  await expect.poll(async () => (await count()).steps, { timeout: 10_000 }).toBeGreaterThan(2)
+  expect((await count()).made, 'made while the window was out of focus').toBe(before.made)
+  // Back in focus the sound comes back, and with it his steps.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(sound, { timeout: 5_000 }).toBe(true)
+  await run()
+  await expect.poll(async () => (await count()).made, { timeout: 10_000 }).toBeGreaterThan(before.made)
+  expect(problems).toEqual([])
+})
+
 // Round 8, K5: on Auto the tune follows the place (ENGINE.md, Music: PLACES in audio.js, the first tune of each
 // place's list), a tune picked by hand plays and turns Sound off back on, and the music menu takes its keys.
 test('on Auto the tune follows the place, a tune picked by hand plays, and the music menu takes its keys', async ({ page, browserName }) => {

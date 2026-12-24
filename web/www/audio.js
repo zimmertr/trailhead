@@ -133,7 +133,8 @@ export function makeAudio() {
   // (its gain) at the moment the tune or the set last changed, which a fade brings near 0 first.
   // LOUD: how loud each of those plays, 1 for one in the middle of the view (round 9, C6). AT: where in the view each
   // happened, as sfx() takes it, or null for one with no place (round 10, G1).
-  const ASKED = [], LOUD = [], AT = []; let lowAt = null; if (typeof window !== 'undefined') { window.__sfx = ASKED; window.__sfxLoud = LOUD; window.__sfxAt = AT; }
+  // His footsteps are kept apart in __steps, the last 50 of them: three a second would push everything else out.
+  const ASKED = [], LOUD = [], AT = [], PACES = []; let lowAt = null; if (typeof window !== 'undefined') { window.__sfx = ASKED; window.__sfxLoud = LOUD; window.__sfxAt = AT; window.__steps = PACES; }
 
   // held: the sound was running when the page went out of sight, and is waiting for it to come back.
   let held = false;
@@ -223,8 +224,10 @@ export function makeAudio() {
     for (const [o] of all) o.stop(end + 0.03);
     return all[0][0];
   }
-  function noise(out, t, dur, vol, freq = 4000, q = 0.7, type = 'highpass') {
-    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  // shut: the gain is closed until t. Left open, as it is, it can let the first sample or so of the noise through whole
+  // before its level is set, which is lost in a splash and is a click as loud as the music in a footstep (round 10, G3).
+  function noise(out, t, dur, vol, freq = 4000, q = 0.7, type = 'highpass', shut = false) {
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); if (shut) g.gain.value = 0;
     n.buffer = noiseBuf; n.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random()); n.stop(t + dur + 0.02);
@@ -260,6 +263,10 @@ export function makeAudio() {
     }
   }
 
+  // One footstep: each part as [seconds in, seconds long, how loud, frequency, q, filter], one foot a little higher than the
+  // other, and each step up to a tenth higher or lower and a quarter louder or softer than the last.
+  let left = false;
+  const footfall = (t, ...parts) => { left = !left; const f = (left ? 0.95 : 1.05) * (0.9 + 0.2 * Math.random()), v = 0.75 + 0.5 * Math.random(); for (const [at, dur, vol, freq, q, type] of parts) noise(fx, t + at, dur, vol * v, freq * f, q, type, true); };
   // The effects. Each is a handful of notes.
   const FX = {
     select: t => { tone(fx, 'square', 660, t, 0.06, 0.2); tone(fx, 'square', 990, t + 0.05, 0.09, 0.2); },
@@ -301,6 +308,12 @@ export function makeAudio() {
     // A Clark's nutcracker in the larches: a harsh, drawn-out kraa, twice.
     kraa: t => { for (let i = 0; i < 2; i++) { noise(fx, t + i * 0.3, 0.22, 0.22, 1300, 4, 'bandpass'); tone(fx, 'square', 520, t + i * 0.3, 0.2, 0.067, 430); } },
     step: t => noise(fx, t, 0.02, 2.5, 1200, 1, 'bandpass'),
+    // His footsteps by the ground (round 10, G3), heard three times a second for as long as he runs: quiet, all noise
+    // and no note, and no two quite alike (footfall() above), so that none of them stands out as a beat of its own.
+    // Dirt: a soft pat. Rock: a drier tap, higher and shorter. Snow: a crunch, two squeezes of it one after the other.
+    stepDirt: t => footfall(t, [0, 0.07, 1, 340, 0.8, 'lowpass'], [0, 0.035, 0.075, 1300, 0.9, 'bandpass']),
+    stepRock: t => footfall(t, [0, 0.026, 0.3, 2300, 1.4, 'bandpass'], [0, 0.05, 0.68, 480, 0.8, 'lowpass']),
+    stepSnow: t => footfall(t, [0, 0.08, 0.18, 900, 0.8, 'bandpass'], [0.045, 0.09, 0.115, 3200, 0.7, 'bandpass']),
     // An ice tool biting: a short bright tick. And the server rack being hit: a low thump, a crunch and a ring of sheet metal.
     // Two hands meeting.
     slap: t => { noise(fx, t, 0.035, 3.3, 2200, 1.1, 'bandpass'); noise(fx, t, 0.02, 1.25, 5200, 2, 'bandpass'); },
@@ -383,11 +396,15 @@ export function makeAudio() {
     // plays from the middle as it always did. Toward an edge it plays quieter and to that side: the side it is on keeps
     // its level and the other falls to a third. One gain for each ear and not a StereoPannerNode, which plays a sound in
     // the middle 3 dB quieter than one it is not given. These two always add up to the same, so one speaker loses nothing.
+    // While the sound is held (the window out of focus, with the game still drawn beside another), an effect is dropped:
+    // the sound's clock stands still then, so every one asked for would sound at the same moment as it came back, and
+    // his footsteps alone are three a second.
     sfx(name, k = 1, at = null) {
       const side = at ? Math.max(-1, Math.min(1, at[0])) : 0; if (at) k /= 1 + LEAN * Math.min(1, Math.max(Math.abs(side), Math.abs(at[1])));
       // The list of names is emptied by the tests that count from a moment on: the other two lists follow it, so that
       // the same place in each is always the same effect.
-      LOUD.length = AT.length = Math.min(LOUD.length, ASKED.length); ASKED.push(name); LOUD.push(k); AT.push(at); if (ASKED.length > 50) for (const l of [ASKED, LOUD, AT]) l.shift(); if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted) return;
+      if (/^step[A-Z]/.test(name)) { PACES.push(name); if (PACES.length > 50) PACES.shift(); } else { LOUD.length = AT.length = Math.min(LOUD.length, ASKED.length); ASKED.push(name); LOUD.push(k); AT.push(at); if (ASKED.length > 50) for (const l of [ASKED, LOUD, AT]) l.shift(); }
+      if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted || held) return;
       const bus = fx; try {
         let to = bus; if (side) { const both = ctx.createChannelMerger(2); to = ctx.createGain(); both.connect(bus); [-1, 1].forEach((ear, c) => { const g = ctx.createGain(); g.gain.value = 1 + ear * LEAN * side; to.connect(g); g.connect(both, 0, c); }); fx = to; }
         if (k < 1) { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = k; lp.type = 'lowpass'; lp.frequency.value = 1200 + 10000 * k; g.connect(lp); lp.connect(to); fx = g; } FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } finally { fx = bus; } },

@@ -4,7 +4,7 @@
 // in its own file and only has to draw itself for a given place along its stretch of the route.
 /** @import { Api, ClockMode, GameEvent, Leg, Scene } from '../types.ts' */
 
-import { clamp, lerp, Screen, DEBUG, LITE, R, SAW,COVER, covered, whenIdle } from './core.js';
+import { clamp, lerp, Screen, DEBUG, LITE, R, RAMP_OF, SAW,COVER, covered, whenIdle } from './core.js';
 import { makeWorld } from './world.js';
 import { BAKE } from './land.js';
 import { trailsOn } from './kiosk.js';
@@ -50,6 +50,8 @@ const LATER = {
 };
 const standIn = n => { const T = LATER[n], k = T.elev.length - 1; return { name: n, later: true, dur: () => T.dur, stops: () => T.stops, cues: () => T.cues, elev: (arg, q) => { const f = clamp(q, 0, 1) * k, i = Math.min(k - 1, Math.floor(f)); return lerp(T.elev[i], T.elev[i + 1], f - i); } }; };
 
+// The colours that are rock and snow underfoot, by their ramps in core.js; everything else is dirt (env.foot).
+const UNDER = { rock: 'rock', granite: 'rock', basalt: 'rock', mauve: 'rock', gold: 'rock', snow: 'snow', farsnow: 'snow', ice: 'snow', glac: 'snow', serac: 'snow' };
 const SPIRES = ['bluebird', 'tks', 'hevy-garmin-sync', 'trailhead', 'yggdrasil', 'kubernetes-manifests'];
 // The weather's start buttons (world.js, trigger), and which country's sky each side scene is under.
 const WEATHER = ['shower', 'squall', 'gustnow', 'shade', 'clear'], COUNTRY = { forest: 'lake', lakeside: 'lake', larches: 'peak', wall: 'peak', approach: 'spires', camp: 'spires', climb: 'spires' };
@@ -364,6 +366,24 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   /** @param {string} name @param {number} [k] @param {number} [x] @param {number} [y] */
   const heardAt = (name, k = 1, x, y = scr.VH / 2) => emit({ type: 'sfx', name, k, at: x == null || isNaN(x + y) ? null : [clamp(2 * x / scr.VW - 1, -1, 1), clamp(2 * y / scr.VH - 1, -1, 1)] });
   const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, walked, shown: null, bookLit: false, sfx: heardAt, emit, found: find };
+  // His footsteps (round 10, G3). A scene that draws him on his feet says how many steps he has taken so far, and what he
+  // stands on: a name of STEPS, or a function giving the colour of the ground so far across and down from his feet, which
+  // says it best where the trail changes underfoot. Each new step then sounds as most of that ground does, and as dirt,
+  // the plainest, where the scene gives nothing or the colours are none of these. It is heard only while he runs by
+  // himself, never while the line is dragged. A run counts one step for a whole stride, three a second, though the picture
+  // puts two feet down in it: six a second is a rattle. For the same reason no two are nearer than STEP_GAP ms, so at
+  // twice the speed every other one sounds.
+  const STEPS = { dirt: 'stepDirt', rock: 'stepRock', snow: 'stepSnow' }, STEP_GAP = 190; let stepN = 0, stepAt = 0;
+  /** @param {number} n @param {string | ((dx: number, dy: number) => number)} [ground] */
+  env.foot = (n, ground = 'dirt') => {
+    n = Math.floor(n); if (n === stepN) return; stepN = n;
+    const now = performance.now(); if (!(env.running || env.arrive) || now - stepAt < STEP_GAP) return; stepAt = now;
+    // An outline, and the air over an edge, say nothing about the ground. Nor does white: it is the light on snow in one
+    // place, the pale slab of the West Ridge's first pitch in another and a drift of flowers in a third.
+    if (typeof ground === 'function') { const n = { rock: 0, snow: 0, dirt: 0 }; for (let dy = 0; dy < 3; dy++) for (let dx = -2; dx <= 2; dx++) { const ramp = RAMP_OF[ground(dx, dy)]; if (ramp && ramp !== 'ink' && ramp !== 'white') n[UNDER[ramp] || 'dirt']++; }
+      ground = n.rock > n.snow + n.dirt ? 'rock' : n.snow > n.rock + n.dirt ? 'snow' : 'dirt'; }
+    emit({ type: 'sfx', name: STEPS[ground] });
+  };
   // The map's alpenglow, for the scenes that light their summits with it (round 8, L8).
   env.glow = () => world.glow(env); env.climb = () => world.climb(env); env.alpen = world.alpen;
   // For a scene that shows the map from afar: paints the map over the whole frame, its top left corner at this spot of the world.

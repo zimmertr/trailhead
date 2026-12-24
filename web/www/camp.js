@@ -495,6 +495,7 @@ export function makeCamp() {
       if (q < 1) sat = null; else if (sat == null) sat = t;
       const u = sat == null ? -1 : t - sat;
       scr.shadow(mx, my, 5, 1);
+      if (q < 1 && env.moving) env.foot(q * WALK / SIDE_STRIDE, (dx, dy) => { const i = (my + dy) * VW + mx + dx; return pic.front.d[i] || pic.back.d[i]; });
       if (q < 1) scr.put(env.moving ? cycle(run.side, q * WALK / SIDE_STRIDE) : run.sideIdle[0], mx, my, false);
       else scr.put(sitting[u < 0.16 ? 0 : 1], mx, my + (u < 0.16 ? 0 : 2), true);
       // A heart goes up between the two of them, once, and thins out as it rises.

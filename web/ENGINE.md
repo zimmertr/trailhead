@@ -151,6 +151,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - A tune or a set the visitor picked by hand stays until they pick Auto again, and is kept between visits.
 - The music menu's two sliders set how loud the music and the effects are (the effects' takes the place's background sound with it), and are kept between visits. They scale gains after the measured balance, so the loudness checks below measure them at full.
 - The music menu's two lists are a box of their own (`.lists`, built in `musicMenu()` in `app.js`). Where the window is too short for the whole menu that box scrolls and the rest does not, so Sound off and the sliders stay in view; while it holds more below, it fades out at its foot (`fadeMusic()`). A new tune or set lands in it by itself. Anything else added to the menu goes under the lists only if it must stay in view, for it takes its room from them.
+- The sound plays only while the window is in front (`away()` in `audio.js`). An effect asked for while it is stopped is dropped, never kept for later (`sfx()`): the sound's clock stands still then, and the game may still be drawn beside another window, so everything kept would sound at one moment when the visitor came back.
 
 ## Loudness
 
@@ -159,6 +160,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - An effect is as loud whichever set plays it, within 3 LU. `fxVol` in `SETS` is how loud an effect's square and triangle notes play through that set's voices.
 - Every effect can be heard: its peak is above -40 dBFS. Filtered noise is far quieter than its volume number suggests (a low rumble keeps a hundredth of the noise's power), so a noise effect's number may be well over 1.
 - An effect that happens somewhere says where: `env.sfx(name, loud, x, y)`, in the view's pixels as they reach the screen (a frame that is mirrored afterwards gives the mirrored x). It then plays quieter toward the view's edge and to that side (`sfx()` in `audio.js`). A click passes its own spot to the scene's `act()`. What the page itself sounds (a sign, a card, a find's jingle), and what he does where he stands on his route, gives no place and plays from the middle.
+- His footsteps: a scene that draws him on his feet calls `env.foot(steps, ground)` with the steps he has taken so far and what is under him, best as a function that gives the ground's colour beside his feet. `pixel.js` sounds each new step while he runs by himself, as rock or snow where most of that ground is, and as dirt where it cannot tell. It is not called on a jump, a ladder, or hands and feet. A minute of steps on any ground stays 18 LU or more under the music.
 - A place's bed sits between -44 and -35 LUFS, under the music and never gone.
 - Nothing clips. The loudest tune, the loudest bed, heavy rain and the five loudest effects at once, three times over, stay under -1 dBFS.
 
