@@ -74,7 +74,7 @@ Iron rungs up into the larch basin, the walk to the foot of the West Ridge (5.7)
 
 ### Sideproject Spires
 
-A walk up the glacier to base camp, where the visitor picks a summit; held instead of clicked, a summit shows its climb as a dotted line up the wall. From each top the other five stand in their order, each with its own thing on it. Each climb is about half a minute, each its own kind of mountaineering, and each ends with a glissade back to camp. Each summit has one thing to click; the card shows the project's stars, latest release, language and licence, read live from the API when it can be reached.
+A walk up the glacier to base camp, where the visitor picks a summit; held instead of clicked, a summit shows its climb as a dotted line up the wall. By the tent a pot boils on the stove, steam rising off it in puffs and its lid rattling now and then. From each top the other five stand in their order, each with its own thing on it. Each climb is about half a minute, each its own kind of mountaineering, and each ends with a glissade back to camp. Each summit has one thing to click; the card shows the project's stars, latest release, language and licence, read live from the API when it can be reached.
 
 | Summit | The climb | On top |
 | --- | --- | --- |

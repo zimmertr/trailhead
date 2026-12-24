@@ -8,7 +8,7 @@
 // the glacier to camp on its rock island, the Spires and the walls beside them growing as he nears.
 import { covered, clamp, lerp, smooth, frac, sq, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, windAt, veilTable, saw } from './core.js';
 import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } from './side.js';
-import { paintSpires, dome, litTent, stove, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
+import { paintSpires, dome, litTent, stove, steam, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
 import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
 import { makeRunner, SIDE_STRIDE, cycle } from './tj.js';
@@ -600,8 +600,8 @@ function buildApproach() {
         if (a && p.x - camX > 8 && p.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (p.x - camX) : p.x - camX, base + p.y)) saw('pika');
         if (a) { list.push({ bm: a.bm, x: Math.round(lerp(p.x, p.hx, a.go)), y: Math.round(lerp(p.y - p.top + 2, p.y, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: p.y + (a.peek ? 1.5 : 0.6), flip: !!a.back, call: [t - p.callAt, CALL.eep] }); zoo.note('pika', lerp(p.x, p.hx, a.go), lerp(p.y - p.top + 2, p.y, a.go), a.bm, { col: 'perch' }); }
       }
-      // Camp comes into view on its island ahead in the last seconds: the tent just behind the trail, smoke
-      // from the stove beside it, and Kayti beyond them painting the towers. At Dusk the tent glows as camp's does.
+      // Camp comes into view on its island ahead in the last seconds: the tent just behind the trail, steam
+      // from the pot on the stove beside it, and Kayti beyond them painting the towers. At Dusk the tent glows as camp's does.
       if (TENT - camX < VW + 30) {
         list.push({ bm: env.mix > 0.5 ? tentLit : tent, x: TENT, y: g(TENT) - 2, dust: true }, { bm: pot, x: STOVE, y: g(STOVE) - 1 });
         list.push({ kayti: true, x: KAYTI, y: g(KAYTI) }, { gear: true, x: TENT + 12, y: g(TENT) - 2.5 });
@@ -621,7 +621,7 @@ function buildApproach() {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
         } else { scr.put(th.bm, sx, sy, !!th.flip); wetStone(scr, damped, th.bm, sx, sy, !!th.flip, th.x); if (th.dust || th.bm.rock) dust(scr, dk, th.bm, sx, sy, !!th.flip, th.x); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
       }
-      if (TENT - camX < VW + 30) { const cx = STOVE - camX, cy = base + g(STOVE) - 7; for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + age * 9 + Math.sin(age * 6 + k)), Math.round(cy - age * 24), age < 0.5 ? R.granite[4] : R.granite[3]); } }
+      if (TENT - camX < VW + 30) steam(scr, STOVE - camX, base + g(STOVE) - 10, t, 0);
       // Spindrift off the glacier where it is in view, the cloud's shadow over the valley and the ice, the snow.
       if (blow > 0.03) { const src = []; for (let i = 0; i < 7; i++) { const wx = camX + Math.round(VW * (i + 0.5) / 7); if (wx > ICE0 + 60) src.push([wx - camX, base + g(wx) + Math.round(iceTop(wx) * [0.92, 0.55, 0.75, 0.4][i & 3])]); } spindrift(scr, t, blow, src, 70, 1); }
       { const cs = sky ? sky.shade('spires') : null; if (cs !== null) shadow(scr, cs, hor + 6, VH); }

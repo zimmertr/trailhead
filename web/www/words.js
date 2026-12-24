@@ -976,7 +976,8 @@ export const W = {
     "treefall": "Tree falls",
     "rainbow": "Rainbow (Day)",
     "hoot": "Owl calls (Dusk)",
-    "climbers": "Climbers on a tower"
+    "climbers": "Climbers on a tower",
+    "lid": "Pot lid rattles"
    },
    "families": {
     "humpback": "Humpback",

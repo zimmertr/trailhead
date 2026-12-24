@@ -887,6 +887,41 @@ for (const [card, lead, red] of [['platform-engineering', 'stand', 'tbelay'], ['
   })
 }
 
+// Round 10, H10: the pot at camp boils, and its lid rattles now and then: by itself within a few seconds of his
+// coming into camp (the first is 4 to 7 seconds in), and at once when the debug panel's button asks. The rattle asks
+// for its sound, which is what is read here (window.__sfx). Under reduced motion the lid stays shut and makes no
+// sound, asked for or not.
+for (const calm of [false, true]) {
+  test(`the pot's lid at camp ${calm ? 'stays shut under reduced motion' : 'rattles by itself and when asked'}`, async ({ browser }) => {
+    test.setTimeout(60_000)
+    type Pot = { __sfx: string[]; __sfxAt: ([number, number] | null)[]; __api: { trigger: (n: string) => boolean } }
+    const page = await browser.newPage({ reducedMotion: calm ? 'reduce' : 'no-preference' })
+    const problems = await openAt(page, 'spires', 0.999, 'camp')
+    const rattles = () => page.evaluate(() => (window as unknown as Pot).__sfx.filter((n) => n === 'lid').length)
+    if (calm) {
+      await page.waitForTimeout(8_000)
+      expect(await page.evaluate(() => (window as unknown as Pot).__api.trigger('lid'))).toBe(true)
+      await page.waitForTimeout(1_000)
+      expect(await rattles()).toBe(0)
+    } else {
+      await expect.poll(rattles, { timeout: 12_000, message: 'a rattle by itself' }).toBeGreaterThan(0)
+      const had = await rattles()
+      expect(await page.evaluate(() => (window as unknown as Pot).__api.trigger('lid'))).toBe(true)
+      await expect.poll(rattles, { timeout: 2_000, message: 'a rattle when asked' }).toBe(had + 1)
+      // It is heard from where the pot stands: in the view, in its lower half, where the island is (__sfxAt has shares
+      // of the view, across and down).
+      const at = await page.evaluate(() => { const w = window as unknown as Pot; return w.__sfxAt[w.__sfx.lastIndexOf('lid')] ?? null })
+      expect(at, 'the rattle\'s place').not.toBeNull()
+      expect(at![0]).toBeGreaterThan(0)
+      expect(at![0]).toBeLessThan(1)
+      expect(at![1]).toBeGreaterThan(0.5)
+      expect(at![1]).toBeLessThan(1)
+    }
+    expect(problems).toEqual([])
+    await page.close()
+  })
+}
+
 // Round 9, G8: as the drizzle ends with the sun out, a faint rainbow stands over the lakeside's far shore for a
 // few seconds, in the map's rainbow's colours. A few of those colours are in the view at any time (his kit, the
 // flowers), so the upper half is counted as the deck rolls in and again as the drizzle ends. rain= moves the

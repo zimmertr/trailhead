@@ -43,15 +43,31 @@ export function litTent() {
   return b;
 }
 
-// The camp stove with a pot on it, where the smoke comes from.
-export function stove() {
-  const b = new BM(7, 8); b.ox = 3; b.oy = 7;
-  for (let x = 1; x < 6; x++) { b.set(x, 1, R.rock[4]); b.set(x, 2, R.rock[x < 3 ? 4 : 3]); b.set(x, 3, R.rock[2]); }
-  b.set(3, 4, R.yellow[1]); b.set(2, 4, R.tent[1]); b.set(4, 4, R.tent[1]);
-  for (let x = 2; x < 5; x++) b.set(x, 5, R.rock[0]);
-  b.set(1, 6, R.rock[1]); b.set(3, 6, R.rock[0]); b.set(5, 6, R.rock[1]);
+// The camp stove with a pot on it, where the steam comes from. The pot has a lid with a knob (round 10, H10, after
+// the picture in design/art/R10-H10): `lid` is 0 with it shut, and 1 or -1 with its east or west edge lifted a
+// pixel by the boil, the dark of the pot's mouth under it.
+export function stove(lid = 0) {
+  const b = new BM(7, 10); b.ox = 3; b.oy = 9;
+  for (let x = 1; x < 6; x++) { const up = lid && lid * (x - 3) >= 0 ? 1 : 0; b.set(x, 3 - up, R.rock[4]); if (up) b.set(x, 3, R.rock[0]); b.set(x, 4, R.rock[x < 3 ? 4 : 3]); b.set(x, 5, R.rock[2]); }
+  b.set(3, lid ? 1 : 2, R.rock[3]);
+  b.set(3, 6, R.yellow[1]); b.set(2, 6, R.tent[1]); b.set(4, 6, R.tent[1]);
+  for (let x = 2; x < 5; x++) b.set(x, 7, R.rock[0]);
+  b.set(1, 8, R.rock[1]); b.set(3, 8, R.rock[0]); b.set(5, 8, R.rock[1]);
   outline(b, INK);
   return b;
+}
+// One puff of steam at one of four ages: round as it leaves the pot, fuller a little way up, then a wisp, then a
+// speck. tones: its shaded and its lit white.
+function puff(scr, x, y, age, [dim, lit]) {
+  if (age === 0) { scr.set(x, y, dim); scr.set(x + 1, y, dim); scr.set(x, y - 1, lit); scr.set(x + 1, y - 1, lit); }
+  else if (age === 1) { for (let i = -1; i < 3; i++) scr.set(x + i, y, i < 1 ? lit : dim); for (let i = 0; i < 2; i++) { scr.set(x + i, y - 1, lit); scr.set(x + i, y + 1, dim); } }
+  else { scr.set(x, y, dim); if (age === 2) { scr.set(x + 1, y - 1, lit); scr.set(x - 1, y + 1, dim); } }
+}
+// Steam off the pot (round 10, H10): three puffs rise from the lid one after another and thin as they go.
+// lean: how far a gust carries them (0 to 1). White with a grey underside, so that it shows against the snow.
+const STEAM = [R.rock[4], R.white[1]];
+export function steam(scr, x, y, t, lean) {
+  for (let k = 0; k < 3; k++) { const age = frac(t * 0.3 + k / 3); puff(scr, Math.round(x + age * (7 + 16 * lean) + Math.sin(age * 5 + k * 2)), Math.round(y - age * (22 - 8 * lean)), age < 0.2 ? 0 : age < 0.6 ? 1 : age < 0.85 ? 2 : 3, STEAM); }
 }
 
 // An ice axe stood on its spike in the snow (round 8, L12), in metal: a steel head across the top, the adze's flat
@@ -391,7 +407,11 @@ export function makeCamp() {
   const heart = new BM(9, 8);
   ['.XX.XX.', 'XoXXXXX', 'XXXXXXx', '.XXXXx.', '..XXx..', '...x...'].forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') heart.set(x + 1, y + 1, ch === 'o' ? R.red[2] : ch === 'x' ? R.red[0] : R.red[1]); }));
   outline(heart, INK);
-  const tent = dome('tent'), pot = stove(), flags = [makeFlag(0), makeFlag(1)], axe = iceAxe(), rope = ropeCoil();
+  const tent = dome('tent'), pots = [stove(-1), stove(), stove(1)], flags = [makeFlag(0), makeFlag(1)], axe = iceAxe(), rope = ropeCoil();
+  // The pot's lid rattles now and then as it boils (round 10, H10): every 11 to 14 seconds by the dice, first a few
+  // seconds after he comes into camp. lidAt: when it last began; lidNext: when it is due; lidGo: asked for now by
+  // the debug panel. Not under reduced motion.
+  const lidRoll = dice(9310), RATTLE = [[0, 0.18, 1], [0.3, 0.48, -1], [0.6, 0.75, 1]]; let lidAt = -9, lidNext = null, lidGo = false;
   // The roped pair on a tower (round 8, L13): on about two visits in five, by the dice once a visit, as the scene is
   // made (TJ's call, K6: they were rolled again on every arrival, so a party could vanish, change tower or start
   // again from the foot). They keep their tower and climb on by the scene's clock while he is away. climbers.k:
@@ -424,9 +444,9 @@ export function makeCamp() {
     dur: () => 1.4,
     stops: () => [{ id: 'base-camp', at: 1 }],
     elev: () => 0,
-    enter(scr) { fit(scr); sat = null; traced = null; },
-    // The debug panel's start button: a party sets out up a tower now.
-    trigger(name) { if (name !== 'climbers') return false; climbers = sendClimbers(); return true; },
+    enter(scr) { fit(scr); sat = null; traced = null; lidNext = null; },
+    // The debug panel's start buttons: a party sets out up a tower now, or the pot's lid rattles now.
+    trigger(name) { if (name === 'lid') { lidGo = true; return true; } if (name !== 'climbers') return false; climbers = sendClimbers(); return true; },
     focus: () => focus,
     animals: zoo.animals,
     // Where each tower's name goes, for the page to label them.
@@ -461,7 +481,7 @@ export function makeCamp() {
       alpenglow(scr, env, pic.glowFoot, 0.38, 6);
       // The world's weather over the Spires (round 8, E1): the volcano's squall greys the towers and the ice
       // and sends its snow across camp, the shadow of one of the map's clouds crosses the ice, and each of
-      // the map's gusts takes more snow off the tops, bends the stove's smoke and snaps the flags.
+      // the map's gusts takes more snow off the tops, bends the pot's steam and snaps the flags.
       const sky = env.sky, gu = sky ? sky.gust('spires') : null, ge = gu ? Math.sin(Math.PI * gu[0] / 3) * gu[2] : 0, snowK = sky ? sky.snow : 0, blow = Math.max(0.8 * ge, sky ? sky.banner : 0);
       veil(scr, 0.5 * snowK, 0, scr.VH, true); env.squallWind = sky ? sky.wind : 0;
       { const cs = sky ? sky.shade('spires') : null; if (cs !== null) shadow(scr, cs, yh + 6, scr.VH); }
@@ -480,12 +500,17 @@ export function makeCamp() {
       }
       // The pair are a line on the conditions board: observed once the leader is on the screen clear of the page's panels.
       if (climbers) { const g = geo[climbers.k]; if (climbers.at == null) climbers.at = t; const [lx, ly] = party(scr, g, t - climbers.at, pair, env.mix, t); if (lx > 0 && lx < VW && ly > 0 && ly < scr.VH && !covered(lx, ly)) saw('climbers'); }
-      // The tent, the stove and its smoke, flags on the tops he has stood on.
+      // The tent, the stove and its steam, flags on the tops he has stood on. While the lid rattles, steam jets out
+      // from under whichever edge is up.
       const [cx, cy] = camp;
+      if (lidNext == null) lidNext = t + 4 + 3 * lidRoll();
+      if (lidGo || t >= lidNext) { lidNext = t + 11 + 3 * lidRoll(); lidGo = false; if (!env.calm) { lidAt = t; env.sfx('lid', 1, cx + 9, cy); } }
+      const lift = (RATTLE.find(r => t - lidAt >= r[0] && t - lidAt < r[1]) || [0, 0, 0])[2];
       { const bm = env.mix > 0.5 ? tentLit : tent; scr.put(bm, cx - 12, cy, false); dust(scr, dk, bm, cx - 12, cy, false, cx); }
-      scr.put(pot, cx + 9, cy + 3, false);
+      scr.put(pots[lift + 1], cx + 9, cy + 3, false);
       gear(scr, axe, rope, cx, cy);
-      for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + 9 + age * (9 + 16 * ge) + Math.sin(age * 6 + k)), Math.round(cy - 4 - age * (24 - 8 * ge)), age < 0.5 ? R.white[1] : R.white[0]); }
+      steam(scr, cx + 9, cy - 6, t, ge);
+      if (lift) { scr.set(cx + 9 + 4 * lift, cy - 4, STEAM[0]); scr.set(cx + 9 + 5 * lift, cy - 5, STEAM[0]); puff(scr, cx + 9 + (lift > 0 ? 7 : -8), cy - 6, 0, STEAM); }
       for (const g of geo) if (env.done['spire:' + g.id]) scr.blit(flags[Math.floor(t * (5 + 7 * ge)) & 1], g.x - 2, g.top - 14);
       // The goats on their knoll out on the ice: the nanny looks about, the billy grazes at the lichen, and
       // every few seconds the kid bounces twice on the spot.

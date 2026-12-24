@@ -463,7 +463,7 @@ test('the side scenes\' start buttons start their events, and every debug button
   await expect(page.locator('#debug')).toBeVisible()
   expect(await unnamed(), 'on the map').toEqual([])
   const start = (id: string) => page.evaluate((n) => (window as unknown as Panel).__api.trigger(n), id)
-  for (const [scene, events] of [['forest', ['sasquatch']], ['lakeside', ['lens']], ['larches', ['gust']], ['wall', ['ridgegust', 'raven']], ['camp', ['climbers']]] as [string, string[]][]) {
+  for (const [scene, events] of [['forest', ['sasquatch']], ['lakeside', ['lens']], ['larches', ['gust']], ['wall', ['ridgegust', 'raven']], ['camp', ['climbers', 'lid']]] as [string, string[]][]) {
     expect(await page.evaluate((n) => (window as unknown as Panel).__api.jumpTo(n), scene), scene).toBe(true)
     await expect.poll(() => page.evaluate(() => (window as unknown as Panel).__api.scene()), { timeout: 15_000 }).toBe(scene)
     // The panel is made again for the scene it is in, with that scene's own events under its name.

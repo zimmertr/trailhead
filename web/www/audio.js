@@ -322,6 +322,8 @@ export function makeAudio() {
     // A stone landing a long way down (round 10, H11): four dry knocks, each sooner and softer than the one before.
     clatter: t => [[0, 1], [0.14, 0.6], [0.24, 0.4], [0.31, 0.25]].forEach(([d, v]) => { noise(fx, t + d, 0.035, 0.5 * v, 1500, 2.5, 'bandpass'); tone(fx, 'triangle', 360, t + d, 0.04, 0.3 * v, 250); }),
     tink: t => { noise(fx, t, 0.02, 0.36, 6200, 3, 'bandpass'); tone(fx, 'square', 2400, t, 0.03, 0.2, 1900); },
+    // A pot's lid rattling as it boils (round 10, H10): three light taps of thin metal over a breath of steam.
+    lid: t => { for (const d of [0, 0.3, 0.6]) { noise(fx, t + d, 0.025, 0.3, 4200, 4, 'bandpass'); tone(fx, 'square', 1500, t + d, 0.03, 0.08, 1250); } noise(fx, t, 0.75, 0.05, 6000); },
     bang: t => { tone(fx, 'triangle', 150, t, 0.3, 0.7, 42); noise(fx, t, 0.16, 0.4, 320, 0.8, 'lowpass'); noise(fx, t + 0.01, 0.07, 0.2, 2600, 2, 'bandpass'); tone(fx, 'square', 520, t + 0.03, 0.2, 0.08, 470); },
     // Ice breaking far off: a long low roll, a second wave of it, and a deep note under both (E4).
     rumble: t => { noise(fx, t, 1.8, 0.22, 150, 0.7, 'lowpass'); noise(fx, t + 0.25, 1.2, 0.12, 420, 0.8, 'lowpass'); tone(fx, 'triangle', 58, t, 1.4, 0.16, 36); },
