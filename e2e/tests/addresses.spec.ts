@@ -36,7 +36,7 @@ test('the code fetched ahead is found from a place two folders down', async ({ p
   expect(problems).toEqual([])
 })
 
-test('every address in the table is served,and its document nowhere else', async ({ page, request }) => {
+test('every address in the table is served, and its document nowhere else', async ({ page, request }) => {
   await open(page, '/')
   const all = (await table(page)).map(([slug]) => slug)
   // Each card and summit, the three places (the Spires' is base camp's card too), and the five panels.
@@ -105,6 +105,50 @@ for (const path of ['/nowhere/at-all', '/#%']) {
     await expect(title(page)).toHaveText('Off route', { timeout: 20_000 })
     await page.goBack()
     expect(new URL(page.url()).pathname).toBe('/version.json')
+  })
+}
+
+// Round 10, B3: the page of text has one address, and its Back returns to where he was however it was come to. Before,
+// #/page left the page of text and the address stayed at #/page, and #page asked for at a card, or come to again with
+// the browser's Forward, left him at the Trailhead with the card gone.
+for (const form of ['page', '/page', 'plain']) {
+  test(`#${form} is the page of text at /page, and Back returns to where he was`, async ({ page }) => {
+    const problems = await open(page, '/reflection-lake/who')
+    const plain = page.locator('#plain'), back = page.locator('#plain .band button')
+    const atTheCard = async () => {
+      await expect(plain).toBeHidden()
+      await expect(title(page)).toHaveText('Who TJ is')
+      await expect(page.locator('#card')).toBeVisible()
+      expect(await route(page)).toBe('lake')
+      expect(await address(page)).toBe('/reflection-lake/who')
+    }
+    await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
+    await jump(page, form)
+    await expect(plain).toBeVisible()
+    expect(await address(page)).toBe('/page')
+    await back.click()
+    await atTheCard()
+    // The browser's Back goes over the page of text again and then to the card, and its Forward to the page of text.
+    await page.goBack()
+    await expect(plain).toBeVisible()
+    await page.goBack()
+    await atTheCard()
+    await page.goForward()
+    await expect(plain).toBeVisible()
+    expect(await address(page)).toBe('/page')
+    await back.click()
+    await atTheCard()
+    // A visit that starts on it was nowhere before, so its Back goes to the Trailhead.
+    await page.goto(`${origin}/version.json`)
+    await page.goto(`${origin}/#${form}`)
+    await expect(plain).toBeVisible({ timeout: 20_000 })
+    expect(await address(page)).toBe('/page')
+    await back.click()
+    await expect(plain).toBeHidden()
+    await expect.poll(() => address(page)).toBe('/')
+    expect(await route(page)).toBe('lake')
+    await expect(page.locator('#card')).toBeHidden()
+    expect(problems).toEqual([])
   })
 }
 

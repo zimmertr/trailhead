@@ -280,7 +280,11 @@ function slugNow() {
   return path === 'index.html' ? '' : path;
 }
 const addressOf = slug => ROOT !== null ? ROOT + slug + location.search : slug ? '#' + slug : location.pathname + location.search;
-function setAddress(slug) { try { if (slugNow() !== slug) history.pushState(null, '', addressOf(slug)); } catch { /* sandboxed frames may refuse */ } }
+// The last address he was at that is not the page of text's, for its way back (openPlain), or null in a visit that has
+// had no other. The address itself cannot say: when the page of text is come to by its address, by a link or by
+// Forward, that is already the page's own.
+let at = slugNow() === 'page' ? null : slugNow();
+function setAddress(slug) { if (slug !== 'page') at = slug; try { if (slugNow() !== slug) history.pushState(null, '', addressOf(slug)); } catch { /* sandboxed frames may refuse */ } }
 async function navigate(slug) {
   if (worldDown) return;
   const to = ADDRESSES.get(slug);
@@ -290,6 +294,7 @@ async function navigate(slug) {
   // Back in history from the page to where it was opened: the world is as he left it.
   if (!plain.hidden && plainWas !== null && slug === plainWas) return closePlain();
   closeSheet(); closePlain();
+  if (slug !== 'page') at = slug;
   if (!slug) return home();
   if (to && to.panel === 'register') return openBook();
   if (to && to.panel === 'kiosk') return openKiosk(true);
@@ -559,7 +564,7 @@ function openPlain() {
     between: [worldDown ? el('p', { class: 'legend', text: UI.plain.down }) : null, still],
     draft: $('card-draft').textContent
   }));
-  if (plain.hidden) { plainFrom = document.activeElement; const was = slugNow(); plainWas = was === 'page' ? null : was; }
+  if (plain.hidden) { plainFrom = document.activeElement; plainWas = at; }
   if (!worldDown) setAddress('page');
   plain.hidden = false; plain.scrollTop = 0; if (api && !worldDown) api.stop();
   if (api && api.cover) api.cover([], true);
