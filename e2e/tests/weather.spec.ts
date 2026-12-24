@@ -225,3 +225,51 @@ test('the map\'s ground is a step darker while it is wet', async ({ page }) => {
   expect(darker, `pixels darker wet than dry (${darker}) against lighter (${lighter})`).toBeGreaterThan(Math.max(2000, lighter * 4))
   expect(problems).toEqual([])
 })
+
+// Round 10, F2: the lenticular cloud over the summit becomes the squall's cloud. drawLens in events.js is drawn into a
+// small picture of the test's own, sixty times a second, from before the squall takes the cloud to its next round.
+test('the squall takes the lenticular cloud: it thickens, sinks and is gone, with no jump on the way', async ({ page }) => {
+  type Squall = { __api: { trigger: (id: string) => boolean; now: () => number } }
+  await page.clock.install({ time: 0 })
+  await page.clock.pauseAt(1000)
+  const problems = await open(page, '/?arrive=0&seed=1&lens=30')
+  await page.clock.runFor(200)
+  const path = `${new URL('/events.js', page.url()).href}`
+  // On the map: the squall starts with the cloud standing, and takes it.
+  expect(await page.evaluate(async (p) => ((await import(p)) as { LENS: { took: unknown } }).LENS.took ?? null, path)).toBeNull()
+  expect(await page.evaluate(() => (window as unknown as Squall).__api.trigger('squall'))).toBe(true)
+  expect(await page.evaluate(async (p) => ((await import(p)) as { LENS: { took: unknown } }).LENS.took ?? null, path)).not.toBeNull()
+  // from: how many seconds into the cloud's round the squall comes, while it forms, stands and thins.
+  const run = (from: number) => page.evaluate(async ([p, at]) => {
+    type Scr = { VW: number; VH: number; fb: Uint8Array }
+    const { startLens, takeLens, drawLens } = (await import(p)) as { startLens: (t: number) => boolean; takeLens: (t: number) => boolean; drawLens: (scr: Scr, sx: number, sy: number, t: number) => void }
+    const VW = 260, VH = 120, t0 = 1000, taken = t0 + at
+    const look = (t: number) => { const fb = new Uint8Array(VW * VH); drawLens({ VW, VH, fb }, 130, 60, t); let n = 0, rows = 0; fb.forEach((c, i) => { if (c) { n++; rows += Math.floor(i / VW) } }); return { fb, n, row: n ? rows / n : 0 } }
+    startLens(t0)
+    const before = look(taken), took = takeLens(taken), again = takeLens(taken), after = look(taken)
+    let was = after, jump = 0, most = 0, last = 0, low = 0
+    for (let s = 1 / 60; s < 90 - at; s += 1 / 60) {
+      const now = look(taken + s)
+      let changed = 0; for (let i = 0; i < now.fb.length; i++) if (now.fb[i] !== was.fb[i]) changed++
+      jump = Math.max(jump, changed); most = Math.max(most, now.n); if (now.n) last = s; if (s > 4.4 && s < 4.5) low = now.row
+      was = now
+    }
+    startLens(t0 + 500)
+    return { took, again, same: before.fb.every((c, i) => c === after.fb[i]), n: after.n, row: after.row, jump, most, last, low, next: look(t0 + 520).n }
+  }, [path, from] as [string, number])
+  for (const from of [8, 25, 52]) {
+    const got = await run(from)
+    expect(got.took, `taken ${from} s into its round`).toBe(true)
+    expect(got.again, 'taken once').toBe(false)
+    expect(got.same, 'nothing moves as it is taken').toBe(true)
+    // Whole rows move as it sinks, so a frame changes some of it, and never a third.
+    expect(got.jump, `the most pixels changed in a frame, of ${got.most}`).toBeLessThan(got.most / 3)
+    expect(got.most, 'it thickens').toBeGreaterThan(got.n * 1.5)
+    expect(got.low - got.row, 'it sinks').toBeGreaterThan(10)
+    // Gone into the squall, and not back before its next round.
+    expect(got.last).toBeGreaterThan(5)
+    expect(got.last).toBeLessThan(6.6)
+    expect(got.next, 'the next one stands as ever').toBeGreaterThan(0)
+  }
+  expect(problems).toEqual([])
+})

@@ -8,7 +8,7 @@ import { SIGNS, NAMES, DEST_NAMES, UI } from './content.js';
 import { makeCats } from './cats.js';
 import { makeCritters } from './critters.js';
 import { checkRules } from './rules.js';
-import { makeEvents, drawLens, startLens, inClear, hearAt } from './events.js';
+import { makeEvents, drawLens, startLens, takeLens, capSink, CAP_DROP, inClear, hearAt } from './events.js';
 import { makeLife } from './life.js';
 import { makeRunner, SIDE_STRIDE, FRONT_STRIDE, cycle } from './tj.js';
 import { buildTerrain, NW as WW, NH as WH, T } from './land.js';
@@ -431,7 +431,7 @@ export function makeWorld() {
     return { ...A, f, AX, AY, thr, set: new Set(A.at) }; });
   // Each face: 'covered', 'falling' (from its warning until its debris has faded) or 'bare'.
   const FACE = AVS.map(() => ({ phase: 'covered', start: 0, cover: 1, gone: false }));
-  const AVA = { next: 40, count: 0, last: 0, squall: -1, squallAt: -1 };
+  const AVA = { next: 40, count: 0, last: 0, squall: -1, squallAt: -1, cap: false };
   const AV_RELEASE = 4.2, AV_LONG = 75, AV_GAP = [60, 120];
   // The squall, in seconds from its start: the cloud has built by build, the faces whiten over white, the
   // snow stops and the cloud starts to clear at clear, and all is over at end.
@@ -446,7 +446,8 @@ export function makeWorld() {
   const slide = (f, t) => { const F = FACE[f]; F.phase = 'falling'; F.start = t; F.gone = false; F.cover = 1; AVA.count++; AVA.last = t; AVA.next = t + lerp(AV_GAP[0], AV_GAP[1], hash(AVA.count, 6, 4792)); };
   // Which face a serac's spot is on (-1: none of Monolith's, so the Spires' icefall, which is always bare).
   const serFace = SER.map(([x, y]) => AVS.findIndex(A => [0, 1, 2, 3].some(d => A.set.has((y + d) * WW + x))));
-  function startSquall(t, env, ox, oy, VW, VH) { AVA.squall = t; const [sx, sy] = spots.summit, ear = env ? hearAt({ VW, VH }, sx - ox, sy - oy) : 0; if (ear > 0.03) env.sfx('wind', ear); }
+  // cap: whether this squall's cloud comes out of the lenticular cloud, which was over the summit as it began (F2).
+  function startSquall(t, env, ox, oy, VW, VH) { AVA.squall = t; AVA.cap = DEBUG.clouds && takeLens(t); const [sx, sy] = spots.summit, ear = env ? hearAt({ VW, VH }, sx - ox, sy - oy) : 0; if (ear > 0.03) env.sfx('wind', ear); }
   function avalancheStep(t, env, ox, oy, VW, VH) {
     if (!AVS.length) return;
     if (t >= AVA.next) { const snowy = snowyFaces(); if (snowy.length) slide(snowy[Math.floor(hash(AVA.count, 5, 4792) * snowy.length)], t); }
@@ -494,7 +495,9 @@ export function makeWorld() {
     if (den > 0.02) { const y0 = sy + 4, ry = Math.max(...AVS.map(A => A.y1)) + 30 - y0; squallVeil(fb, VW, VH, ox, oy, sx, y0, 150, ry, den, t); squallFlakes(fb, VW, VH, ox, oy, FLAKE, sx, y0, 150, ry, den, t); }
     // The cloud: a bank that builds on the summit and hides it down to the dome's shoulders, heavier under
     // than a fair-weather cloud and slowly churning. As it clears it thins, lifts and moves off east.
-    if (grow * fade > 0.02) { const off = 1 - fade, wide = 0.4 + 0.6 * grow, big = 0.55 + 0.45 * grow, al = grow * fade;
+    // Out of the lenticular cloud (round 10, F2) it fills in from inside that cloud, starting at its width and height,
+    // and comes down with it.
+    if (grow * fade > 0.02) { const off = 1 - fade, cap = AVA.cap, up = cap ? smooth(1.5, SQ.build, q) : grow, wide = cap ? 0.62 + 0.38 * up : 0.4 + 0.6 * grow, big = cap ? 0.6 + 0.4 * up : 0.55 + 0.45 * grow, al = up * fade, sy = spots.summit[1] - (cap ? CAP_DROP * (1 - capSink(q)) : 0);
       // Its base, low on the dome's shoulders, then its bright top over the summit.
       for (let k = 0; k < 12; k++) { const u = k / 11 * 2 - 1, h = hash(k, 1, 4812); puffAt(fb, VW, VH, ox, oy, sx + u * 122 * wide + 5 * Math.sin(t * 0.45 + k * 1.7) + off * 34, sy + 12 + 20 * u * u + (h - 0.5) * 8 - off * 18, (13 + 9 * (1 - u * u) + 4 * h) * big, al * (0.85 + 0.15 * (1 - Math.abs(u))), 1.9, true); }
       for (let k = 0; k < 9; k++) { const u = k / 8 * 2 - 1, h = hash(k, 2, 4812); puffAt(fb, VW, VH, ox, oy, sx + u * 88 * wide + 4 * Math.sin(t * 0.6 + k * 2.3) + off * 40, sy - 5 + 11 * u * u + (h - 0.5) * 8 - off * 22, (12 + 10 * (1 - u * u) + 3 * h) * big, al * (0.85 + 0.15 * (1 - Math.abs(u))), 1.9); } }

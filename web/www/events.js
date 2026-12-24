@@ -2,7 +2,7 @@
 // devils spinning up on the dry flats and a shooting star on the Dusk sky. (The float plane left in round 5,
 // T12.) Where each happens comes from land.js (habitat); each runs on the
 // scenes' clock, so the speed buttons work on it, and each can be started now from the debug panel.
-import { TAU, smooth, hash, bayer, R, BM, outline, saw, covered } from './core.js';
+import { TAU, smooth, lerp, hash, bayer, R, BM, outline, saw, covered } from './core.js';
 import { NW } from './land.js';
 import { dice } from './dice.js';
 
@@ -50,20 +50,33 @@ export const inClear = (scr, x, y, m = 8) => inView(scr, x, y, m) && !covered(x,
 // the lake scene show the same cloud at the same moment, and a start from the debug menu in either
 // starts both. lens=<seconds> in the address starts it that far into its cycle, for screenshots.
 export const LENS = { cycle: 90, form: 15, sit: 45, gone: 60, ahead: typeof location !== 'undefined' ? +(/[?&]lens=([\d.]+)/.exec(location.search) || [])[1] || 0 : 0 };
-const lensPhase = t => (((t + LENS.ahead + LENS.cycle - 5) % LENS.cycle) + LENS.cycle) % LENS.cycle;
-export const startLens = t => { LENS.ahead = (((-(t + LENS.cycle - 5)) % LENS.cycle) + LENS.cycle) % LENS.cycle; return true; };
+const lensPhase = t => (((t + LENS.ahead + LENS.cycle - 5) % LENS.cycle) + LENS.cycle) % LENS.cycle, lensRound = t => Math.floor((t + LENS.ahead + LENS.cycle - 5) / LENS.cycle);
+export const startLens = t => { LENS.ahead = (((-(t + LENS.cycle - 5)) % LENS.cycle) + LENS.cycle) % LENS.cycle; LENS.took = null; return true; };
+// The squall takes the cloud (round 10, F2). One that is over the summit when the squall starts stops where it is in
+// its round, thickens and turns the grey of snow cloud, sinks onto the summit, and is gone by the time the squall's
+// own cloud (world.js), which comes up inside it and sinks with it, has filled out. It does not come back before its
+// next round. It is kept here with the cloud's clock, so the lake scene shows the same cloud settling.
+// capSink: how far down it has come s seconds after the squall began, 0 to 1. CAP_DROP: how far that is, in map pixels.
+export const CAP_DROP = 18, capSink = s => smooth(0, 4.5, s);
+export function takeLens(t) { const ph = lensPhase(t), n = lensRound(t); if (ph >= LENS.gone || (LENS.took && LENS.took.n === n)) return false; LENS.took = { t, n, ph }; return true; }
 // Draws it with the summit at sx, sy, k times the map's size, in a picture whose top left is ox, oy.
 // Drawn with the drifting clouds' white and their blue underside, lit from above.
 const LAYERS = [[0, 1, 7], [-8, 0.8, 6], [-14, 0.56, 4]];
 export function drawLens(scr, sx, sy, t, k = 1, ox = 0, oy = 0) {
-  const ph = lensPhase(t), a = ph < LENS.form ? smooth(0, LENS.form, ph) : ph < LENS.sit ? 1 : ph < LENS.gone ? smooth(LENS.gone, LENS.sit, ph) : 0; if (a <= 0) return;
+  // s: seconds since the squall took it, 0 while none has; thick: how far it has thickened.
+  const took = LENS.took && LENS.took.n === lensRound(t) ? LENS.took : null, s = took ? t - took.t : 0, thick = smooth(0, 3.5, s);
+  const ph = took ? took.ph : lensPhase(t), stands = ph < LENS.form ? smooth(0, LENS.form, ph) : ph < LENS.sit ? 1 : ph < LENS.gone ? smooth(LENS.gone, LENS.sit, ph) : 0;
+  const a = took ? lerp(stands, 1, smooth(0, 3, s)) * smooth(6.5, 4, s) : stands; if (a <= 0) return;
   if (a > 0.6 && inClear(scr, sx - ox, sy - oy - 9 * k, 20)) saw('lens');
-  const W0 = k * 66 * (0.55 + 0.45 * Math.min(1, ph / LENS.form)) * (ph > LENS.sit ? 1 + 0.12 * (ph - LENS.sit) / (LENS.gone - LENS.sit) : 1), cy = sy - Math.round(9 * k);
-  for (const [dy, wk, T0] of LAYERS) { const w = W0 * wk, y0 = cy + Math.round(dy * k), T = T0 * k;
+  const W0 = k * 66 * (0.55 + 0.45 * Math.min(1, ph / LENS.form)) * (ph > LENS.sit ? 1 + 0.12 * (ph - LENS.sit) / (LENS.gone - LENS.sit) : 1) * (1 + 0.35 * thick), cy = sy - Math.round(9 * k) + Math.round(CAP_DROP * capSink(s) * k);
+  for (const [dy, wk, T0] of LAYERS) { const w = W0 * wk, y0 = cy + Math.round(dy * k), T = T0 * k * (1 + 1.3 * thick);
     for (let x = Math.round(sx - w); x <= sx + w; x++) { const q = (x - sx) / w, th = T * Math.pow(Math.max(0, 1 - q * q), 0.7), top = Math.round(th), bot = Math.round(th * 0.3);
       for (let y = y0 - top; y <= y0 + bot; y++) { const vx = x - ox, vy = y - oy; if (vx < 0 || vy < 0 || vx >= scr.VW || vy >= scr.VH) continue;
         const edge = Math.min(1, (1 - Math.abs(q)) * 4); if (bayer(x, y) >= a * edge) continue;
-        const f = (y - (y0 - top)) / Math.max(1, top + bot); scr.fb[vy * scr.VW + vx] = y === y0 + bot && bot > 0 ? R.sky[3] : f > 0.45 && bayer(x + 1, y) < (f - 0.45) * 1.6 ? R.sky[4] : R.white[1]; } } }
+        const f = (y - (y0 - top)) / Math.max(1, top + bot);
+        // The squall cloud's own greys, taking it over grain by grain as it thickens.
+        if (thick > 0 && bayer(x + 2, y + 3) < thick) { const g = f + 0.25 * (bayer(x + 1, y) - 0.5); scr.fb[vy * scr.VW + vx] = g < 0.36 ? R.snow[4] : g < 0.62 ? R.snow[3] : R.snow[2]; continue; }
+        scr.fb[vy * scr.VW + vx] = y === y0 + bot && bot > 0 ? R.sky[3] : f > 0.45 && bayer(x + 1, y) < (f - 0.45) * 1.6 ? R.sky[4] : R.white[1]; } } }
 }
 
 // The clock of a table of timed events (shared with life.js since round 8, E2). Each entry says how long a
