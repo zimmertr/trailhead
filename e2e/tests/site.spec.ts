@@ -107,6 +107,9 @@ test('with script the page of text waits until it is asked for, and then says wh
   expect(after).toMatch(counted(11))
   expect(built).not.toMatch(/released (today|yesterday|\d+ \w+ ago)/)
   expect(built).toContain(`released ${newest}`)
+  // And it gives the numbers it was built with by the date they were read (round 10, B10).
+  expect(built.match(/Read from GitHub on \d{4}-\d\d-\d\d</g)).toHaveLength(6)
+  expect(built.match(/Read from GitHub/g)).toHaveLength(6)
   expect(problems).toEqual([])
 })
 

@@ -1,6 +1,6 @@
 // The page of text and the project cards (round 8, K1): the page and its old address, the
 // keyboard, the cards' numbers with the API up or down, axe, and the way back from a broken world.
-import { type Route, expect, test } from '@playwright/test'
+import { type Page, type Route, expect, test } from '@playwright/test'
 import { origin, LIVE, open, axe, found, watch } from './support.ts'
 
 test('the page shows the picture of the map and every card', async ({ page }) => {
@@ -38,8 +38,31 @@ test('a project card shows the stars and release the API answers', async ({ page
   expect(problems).toEqual([])
 })
 
+// Round 10, B10: under the numbers the card says when they were read. The moment the API gives is counted by the
+// visitor's clock, which is held still here, on the page of text as well once the numbers are in. A project the API
+// says nothing about keeps the date written into the game.
+test('a project card says how long ago the API read its numbers', async ({ page }) => {
+  const read = LIVE.projects[0]!.fetchedAt, day = await readOn(page)
+  await page.clock.setFixedTime(Date.parse(read) + 3 * 3_600_000 + 60_000)
+  const problems = await open(page, '/#sideproject-spires/bluebird')
+  await expect(page.locator('#card-read')).toHaveText('Read from GitHub 3 hours ago')
+  expect(found(await axe(page))).toEqual([])
+  await page.locator('#b-page').click()
+  const lines = page.locator('#plain .legend', { hasText: 'Read from GitHub' })
+  await expect(lines).toHaveCount(6)
+  await expect(lines.first()).toHaveText('Read from GitHub 3 hours ago')
+  await expect(lines.nth(1)).toHaveText(day)
+  await page.goto(`${origin}/#sideproject-spires/tks`)
+  await expect(page.locator('#card-title')).toHaveText('TJs-Kubernetes-Service')
+  await expect(page.locator('#card-read')).toHaveText(day)
+  expect(problems).toEqual([])
+})
+
+// What the card says of the numbers written into the game: the date in words.js.
+const readOn = async (page: Page) => `Read from GitHub on ${/"NUMBERS_READ": "(\d{4}-\d\d-\d\d)"/.exec(await (await page.request.get(`${origin}/words.js`)).text())?.[1] ?? 'no date'}`
+
 // When the API is down, the card keeps the numbers baked into the game (Bluebird Forecast's release in
-// content/game/sideproject-spires.yaml) and nothing throws (round 6, K4). The browser's own line about a
+// content/game/sideproject-spires.yaml), says the date they were read, and nothing throws (round 6, K4). The browser's own line about a
 // request that failed is expected here, so only thrown errors are collected.
 const DOWN: [string, (route: Route) => Promise<void>][] = [
   ['cannot be reached', (route) => route.abort('connectionrefused')],
@@ -58,6 +81,7 @@ for (const [how, answer] of DOWN) {
     await expect.poll(() => asked, { timeout: 10_000 }).toBe(true)
     await watch(page)
     await expect(page.locator('#card-facts')).toContainText('v0.141.8')
+    await expect(page.locator('#card-read')).toHaveText(await readOn(page))
     expect(thrown).toEqual([])
   })
 }
@@ -129,7 +153,8 @@ test('every card shows every part of it its table holds', async ({ page }) => {
       same('the gauges', shows('card-gauges') ? $('card-gauges').querySelectorAll('i').length : 0, c?.kind === 'watch' ? UI.card.pitches.length : 0)
       same('the draft mark', shows('card-draft'), !!c?.draft)
       same('the facts', shows('card-facts') ? $('card-facts').querySelectorAll('dt').length : 0, p ? 4 : 0)
-      same('the clue', shows('card-egg') ? $('card-egg').textContent : null, p ? p.clue : null)
+      same('when they were read', shows('card-read'), !!p)
+      same('the clue',shows('card-egg') ? $('card-egg').textContent : null, p ? p.clue : null)
       if (k === 'base-camp') {
         same('the button', shows('card-go'), false)
         same('the menu', texts('#card-menu .plank span'), [...Object.values(PROJECTS).map((q) => q.name), UI.card.walkOut])

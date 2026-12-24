@@ -53,6 +53,8 @@ UI:
       - Language
       - License
     noRelease: none yet
+    # Under a project's numbers, on its card and on the page of text. {when} is a line of AGO.
+    read: Read from GitHub {when}
     pitches:
       - - Pitch 1
         - 100
@@ -493,8 +495,12 @@ CONSOLE:
     /    \/  \  Everything here is drawn in code, a pixel at a time.
               The source: https://github.com/zimmertr/trailhead
   - 'font-family: monospace; color: #467a30'
-# How long ago a date was.
+# How long ago a date was. recent, hour and hours are for a project's numbers read from the API, on for the ones written into the game.
 AGO:
+  recent: within the last hour
+  hour: an hour ago
+  hours: '{n} hours ago'
+  on: 'on {date}'
   today: today
   yesterday: yesterday
   days: '{n} days ago'

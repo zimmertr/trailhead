@@ -330,6 +330,7 @@ export const W = {
    "years": "2022 to now"
   }
  ],
+ "NUMBERS_READ": "2026-11-14",
  "PROJECTS": {
   "bluebird": {
    "name": "Bluebird Forecast",
@@ -617,6 +618,7 @@ export const W = {
     "License"
    ],
    "noRelease": "none yet",
+   "read": "Read from GitHub {when}",
    "pitches": [
     [
      "Pitch 1",
@@ -1197,6 +1199,10 @@ export const W = {
   "font-family: monospace; color: #467a30"
  ],
  "AGO": {
+  "recent": "within the last hour",
+  "hour": "an hour ago",
+  "hours": "{n} hours ago",
+  "on": "on {date}",
   "today": "today",
   "yesterday": "yesterday",
   "days": "{n} days ago",

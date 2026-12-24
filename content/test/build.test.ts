@@ -96,7 +96,7 @@ type GameContent = {
   UI: {
     auto: Say
     found: Say
-    card: { summit: Say }
+    card: { summit: Say; read: (project: { read?: string }, now?: Date) => string }
     map: { lake: [string, Say]; stack: [string, Say]; spires: [string, Say]; plank: Record<'lake' | 'stack' | 'spires', Say>; takes: Say; legend: { before: string; places: { name: string; key: string; then: string }[] } }
     kiosk: { up: Say; summits: Say; checklist: Say; weather: (keys: string[]) => string }
     register: { todo: { spires: Say } }
@@ -139,5 +139,20 @@ describe('web/www/content.js', () => {
     expect(legend).toMatch(/: .+, .+ and .+\.$/)
     // Every name in it has a place for the map's view to go to.
     for (const p of UI.map.legend.places) expect(p.key, p.name).toMatch(/^(sign:.+|scene:(forest|lakeside|wall|climb)|lookout)$/)
+  })
+
+  // Round 10, B10. Numbers the API gave are counted from the moment they were read, never below nothing on a clock
+  // that runs behind; the ones written into the game are given by their date alone.
+  it('says when a project\'s numbers were read', async () => {
+    const path = join(root, '..', 'web', 'www', 'content.js')
+    const { UI } = (await import(path)) as GameContent
+    const now = new Date('2026-11-21T12:00:00Z')
+    const said = (read?: string) => UI.card.read(read ? { read } : {}, now)
+    expect(said()).toBe(`Read from GitHub on ${buildWords(real()).NUMBERS_READ}`)
+    expect([
+      '2026-11-21T12:20:00Z', '2026-11-21T11:01:00Z', '2026-11-21T11:00:00Z', '2026-11-21T09:00:00Z', '2026-11-19T12:01:00Z', '2026-11-19T12:00:00Z', '2026-11-01T00:00:00Z',
+    ].map(said)).toEqual([
+      'Read from GitHub within the last hour', 'Read from GitHub within the last hour', 'Read from GitHub an hour ago', 'Read from GitHub 3 hours ago', 'Read from GitHub 47 hours ago', 'Read from GitHub 2 days ago', 'Read from GitHub 20 days ago',
+    ])
   })
 })

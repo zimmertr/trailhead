@@ -49,6 +49,8 @@ const liveNumbers = () => liveAsked || (liveAsked = !liveFrom ? Promise.resolve(
     if (!p) continue;
     if (Number.isInteger(live.stars)) p.stars = live.stars;
     if (live.release) { p.release = live.release.tag; p.released = live.release.publishedAt.slice(0, 10); }
+    // Only when the API has read this one: a project it holds no numbers for keeps the game's own, and their date.
+    if (live.fetchedAt) Object.assign(p, { read: live.fetchedAt });
   }
 }).catch(() => {}));
 const slugOf = id => CARDS[id] ? CARDS[id].slug : PROJECTS[id] ? 'sideproject-spires/' + id : '';
@@ -64,7 +66,8 @@ function showCard(id) {
   const body = $('card-body'); body.replaceChildren(...(pr ? pr.body : c.body).map(t => el('p', { text: t })));
   if (c && c.aside) body.append(el('p', { class: 'aside', text: c.aside }));
   const facts = $('card-facts'); facts.replaceChildren(); facts.hidden = !pr;
-  const fillFacts = () => { facts.replaceChildren(); for (const [k, v] of [[UI.card.facts[0], String(pr.stars)], [UI.card.facts[1], pr.release ? pr.release + ', ' + ago(pr.released) : UI.card.noRelease], [UI.card.facts[2], pr.language], [UI.card.facts[3], pr.license]]) facts.append(el('dt', { text: k }), el('dd', { text: v })); };
+  const read = $('card-read'); read.hidden = !pr;
+  const fillFacts = () => { read.textContent = UI.card.read(pr); facts.replaceChildren(); for (const [k, v] of [[UI.card.facts[0], String(pr.stars)], [UI.card.facts[1], pr.release ? pr.release + ', ' + ago(pr.released) : UI.card.noRelease], [UI.card.facts[2], pr.language], [UI.card.facts[3], pr.license]]) facts.append(el('dt', { text: k }), el('dd', { text: v })); };
   if (pr) { fillFacts(); liveNumbers().then(() => { if (shown === id) fillFacts(); }); }
   const gauges = $('card-gauges'); gauges.replaceChildren(); gauges.hidden = !(c && c.kind === 'watch');
   if (c && c.kind === 'watch') for (const [k, w, v] of UI.card.pitches) gauges.append(el('span', { text: k }), el('i', { style: 'width:' + w + '%' }), el('span', { text: v }));

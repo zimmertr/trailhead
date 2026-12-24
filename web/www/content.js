@@ -17,6 +17,16 @@ export function ago(iso, now = new Date()) {
   return d === 0 ? A.today : d === 1 ? A.yesterday : fill(d < 60 ? A.days : d < 730 ? A.months : A.years, { n: d < 60 ? d : d < 730 ? Math.round(d / 30) : Math.round(d / 365) });
 }
 
+// When a project's numbers were read (round 10, B10). Live ones carry the moment the fetcher read them (read, which
+// app.js takes from the API), and that is counted in hours by the visitor's clock, then in whole days. The ones
+// written into the game are given by their date, never by a count: the page of text is built with them and served
+// for weeks (page.js).
+const readWhen = (read, now) => {
+  const A = W.AGO; if (!read) return fill(A.on, { date: W.NUMBERS_READ });
+  const h = Math.floor(Math.max(0, now - new Date(read)) / 3600000);
+  return h < 1 ? A.recent : h < 2 ? A.hour : h < 48 ? fill(A.hours, { n: h }) : fill(A.days, { n: Math.floor(h / 24) });
+};
+
 // Every joke place name, for the legend on the trail map, with where the map's view goes for it (round 9, C2): a
 // sign on the map to that sign, the lookout to the lookout, and a name inside a side scene to that scene's place.
 const PLACES = [...Object.entries(SIGNS).filter(([, n]) => !n.includes(',')).map(([k, n]) => [n, 'sign:' + k]),
@@ -28,7 +38,7 @@ export const UI = {
   ...U,
   auto: name => fill(U.auto, { name }),
   found: (name, n, of) => fill(U.found, { name, n, of }),
-  card: { ...U.card, summit: top => fill(U.card.summit, { top: top.toLowerCase() }) },
+  card: { ...U.card, summit: top => fill(U.card.summit, { top: top.toLowerCase() }), read: (p, now = new Date()) => fill(U.card.read, { when: readWhen(p.read, now) }) },
   map: {
     ...M,
     title: DEST_NAMES.trailhead,

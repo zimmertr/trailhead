@@ -55,6 +55,8 @@ export const gameWords = z.strictObject({
   CARDS: z.record(z.string(), card),
   // The work history, oldest first: a sign each along the larch approach (round 9, H1).
   WORK: z.array(z.strictObject({ name: text, title: text, years: text })).min(1),
+  // The day the numbers in PROJECTS were last read from GitHub.
+  NUMBERS_READ: day,
   PROJECTS: z.record(z.string(), project),
   LABELS: table,
   ENDS: table,
@@ -66,7 +68,7 @@ export const gameWords = z.strictObject({
   UI: z.record(z.string(), words),
   HELP: z.array(z.tuple([text, text])),
   CONSOLE: z.array(z.string()),
-  AGO: z.strictObject({ today: text, yesterday: text, days: text, months: text, years: text }),
+  AGO: z.strictObject({ recent: text, hour: text, hours: text, on: text, today: text, yesterday: text, days: text, months: text, years: text }),
 })
 
 export type GameWords = z.infer<typeof gameWords>

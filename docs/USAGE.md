@@ -17,7 +17,7 @@ What a visitor and TJ see, and what to do when it breaks.
 
 ## When it breaks
 
-- **A project card shows old numbers.** The game shows the numbers written into it when the API can't be reached or has none: the fetcher hasn't stored any yet, or every run has failed. Its last job's log names each repo that failed and why; the numbers already stored stay until a good fetch replaces them.
+- **A project card shows old numbers.** The line under them says when they were read: a date means they are the ones written into the game, and a count of hours or days means they came from the API. The game shows the numbers written into it when the API can't be reached or has none: the fetcher hasn't stored any yet, or every run has failed. Its last job's log names each repo that failed and why; the numbers already stored stay until a good fetch replaces them.
 - **The API answers `unavailable`.** It can't reach the database: `/readyz` on the API says the same. Check the database cluster.
 - **A rollout stops.** The chart's checks found the canary answering the wrong version or a failing page; the old version keeps serving. The Rollout's analysis run names the check.
 - **The content build fails.** `npm run content` lists every problem with the file and field: a misspelt field, a link to a profile that doesn't exist, a first-person word, an email address.

@@ -14,7 +14,8 @@ CARDS:
       - Six summits, one for each project. Pick one and he sets off. Every route ends with a glissade back to camp.
     links: []
     go: null
-# One per summit, in the order base camp lists them. clue is the last line of the card: a nudge toward what the thing on the summit does when it is clicked. The numbers were read from GitHub on 2026-11-14; the game shows them only when the API cannot be reached.
+# One per summit, in the order base camp lists them. clue is the last line of the card: a nudge toward what the thing on the summit does when it is clicked. The game shows the numbers here only when the API cannot be reached, and says they are from NUMBERS_READ, the day they were last read from GitHub: change it whenever they are read again.
+NUMBERS_READ: 2026-11-14
 PROJECTS:
   bluebird:
     name: Bluebird Forecast
