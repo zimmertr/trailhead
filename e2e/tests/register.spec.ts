@@ -538,6 +538,8 @@ test('every line of the board can become Observed', async ({ page, browserName }
     orca: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; a.setSpeed(8); await new Promise((r) => setTimeout(r, a.showEvent('orcas'))); a.trigger('orcas') }),
     // The second bear family lives only on some draws of the homes: the debug panel's spawn puts it on the map.
     bear2: () => page.evaluate(() => { const a = (window as unknown as Board).__api; a.spawn('bear', 'all'); a.showPlace(['bear2']) }),
+    // The bluebird keeps its sign only while the map's weather is clear (round 10, D7): the sky is cleared first.
+    bluebird: () => page.evaluate(() => { const a = (window as unknown as Board).__api; a.trigger('clear'); a.showPlace(['bluebird']) }),
     // Dust devils turn only at midday.
     devil: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; a.setClock({ t: 120 }); await new Promise((r) => setTimeout(r, 300 + a.showEvent('devil'))); a.trigger('devil') }),
     owl: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; await a.setRoute('lake'); await a.scrub(0.31) }),

@@ -266,3 +266,77 @@ test('a whistle and a call show their marks by the mouth only while they last', 
   expect(drawn.pika[0]).toBeGreaterThan(0)
   expect(problems).toEqual([])
 })
+
+// Round 10, D7: while the map's weather is clear a mountain bluebird sits on the Spires' sign, which is Scope Creep
+// Glacier's, the one that stands beside the Spires' trail. The page opens in clear weather with the game's clock stopped,
+// so the bird is found as a visitor finds it and nothing moves meanwhile: the pointer over it shows its name, and
+// straight down from it the next thing the map answers with is the sign, by the sign's own words. A click steps it
+// through its five things and round to the first again, and none is a find. Then the clock runs: on its sally it leaves
+// the sign and comes back to it, it flies off (it does not blink out) when the marine layer rolls in, and it is back on
+// the same sign when the sky has cleared.
+test('in clear weather a bluebird sits on the Spires\' sign, a click steps it on, and it is gone when the weather turns', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Blue = { critter: string; gone: boolean; st: string; x: number; hop: number; ask: [string, number] | null }
+  type Sky = { __atRest: () => Promise<boolean>; __crit: { items: Blue[] }; __api: { skyNow: () => string[]; trigger: (n: string) => boolean; showPlace: (k: string[]) => boolean; hitAt: (a: string) => number[] | null; pickAt: (x: number, y: number) => string | null; saw: () => Set<string>; setSpeed: (k: number) => void } }
+  // rain=132: the marine layer has just gone.
+  const problems = await open(page, '/?arrive=0&rain=132&homes=0&speed=0')
+  await page.locator('#fork-x').click()
+  const w = await page.evaluate(async () => {
+    const { W } = (await import(new URL('./words.js', location.origin).href)) as { W: { NAMES: { map: Record<string, string> }; SIGNS: Record<string, string>; UI: { kiosk: { sightings: { who: Record<string, string> }[] } } } }
+    return { bird: W.NAMES.map.bluebird, sign: W.SIGNS['scope-creep'], board: W.UI.kiosk.sightings.some((s) => 'bluebird' in s.who) }
+  })
+  expect(w.bird).toBeTruthy()
+  expect(w.sign).toBeTruthy()
+  expect(w.board, 'a line for it on the conditions board').toBe(true)
+  const bird = () => page.evaluate(() => { const c = (window as unknown as Sky).__crit.items, i = c.findIndex((a) => a.critter === 'bluebird'), a = c[i]; return a ? { i, gone: a.gone, st: a.st, x: a.x, hop: a.hop, does: a.ask ? a.ask[0] : null } : null })
+  const sky =() => page.evaluate(() => (window as unknown as Sky).__api.skyNow())
+  const hit = async () => { const b = await bird(); return page.evaluate((i) => (window as unknown as Sky).__api.hitAt(`animal:${i}`), b?.i ?? -1) }
+  const finds = () => page.evaluate(() => JSON.stringify(localStorage))
+  const before = await finds()
+  expect(await sky()).toEqual(['clear'])
+  // It is on the sign from the first frame: it did not have to fly in.
+  const home = await bird()
+  expect(home).toMatchObject({ gone: false, st: 'sit', does: null })
+  if (!home) throw new Error('no bluebird on the map')
+  // The board's own line sends the view to it.
+  expect(await page.evaluate(() => (window as unknown as Sky).__api.showPlace(['bluebird']))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Sky).__atRest()), { timeout: 15_000 }).toBe(true)
+  await expect.poll(hit, { timeout: 10_000 }).not.toBeNull()
+  const at = await hit()
+  if (!at) throw new Error('no click finds the bluebird')
+  // hitAt gives the first point that answers, its top left corner: the pointer goes to the middle of that row of it.
+  const x = await page.evaluate(([px, py, i]) => { const a = (window as unknown as Sky).__api; let r = px!; while (r - px! < 200 && a.pickAt(r + 1, py!) === `animal:${i}`) r++; return Math.round((px! + r) / 2) }, [at[0], at[1], home.i]), y = at[1]! + 2
+  await page.mouse.move(x, y)
+  await expect(page.locator('#tip')).toHaveText(w.bird!)
+  expect(await page.evaluate(() => (window as unknown as Sky).__api.saw().has('bluebird')), 'observed, for the board').toBe(true)
+  // Straight down from the bird, the next thing that answers is the sign it stands on, with no gap between them.
+  const under = await page.evaluate(([px, py, i]) => { const a = (window as unknown as Sky).__api; for (let d = 1; d < 80; d++) { const p = a.pickAt(px!, py! + d); if (p !== `animal:${i}`) return { d, p } } return null }, [x, y, home.i])
+  expect(under?.p ?? '', 'what is under the bird').toMatch(/^sign:\d+$/)
+  await page.mouse.move(x, y + (under?.d ?? 0) + 2)
+  await expect(page.locator('#tip')).toHaveText(w.sign!)
+  // Five things, in order, and round again. With the clock stopped it stays where it is, so every click lands.
+  const order = ['sing', 'turn', 'hover', 'sally', 'ring', 'sing', 'turn', 'hover']
+  for (const [n, name] of order.entries()) { await page.mouse.click(x, y); await expect.poll(async () => (await bird())?.does, { message: `click ${n + 1}` }).toBe(name) }
+  expect(await finds(), 'no find').toBe(before)
+  await expect(page.locator('#toast')).toBeHidden()
+  // The clock runs, and it begins to hover. The next click, wherever it is by then, is its sally: out from the sign and
+  // back onto it. A click that misses changes nothing, so it is tried again.
+  await page.evaluate(() => (window as unknown as Sky).__api.setSpeed(1))
+  for (let k = 0; k < 6 && (await bird())?.does !== 'sally'; k++) { const p = await hit(); if (p) await page.mouse.click(p[0]!, p[1]!); await page.waitForTimeout(150) }
+  expect((await bird())?.does).toBe('sally')
+  await expect.poll(async () => Math.abs(((await bird())?.x ?? home.x) - home.x), { timeout: 5_000, intervals: [100] }).toBeGreaterThan(15)
+  await expect.poll(async () => { const b = await bird(); return !!b && b.x === home.x && b.hop === home.hop }, { timeout: 8_000, intervals: [100] }).toBe(true)
+  // The marine layer rolls in: it flies off, east and up, and then it is gone and no click finds it.
+  await page.evaluate(() => (window as unknown as Sky).__api.trigger('shower'))
+  await expect.poll(async () => (await sky())[0], { timeout: 10_000, intervals: [100] }).not.toBe('clear')
+  await expect.poll(async () => { const b = await bird(); return !!b && b.st === 'out' && b.x > home.x + 5 && b.hop > home.hop + 5 }, { timeout: 8_000, intervals: [100] }).toBe(true)
+  await expect.poll(async () => (await bird())?.gone, { timeout: 10_000 }).toBe(true)
+  expect(await hit()).toBeNull()
+  expect((await page.evaluate(([px, py]) => (window as unknown as Sky).__api.pickAt(px!, py!), [x, y])) ?? '', 'where it sat').not.toMatch(/^animal:/)
+  // The sky clears: it flies back in and sits where it sat.
+  await page.evaluate(() => (window as unknown as Sky).__api.trigger('clear'))
+  await expect.poll(sky, { timeout: 10_000 }).toEqual(['clear'])
+  await expect.poll(async () => { const b = await bird(); return !!b && !b.gone && b.st === 'sit' && b.x === home.x && b.hop === home.hop }, { timeout: 15_000 }).toBe(true)
+  expect(await finds(), 'no find').toBe(before)
+  expect(problems).toEqual([])
+})

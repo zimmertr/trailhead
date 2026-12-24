@@ -114,6 +114,8 @@ UI:
       squirrel: Squirrels
       eagle: Bald eagle
       osprey: Osprey
+      # Round 10, D7. A draft for TJ.
+      bluebird: Bluebird
       gulls: Gulls
       birds: Crows
       # Round 8, L16: the shorebirds of the low-tide flats, in the spawn menu only.
@@ -381,6 +383,9 @@ UI:
         where: on the sea stacks
       - who: { osprey: an osprey fishing }
         where: at Reflection Lake
+      # The bluebird of fair weather (round 10, D7). A draft for TJ.
+      - who: { bluebird: in clear weather a bluebird }
+        where: on the Scope Creep Glacier sign
       - who: { bear: a black bear and her two cubs }
         where: in the firs below the Spires waterfall
       - who: { bear2: some days a second bear family }

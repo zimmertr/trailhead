@@ -118,6 +118,8 @@ NAMES:
     whale: Humpback whale
     eagle: Bald eagle
     osprey: Osprey
+    # On the Spires' sign while the map's weather is clear (round 10, D7). A draft for TJ.
+    bluebird: Mountain bluebird
     mallard: Mallard
     orca: Orca
     jelly: Moon jelly

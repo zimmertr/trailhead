@@ -930,7 +930,7 @@ export function makeWorld() {
   };
 
   // The roam areas' colours, one per kind, none of them a colour of the ground (T32).
-  const ROAM_C = { elk: R.yellow[1], moose: R.lupine[2], goat: R.white[1], sheep: R.lamp[0], bear: R.pink[2], marmot: R.sky[4] || R.white[0], squirrel: R.red[1], gulls: R.jay[3], birds: R.aurora[2], shore: R.sand[2] };
+  const ROAM_C = { elk: R.yellow[1], moose: R.lupine[2], goat: R.white[1], sheep: R.lamp[0], bear: R.pink[2], marmot: R.sky[4] || R.white[0], squirrel: R.red[1], gulls: R.jay[3], birds: R.aurora[2], shore: R.sand[2], bluebird: R.jay[2] };
   function roamArea(scr, a, ox, oy) {
     const c = a.c || ROAM_C[a.kind] || R.white[1], cx = a.x - ox, cy = a.y - oy, x0 = Math.floor(cx - a.rx - 2), x1 = Math.ceil(cx + a.rx + 2), y0 = Math.floor(cy - a.ry - 2), y1 = Math.ceil(cy + a.ry + 2);
     if (x1 < 0 || y1 < 0 || x0 >= scr.VW || y0 >= scr.VH) return;
@@ -1162,7 +1162,8 @@ export function makeWorld() {
       if (!DEBUG.trees) for (let y = Math.max(0, -oy); y < Math.min(VH, WH - oy); y++) { const wy = y + oy, row = y * VW; for (let x = Math.max(0, -ox); x < Math.min(VW, WW - ox); x++) { const c = W.bare[wy * WW + x + ox]; if (c) fb[row + x] = c; } }
       avalancheStep(t, env, ox, oy, VW, VH);
       avalancheCover(fb, VW, VH, ox, oy, t);
-      crit.weather(Math.max(sky.fog, sky.deck * 0.8), (x, y) => fogIn(x, y, sky));
+      // Fair (round 10, D7): the sky's one line reads clear and nothing more, or the Clouds switch has the weather off.
+      crit.weather(Math.max(sky.fog, sky.deck * 0.8), (x, y) => fogIn(x, y, sky), !DEBUG.clouds || this.skyNow(t).join() === 'clear');
       // The alpenglow (round 8, E2): for a while at Dusk the last light reaches three times as far down every
       // summit and turns warm, orange at the tips and rose below, where the usual glow is the snow's cool pink.
       // On Mount Monolith as on the Spires (TJ, round 8: it is the same sun).

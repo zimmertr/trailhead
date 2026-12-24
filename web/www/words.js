@@ -674,6 +674,7 @@ export const W = {
    "whale": "Humpback whale",
    "eagle": "Bald eagle",
    "osprey": "Osprey",
+   "bluebird": "Mountain bluebird",
    "mallard": "Mallard",
    "orca": "Orca",
    "jelly": "Moon jelly",
@@ -822,6 +823,7 @@ export const W = {
     "squirrel": "Squirrels",
     "eagle": "Bald eagle",
     "osprey": "Osprey",
+    "bluebird": "Bluebird",
     "gulls": "Gulls",
     "birds": "Crows",
     "shore": "Shorebirds"
@@ -1112,6 +1114,12 @@ export const W = {
       "osprey": "an osprey fishing"
      },
      "where": "at Reflection Lake"
+    },
+    {
+     "who": {
+      "bluebird": "in clear weather a bluebird"
+     },
+     "where": "on the Scope Creep Glacier sign"
     },
     {
      "who": {

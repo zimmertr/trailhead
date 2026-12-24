@@ -2,8 +2,8 @@
 // and chipmunks that dart, marmots that sit up and whistle, birds that circle, a whale, jellyfish, the
 // ferry, the mist, and the swells and the wash on the beach. The world scene draws them; so does the block-in page, at time 0.
 import { TAU, clamp, lerp, smooth, frac, hash, vnoise, bayer, rng, R, INK, SHADE, KIND, RAMP_OF, BM, outline, litBack, thick, pick, veilTable, DEBUG, saw, COVER, whenIdle } from './core.js';
-import { makeElk, makeMoose } from './sprites.js';
-import { ell, goat, marmot, speck } from './fauna.js';
+import { makeElk, makeMoose, makeSmallSign } from './sprites.js';
+import { ell, goat, marmot, speck, bluebird } from './fauna.js';
 import { NW, NH } from './land.js';
 import { makeCollide } from './collide.js';
 import { callMarks, CALL as CALL_LEN } from './calls.js';
@@ -212,11 +212,11 @@ export function makeCritters(W, opts = {}) {
   const jellyAt = (k, t) => { const J = JELLY[k]; if (!J) return null; const e = ebbAt(t) / EBB, x = lerp(J.hi[0], J.lo[0], e) + 5 * Math.sin(t * 0.05 + k * 2), y = lerp(J.hi[1], J.lo[1], e) + 2.5 * Math.sin(t * 0.07 + k); return col.canBe('floater', x, y, t, 2) ? [x, y] : null; };
   const onSea = (x, y) => onSeaAt(x, y);
   // The map animals the debug menu can place (C4), and the homes each one's own rule chose for it (habitat in land.js).
-  const SPAWN = ['elk', 'moose', 'goat', 'sheep', 'bear', 'marmot', 'squirrel', 'eagle', 'osprey', 'shore'];
+  const SPAWN = ['elk', 'moose', 'goat', 'sheep', 'bear', 'marmot', 'squirrel', 'eagle', 'osprey', 'bluebird', 'shore'];
   // A band of sheep's home is where its first ram stands; the bears' first home is the clearing's family's; the goats' last
   // are the middles of the ledges, each for a goat by himself.
   const midOf = run => run[run.length >> 1];
-  const homesOf = k => k === 'goat' ? [...(HOMES.goat || []).map(h => h.slice(0, 2)), ...(HOMES.ledge || []).map(midOf)] : k === 'shore' ? SHORE.map(h => [h.x, h.y]) : k === 'eagle' ? TOPS.map(p => [p.x, p.s.y]) : k === 'osprey' ? (OSPREY ? OSPREY.dives : []) : k === 'bear' ? [...(spots.bearHome ? [spots.bearHome.slice(0, 2)] : []), ...(HOMES.bear || [])] : k === 'sheep' ? (HOMES.sheep || []).map(b => b[0].slice(0, 2)) : (HOMES[k] || []).map(h => h.slice(0, 2));
+  const homesOf = k => k === 'goat' ? [...(HOMES.goat || []).map(h => h.slice(0, 2)), ...(HOMES.ledge || []).map(midOf)] : k === 'shore' ? SHORE.map(h => [h.x, h.y]) : k === 'eagle' ? TOPS.map(p => [p.x, p.s.y]) : k === 'bluebird' ? (bbItem ? bbSigns.map(s => [s[0], s[1]]) : []) : k === 'osprey' ? (OSPREY ? OSPREY.dives : []) : k === 'bear' ? [...(spots.bearHome ? [spots.bearHome.slice(0, 2)] : []), ...(HOMES.bear || [])] : k === 'sheep' ? (HOMES.sheep || []).map(b => b[0].slice(0, 2)) : (HOMES[k] || []).map(h => h.slice(0, 2));
   // Where the trees stand, so a wandering animal goes round them, and the ground just behind anything
   // tall (a tree, a snag, a big rock), where it would stand hidden.
   // bole: the feet of the trees, pixel by pixel, each an oval 9 across and 5 deep round the trunk, kept inside the
@@ -1246,6 +1246,49 @@ export function makeCritters(W, opts = {}) {
     aloft(scr, ox, oy, c, s, BIRD.eagle, up, 1, sf >= 0 ? 'fish' : sf > -0.7 ? 'feet' : null);
   }
   if (eagleItem) eagleSits(0);
+  // ---- the bluebird of fair weather (round 10, D7) ----
+  // While the map's weather is clear a mountain bluebird sits on the Spires' sign. It flies in as the sky clears and
+  // off as the weather turns (weather(), below, is told each frame whether it is fair). The Spires' sign is Scope
+  // Creep Glacier's, the one sign the land stands beside the Spires' trail (SIGNS in land.js): it is found by its
+  // name, so it is wherever the land puts it, and with no such sign there is no bird. The drawing is the climb's own
+  // (fauna.js), and it stands on the sign's top edge, measured off the sign's drawing. A flyer under the shared rule.
+  // Its five things: it sings, turns about, hovers over the sign as a mountain bluebird does when it hunts, sallies
+  // out after an insect and back, and flies a ring over the sign. It takes one up by itself in about half of its
+  // 11 second slots, and a click steps to the next. The debug menu can put it on any sign, where it stays 12 s
+  // whatever the weather.
+  const BB = { sit: bluebird('sit'), call: bluebird('call'), fly: [0, 1, 2, 3].map(bluebird), speck: [speck(0), speck(1)] };
+  const BB_DOES = { sing: 2.3, turn: 0.5, hover: 2.6, sally: 2.8, ring: 3.2 }, BB_TURN = Object.keys(BB_DOES), BB_FLY = 3.2, BB_SLOT = 11, BB_HOLD = 12;
+  const SIGN_TOP = (b => { for (let i = 0; i < b.d.length; i++) if (b.d[i]) return b.oy - ((i / b.w) | 0); return 0; })(makeSmallSign());
+  const bbSigns = W.spots.signs || [], bbOwn = bbSigns.findIndex(s => s[2] === 'scope-creep'), bbDice = homesSeed === 0 ? null : homesSeed ? rng(9400 + homesSeed) : dice(9400);
+  const bbItem = bbOwn >= 0 ? { critter: 'bluebird', col: 'flyer', f: BB, bm: BB.sit, x: bbSigns[bbOwn][0], y: bbSigns[bbOwn][1] + 1, hx: bbSigns[bbOwn][0], hy: bbSigns[bbOwn][1] + 1, hop: 0, lift: 0, flip: false, face: false, gone: true, sign: bbOwn, st: null, t0: 0, turn: bbDice ? Math.floor(bbDice() * 5) : null, ask: null, hold: 0 } : null;
+  if (bbItem) items.push(bbItem);
+  let fair = false;
+  function bbStep(t) {
+    const a = bbItem, s = bbSigns[a.sign]; a.hx = s[0]; a.hy = a.y = s[1] + 1;
+    // Where it is drawn: dx to the side of the sign's middle and up above its top edge. A drawing on the wing is put
+    // by its middle, a sitting one by its feet.
+    const at = (dx, up, bm, flip) => { a.x = a.hx + Math.round(dx); a.hop = a.lift = SIGN_TOP + 1 + Math.round(up) + (bm === BB.sit || bm === BB.call ? 0 : 7); a.bm = bm; a.flip = flip; };
+    const wings = BB.fly[Math.floor(t * 12) & 3];
+    // The page opened in fair weather: it is there already, on one of its five by the dice, and makes no sound.
+    if (a.st == null) { a.st = fair ? 'sit' : 'off'; a.t0 = t; if (fair && a.turn != null) { a.ask = [BB_TURN[a.turn], t, true]; a.t0 = t + BB_DOES[BB_TURN[a.turn]]; } }
+    if (a.st === 'off' && fair) { a.st = 'in'; a.t0 = t; }
+    if (a.st === 'in' && t - a.t0 >= BB_FLY) { a.st = 'sit'; a.t0 = t; }
+    if (a.st === 'sit' && !fair && t >= a.hold) { a.st = 'out'; a.t0 = t; a.ask = null; }
+    if (a.st === 'out' && t - a.t0 >= BB_FLY) a.st = 'off';
+    a.gone = a.st === 'off'; if (a.gone) { a.x = a.hx; a.say = null; return; }
+    // In and out by the same way, up over the Spires' side: far off it is a speck.
+    if (a.st !== 'sit') { const k = clamp(a.st === 'in' ? 1 - (t - a.t0) / BB_FLY : (t - a.t0) / BB_FLY, 0, 1), e = k * k; at(150 * e + 20 * k, 66 * e + 12 * k + 3 * Math.sin(k * 14), k > 0.6 ? BB.speck[Math.floor(t * 8) & 1] : wings, a.st === 'in'); return; }
+    // On the sign: what a click asked for, or what it takes up by itself once it has sat free since the slot began.
+    const n = Math.floor(t / BB_SLOT), own = hash(n, 3, 9410) < 0.5 ? BB_TURN[Math.floor(hash(n, 4, 9410) * 5)] : null;
+    const A = a.ask && t - a.ask[1] < BB_DOES[a.ask[0]] ? a.ask : own && n * BB_SLOT >= a.t0 && t - n * BB_SLOT < BB_DOES[own] ? [own, n * BB_SLOT] : null;
+    if (!A) { at(0, 0, BB.sit, a.face); return; }
+    const u = t - A[1], D = BB_DOES[A[0]], k = u / D, dir = a.face ? -1 : 1;
+    if (A[0] === 'sing') { const c = [0.2, 0.9, 1.6].findIndex(c0 => u >= c0 && u < c0 + 0.32); if (c >= 0 && !A[2] && a.sang !== A[1] + c) { a.sang = A[1] + c; a.say = 'warble'; } at(0, 0, c >= 0 ? BB.call : BB.sit, a.face); }
+    else if (A[0] === 'turn') { if (a.turned !== A[1]) { a.turned = A[1]; a.face = !a.face; } at(0, 0, BB.sit, a.face); }
+    else if (A[0] === 'hover') { const up = 9 * smooth(0, 0.5, u) * smooth(D, D - 0.5, u); at(0, up, up < 1 ? BB.sit : wings, a.face); }
+    else if (A[0] === 'sally') { const out = Math.sin(Math.PI * k); at(dir * 34 * out, 11 * out, out < 0.06 ? BB.sit : wings, k < 0.5 ? a.face : !a.face); }
+    else { const an = TAU * k; at(dir * 22 * Math.sin(an), 7 - 7 * Math.cos(an), k < 0.04 || k > 0.96 ? BB.sit : wings, Math.cos(an) > 0 ? a.face : !a.face); }
+  }
   // The osprey at Reflection Lake. It dives where the land says (the middle of the lake's open water), and
   // comes from and goes back to the thickest forest within reach of the lake. It flies low enough over the
   // lake (OSP.high) that it is drawn over the water: the lake is a shallow oval on the picture, and a bird
@@ -1910,6 +1953,8 @@ export function makeCritters(W, opts = {}) {
     if (a.critter === 'eagle') { if (a.bm === EAGLE_BM.none) return null; a.turn = ((a.turn == null ? -1 : a.turn) + 1) % 4; const name = EAGLE_TURN[a.turn];
       if (name === 'fly') { a.ask = null; eagAhead += startNow(EAG, t + eagAhead); return 'cry'; }
       a.ask = [name, t]; a.cried = name === 'call' ? t : a.cried; return name === 'call' ? 'cry' : null; }
+    // The bluebird on its sign steps to the next of its five; its song sounds as it opens its bill (bbStep).
+    if (a.critter === 'bluebird') { if (a.st !== 'sit') return null; a.turn = ((a.turn == null ? -1 : a.turn) + 1) % 5; a.ask = [BB_TURN[a.turn], t]; a.t0 = t + BB_DOES[BB_TURN[a.turn]]; return null; }
     if (a.critter === 'squirrel') { for (let k = 1; k <= 5; k++) { const i = ((a.turn == null ? 4 : a.turn) + k) % 5; if (sqBegin(a, SQ_DOES[i], t, [px, py])) { a.turn = i; break; } } a.say = null; return 'chatter'; }
     // A marmot steps through its five; its own whistle sounds as it sits up, so the click itself is silent.
     if (a.critter === 'marmot') { for (let k = 1; k <= 5; k++) { const i = ((a.turn == null ? 0 : a.turn) + k) % 5; if (marBegin(a, MAR_DOES[i], t)) { a.turn = i; break; } } return null; }
@@ -1948,7 +1993,7 @@ export function makeCritters(W, opts = {}) {
     sounds,
     // hour: the part of the day (morning, midday, evening or dusk), for what each kind does by the hour (HOURS).
     update(dt, t, here, hour) {
-      nowT = t; looks = LOOKS; if (eagleItem) eagleSits(t); for (const a of items) if (a.spots) { if (here) watchBelow(a, t, here); else a.watch = false; }
+      nowT = t; looks = LOOKS; if (eagleItem) eagleSits(t); if (bbItem) bbStep(t); for (const a of items) if (a.spots) { if (here) watchBelow(a, t, here); else a.watch = false; }
       if (hour && hour !== part) { const first = part === null; part = hour; for (const a of items) byHour(a, t, first); }
       for (const a of items) {
         if (a.walker) walk(a, dt, t);
@@ -1960,7 +2005,7 @@ export function makeCritters(W, opts = {}) {
     draw(scr, a, ox, oy, t) {
       if (a.critter === 'whale') return drawWhale(scr, a, ox, oy, t);
       if (a.gone) return;
-      if (a.bm !== EAGLE_BM.none && inClear(scr, a.x - ox, a.y - oy - (a.perch || a.lift || 0))) saw(sawAs(a));
+      if (a.bm !== EAGLE_BM.none && !BB.speck.includes(a.bm) && inClear(scr, a.x - ox, a.y - oy - (a.perch || a.lift || 0))) saw(sawAs(a));
       if (a.walker || (a.critter === 'marmot' && !a.perch)) scr.shadow(a.x - ox, a.y - oy, a.critter === 'marmot' ? 5 : 7, 1);
       else if (a.cub && !a.lift) scr.shadow(a.x - ox, a.y - oy, 4, 1);
       // A marmot that has just sat up whistles, if it is being drawn (so only when it is on screen).
@@ -2056,6 +2101,8 @@ export function makeCritters(W, opts = {}) {
       // The eagle moves to that stack's top (every one of them, or "everywhere", is its own again); the osprey
       // is brought straight to its hover over the lake.
       if (kind === 'eagle') { if (!TOPS.length) return false; eagleAt = i === 'all' ? eagleHome : clamp(i, 0, TOPS.length - 1); eagleSits(nowT); return true; }
+      // The bluebird is put on that sign ("everywhere" is the Spires' own again), and stays a while whatever the weather.
+      if (kind === 'bluebird') { const a = bbItem; if (!a) return false; a.sign = i === 'all' ? bbOwn : clamp(i, 0, bbSigns.length - 1); a.st = 'sit'; a.t0 = nowT; a.ask = null; a.hold = nowT + BB_HOLD; bbStep(nowT); return true; }
       if (kind === 'osprey') { if (!OSPREY) return false; if (i !== 'all' && OSPREY.dives[i]) OSPREY = ospreyAt(OSPREY.dives[i]); ospNow('fish', nowT); ospAhead += OSPREY.inn.len; return true; }
       // The bears' first home is the clearing's family's own, and that family goes back to it. The others are
       // the forest's edges the visiting family may take (D1): it is added if it is not about this visit, and
@@ -2177,7 +2224,8 @@ export function makeCritters(W, opts = {}) {
     },
     // The mist over the forest and the fog bank off the coast, laid over everything that stands. It parts
     // round him as it does round a sign.
-    weather(sea, at) { fogSea = sea; fogAt = at; },
+    // ok: the whole map's sky is clear (round 10, D7), which is when the bluebird keeps its sign.
+    weather(sea, at, ok) { fogSea = sea; fogAt = at; fair = !!ok; },
     // Where a kind of animal is (round 8, H9), by the name the kiosk's board knows it by: the first of the
     // kind, where it stands now, or at its home when it has gone to ground; a flock, where it circles; and
     // the second bear family's edge of the forest on a day it is not out.
