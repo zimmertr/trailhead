@@ -81,6 +81,12 @@ export function mapCub(pose, step = 0) {
   } else if (pose === 'roll') {
     ell(b, 6.5, 8, 3.6, 2.2, fur); ell(b, 11, 8, 2, 1.8, fur); b.set(13, 8, R.dirt[2]); b.set(11, 6, dark);
     b.set(4, step ? 5 : 4, dark); b.set(5, step ? 4 : 5, dark); b.set(8, step ? 4 : 5, dark); b.set(9, step ? 5 : 4, dark);
+  } else if (pose === 'run') {
+    // Round 10, E6, after a picture (design/art/R10-E6): at a run, stretched out low with its legs flung fore and aft, and
+    // then (step 1) bunched up with them gathered under it.
+    if (step) { thick(b, 4, 8, 6, 10, 1, R.fur[0]); thick(b, 9, 8, 7, 10, 1, dark); } else { thick(b, 3, 8, 1, 9, 1, R.fur[0]); thick(b, 4, 8, 2, 10, 1, dark); thick(b, 9, 8, 12, 9, 1, R.fur[0]); thick(b, 10, 8, 12, 10, 1, dark); }
+    ell(b, 6.5, 6.8 - step, 3.8 - 0.4 * step, 2.1 + 0.3 * step, fur);
+    const hx = 11, hy = 6 - step; ell(b, hx, hy, 2.1, 1.8, fur); b.set(hx - 1, hy - 2, dark); b.set(hx + 1, hy - 2, dark); b.set(hx + 2, hy + 1, R.dirt[3]);
   } else {
     for (const [lx, far] of [[4, 1], [5, 0], [8, 1], [9, 0]]) { const sw = step ? (far ? -1 : 1) * (step === 1 ? 1 : -1) : 0; thick(b, lx, 8, lx + sw, 10, 1, R.fur[far ? 0 : 1]); }
     ell(b, 6.5, 6.5, 3.6, 2.3, fur);
@@ -334,12 +340,13 @@ export function makeCritters(W, opts = {}) {
   // when she moves off they trail her, one at each side, and while she stays they sniff about, roll on their
   // backs, rear up and bat at each other, and now and then one climbs a step up the nearest trunk, clings
   // there and comes down. A cub is not a walker: cubStep moves it.
-  const cubF = { look: mapCub('look'), sniff: mapCub('sniff'), walk: [mapCub('look', 1), mapCub('look', 2)], roll: [mapCub('roll'), mapCub('roll', 1)], rear: [mapCub('rear'), mapCub('rear', 1)], climb: [mapCub('climb'), mapCub('climb', 1)], nap: mapCub('nap'), dig: [mapCub('dig'), mapCub('dig', 1)], lean: [mapCub('lean'), mapCub('lean', 1)] };
+  const cubF = { look: mapCub('look'), sniff: mapCub('sniff'), walk: [mapCub('look', 1), mapCub('look', 2)], run: [mapCub('run'), mapCub('run', 1)], roll: [mapCub('roll'), mapCub('roll', 1)], rear: [mapCub('rear'), mapCub('rear', 1)], climb: [mapCub('climb'), mapCub('climb', 1)], nap: mapCub('nap'), dig: [mapCub('dig'), mapCub('dig', 1)], lean: [mapCub('lean'), mapCub('lean', 1)] };
   // v: a cub's speed. near, far: how far from her it may be while she walks, and while she stays. up: seconds to climb. high: how far up.
   const CUB = { v: 13, near: 28, far: 34, up: 1.3, high: 6 };
   const TRUNKS = W.things.filter(th => th.tree && !th.tree.low && th.tree.h >= 18).map(th => ({ x: th.x, y: th.y, w: th.tree.w, h: th.tree.h }));
   // The nearest trunk a cub may climb: close to it and to her (the start button reaches twice as far), with no other tree standing in front of its foot.
-  const trunkFor = (a, reach = 22) => { let top = null, bd = reach; for (const T of TRUNKS) { const d = Math.hypot(T.x - a.fx, (T.y - a.fy) / 0.6); if (d >= bd || Math.hypot(T.x - a.mum.fx, (T.y - a.mum.fy) / 0.6) > reach + 8) continue; if (TRUNKS.some(Q => Q !== T && Q.y > T.y && Q.y - T.y < Math.min(Q.h, 30) && Math.abs(Q.x - T.x) < Q.w / 2 + 2)) continue; top = T; bd = d; } return top; };
+  const clearFoot = T => !TRUNKS.some(Q => Q !== T && Q.y > T.y && Q.y - T.y < Math.min(Q.h, 30) && Math.abs(Q.x - T.x) < Q.w / 2 + 2);
+  const trunkFor = (a, reach = 22) => { let top = null, bd = reach; for (const T of TRUNKS) { const d = Math.hypot(T.x - a.fx, (T.y - a.fy) / 0.6); if (d >= bd || Math.hypot(T.x - a.mum.fx, (T.y - a.mum.fy) / 0.6) > reach + 8 || !clearFoot(T)) continue; top = T; bd = d; } return top; };
   const cubOf = (sow, n, twin) => { const [ax, ay] = besideHer({ mum: sow, n, sib: twin }, 22, 3 + n), x = Math.round(sow.x + ax), y = Math.round(sow.y + ay); return { critter: 'bear', col: 'land', cub: true, mum: sow, n, f: cubF, bm: cubF.look, x, y, fx: x, fy: y, hx: x, hy: y, tx: x, ty: y, st: 'idle', pose: 'look', until: 1 + rand() * 4, flip: rand() < 0.5, hop: 0, lift: 0 }; };
   // A family needs room: she is put on the nearest ground to her spot, up to 90 away, that has a clear place for a cub on each side of her.
   // Her two sides are looked along twice to the pixel, as every line was until round 10: asked of every pixel (way),
@@ -361,12 +368,31 @@ export function makeCritters(W, opts = {}) {
   const toSide = a => { a.st = 'walk'; a.goal = 'mum'; a.hop = a.lift = 0; a.off = besideHer(a, 21 + rand() * 5, 3 + rand() * 4); };
   // The same for one that has fallen behind: with water or a bank in the straight way to her side it goes round (wayBack).
   const toHer = (a, t) => { toSide(a); if (landWay(a.fx, a.fy, a.mum.fx + a.off[0], a.mum.fy + a.off[1])) return; if (wayBack(a, t)) a.goal = 'round'; };
+  // A sow stands up to look at him as he runs by, and her cubs bolt up the nearest trunks until he has gone (round 10,
+  // E6). She keeps turned to him. One throw of her own dice for each time he comes by, so it is not on every pass, and
+  // never while she is on a trail herself, which she walks off as every animal does (E4).
+  //   near: how near he comes for it, in pixels. odds: how often she does. after: how many seconds after he has gone
+  //   from there she comes down. most: the longest she stands, where he stops beside her. reach: how far off a cub looks
+  //   for a trunk. pace: how much faster than its walk it bolts. high: how far up it goes, higher than it plays.
+  const WARY = { near: 130, odds: 0.5, after: 1.5, most: 12, reach: 60, pace: 2.6, high: 11 }, wary = dice(9600);
+  // The nearest trunk a cub can run straight to without setting foot on the trail, that its twin has not taken.
+  const boltTo = c => { const ok = (x, y) => land(x, y) && !onTread(x, y); let top = null, bd = WARY.reach;
+    for (const T of TRUNKS) { const d = Math.hypot(T.x - c.fx, (T.y - c.fy) / 0.6); if (d < bd && T !== (c.sib.bolt && c.sib.trunk) && clearFoot(T) && way(ok, c.fx, c.fy, T.x, T.y + 1)) { top = T; bd = d; } }
+    c.bolt = true; if (c.st === 'climb') return; c.goal = null; c.withHer = false; c.hop = c.lift = 0; if (!top) { toSide(c); return; } c.trunk = top; c.tx = top.x; c.ty = top.y + 1; c.goal = 'trunk'; c.st = 'walk'; };
+  const watchHim = (a, t, here) => { const near = !!here && Math.hypot(here.x - a.fx, (here.y - a.fy) / 0.6) < WARY.near;
+    if (near && !a.passed && road && !onTread(a.fx, a.fy) && wary() < WARY.odds) { if (a.st === 'act') endAct(a, t); act(a, 'upright', t); a.guard = t; const cubs = items.filter(c => c.mum === a && c.cub); for (const c of cubs) c.bolt = false; for (const c of cubs) boltTo(c); }
+    if (near) { a.passed = true; a.lastNear = t; } else if (t - a.lastNear > 5) a.passed = false;
+    if (a.guard == null) return; if (near) turn(a, here.x > a.fx ? 1 : -1);
+    if (a.st !== 'act' || a.act !== 'upright' || t - a.lastNear > WARY.after || t - a.guard > WARY.most) { a.guard = null; if (a.st === 'act' && a.act === 'upright') a.until = t; } else a.until = t + 1; };
   function cubStep(a, dt, t) {
     const M = a.mum, B = a.sib, side = a.n ? 1 : -1, dM = Math.hypot(a.fx - M.fx, (a.fy - M.fy) / 0.6);
+    if (a.bolt && M.guard == null && a.st !== 'climb') a.bolt = false;
     if (a.st === 'climb') {
       const T = a.trunk, s = t - a.t0;
-      if (dM > CUB.far + 8 && s < CUB.up + a.hold) a.hold = Math.max(0, s - CUB.up);   // she has moved off, so down it comes
-      const h = CUB.high * smooth(0, CUB.up, s) * smooth(2 * CUB.up + a.hold, CUB.up + a.hold, s), cling = s > CUB.up && s < CUB.up + a.hold;
+      // It has bolted up there: it stays up as long as she stands watching him, and a moment longer.
+      if (a.bolt && M.guard != null) a.hold = Math.max(a.hold, s - CUB.up + 0.6 + 0.5 * a.n);
+      else if (dM > CUB.far + 8 && s < CUB.up + a.hold) a.hold = Math.max(0, s - CUB.up);   // she has moved off, so down it comes
+      const h = a.high * smooth(0, CUB.up, s) * smooth(2 * CUB.up + a.hold, CUB.up + a.hold, s), cling = s > CUB.up && s < CUB.up + a.hold;
       // Drawn just in front of the tree it is on, lifted up the trunk.
       a.x = T.x; a.y = T.y + 1; a.hop = a.lift = 1 + Math.round(h); a.flip = false; a.bm = a.f.climb[cling ? 0 : Math.floor(t * 5) & 1];
       // Down at the trunk's foot, on the first ground beside it a cub may stand on (round 8, D2: it used to step off
@@ -392,14 +418,14 @@ export function makeCritters(W, opts = {}) {
       const dx = a.tx - a.fx, dy = a.ty - a.fy, d = Math.hypot(dx, dy);
       if (d >= 0.8) {
         if (letsHimBy(a, t)) { a.bm = a.f.look; return; }
-        const st = Math.min(d, CUB.v * dt), nx = a.fx + dx / d * st, ny = a.fy + dy / d * st;
+        const st = Math.min(d, CUB.v * (a.bolt ? WARY.pace : 1) * dt), nx = a.fx + dx / d * st, ny = a.fy + dy / d * st;
         // Water or a cliff ahead: it goes round to her, or makes straight for her along the way she came, or waits.
         if (!land(nx, ny) && land(a.fx, a.fy)) { if (a.goal === 'mum' && dM > CUB.near && wayBack(a, t)) { a.goal = 'round'; return; } if (a.goal === 'mum' && Math.abs(a.off[0]) > 5) a.off = [side * 5, 6]; else { a.pose = 'look'; rest(a, t, 1.5); a.bm = a.f.look; } return; }
         a.fx = nx; a.fy = ny; a.x = Math.round(a.fx); a.y = Math.round(a.fy);
-        if (Math.abs(dx) > 0.5) a.flip = dx < 0; a.bm = a.f.walk[Math.floor(t * 7 + a.n) & 1]; return;
+        if (Math.abs(dx) > 0.5) a.flip = dx < 0; a.bm = a.bolt ? a.f.run[Math.floor(t * 10 + a.n) & 1] : a.f.walk[Math.floor(t * 7 + a.n) & 1]; return;
       }
       if (a.goal === 'round') { if (dM > CUB.near) toHer(a, t); else toSide(a); return; }
-      if (a.goal === 'trunk') { a.st = 'climb'; a.t0 = t; a.hold = 1.5 + rand() * 2.5; return; }
+      if (a.goal === 'trunk') { a.st = 'climb'; a.t0 = t; a.high = a.bolt ? WARY.high : CUB.high; a.hold = 1.5 + rand() * 2.5; return; }
       if (a.goal === 'dig' && M.st === 'act' && M.act === 'dig') { a.st = 'dig'; a.goal = null; a.flip = a.hole < a.fx; a.until = M.until + 0.5 + 0.7 * a.n; return; }
       if (a.goal === 'lean') { a.st = 'lean'; a.goal = null; a.t0 = t; a.flip = a.trunk.x < a.fx; a.until = t + 3 + rand() * 2.5; return; }
       if (a.goal === 'twin' && B.st === 'idle' && Math.hypot(B.fx - a.fx, B.fy - a.fy) < 11) { a.st = B.st = 'play'; a.until = B.until = t + 2.5 + rand() * 2.5; return; }
@@ -2144,6 +2170,7 @@ export function makeCritters(W, opts = {}) {
       if (hour && hour !== part) { const first = part === null; part = hour; for (const a of items) byHour(a, t, first); herdAhead(); }
       crossing(t, here);
       for (const a of items) {
+        if (a.sow) watchHim(a, t, here);
         if (a.walker) walk(a, dt, t);
         else if (a.cub) cubStep(a, dt, t);
         else if (a.dart) dart(a, dt, t, here);

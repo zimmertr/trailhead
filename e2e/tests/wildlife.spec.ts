@@ -475,7 +475,7 @@ test('an elk is not stopped by a corner its line crosses', async ({ page }) => {
 // pixels above the trail that runs east from the junction, each on its way straight down over it. While he runs
 // toward them none sets foot on the trail, and each goes on once he has passed. When he stops short of them instead,
 // they go on while he stands there, so that none waits for ever.
-type Crosser = { critter: string; walker?: boolean; cub?: boolean; mum?: unknown; spots?: unknown; fx: number; fy: number; st: string }
+type Crosser = { critter: string; walker?: boolean; cub?: boolean; sow?: boolean; mum?: unknown; spots?: unknown; fx: number; fy: number; st: string }
 type Lane = { __crit: { items: Crosser[]; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __api: { trailAt: (path: string, s: number) => [number, number]; setRoute: (r: string) => Promise<void>; start: () => void; stop: () => void }; __info: { S: number; fx: number; o: { x: number; y: number } } }
 test('every animal on its way over the trail lets him by, and goes on when he has passed or stops', async ({ page }) => {
   test.setTimeout(90_000)
@@ -492,6 +492,8 @@ test('every animal on its way over the trail lets him by, and goes on when he ha
       const [x, y] = at
       taken.push(x)
       Object.assign(c.items[n] as Crosser, { fx: x, fy: y - 9, x, y: y - 9, tx: x, ty: y + 22, st: 'walk', goal: null, path: null, legs: null, homing: false, fast: 0 })
+      // The sow has had her look at him already (E6, below): one that stood up to look now would leave her walk at that.
+      if ((c.items[n] as Crosser).sow) Object.assign(c.items[n] as Crosser, { passed: true, lastNear: 1e9 })
       return { n, x, y }
     })
   })
@@ -528,6 +530,99 @@ test('every animal on its way over the trail lets him by, and goes on when he ha
   for (let s = 0; s < 24 && (await look(again)).some((a) => a.off < 8); s++) await page.clock.runFor(500)
   for (const a of await look(again)) expect(a.off, `how far past the trail the ${a.kind} is while he stands on it`).toBeGreaterThanOrEqual(8)
   expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// Round 10, E6: as he runs by the bears' clearing the sow stands up to look at him and her cubs bolt up the nearest
+// trunks, until he has gone. Not on every pass, and not for ever where he stops beside her. Any order of her dice will
+// do: the passes go on until she has stood at one and not at another. Seed 3 is the visit here because she stands at the
+// first, not at the second and at the third, which is 37 seconds of the game's time (seed 1 takes six passes and 65).
+type Bears = { __crit: { items: { sow?: boolean; cub?: boolean; st: string; act?: string; fx: number; fy: number; lift: number; flip: boolean; faces: number }[] }; __api: { start: () => void; stop: () => void; scrub: (f: number) => void; setRoute: (r: string) => Promise<void> }; __info: { p: number; fx: number; o: { x: number } } }
+test('the sow stands up as he passes and her cubs bolt up the nearest trunks until he has gone', async ({ page }) => {
+  test.setTimeout(180_000)
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=3&arrive=0&time=100')
+  const look = () => page.evaluate(() => { const w = window as unknown as Bears, it = w.__crit.items, sow = it.find((a) => a.sow)!, him = w.__info.fx + w.__info.o.x; return { p: w.__info.p, up: sow.st === 'act' && sow.act === 'upright', atHim: (sow.flip ? -sow.faces : sow.faces) === (him > sow.fx ? 1 : -1), cubs: it.filter((a) => a.cub).map((a) => (a.st === 'climb' ? a.lift : 0)) } })
+  await page.evaluate(() => (window as unknown as Bears).__api.setRoute('spires'))
+  // From a little short of the clearing.
+  const setOff = async () => { await page.evaluate(() => (window as unknown as Bears).__api.scrub(0.09)); await page.clock.runFor(300); await page.evaluate(() => (window as unknown as Bears).__api.start()) }
+  const stop = () => page.evaluate(() => (window as unknown as Bears).__api.stop())
+  // One pass, stopped on the far side of the clearing before he leaves the map. Whether she stood as he was nearest.
+  const pass = async () => {
+    await setOff()
+    let nearest = await look()
+    let now = nearest
+    for (let k = 0; k < 45 && now.p < 0.212; k++) { await page.clock.runFor(200); now = await look(); if (now.p < 0.17) nearest = now }
+    await stop()
+    return { nearest, gone: now }
+  }
+  const stood: boolean[] = []
+  for (let n = 0; n < 8 && !(stood.includes(true) && stood.includes(false)); n++) {
+    const { nearest, gone } = await pass()
+    stood.push(nearest.up)
+    if (nearest.up && stood.filter((s) => s).length === 1) {
+      expect(nearest.atHim, 'she is turned to him').toBe(true)
+      expect(Math.min(...gone.cubs), 'how high the lower cub is, in pixels').toBeGreaterThan(8)
+      // Once he has gone she comes down, and so do they. Standing up is also one of her five things, and her cubs climb
+      // when she does it by herself, so each is looked for a few times and not at one moment.
+      let down = false
+      for (let k = 0; k < 13 && !down; k++) { await page.clock.runFor(200); down = !(await look()).up }
+      expect(down, 'she is down within two and a half seconds of his going').toBe(true)
+      await page.clock.runFor(4500)
+      let both = false
+      for (let k = 0; k < 12 && !both; k++) { await page.clock.runFor(500); both = (await look()).cubs.every((h) => h === 0) }
+      expect(both, 'the cubs are down again').toBe(true)
+    } else await page.clock.runFor(5500)
+  }
+  expect(stood, 'passes at which she stood').toContain(true)
+  expect(stood, 'and at which she did not').toContain(false)
+  // He stops beside her while she stands: she comes down in the end all the same.
+  let up = false
+  for (let n = 0; n < 12 && !up; n++) {
+    await setOff()
+    for (let k = 0; k < 45 && (await look()).p < 0.15; k++) await page.clock.runFor(200)
+    await stop()
+    up = (await look()).up
+    if (up) await page.clock.runFor(5000)
+    else { await page.evaluate(() => (window as unknown as Bears).__api.scrub(0)); await page.clock.runFor(5500) }
+  }
+  expect(up, 'she stood at one of twelve passes').toBe(true)
+  expect((await look()).up, 'she watches him while he stands there').toBe(true)
+  // She stood a second or so before he stopped, and has had enough twelve seconds after that. She may stand again by
+  // herself a second later, so she is looked at every fifth of a second round that moment.
+  await page.clock.runFor(4500)
+  let enough = false
+  for (let k = 0; k < 16 && !enough; k++) { await page.clock.runFor(200); enough = !(await look()).up }
+  expect(enough, 'and has had enough after twelve seconds').toBe(true)
+  expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  expect(problems).toEqual([])
+})
+// On a trail herself she walks off it and does not stop there to stand up at him. She is put on the trail east of the
+// junction, on her way down over it, as he sets off toward her. Her dice are thrown again every fifteenth of a second
+// (passed), so that she would stand at once if she could, and she does as soon as she is off it.
+test('a sow on the trail as he comes walks off it before she stands up to look', async ({ page }) => {
+  type Step = { sow?: boolean; st: string; act?: string; fx: number; fy: number; passed?: boolean }
+  type On = { __crit: { items: Step[]; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __api: { trailAt: (path: string, s: number) => [number, number]; setRoute: (r: string) => Promise<void>; start: () => void }; __info: { S: number; o: { x: number; y: number } } }
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=100')
+  await page.evaluate(() => (window as unknown as On).__api.setRoute('stack'))
+  const row = await page.evaluate(() => {
+    const w = window as unknown as On, i = w.__info, k = 1 / i.S, sow = w.__crit.items.find((a) => a.sow)
+    const at = Array.from({ length: 200 }, (_, n) => w.__api.trailAt('stack', n / 400)).map(([x, y]) => [Math.round(x * k + i.o.x), Math.round(y * k + i.o.y)] as const).find(([x, y]) => x > 1250 && x < 1370 && Array.from({ length: 40 }, (_, d) => y - 14 + d).every((q) => w.__crit.collide.canBe('land', x, q, 0)))
+    if (!sow || !at) return null
+    const [x, y] = at
+    Object.assign(sow, { fx: x, fy: y - 1, x, y: y - 1, tx: x, ty: y + 22, st: 'walk', goal: null, path: null, legs: null, homing: false, fast: 0 })
+    return y
+  })
+  expect(row, 'a sow, and ground for her over the trail').not.toBeNull()
+  await page.evaluate(() => (window as unknown as On).__api.start())
+  let on = 0, up: number | null = null
+  for (let f = 0; f < 60 && up == null; f++) {
+    const now = await page.evaluate((y) => { const a = (window as unknown as On).__crit.items.find((b) => b.sow)!; a.passed = false; return { off: a.fy - y, up: a.st === 'act' && a.act === 'upright' } }, row!)
+    if (now.up) up = now.off
+    else if (Math.abs(now.off) < 3) on++
+    await page.clock.runFor(64)
+  }
+  expect(on, 'looks at her while she was on the trail').toBeGreaterThan(5)
+  expect(up, 'how far past the trail she was when she stood').toBeGreaterThanOrEqual(3)
   expect(problems).toEqual([])
 })
 
