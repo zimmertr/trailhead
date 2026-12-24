@@ -297,7 +297,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Rope Team Up the Glacier** (round 5, G1). Three tiny figures on a rope far up the ice under the towers, moving a few pixels a second.
 - **The Moulin** (round 5, G1). The meltwater channel ends in a blue hole in the ice with a low roar as he passes.
 - **The Walk Turns to Face the Towers** (round 5, G1). In place of the cut to camp, the walk's last second swings the view round to camp's picture: the walls slide apart and the ice tilts up.
-- **Boots Sound Different on Each Ground** (round 5, G1). Dirt, gravel and ice each with their own footstep, so the step onto the glacier can be heard.
 - **The Glacier Table** (round 5, G1). One of the stones on the ice sits up on a pedestal of ice it has shaded from the sun.
 - **The Pot Boils** (round 5, G2). The stove's smoke turns to puffs of steam and the lid rattles now and then, with a small sound.
 - **Snow That Melts With the Season** (round 5, G3). The patches a little smaller each time the visitor comes back, gone by the tenth visit, with flowers where they lay.
@@ -419,22 +418,17 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Sound and Music
 
-- **Footsteps and Gear** (pixel MVP). The PRD asks for footsteps, and they were left out because a step sound three times a second wears thin. Quiet ones, changing with the ground (dirt, rock, snow), are worth another try.
 - **A Listening Pass** (pixel MVP). Every note was written in code without being listened to. An hour with headphones would find the wrong ones.
-- **The Sound of the Shower** (round 4). While the rain in the west is on screen, a soft hiss of rain on leaves that swells as the front comes in and dies away as it stops, quieter the farther off the view is.
 - **A Foghorn in the Marine Layer** (round 5, D6). While the fog lies on the sea, the ferry or a far lighthouse sounds a low horn now and then, so the weather can be heard as well as seen.
 - **The Splash Has a Sound** (round 5, E5). The osprey's plunge deserves a short slap and hiss, heard only when the lake is on screen.
 - **Hear a Track Before Picking It** (round 6, B4). Holding the pointer over a track in the music menu could play its first bar softly, the way the debug menu's sound test does.
-- **Hear a Set Before Picking It** (round 8, E3). The debug panel's sound test plays each tune's parts. It could play one bar through each set too, so the six can be compared in a few seconds.
+- **Hear a Set Before Picking It** (round 8, E3). The debug panel's sound test plays each tune's parts. It could play one bar through each set too, so they can all be compared in a few seconds.
 - **A Sound Check in CI** (round 8, E3; round 8, I4). `tools/pixel/sound.sh`, the offline render that measured the new sets, runs in `check.sh` on the workstation. As a CI job it would hold every set within a few decibels of the others with no clipped sample, so a new voice, effect or tune that was never measured cannot come out twice as loud.
 - **A Solo Now and Then** (round 8, E3). On a tune's third play one voice could drop out for four bars and leave the others, as the drums already do on every second play.
-- **A Set for the Rest of the Places** (round 8, H14). The larch basin, the walk to camp and the Spires climb play Console on Auto. Handheld could be the climb's, and the larch basin could take Mallets or a set of its own.
 - **The Set Follows the Weather** (round 8, H14). On Auto the Music box could come in with the marine layer's fog and the Quartet with the dead calm on the lake, so the weather is heard as well as seen.
 - **A Set on the Map by Country** (round 8, H14). The map is one place to the music. On Auto the set could change with where the view is: Winds over the rainforest, Mallets up at the Spires.
-- **Wind as the Squall Arrives** (round 8, H15). When a squall starts while he is at camp or on a climb, the scene could sound its wind rising a few seconds before the first flakes.
 - **A Roll on a Long Note** (round 8, I4). A marimba player rolls a held note. The mallets could repeat a long note softly while it lasts, which would also even its tunes out without a number for each.
 - **The Lab Saves a Clip** (round 8, I4). `sound.sh` could write any render as a WAV file, so one tune through one set, or the pile-up, can be listened to without opening the game.
-- **Sounds From Where They Happen** (round 8, I4). An effect at the edge of the view could play quieter and to that side, so a bugle across the valley is not as loud as one beside him.
 - **A Soft Ceiling** (round 8, I4). The limiter holds the lab's pile-up under full scale by 1.4 dB. A soft clipper after it would hold any pile-up at all.
 
 ## The Debug Panel
@@ -499,6 +493,12 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **Wind on the Walk to Camp** (round 10, G5). The walk to camp shows the squall's flakes in silence. It could take the same rising wind as camp and the climbs, quieter.
+- **Rain Heard Under the Trees** (round 10, G4). The rainforest lies under the shower and is silent of it. Its own background sound could carry rain on the canopy while the front is over it.
+- **Steps That Fade as the Map Zooms Out** (round 10, G3). His footsteps are as loud with the whole map in view as close up. They could thin with the zoom.
+- **A Step for Wood and Water** (round 10, G3). Footbridges, the boardwalk and wet ground get the dirt step. Each could have its own.
+- **The Lab Waits for the Limiter** (round 10, G3). `sound.sh` measures every effect at the moment the browser's limiter is made, when a short burst of noise reads up to about 12 dB quieter than it plays a second later. Measured a second in, as the footsteps and the weather now are, the older effects' numbers would be the ones a visitor hears.
+- **Tests Wait for the View** (round 10, G1). The tests that wait a fixed time after `showEvent()` could wait on `atRest()`. Under load the pan is still running when the time is up and pulls the view back.
 - **Breath in the Cold** (round 10, H2). Between shivers a cold belayer's breath could show as a small pale puff by the hood that the wind takes, so the cold is said on the frames where nothing else moves.
 - **Tops Out of the Bank** (round 10, H12). On a visit with the bank of cloud under the knife-edge, the far ridges' highest tops could stand out of it with a lit edge and a thin shadow on the cloud behind, to give the bank a depth.
 - **The Bank Seen From Camp** (round 10, H12). On such a visit base camp's picture could show the same cloud lying in the gap behind that summit, so one throw of the dice is seen from two places.
