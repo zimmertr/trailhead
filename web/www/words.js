@@ -380,7 +380,54 @@ export const W = {
    "license": "MIT",
    "body": [
     "Turns Hevy routines (and Hevy Trainer workouts) into Garmin Connect strength workouts on your watch."
-   ]
+   ],
+   "sample": {
+    "show": "See the workout",
+    "kind": "watch",
+    "from": "On the watch",
+    "title": "Hevy/Sideproject Spires: Couloir",
+    "facts": [
+     [
+      "Total time",
+      "0:21"
+     ],
+     [
+      "Sets",
+      "3"
+     ],
+     [
+      "Garmin",
+      "Synced"
+     ]
+    ],
+    "head": [
+     "Exercise",
+     "Set",
+     "Target",
+     "Rest"
+    ],
+    "rows": [
+     [
+      "Walk In",
+      "Warm Up Set",
+      "0:02",
+      "Lap"
+     ],
+     [
+      "Step Kick (Ice Axe)",
+      "Normal Set",
+      "31 Reps",
+      "0:01"
+     ],
+     [
+      "Bench Press (Barbell)",
+      "Normal Set",
+      "3 Reps",
+      "Lap"
+     ]
+    ],
+    "note": "A sample. It is this climb, as the app would write it."
+   }
   },
   "trailhead": {
    "name": "trailhead",
@@ -644,7 +691,8 @@ export const W = {
    "github": "GitHub",
    "climbed": "climbed",
    "walkOut": "Walk out to the Trailhead",
-   "glissade": "Glissade to camp"
+   "glissade": "Glissade to camp",
+   "back": "Back to the summit"
   },
   "marks": {
    "camp": "Base camp",

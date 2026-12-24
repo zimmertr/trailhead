@@ -52,6 +52,7 @@ const tabWalk = async (page: Page, parts: string[], inside: string | null) => {
 test('every card, sheet and menu passes the accessibility checker by Day and at Dusk, and Tab reaches all of it', async ({ page }) => {
   test.setTimeout(600_000)
   const all: string[] = []
+  let samples = 0
   await open(page, '/')
   const slugs = await page.evaluate(async () => {
     const { W } = await import(new URL('./words.js', location.origin).href) as { W: { CARDS: Record<string, { slug: string; title: string }>; PROJECTS: Record<string, { name: string }> } }
@@ -66,7 +67,14 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
       if (theme === 'light') for (const m of await tabWalk(page, parts, inside)) all.push(`${what}: ${m}`)
     }
     await note('the junction', ['#fork', '#top', '#bar'])
-    for (const [slug, title] of slugs) { await jump(page, slug); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await note('card ' + slug, ['#card', '#top', '#bar']) }
+    for (const [slug, title] of slugs) { await jump(page, slug); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await note('card ' + slug, ['#card', '#top', '#bar'])
+      // A project's sample (round 10, D1): Enter on its button opens it with the focus on the way back, and Enter there
+      // gives the summit's card back with the focus on the button that opened it.
+      const show = page.locator('#card-links button')
+      if (await show.isHidden()) continue
+      await show.focus(); await page.keyboard.press('Enter'); await expect(page.locator('#card table')).toBeVisible(); await expect(page.locator('#card-go')).toBeFocused()
+      await note('the sample at ' + slug, ['#card', '#top', '#bar'])
+      await page.locator('#card-go').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#card-title')).toHaveText(title); await expect(show).toBeFocused(); samples++ }
     await jump(page, 'nowhere-at-all'); await expect(page.locator('#card-title')).toHaveText(/off route/i, { timeout: 20_000 }); await note('off route', ['#card', '#top', '#bar'])
     for (const sheet of ['map', 'keys', 'kiosk']) { await jump(page, sheet); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await expect(page.locator('#sheet')).toHaveAccessibleName(/\S/); await note('sheet ' + sheet, ['#sheet'], '#sheet'); await page.keyboard.press('Escape'); if (await page.locator('#sheet').isVisible()) all.push(`sheet ${sheet}: Escape does not close it`) }
     await fresh(page, 'register'); await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 20_000 }); await note('the register box', ['#book', '#book-x'])
@@ -81,6 +89,7 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
     await page.keyboard.press('Escape')
   }
   expect(all).toEqual([])
+  expect(samples, 'the samples opened, by Day and at Dusk').toBe(2)
 })
 
 // Round 10, C1: the trail map sheet on a phone, where its dots are smaller and closer together than on a desktop. The

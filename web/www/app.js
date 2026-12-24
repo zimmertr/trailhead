@@ -57,9 +57,9 @@ const liveNumbers = () => liveAsked || (liveAsked = !liveFrom ? Promise.resolve(
 
 // ------------------------------------------------------------------ cards
 
-function showCard(id) {
+function showCard(id, sound = id === 'summit' ? 'summit' : projectOf(id) ? 'flag' : 'stop') {
   const c = CARDS[id], pr = projectOf(id); if (!c && !pr) return;
-  shown = id; cardShut = false;
+  shown = id; cardShut = sampled = false;
   card.dataset.kind = pr ? 'project' : c.kind;
   $('card-from').textContent = pr ? UI.card.summit(pr.top) : c.from;
   $('card-title').textContent = pr ? pr.name : c.title;
@@ -68,12 +68,12 @@ function showCard(id) {
   const facts = $('card-facts'); facts.replaceChildren(); facts.hidden = !pr;
   const read = $('card-read'); read.hidden = !pr;
   const fillFacts = () => { read.textContent = UI.card.read(pr); facts.replaceChildren(); for (const [k, v] of [[UI.card.facts[0], String(pr.stars)], [UI.card.facts[1], pr.release ? pr.release + ', ' + ago(pr.released) : UI.card.noRelease], [UI.card.facts[2], pr.language], [UI.card.facts[3], pr.license]]) facts.append(el('dt', { text: k }), el('dd', { text: v })); };
-  if (pr) { fillFacts(); liveNumbers().then(() => { if (shown === id) fillFacts(); }); }
+  if (pr) { fillFacts(); liveNumbers().then(() => { if (shown === id && !sampled) fillFacts(); }); }
   const gauges = $('card-gauges'); gauges.replaceChildren(); gauges.hidden = !(c && c.kind === 'watch');
   if (c && c.kind === 'watch') for (const [k, w, v] of UI.card.pitches) gauges.append(el('span', { text: k }), el('i', { style: 'width:' + w + '%' }), el('span', { text: v }));
   const tools = $('card-tools'); tools.replaceChildren(...((c && c.tools) || []).map(t => el('li', { text: t }))); tools.hidden = !(c && c.tools);
   const links = $('card-links'); links.replaceChildren();
-  if (pr) { links.append(el('li', {}, el('a', { href: 'https://github.com/' + pr.repo, target: '_blank', rel: 'noopener', text: UI.card.github }))); if (pr.site) links.append(el('li', {}, el('a', { href: pr.site, target: '_blank', rel: 'noopener', text: pr.site.replace('https://', '') }))); for (const [n, h] of pr.extra || []) links.append(el('li', {}, el('a', { href: h, target: '_blank', rel: 'noopener', text: n }))); }
+  if (pr) { links.append(el('li', {}, el('a', { href: 'https://github.com/' + pr.repo, target: '_blank', rel: 'noopener', text: UI.card.github }))); if (pr.site) links.append(el('li', {}, el('a', { href: pr.site, target: '_blank', rel: 'noopener', text: pr.site.replace('https://', '') }))); for (const [n, h] of pr.extra || []) links.append(el('li', {}, el('a', { href: h, target: '_blank', rel: 'noopener', text: n }))); if (pr.sample) links.append(el('li', {}, el('button', { text: pr.sample.show, onclick: () => showSample('open') }))); }
   else for (const k of c.links) links.append(linkLi(k));
   links.hidden = !links.children.length;
   // Base camp is a menu: one plank per summit, and the way out.
@@ -90,9 +90,32 @@ function showCard(id) {
   // The off-route card has no address of its own: the one that led nowhere stays, so Back from it goes on to where he
   // came from. Put at the Trailhead's instead, as it was before round 10, Back only ever led to the card again.
   if (slugOf(id)) setAddress(slugOf(id));
-  audio.sfx(id === 'summit' ? 'summit' : pr ? 'flag' : 'stop');
+  audio.sfx(sound);
 }
-function hideCard() { shown = null; cardShut = false; hide(card); audio.focus(0); }
+// What a project's own app would show (round 10, D1), on the same card in the summit's place, in the app's material. The
+// thing on the summit opens it, and so does a button among the card's links, which is the keyboard's way. Its button and
+// its square bring the summit's card back. From the keyboard the focus goes along each way; after a click it goes
+// nowhere, so Space still starts him.
+let sampled = false;
+const onKeys = () => { const a = document.activeElement; return card.contains(a) && a.matches(':focus-visible'); };
+function showSample(sound) {
+  const pr = projectOf(shown), s = pr && pr.sample; if (!s || sampled) return;
+  const keys = onKeys(), row = (cells, head) => el('tr', {}, ...cells.map((text, i) => head || !i ? el('th', { scope: head ? 'col' : 'row', text }) : el('td', { text })));
+  hide(card); sampled = true; cardShut = false; card.dataset.kind = s.kind;
+  $('card-from').textContent = s.from; $('card-title').textContent = s.title; $('card-read').textContent = s.note;
+  $('card-body').replaceChildren(el('dl', { class: 'facts' }, ...s.facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
+    el('table', {}, el('thead', {}, row(s.head, true)), el('tbody', {}, ...s.rows.map(r => row(r, false)))));
+  for (const part of ['facts', 'links', 'egg']) $('card-' + part).hidden = true;
+  $('card-go').querySelector('span').textContent = UI.card.back;
+  card.hidden = false; card.scrollTop = 0; audio.focus(1);
+  if (keys) $('card-go').focus();
+  if (sound) audio.sfx(sound);
+}
+function leaveSample() {
+  const keys = onKeys(); hide(card); showCard(shown, 'close');
+  if (keys) /** @type {HTMLElement} */ (card.querySelector('.links button')).focus();
+}
+function hideCard() { shown = null; cardShut = sampled = false; hide(card); audio.focus(0); }
 // Leaving the off-route page, he walks back in up the trail from the foot of the map (round 8, J13).
 async function home() { const lost = api.route() === 'off-route'; inBook(false); hideCard(); await api.setRoute('lake'); if (lost) api.arrive('walk'); audio.place('world'); lastScene = 'world'; buildMarks(); setAddress(''); checkRegister(); }
 async function travel(route) { audio.start(); audio.sfx('select'); await api.setRoute(route); buildMarks(); api.start(); }
@@ -704,7 +727,7 @@ try {
       else if (e.type === 'scene') { if (!debug.hidden) openDebug(true); audio.ambience(e.name === 'register' ? 'world' : e.name); audio.place(e.name === 'world' && lastScene !== 'world' && lastScene !== 'register' ? 'out' : e.name); lastScene = e.name; syncTop(); }
       else if (e.type === 'found' && FINDS[e.id]) { const n = Object.keys(api ? api.found() : {}).filter(k => FINDS[k]).length; if (e.id !== 'kiosk') { say(UI.found(FINDS[e.id][0], n, Object.keys(FINDS).length), 5200); audio.sfx('egg'); } }
       else if (e.type === 'hover') { tip.hidden = !e.label; if (e.label) { tip.textContent = e.label; const hw = tip.offsetWidth / 2 + 6; tip.style.left = Math.min(Math.max(e.x, hw), innerWidth - hw) + 'px'; tip.style.top = (e.y - 4) + 'px'; if (e.tap) { clearTimeout(tipT); tipT = setTimeout(() => { tip.hidden = true; }, 2200); } } }
-      else if (e.type === 'act') { if (e.id === 'kiosk') openKiosk(true); else if (e.id === 'register') openBook(); else if (e.id === 'home') { audio.sfx('select'); home(); } else if (e.id.startsWith('spire:')) climb(e.id.slice(6)); else if (e.id.startsWith('dest:')) send(e.id.slice(5)); }
+      else if (e.type === 'act') { if (e.id === 'kiosk') openKiosk(true); else if (e.id === 'sample') showSample(); else if (e.id === 'register') openBook(); else if (e.id === 'home') { audio.sfx('select'); home(); } else if (e.id.startsWith('spire:')) climb(e.id.slice(6)); else if (e.id.startsWith('dest:')) send(e.id.slice(5)); }
     }
   });
   $('intro').textContent = INTRO; $('b-page').textContent = UI.plain.top;
@@ -784,7 +807,7 @@ addEventListener('blur', pressLost);
   run.addEventListener('contextmenu', e => e.preventDefault()); }
 $('book-x').addEventListener('click', () => (pageOpen ? closePage() : closeBook()));
 $('fork-x').addEventListener('click', () => { forkShut = true; audio.sfx('close'); });
-function shutCard() { cardShut = true; hide(card); audio.focus(0); audio.sfx('close'); }
+function shutCard() { if (sampled) return leaveSample(); cardShut = true; hide(card); audio.focus(0); audio.sfx('close'); }
 $('card-x').addEventListener('click', shutCard);
 // A quick swipe up on a card closes it too (round 10, C3), once there is no more of it to scroll to: a swipe that
 // starts with some left is the card's own scrolling, however far it goes. A second finger, a finger held first (to pick
@@ -803,7 +826,7 @@ card.addEventListener('touchcancel', () => { cardTouch = null; });
 card.addEventListener('touchend', e => { const c = cardTouch, f = e.changedTouches[0], up = c ? c.y - f.clientY : 0; cardTouch = null; if (up > 50 && up > 2 * Math.abs(f.clientX - c.x) && e.timeStamp - c.t < 600) shutCard(); });
 tab.addEventListener('click', e => { pressed(e).blur(); if (shown && cardShut) { cardShut = false; card.hidden = false; audio.focus(1); } else forkShut = false; audio.sfx('open'); });
 $('home').addEventListener('click', e => { pressed(e).blur(); if (api.route().startsWith('spire:')) toCamp(); else home(); audio.sfx('select'); });
-$('card-go').addEventListener('click', () => { const c = CARDS[shown]; audio.sfx('select'); if (c && c.home) home(); else api.start(); });
+$('card-go').addEventListener('click', () => { if (sampled) return leaveSample(); const c = CARDS[shown]; audio.sfx('select'); if (c && c.home) home(); else api.start(); });
 $('b-map').addEventListener('click', e => { const b = pressed(e); b.blur(); openSheet('map', e.detail ? null : b); });
 function musicButton() { if (!soundAsked && !audio.live() && !audio.muted()) { soundAsked = true; audio.start(); audio.sfx('select'); syncTop(); return; } soundAsked = true; musicMenu(music.hidden); }
 $('b-track').addEventListener('click', musicButton);

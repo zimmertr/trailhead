@@ -1045,6 +1045,8 @@ export function makeClimb() {
       // Through the binoculars only the BACK button can be pressed, and a tap elsewhere does nothing.
       if (bino) { const b = last.back; return b && sx >= b[0] && sx <= b[2] && sy >= b[1] && sy <= b[3] ? { named: true, x: sx, y: sy, act: 'back' } : { named: true, x: sx, y: sy }; }
       if (last.ph !== 'up' || last.away) return null;
+      // The watch in the notice over his head, while the workout goes over to it (round 10, D1): the page shows the workout.
+      if (last.sync && sx >= last.sync[0] && sx <= last.sync[2] && sy >= last.sync[1] && sy <= last.sync[3]) return { named: true, x: sx, y: sy, act: 'sample' };
       const cfg = ROUTES[last.id], SXr = sxOf(cfg), x = sx + last.camX - OFF, y = sy - last.base, ty = hOf(cfg.pts, SXr + 24), tall = cfg.kind === 'wands' ? Math.max(34, 24 + CAIRN.rise * (st.cairn || 0)) : TALL[cfg.kind] || 34;
       if (Math.abs(x - SXr - 24) < 20 && y < ty + 3 && y > ty - tall) return { label: FINDS['egg:' + last.id][0], x: SXr + 24 + OFF - last.camX, y: last.base + ty - tall - 2, act: 'egg' };
       if (cfg.kind === 'bridge' && Math.abs(x - 163) < 14 && Math.abs(y + 60) < 30) return { label: NAMES.climb.crevasse, x: sx, y: sy - 8 };
@@ -1298,7 +1300,9 @@ export function makeClimb() {
       // After a set on hevy-garmin-sync's bench, the workout goes over from Hevy to Garmin in a notice over his
       // head: syncing for two seconds, then done, with a chime, for two more.
       if (kind === 'couloir' && me.ph === 'up' && u > 4.4 && u < 8.6) { const k = scr.small ? 2 : 1, v = (u - 4.4) / 2;
-        syncNotice(scr, sx, sy - 24 - 11 * k, v, t, k); if (v >= 1 && st.synced < egg) { st.synced = t; env.sfx('chime'); } }
+        syncNotice(scr, sx, sy - 24 - 11 * k, v, t, k); last.sync = [sx - 15 * k, sy - 24 - 11 * k, sx + 15 * k, sy - 24];
+        // Once it is on the watch the page shows the workout (round 10, D1).
+        if (v >= 1 && st.synced < egg) { st.synced = t; env.sfx('chime'); env.emit({ type: 'act', id: 'sample' }); } }
       // His phone's screen, shown large beside him while he reads it, with a line down to the phone itself.
       if (me.mode === 'wait' && me.u > 0.1 && me.u < 0.93) {
         // On a small screen (scr.small) a scene pixel is too small to read letters by, so it is drawn at twice the size.

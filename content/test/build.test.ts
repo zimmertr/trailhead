@@ -80,6 +80,15 @@ describe('the game words', () => {
     ])
   })
 
+  // Round 10, D1: a project's sample is a table, and a row a cell short would put its numbers under the wrong headings.
+  it('refuse a sample with a row that has no cell under one of its headings', () => {
+    const files = edited('sideproject-spires.yaml', (data) => {
+      const { sample } = data.PROJECTS['hevy-garmin-sync'] as unknown as { sample: { rows: string[][] } }
+      sample.rows[0]!.pop()
+    })
+    expect(problemsOf(files)).toEqual(['content/game/sideproject-spires.yaml: PROJECTS.hevy-garmin-sync.sample: every row has a cell under each heading'])
+  })
+
   it('refuse a file that is not YAML, and one that holds no sections', () => {
     const problems = problemsOf([...real(), extra('INTRO: [', 'content/game/a.yaml'), extra('- one\n', 'content/game/b.yaml')])
     expect(problems).toHaveLength(2)

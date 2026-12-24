@@ -163,16 +163,20 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 .draft { font-family: var(--small); font-size: 15px; color: var(--dim); align-self: flex-start; padding: 0 calc(var(--px) * 2); border: var(--px) dashed var(--dim); }
 .tools, .links { display: flex; flex-wrap: wrap; gap: calc(var(--px) * 2); }
 .tools li { font-family: var(--small); font-size: 15px; padding: 0 calc(var(--px) * 2); border: var(--px) solid var(--paper-ink); background: var(--paper-2); }
-.links a { position: relative; display: inline-flex; align-items: center; min-height: 24px; gap: calc(var(--px) * 2); text-decoration: none; border-bottom: var(--px) solid var(--blaze); }
-.links a:hover { background: var(--sun); }
+.links :is(a, button) { position: relative; display: inline-flex; align-items: center; min-height: 24px; gap: calc(var(--px) * 2); text-decoration: none; border-bottom: var(--px) solid var(--blaze); }
+.links :is(a, button):hover { background: var(--sun); }
 /* 44 by 44 to tap (ENGINE.md, Phones) */
-#thumb::before, #book-x::before, .links a::before { content: ""; position: absolute; inset: min(0px, calc(50% - 24px)); }
+#thumb::before, #book-x::before, .links :is(a, button)::before { content: ""; position: absolute; inset: min(0px, calc(50% - 24px)); }
 #thumb::before, #book-x::before { top: auto; bottom: 0; height: max(100%, 44px); }
 .facts { display: grid; grid-template-columns: repeat(3, auto); gap: 0 calc(var(--px) * 5); justify-content: start; }
 .facts dt { font-family: var(--small); font-size: 15px; color: var(--dim); }
 .facts dd { grid-row: 2; }
 .facts dt:nth-of-type(4) { grid-row: 3; grid-column: 1 / -1; margin-top: var(--px); }
 .facts dd:nth-of-type(4) { grid-row: 4; grid-column: 1 / -1; }
+/* The table on a project's sample (app.js): each row's name takes what room its numbers leave. */
+table { border-spacing: 0; font-family: var(--small); font-size: 15px; color: inherit; }
+th { font-weight: 400; text-align: left; }
+td, th + th { padding-left: calc(var(--px) * 2); text-align: right; white-space: nowrap; }
 .go { align-self: flex-end; }
 .egg { font-family: var(--small); font-size: 15px; color: var(--dim); }
 #card[data-kind="sign"] { background: repeating-linear-gradient(0deg, transparent 0 calc(var(--px) * 5), rgba(56, 34, 15, .22) calc(var(--px) * 5) calc(var(--px) * 6)), var(--wood-3); color: var(--routed); box-shadow: inset 0 var(--px) 0 var(--wood-4), inset 0 calc(var(--px) * -1) 0 var(--wood-2), calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--shade); }
@@ -182,7 +186,7 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 #card[data-kind="map"] { background: linear-gradient(90deg, transparent calc(33.3% - var(--px)), rgba(44, 32, 48, .1) 33.3%, transparent calc(33.3% + var(--px)), transparent calc(66.6% - var(--px)), rgba(44, 32, 48, .1) 66.6%, transparent calc(66.6% + var(--px))), repeating-radial-gradient(circle at 78% 18%, transparent 0 calc(var(--px) * 5), rgba(70, 122, 48, .2) calc(var(--px) * 5) calc(var(--px) * 6)), var(--paper); }
 #card[data-kind="journal"] { background: linear-gradient(90deg, transparent calc(var(--px) * 12), rgba(224, 88, 36, .45) calc(var(--px) * 12), rgba(224, 88, 36, .45) calc(var(--px) * 13), transparent calc(var(--px) * 13)), repeating-linear-gradient(0deg, transparent 0 calc(1.12em - var(--px)), rgba(26, 118, 136, .28) calc(1.12em - var(--px)) 1.12em), var(--paper); --cl: calc(var(--px) * 16); }
 #card[data-kind="watch"] { background: #17241c; color: var(--lcd); border-radius: calc(var(--px) * 4); box-shadow: inset 0 0 0 var(--px) #17241c, inset 0 0 0 calc(var(--px) * 2) #2f4a30, calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--shade); }
-#card[data-kind="watch"] .from, #card[data-kind="watch"] .draft { color: #7a9a40; border-color: #7a9a40; }
+#card[data-kind="watch"] :is(.from, .draft, .legend, dt, thead) { color: #7a9a40; border-color: #7a9a40; }
 #card[data-kind="watch"] .rule { background: repeating-linear-gradient(90deg, var(--lcd) 0 calc(var(--px) * 2), transparent calc(var(--px) * 2) calc(var(--px) * 4)); }
 #card[data-kind="watch"] .tools li { background: none; border-color: var(--lcd); }
 .gauges { display: grid; grid-template-columns: auto 1fr auto; gap: var(--px) calc(var(--px) * 3); align-items: center; font-family: var(--small); font-size: 15px; }

@@ -142,7 +142,13 @@ for (const [width, height] of [[320, 568], [360, 740], [390, 844], [844, 390], [
     })
     expect(slugs.length).toBeGreaterThan(10)
     await note('the junction', ['#fork'])
-    for (const [slug, title] of slugs) { await jump(page, slug); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await expect(page.locator('#card')).toBeVisible(); await note('card ' + slug, ['#card', '#tab']) }
+    let samples = 0
+    for (const [slug, title] of slugs) { await jump(page, slug); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await expect(page.locator('#card')).toBeVisible(); await note('card ' + slug, ['#card', '#tab'])
+      // A project's sample (round 10, D1) takes the summit card's place, and its square gives it back. The square, not the
+      // card's own button: on a phone on its side the route's slider answers a tap on the lower half of that button.
+      const show = page.locator('#card-links button')
+      if (await show.isVisible()) { await show.click(); await expect(page.locator('#card table')).toBeVisible(); samples++; await note('the sample at ' + slug, ['#card', '#tab']); await page.locator('#card-x').click(); await expect(page.locator('#card-title')).toHaveText(title) } }
+    expect(samples, 'how many projects show a sample').toBe(1)
     await jump(page, 'nowhere-at-all'); await expect(page.locator('#toast')).toBeVisible({ timeout: 20_000 }); await note('off route', ['#card', '#tab', '#toast'])
     for (const sheet of ['map', 'keys', 'kiosk']) { await jump(page, sheet); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await note('sheet ' + sheet, ['#sheet']) }
     await fresh(page, 'register'); await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 20_000 }); await note('the register box', ['#book', '#book-x'])

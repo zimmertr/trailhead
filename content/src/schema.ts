@@ -27,6 +27,21 @@ const card = z.strictObject({
   go: text.nullable().optional(),
 })
 
+// What a project's own app would show, as a card that takes the summit card's place: a made-up sample, never live data.
+const sample = z.strictObject({
+  // The button on the summit's card that opens it.
+  show: text,
+  // What it is drawn as (style.css).
+  kind: z.enum(['watch']),
+  from: text,
+  title: text,
+  facts: z.array(z.tuple([text, text])).min(1),
+  // A table: the headings, and a row for each line, its first cell the row's own heading.
+  head: texts,
+  rows: z.array(texts).min(1),
+  note: text,
+}).refine((s) => s.rows.every((row) => row.length === s.head.length), 'every row has a cell under each heading')
+
 // A project is one summit at Sideproject Spires, and one repo whose numbers
 // the fetcher reads and the API serves. The numbers here are what the game
 // shows when the API cannot be reached.
@@ -43,6 +58,7 @@ const project = z.strictObject({
   license: text,
   body: texts,
   extra: z.array(z.tuple([text, z.url({ protocol: /^https$/ })])).optional(),
+  sample: sample.optional(),
 })
 
 // Everything the game says, merged from content/game/*.yaml.

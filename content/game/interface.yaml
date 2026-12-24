@@ -72,6 +72,8 @@ UI:
     climbed: climbed
     walkOut: Walk out to the Trailhead
     glissade: Glissade to camp
+    # The way back from a project's sample (its workout, its forecast) to the summit's card. A draft for TJ.
+    back: Back to the summit
   marks:
     camp: Base camp
     trailhead: Trailhead

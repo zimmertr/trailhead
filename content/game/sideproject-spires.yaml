@@ -58,6 +58,41 @@ PROJECTS:
     license: MIT
     body:
       - Turns Hevy routines (and Hevy Trainer workouts) into Garmin Connect strength workouts on your watch.
+    # The climb as a workout, named and laid out as the app writes one: the folder and the routine in its name, a type and
+    # a target for every set, and a rest after each, which waits for the Lap button where it has no time. The numbers are
+    # the climb's own, and a browser test holds them to it: the walk in from camp, the steps he kicks up the couloir, the
+    # flat to the bench, his set on it, and the time from camp to the end of the set. Drafts for TJ.
+    sample:
+      show: See the workout
+      kind: watch
+      from: On the watch
+      title: 'Hevy/Sideproject Spires: Couloir'
+      facts:
+        - - Total time
+          - '0:21'
+        - - Sets
+          - '3'
+        - - Garmin
+          - Synced
+      head:
+        - Exercise
+        - Set
+        - Target
+        - Rest
+      rows:
+        - - Walk In
+          - Warm Up Set
+          - '0:02'
+          - Lap
+        - - Step Kick (Ice Axe)
+          - Normal Set
+          - 31 Reps
+          - '0:01'
+        - - Bench Press (Barbell)
+          - Normal Set
+          - 3 Reps
+          - Lap
+      note: A sample. It is this climb, as the app would write it.
   trailhead:
     name: trailhead
     top: A pair of coin-operated binoculars
