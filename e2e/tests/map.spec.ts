@@ -350,6 +350,34 @@ test('the engine-rules checker names a plant and a sign on ground they may not s
   expect(problems).toEqual([])
 })
 
+// Round 10, A8: a level meadow is clean, a wall 12 high and 40 rows long up the middle of it is named row by row, the
+// same rise spread over 24 pixels is a slope, and the wall beside a stream is the stream's own notch.
+test('the engine-rules checker finds a wall in the meadow and lets a slope be', async ({ page }) => {
+  type Land = Record<'g' | 'mg' | 'water' | 'depth' | 'hg', Uint8Array | Float32Array>
+  type Mod = { LAND: Land; NW: number; NH: number; VD: number; SY: number; R: { grass: number[] }; checkRules: (things: unknown[], items: unknown[], col: unknown, land: Land) => string[] }
+  const problems = await open(page, '/')
+  const got = await page.evaluate(async (paths) => {
+    const [{ checkRules }, { LAND, NW, NH, VD, SY }, { R }] = (await Promise.all(paths.map((p) => import(p)))) as [Mod, Mod, Mod]
+    const meadow = (rise: (u: number) => number, stream = -1) => {
+      const g = new Uint8Array(NW * NH).fill(R.grass[2] ?? 0), mg = new Uint8Array(NW * VD), water = new Uint8Array(NW * VD), hg = new Float32Array(NW * VD), depth = new Float32Array(NW * NH).fill(1e9)
+      for (let v = 60; v < VD; v++) for (let u = 0; u < NW; u++) {
+        const h = 10 + (v >= 300 && v < 340 ? rise(u) : 0), y = Math.round(SY - v - h)
+        hg[v * NW + u] = h
+        if (u === stream) water[v * NW + u] = 2
+        if ((depth[y * NW + u] ?? 0) > v) depth[y * NW + u] = v
+      }
+      return checkRules([], [], null, { ...LAND, g, mg, water, hg, depth })
+    }
+    const wall = (u: number) => (u < 900 ? 0 : 12)
+    return { level: meadow(() => 0), wall: meadow((u) => (u < 1000 ? wall(u) : 0) * Math.min(1, Math.max(0, (1000 - u) / 60))), slope: meadow((u) => Math.min(12, Math.max(0, (u - 900) / 2)) * Math.min(1, Math.max(0, (1000 - u) / 60))), notch: meadow((u) => wall(u) * Math.min(1, Math.max(0, (1000 - u) / 60)), 890) }
+  }, ['/rules.js', '/land.js', '/core.js'].map((p) => new URL(p, page.url()).href))
+  expect(got.level).toEqual([])
+  expect(got.wall).toEqual([expect.stringMatching(/^\d+ x a drop in the meadow with no slope \(the first at 89\d, /)])
+  expect(got.slope).toEqual([])
+  expect(got.notch).toEqual([])
+  expect(problems).toEqual([])
+})
+
 test('every home a map animal can take keeps the engine rules', async ({ page }) => {
   // homes=0 puts every animal on its first home; the debug panel's spawn list then names every home there is.
   type Homes = { __api: { spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number) => boolean } }

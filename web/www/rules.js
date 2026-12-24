@@ -2,7 +2,7 @@
 // words, with how many things break it and where the first one is. The browser suite fails on any.
 import { COLLIDE_KINDS } from './collide.js';
 import { RAMP_OF, catmull } from './core.js';
-import { NW, NH } from './land.js';
+import { NW, NH, VD, SY } from './land.js';
 
 // The drawings that may stand still on the map, as land.js tags them.
 const STILL = ['rock', 'snag', 'log', 'drift', 'stack', 'fern', 'bridge'];
@@ -40,6 +40,22 @@ function fits(land, [mat, ...on], x, v) {
   return true;
 }
 
+// Every spot, as [x, y] on the picture, where the ground drops more than CUT to the meadow three pixels east or west of
+// it: the wall a square cut leaves (round 8, J12). It asks east to west only, so a cut's wall that faces the eye is
+// missed: it looks the same as a bench's front. Within NOTCH of running water it is a stream's own bank. Worked out once.
+const CUT = 5, NOTCH = 14, cuts = new WeakMap();
+function drops(land) {
+  if (cuts.has(land)) return cuts.get(land);
+  const out = [], { hg, mg, g, depth, water, MATS } = land, soil = MATS.indexOf('land');
+  const row = (u, v) => Math.round(SY - v - hg[v * NW + u]);
+  const meadow = (u, v) => { const y = row(u, v), i = y * NW + u; return mg[v * NW + u] === soil && y >= 0 && y < NH && depth[i] === v && RAMP_OF[g[i]] === 'grass'; };
+  for (let v = 0; v < VD; v++) for (let u = 0; u < NW - 3; u++) {
+    const i = v * NW + u; if (Math.abs(hg[i] - hg[i + 3]) <= CUT || !meadow(u, v) || !meadow(u + 3, v)) continue;
+    if (!water.subarray(v * NW + Math.max(0, u - NOTCH), v * NW + Math.min(NW, u + 4 + NOTCH)).some(w => w)) out.push([u, row(u, v)]);
+  }
+  cuts.set(land, out); return out;
+}
+
 // How many different drawings an animal has, wherever in its set of drawings they sit.
 function drawings(f) {
   const s = new Set();
@@ -58,6 +74,7 @@ export function checkRules(things, items, col, land, signs = []) {
     if (ICY.includes(RAMP_OF[land.g[i]])) breach('a plant on snow or ice', x, y);
     else if ([i - 1, i, i + 1].every(j => ROCK.includes(RAMP_OF[land.g[j]])) && land.matAt(x, v) !== 'volc' && land.slope(x, v) > SHEER) breach('a plant on sheer rock', x, y);
   }
+  if (land) for (const [x, y] of drops(land)) breach('a drop in the meadow with no slope', x, y);
   for (const [x, y, key] of signs) {
     if (!SIGN_ON[key]) breach(`a sign (${key}) with no row in SIGN_ON for its ground`, x, y);
     else if (!fits(land, SIGN_ON[key], x, land.depth[y * NW + x])) breach(`a sign (${key}) on ground its name does not match`, x, y);

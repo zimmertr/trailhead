@@ -482,7 +482,12 @@ if (GRADE) { const { pre, post } = GRADE, want = new Float32Array(NW * VD).fill(
   for (const { line, bed: [h0, h1] } of C.dig) line.forEach(([pu, pv], n) => { if (n % 2) return; const bed = lerp(h0, h1, n / (line.length - 1));
     for (let dv = -56; dv <= 56; dv++) for (let du = -56; du <= 56; du++) { const u = Math.round(pu + du), v = Math.round(pv + dv); if (u < 0 || v < 0 || u >= NW || v >= VD) continue; const i = at(u, v);
       const t = Math.max(0.5, bed + Math.max(0, Math.hypot(du, dv) - 12) * 0.2, bed + (pre[i] - bed) * clamp((Math.max(Math.abs(du), Math.abs(dv)) - 12) / 44, 0, 1)); if (t < want[i]) want[i] = t; } });
-  for (let v = 0; v < VD; v++) for (let u = 0; u < NW; u++) { const i = at(u, v), up = Math.min(pre[i], want[i]) - post[i]; if (up > 0.03 && MATS[mg[i]] === 'land' && hg[i] > 0 && !lakeAt(u, v) && !byLake(u, v)) hg[i] += up; } }
+  for (let v = 0; v < VD; v++) for (let u = 0; u < NW; u++) { const i = at(u, v), up = Math.min(pre[i], want[i]) - post[i]; if (up > 0.03 && MATS[mg[i]] === 'land' && hg[i] > 0 && !lakeAt(u, v) && !byLake(u, v)) hg[i] += up; }
+  // Beside a lake the cut stays as deep as it was, so the square's edge was still a wall there: a line of rock up the
+  // grass at the east end of the Spires' lake (round 10, A8). There the meadow outside the square comes down to
+  // the cut instead, at a slope the grass still covers. The shore and the water are not touched.
+  const low = []; for (let v = 0; v < VD; v++) for (let u = 0; u < NW; u++) { const i = at(u, v); if (byLake(u, v) && !lakeAt(u, v) && MATS[mg[i]] === 'land' && Math.min(pre[i], want[i]) - post[i] > 0.5 && want[i + 1] === Infinity) low.push([u, v, hg[i]]); }
+  for (const [lu, lv, h] of low) for (let v = Math.max(0, lv - 14); v <= Math.min(VD - 1, lv + 14); v++) for (let u = lu + 1; u <= Math.min(NW - 1, lu + 14); u++) { const i = at(u, v); if (MATS[mg[i]] === 'land' && want[i] === Infinity) hg[i] = Math.min(hg[i], h + 0.7 * Math.hypot(u - lu, v - lv)); } }
 if (!B) for (let i = 0; i < hg.length; i++) hg[i] = Math.round(hg[i] * 32) / 32;
 // The waterfall off the lake's lip, in picture terms: its column, where it leaves the lip and where it lands.
 // The lip is found on the ground as it was before the stream cut its bed, which a bake does not keep, so
