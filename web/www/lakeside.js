@@ -434,14 +434,14 @@ function buildLakeside() {
       if (last.reach && (onIsle || (wy > FAR + 2 && wy < shore(wx) - 1))) return { label: NAMES.lakeside.swim, x: sx, y: sy - 6, act: 'swim' };
       return null;
     },
-    act(id, env) {
+    act(id, env, x, y) {
       if (id === 'swim' && !env.running && swim === 0 && last.reach) { swim = 1e-3; dir = 1; env.found('swim'); return true; }
       if (id === 'back' && swim > 0) { dir = -1; return true; }
       // Named for TOLD seconds, or until it is tapped again. Not a find.
       if (id === 'mountain') { named = env.t - named < TOLD ? -99 : env.t; return true; }
-      if (id === 'marmot') { whistled = env.t; if (env.t - dived > 4.6) dived = env.t; env.sfx('whistle'); env.found('marmot'); return true; }
-      if (id === 'loon') { if (env.t - loonDive > 4) { loonDive = env.t; loonUp = false; env.sfx('plop'); } return true; }
-      if (id === 'chick') { chickGo = env.t; env.sfx('eep'); return true; }
+      if (id === 'marmot') { whistled = env.t; if (env.t - dived > 4.6) dived = env.t; env.sfx('whistle', 1, x, y); env.found('marmot'); return true; }
+      if (id === 'loon') { if (env.t - loonDive > 4) { loonDive = env.t; loonUp = false; env.sfx('plop', 1, x, y); } return true; }
+      if (id === 'chick') { chickGo = env.t; env.sfx('eep', 1, x, y); return true; }
       return false;
     },
     // At the top of each feature, from the west. The three stand close together, so the cap's label hangs out to the west
@@ -470,7 +470,8 @@ function buildLakeside() {
       if (dir) {
         const was = swim; swim = clamp(swim + dir * env.dt, 0, END);
         const wet = dir > 0 ? T_BANK + 0.1 : END - T_CLIMB * 0.5;
-        if ((was < wet) !== (swim < wet)) env.sfx('splash');
+        // Off the bank on the way out, and off the island on the way back.
+        if ((was < wet) !== (swim < wet)) env.sfx('splash', 1, dir > 0 ? X : LAND[0], base + (dir > 0 ? bank : LAND[1]));
         if (swim >= END && was < END) arrived = t;
         if (swim <= 0) dir = 0;
       }
@@ -546,13 +547,14 @@ function buildLakeside() {
       }
       { const k = Math.floor(wt / 5.3), u = frac(wt / 5.3) * 5.3, rx = Math.round(hash(k, 1, 151) * VW), ry = hor + 14 + Math.round(hash(k, 2, 151) * 18); if (u < 1.6 && dry > 0.95) { const r = 1 + u * 5; for (let a = 0; a < 24; a++) { const x = rx + Math.round(Math.cos(a / 24 * 6.283) * r), y = ry + Math.round(Math.sin(a / 24 * 6.283) * r * 0.35); if (y < base + shore(camX + x) - 1 && y > hor + 2) scr.set(x, y, tarn[5]); } } }
       // A loon and her chick paddle along the far side, leaving a wake.
-      const ld = t - loonDive; if (ld > 3.4 && !loonUp) { loonUp = true; loonOff += 22; env.sfx('wail'); }
+      const ld = t - loonDive, wails = ld > 3.4 && !loonUp; if (wails) { loonUp = true; loonOff += 22; }
       let loonN = -1;
       for (let k = 0; k < 2; k++) {
         // The chick keeps 13 behind her, closes up when clicked, and swims up to her new place after a dive.
         const gap = k ? 13 - 9 * Math.sin(Math.PI * clamp((t - chickGo) / 4, 0, 1)) : 0, off = k && loonUp ? loonOff - 22 * (1 - smooth(0, 6, ld - 3.4)) : loonOff;
         const lx = Math.round(((260 - gap + off + t * 3.2 - camX * 0.7) % (VW + 80) + VW + 80) % (VW + 80)) - 40, ly = hor + 20 + (Math.floor(t * (k && t - chickGo < 4 ? 5 : 1.5) + k) & 1), sm = k ? 1 : 0;
         loonAt[k] = null;
+        if (wails && !k) env.sfx('wail', 1, lx, ly);
         if (ly > base + shore(camX + lx) - 6) continue;
         // Under the water: a ring where it went down, spreading.
         if (!k && ld > 0.3 && ld < 3.4) { if (ld < 1.4) { const r = 1 + ld * 4; for (let a = 0; a < 16; a++) scr.set(lx + 3 + Math.round(Math.cos(a / 16 * 6.283) * r), ly + Math.round(Math.sin(a / 16 * 6.283) * r * 0.35), R.white[1]); } continue; }
@@ -601,7 +603,7 @@ function buildLakeside() {
       for (const th of things) { const w = th.tree ? 30 : th.bm.w; if (th.x + w > camX && th.x - w < camX + VW) list.push(th); }
       // The marmot suns itself on its rock and sits up to whistle when he comes by.
       const alert = Math.abs(d - D_MARMOT) < 46 || t - whistled < 1.6;
-      if (Math.abs(d - D_MARMOT) < 46 && !whistled && env.running) { whistled = t; env.sfx('whistle'); }
+      if (Math.abs(d - D_MARMOT) < 46 && !whistled && env.running) { whistled = t; env.sfx('whistle', 1, xMarmot - camX, base + shore(xMarmot) - rockTop); }
       if (Math.abs(d - D_MARMOT) > 120 && t - whistled > 2) whistled = false;
       if (!(t - dived > 1.2 && t - dived < 4.6)) { list.push({ bm: alert ? marm.up : marm.sun, x: xMarmot + 1, y: shore(xMarmot) + 5 - rockTop + 3, z: shore(xMarmot) + 5.5, flip: d > D_MARMOT, call: [whistled === false ? -1 : t - whistled, CALL.whistle] }); zoo.note('marmot', xMarmot + 1, shore(xMarmot) + 5 - rockTop + 3, marm.sun, { col: 'perch' }); }
       list.push({ me: true, x: mx, y: (at ? at.y : my) + 0.5 });

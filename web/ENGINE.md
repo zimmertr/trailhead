@@ -157,6 +157,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - Every tune plays at one loudness through every set of instruments, within 1 LU. A set's `level` in `SETS` turns its music up to the first set's, and its `tunes` evens out tunes that the set itself plays unevenly. A new set or tune is measured and given its numbers before it ships.
 - An effect is as loud whichever set plays it, within 3 LU. `fxVol` in `SETS` is how loud an effect's square and triangle notes play through that set's voices.
 - Every effect can be heard: its peak is above -40 dBFS. Filtered noise is far quieter than its volume number suggests (a low rumble keeps a hundredth of the noise's power), so a noise effect's number may be well over 1.
+- An effect that happens somewhere says where: `env.sfx(name, loud, x, y)`, in the view's pixels as they reach the screen (a frame that is mirrored afterwards gives the mirrored x). It then plays quieter toward the view's edge and to that side (`sfx()` in `audio.js`). A click passes its own spot to the scene's `act()`. What the page itself sounds (a sign, a card, a find's jingle), and what he does where he stands on his route, gives no place and plays from the middle.
 - A place's bed sits between -44 and -35 LUFS, under the music and never gone.
 - Nothing clips. The loudest tune, the loudest bed, heavy rain and the five loudest effects at once, three times over, stay under -1 dBFS.
 

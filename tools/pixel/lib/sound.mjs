@@ -17,6 +17,8 @@
 // The balance it holds the game to (round 8, I4), and fails on:
 //   every tune through every set within 1 LU of the mean of them all,
 //   every effect within 3 LU of itself from set to set, and its peak above -40 dBFS, so it can be heard,
+//   an effect in the middle of the view as loud as one with no place, one at its edge quieter and 9.5 LU louder on its
+//   own side, and as loud on one speaker as one that leans to neither (round 10, G1),
 //   every bed between -44 and -35 LUFS,
 //   the pile-up's peak at or under -1 dBFS.
 
@@ -26,6 +28,9 @@ export const PAGE = { path: '/__sound.html', body: '<!doctype html><title>sound<
 // The places whose beds are measured.
 export const AMB = ['world', 'forest', 'lakeside', 'wall', 'larches', 'approach', 'camp'];
 
+// The effects measured by where they happen, and the places: none given, the middle, and the middle of three edges.
+const PLACED = ['bugle', 'splash', 'clack', 'horn'], WHERE = { none: null, middle: [0, 0], left: [-1, 0], right: [1, 0], bottom: [0, 1] };
+
 // Runs in the page: puts render() and facts() on window.
 function setup() {
   const RATE = 48000;
@@ -34,16 +39,20 @@ function setup() {
   const weigh = x => { let y = x; for (const [b0, b1, b2, a1, a2] of K) { const o = new Float64Array(y.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < y.length; i++) { const v = b0 * y[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = y[i]; y2 = y1; y1 = v; o[i] = v; } y = o; } return y; };
   const lufs = ms => -0.691 + 10 * Math.log10(Math.max(ms, 1e-12));
   // from, to: the stretch that is measured, in seconds.
-  function measure(buf, from = 0, to = buf.duration) {
+  // ears: each ear's own loudest 400 ms instead, and that of the two on one speaker.
+  function measure(buf, from = 0, to = buf.duration, ears = false) {
     const a = Math.floor(from * RATE), b = Math.min(buf.length, Math.floor(to * RATE)), chans = [...Array(buf.numberOfChannels).keys()].map(c => buf.getChannelData(c).subarray(a, b));
     let peak = 0; for (const ch of chans) for (let i = 0; i < ch.length; i++) { const v = Math.abs(ch[i]); if (v > peak) peak = v; }
     const kw = chans.map(weigh), BLOCK = 0.4 * RATE, HOP = 0.1 * RATE, blocks = [];
     for (let s = 0; s + BLOCK <= kw[0].length; s += HOP) { let sum = 0; for (const ch of kw) { let e = 0; for (let i = s; i < s + BLOCK; i++) e += ch[i] * ch[i]; sum += e / BLOCK; } blocks.push(sum); }
     const loud = blocks.filter(m => lufs(m) > -70), mean = l => l.reduce((s, v) => s + v, 0) / (l.length || 1), rel = lufs(mean(loud)) - 10, kept = loud.filter(m => lufs(m) > rel);
     const r = v => Math.round(v * 10) / 10;
+    if (ears) { const top = x => { let m = 0; for (let s = 0; s + BLOCK <= x.length; s += HOP) { let e = 0; for (let i = s; i < s + BLOCK; i++) e += x[i] * x[i]; m = Math.max(m, e / BLOCK); } return Math.round(100 * lufs(m)) / 100; }, sum = new Float64Array(b - a);
+      for (const ch of chans) for (let i = 0; i < sum.length; i++) sum[i] += ch[i] / chans.length;
+      return { left: top(kw[0]), right: top(kw[1]), mono: top(weigh(sum)) }; }
     return { I: kept.length ? r(lufs(mean(kept))) : -99, M: blocks.length ? r(lufs(Math.max(...blocks))) : -99, peak: r(20 * Math.log10(Math.max(peak, 1e-6))) };
   }
-  // One render. job: { secs, set, track, music, amb, rain, at: [[seconds, effect name], ...], from, to }
+  // One render. job: { secs, set, track, music, amb, rain, at: [[seconds, effect name, how loud, where], ...], from, to, ears }
   window.render = async job => {
     const { makeAudio } = await import('./audio.js');
     localStorage.clear();
@@ -64,12 +73,12 @@ function setup() {
     if (job.amb) { audio.ambience(job.amb); timers.forEach((t, n) => { if (n > 0) t.dead = true; }); }
     if (job.rain && audio.rain) audio.rain(job.rain);   // a build from before round 8 has no rain
     const due = (job.at || []).slice().sort((p, q) => p[0] - q[0]);
-    const tick = t => { for (const tm of timers) while (!tm.dead && tm.next <= t) { tm.fn(); tm.next += tm.every; } while (due.length && due[0][0] <= t) audio.sfx(due.shift()[1]); };
+    const tick = t => { for (const tm of timers) while (!tm.dead && tm.next <= t) { tm.fn(); tm.next += tm.every; } while (due.length && due[0][0] <= t) audio.sfx(...due.shift().slice(1)); };
     tick(0);
     for (let t = 0.05; t < job.secs; t += 0.05) ctx.suspend(t).then(() => { tick(t); ctx.resume(); });
     const buf = await ctx.startRendering();
     [window.setInterval, window.clearInterval, window.AudioContext, Math.random] = keep;
-    return measure(buf, job.from || 0, job.to || job.secs);
+    return measure(buf, job.from || 0, job.to || job.secs, job.ears);
   };
   window.facts = async () => { const m = await import('./audio.js'), a = m.makeAudio(); return { tunes: m.TRACKS.map(t => ({ name: t.name, secs: 3 * t.lead.length * 60 / t.bpm / t.div })), sets: m.SETS.map(s => s.name), fx: a.fxNames() }; };
 }
@@ -80,12 +89,14 @@ export async function measure(page, origin) {
   await page.evaluate(setup);
   const facts = await page.evaluate(() => window.facts());
   const render = job => page.evaluate(j => window.render(j), job);
-  const out = { tunes: facts.tunes.map(t => t.name), sets: facts.sets, music: [], fx: {}, amb: {}, rain: {}, pile: [] };
+  const out = { tunes: facts.tunes.map(t => t.name), sets: facts.sets, music: [], fx: {}, place: {}, amb: {}, rain: {}, pile: [] };
   // Every tune through every set: one whole play (the first part, the second, the first again), measured from
   // 2 seconds in, once the music has faded up.
   for (let s = 0; s < facts.sets.length; s++) { out.music.push([]); for (let k = 0; k < facts.tunes.length; k++) out.music[s].push(await render({ secs: facts.tunes[k].secs + 1.5, set: s, track: k, music: true, from: 2 })); }
   // Every effect through every set, alone.
   for (const name of facts.fx) { out.fx[name] = []; for (let s = 0; s < facts.sets.length; s++) out.fx[name].push(await render({ secs: 7, set: s, at: [[0, name]] })); }
+  // A few effects by where in the view they happen (round 10, G1): with no place, in the middle, and at each edge.
+  for (const name of PLACED) { out.place[name] = {}; for (const [where, at] of Object.entries(WHERE)) out.place[name][where] = await render({ secs: 3, set: 0, at: [[0, name, 1, at]], ears: true }); }
   // Every place's bed, alone, and the rain at its heaviest over the quietest bed.
   for (const name of AMB) out.amb[name] = await render({ secs: 20, set: 0, amb: name, from: 2 });
   out.rain = await render({ secs: 12, set: 0, rain: 1, from: 4 });
@@ -107,6 +118,12 @@ export function balance(out) {
   for (const [name, row] of Object.entries(out.fx)) { const ms = row.map(m => m.M), lo = Math.min(...row.map(m => m.peak));
     if (Math.max(...ms) - Math.min(...ms) > 3) bad.push(name + ' differs by ' + f1(Math.max(...ms) - Math.min(...ms)) + ' LU from set to set');
     if (lo < -40) bad.push(name + ' peaks at ' + f1(lo) + ' dBFS, too quiet to hear'); }
+  for (const [name, p] of Object.entries(out.place)) {
+    const near = (a, b, by) => Math.abs(a - b) <= by, same = ['left', 'right', 'mono'];
+    if (same.some(e => !near(p.none[e], p.middle[e], 0.02))) bad.push(name + ' in the middle of the view is not as loud as one with no place');
+    if (!near(p.left.left - p.left.right, 9.5, 0.3) || !near(p.right.right - p.right.left, 9.5, 0.3)) bad.push(name + ' at the edge of the view does not lean 9.5 LU to its side');
+    if (!near(p.left.mono, p.bottom.mono, 0.1) || !near(p.right.mono, p.bottom.mono, 0.1)) bad.push(name + ' loses level on one speaker when it leans');
+    if (p.none.mono - p.bottom.mono < 3) bad.push(name + ' at the edge of the view is not quieter than in the middle'); }
   for (const name of AMB) if (out.amb[name].I < -44 || out.amb[name].I > -35) bad.push('the bed of ' + name + ' is at ' + f1(out.amb[name].I) + ' LUFS, outside -44 to -35');
   out.pile.forEach((p, s) => { if (p.peak > -1) bad.push('the pile-up through ' + out.sets[s] + ' peaks at ' + f1(p.peak) + ' dBFS'); });
   const fxSpread = Math.max(...Object.values(out.fx).map(row => Math.max(...row.map(m => m.M)) - Math.min(...row.map(m => m.M))));

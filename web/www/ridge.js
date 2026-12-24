@@ -1474,7 +1474,7 @@ function buildRidge() {
       if (goatSeen && Math.abs(sx - goatSeen[0]) < 12 && sy > goatSeen[1] - 22 && sy < goatSeen[1] + 2) return { label: NAMES.ridge.goat, x: goatSeen[0], y: goatSeen[1] - 24, act: 'goat' };
       return null;
     },
-    act(id, env) { if (!(id in poked)) return false; if (env.t - poked[id] > (id === 'raven' ? ROLL : 1.5)) { poked[id] = env.t; env.sfx(id === 'raven' ? 'croak' : 'snort'); } return true; },
+    act(id, env, x, y) { if (!(id in poked)) return false; if (env.t - poked[id] > (id === 'raven' ? ROLL : 1.5)) { poked[id] = env.t; env.sfx(id === 'raven' ? 'croak' : 'snort', 1, x, y); } return true; },
     skip() { const a = ahead; ahead = 0; aheadAt = -1; return a; },
     trigger(name, t) { if (name === 'ridgegust') { gustGo = t; return true; } if (name === 'raven') { ravenGo = t; return true; } return false; },
     draw(scr, env, arg, q) {
@@ -1792,7 +1792,7 @@ function buildRidge() {
           if (ravenN !== n) { ravenN = n; const x = Math.round(camX + 70); let h = 0; for (let i = -12; i <= 12; i++) h = Math.max(h, CREST[clamp(x + i, 0, W - 1)]); ravenAt = { x, h: h + 34 }; }
           let x = ravenAt.x, h = ravenAt.h + Math.sin(t * 1.3) * 1.5, bm = RB.hang[Math.floor(t * 1.6) & 1];
           if (u < 1.5) { const e = 1 - smooth(0, 1.5, u); x += 90 * e; h += 20 * e; }
-          if (u > 7.5) { const e = (u - 7.5) / 2.5; x += 160 * e * e + 30 * e; h -= 120 * e * e; bm = RB.peel; if (ravenHeard !== n) { ravenHeard = n; env.sfx('kraa'); } }
+          if (u > 7.5) { const e = (u - 7.5) / 2.5; x += 160 * e * e + 30 * e; h -= 120 * e * e; bm = RB.peel; if (ravenHeard !== n) { ravenHeard = n; env.sfx('kraa', 1, x - cx, rowOf(h)); } }
           // Clicked, or now and then on its own while it hangs, it rolls onto its back and rights itself.
           const own = typeof n !== 'number' ? 3 : hash(n, 1, 1270) < 0.5 ? 2.5 + 3 * hash(n, 2, 1270) : -99, pc = t - poked.raven, po = u - own;
           const pr = pc >= 0 && pc < ROLL ? pc : po >= 0 && po < ROLL ? po : -1, roll = pr >= 0 ? pr / ROLL : 1;

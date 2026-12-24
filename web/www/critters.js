@@ -982,7 +982,7 @@ export function makeCritters(W, opts = {}) {
         // The flukes come up out of the water, stand a moment and come down flat: white water flies, and it sounds.
         const k = Math.floor(v / 1.5), w = v - k * 1.5;
         if (w < 0.95) sunk(scr, flukes[w < 0.8 ? 0 : 2], bx, by, Math.round(w < 0.55 ? 25 * (1 - ease(w / 0.55)) : w < 0.8 ? 0 : 25 * (w - 0.8) / 0.15), t);
-        else { spray(w - 0.95, 6431 + k); if (w < 1.35) { foam(-16, 16); for (let i = -12; i <= 12; i++) if (hash(i, Math.floor(t * 8), 6435) < 0.6) scr.set(bx + i, by, white); } if (a.slapped !== key + k) { a.slapped = key + k; sounds.push('plop'); } }
+        else { spray(w - 0.95, 6431 + k); if (w < 1.35) { foam(-16, 16); for (let i = -12; i <= 12; i++) if (hash(i, Math.floor(t * 8), 6435) < 0.6) scr.set(bx + i, by, white); } if (a.slapped !== key + k) { a.slapped = key + k; sounds.push(['plop', bx, by]); } }
       } else if (kind === 'pec') {
         // The fin stands a third of the whale's length out of the water and sways; knobs along its leading edge.
         roll(0, 1); const L = Math.round(15 * Math.min(1, v / 0.6, (WHALE_DOES.pec - v) / 0.5)), ang = 0.4 * Math.sin(v * 2.4) - 0.1;
@@ -1506,7 +1506,7 @@ export function makeCritters(W, opts = {}) {
     const N = R.navy, k = Math.floor(v / 1.1), w = v - k * 1.1, up = Math.round(w < 0.4 ? 6 * w / 0.4 : w < 0.62 ? 6 : w < 0.72 ? 6 * (0.72 - w) / 0.1 : 0), beat = Math.floor(t * 8);
     for (let j = 1; j <= up; j++) { scr.set(x, y - j, N[0]); scr.set(x + 1, y - j, j > up - 2 ? N[2] : N[0]); }
     if (up >= 3) for (let dx = -3; dx <= 4; dx++) { const lift = Math.abs(dx - 0.5) > 2 ? 1 : 0; scr.set(x + dx, y - up - lift, dx < 0 ? N[2] : N[0]); if (Math.abs(dx - 0.5) < 3) scr.set(x + dx, y - up + 1 - lift, Math.abs(dx - 0.5) > 1 ? R.white[0] : N[0]); }
-    if (w >= 0.72) { const a = (w - 0.72) / 0.38; for (let q = 0; q < 10; q++) scr.set(Math.round(x + (hash(q, k + i * 7, 6321) - 0.5) * 16 * (0.3 + a)), Math.round(y - (2 + 6 * hash(q, k, 6322)) * Math.sin(Math.PI * a)), R.white[1]); if (orcaSlapped[i] !== k + Math.floor(t - v)) { orcaSlapped[i] = k + Math.floor(t - v); sounds.push('plop'); } }
+    if (w >= 0.72) { const a = (w - 0.72) / 0.38; for (let q = 0; q < 10; q++) scr.set(Math.round(x + (hash(q, k + i * 7, 6321) - 0.5) * 16 * (0.3 + a)), Math.round(y - (2 + 6 * hash(q, k, 6322)) * Math.sin(Math.PI * a)), R.white[1]); if (orcaSlapped[i] !== k + Math.floor(t - v)) { orcaSlapped[i] = k + Math.floor(t - v); sounds.push(['plop', x, y]); } }
     for (let dx = -6; dx <= 7; dx++) if (hash(dx, beat + i * 9, 6323) < (w >= 0.72 ? 0.8 : 0.4)) scr.set(x + dx, y, R.white[1]);
   }
   // The back above the water by h (0 to 1). A14, after a picture of four orcas surfacing: a glossy black arc
@@ -1733,7 +1733,7 @@ export function makeCritters(W, opts = {}) {
   // Heard as loud as hearAt says from where the ferry is as it sounds, once a blast; one too far off to hear is not counted.
   let hornHeard = null;
   function horn(scr, ox, oy, t, env) { if (!env || !env.sfx || env.fixed) return;
-    for (const h of HORNS) { const th = hornAt(h, t); if (t - th > 1 || hornHeard === th) continue; const [x, y] = shipPt(h.hornS, th), ear = hearAt(scr, x - ox, y - oy); if (ear > 0.03) { hornHeard = th; env.sfx('horn', ear); } } }
+    for (const h of HORNS) { const th = hornAt(h, t); if (t - th > 1 || hornHeard === th) continue; const [x, y] = shipPt(h.hornS, th), ear = hearAt(scr, x - ox, y - oy); if (ear > 0.03) { hornHeard = th; env.sfx('horn', ear, x - ox, y - oy); } } }
   // The sandpipers on the sand as it sounds go up together and settle on the home's other patch (back on their run
   // the next time), each at a spot of its own there, in the same order along the shore, so none crosses another.
   const LIFT = 2.6;
@@ -1989,7 +1989,8 @@ export function makeCritters(W, opts = {}) {
     // widens or narrows). Worked out only when asked; null for an animal with no acts of its own.
     weights(i) { const a = items[i]; if (!a || !a.does) return null; const h = hourOf(a), { own, wt } = leanActs(a, h), sum = wt.reduce((s, v) => s + v, 0), p = Math.min(1, leanP(h)), acts = {};
       own.forEach((n, k) => { acts[n] = p * wt[k] / sum; }); return { hour: part, acts, range: a.r }; },
-    // Sounds the animals made while they were drawn this frame; the map plays them and empties the list.
+    // Sounds the animals made while they were drawn this frame, each with the spot of the view it came from; the map
+    // plays them and empties the list.
     sounds,
     // hour: the part of the day (morning, midday, evening or dusk), for what each kind does by the hour (HOURS).
     update(dt, t, here, hour) {
@@ -2009,7 +2010,7 @@ export function makeCritters(W, opts = {}) {
       if (a.walker || (a.critter === 'marmot' && !a.perch)) scr.shadow(a.x - ox, a.y - oy, a.critter === 'marmot' ? 5 : 7, 1);
       else if (a.cub && !a.lift) scr.shadow(a.x - ox, a.y - oy, 4, 1);
       // A marmot that has just sat up whistles, if it is being drawn (so only when it is on screen).
-      if (a.critter === 'marmot' && a.st !== 'act' && a.rose != null && a.sung !== a.rose && t - a.rose < 0.5) { a.sung = a.rose; sounds.push('whistle'); }
+      if (a.critter === 'marmot' && a.st !== 'act' && a.rose != null && a.sung !== a.rose && t - a.rose < 0.5) { a.sung = a.rose; sounds.push(['whistle', a.x - ox, a.y - oy]); }
       scr.put(a.bm, a.x - ox + (a.push ? dirOf(a) * a.push : 0) + (a.ofx || 0), a.y - oy - (a.hop || 0) - (a.perch || 0) + (a.drop || 0), a.flip);
       // The marks of its whistle (round 8, L17), for as long as the whistle lasts.
       if (a.critter === 'marmot' && a.st !== 'act' && a.rose != null) callMarks(scr, a.bm, a.x - ox + (a.ofx || 0), a.y - oy - (a.hop || 0) - (a.perch || 0) + (a.drop || 0), a.flip, t - a.rose, CALL_LEN.whistle);
@@ -2026,10 +2027,10 @@ export function makeCritters(W, opts = {}) {
       // Water runs from the weed in the moose's mouth while his head is up.
       if (a.st === 'act' && a.act === 'dip' && a.bm !== a.f.graze) { const dir = dirOf(a); for (let k = 0; k < 3; k++) { const u = frac(t * 1.7 + k / 3); scr.set(a.x - ox + dir * (17 + (k & 1)), a.y - oy - 16 + Math.round(u * u * 11), k === 1 ? R.water[5] : R.white[1]); } }
       // What it said as it began, or as two heads met: heard only when it is drawn, so only on screen.
-      if (a.say) { sounds.push(a.say); a.say = null; }
+      if (a.say) { sounds.push([a.say, a.x - ox, a.y - oy]); a.say = null; }
       if (a.bugle != null && t - a.bugle < 2.4) breath(scr, a, ox, oy, t - a.bugle);
-      // The far bull's answer is heard where the herd is seen (H4).
-      if (a.far != null && a.farSung !== a.far && t - a.far < 0.6) { a.farSung = a.far; sounds.push('bugleFar'); }
+      // The far bull's answer is heard where the herd is seen (H4). He is nowhere on the map, so his call has no side.
+      if (a.far != null && a.farSung !== a.far && t - a.far < 0.6) { a.farSung = a.far; sounds.push(['bugleFar']); }
     },
     // What is under a point of the map (world pixels; ox, oy: the view's corner, for what was drawn on screen
     // this frame): an animal's name and its act, or null. The nearest animal in front wins.

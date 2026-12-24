@@ -441,7 +441,7 @@ export function makeCamp() {
     // A click on her and she looks up from the page and waves.
     // A click on the goats (round 6, note 10): all three bound up on the spot twice, the kid bleating, and the
     // two grown ones turn to look.
-    act(id, env) { if (id === 'goats') { if (now - goatsGo > 1.6) { goatsGo = now; if (env) env.sfx('bleat'); } return true; } if (id !== 'kayti') return false; waved = now; return true; },
+    act(id, env, x, y) { if (id === 'goats') { if (now - goatsGo > 1.6) { goatsGo = now; if (env) env.sfx('bleat', 1, x, y); } return true; } if (id !== 'kayti') return false; waved = now; return true; },
     draw(scr, env, arg, q) {
       zoo.start();
       fit(scr); now = env.t; flown = env.done;

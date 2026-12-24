@@ -490,7 +490,7 @@ function buildApproach() {
     focus: () => focus,
     // The tower tapped last, named for as long as a tapped name stays up elsewhere.
     labels: () => named && named.g && SP && now - named.t < 2.2 ? [towerTag(named.g)] : [],
-    act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('tower:')) { named = { g: TW.find(g => g.id === id.slice(6)), t: now }; return true; } if (id.startsWith('pika')) { const p = P[+id.slice(4)]; if (p.shy.startle(env.t)) { env.sfx('eep'); p.callAt = env.t; } if (p === hay.p) hay.stir = env.t; return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
+    act(id, env, x, y) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('tower:')) { named = { g: TW.find(g => g.id === id.slice(6)), t: now }; return true; } if (id.startsWith('pika')) { const p = P[+id.slice(4)]; if (p.shy.startle(env.t)) { env.sfx('eep', 1, x, y); p.callAt = env.t; } if (p === hay.p) hay.stir = env.t; return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle', 1, x, y); return true; } return false; },
     animals: zoo.animals,
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
@@ -570,12 +570,14 @@ function buildApproach() {
         if (t > (st.crack || t + 1)) { st.crack = t + 9 + 8 * hash(Math.floor(t), 6, 779); env.sfx('creak'); }
         if (!st.crack) st.crack = t + 4;
       }
+      // Where a spot of the ground is on the screen: the frame is mirrored on the way back.
+      const onScr = x => dir < 0 ? VW - 1 - (x - camX) : x - camX;
       list.length = 0;
       for (const th of things) if (th.x > camX - 40 && th.x < camX + VW + 40) list.push(th);
       // The marmots sun themselves and sit up to whistle as he comes near (or when clicked).
       for (let k = 0; k < M.length; k++) {
         const m = M[k], near = Math.abs(mx - m.x) < 60; if (m.x - camX > 8 && m.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (m.x - camX) : m.x - camX, base + m.y)) saw('marmot');
-        if (near && env.running && t - m.seen > 6) { m.seen = t; env.sfx('whistle'); }
+        if (near && env.running && t - m.seen > 6) { m.seen = t; env.sfx('whistle', 1, onScr(m.x), base + m.y); }
         // Clicked, it whistles and dives behind its rock, and is back up a few seconds later (round 6, note 10).
         if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) { list.push({ bm: near || t - m.seen < 1.6 ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x, call: [t - m.seen, CALL.whistle] }); zoo.note('marmot', m.x + 1, m.y - m.top + 3, marm.sun, { col: 'perch' }); }
       }
@@ -587,7 +589,7 @@ function buildApproach() {
       for (const p of P) {
         if (p.x < camX - 60 || p.x > camX + VW + 60) continue;
         const a = p.shy.step(t, Math.abs(mx - p.x));
-        if (p.shy.called) { env.sfx('eep'); p.callAt = t; }
+        if (p.shy.called) { env.sfx('eep', 1, onScr(p.x), base + p.y); p.callAt = t; }
         if (a && p.x - camX > 8 && p.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (p.x - camX) : p.x - camX, base + p.y)) saw('pika');
         if (a) { list.push({ bm: a.bm, x: Math.round(lerp(p.x, p.hx, a.go)), y: Math.round(lerp(p.y - p.top + 2, p.y, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: p.y + (a.peek ? 1.5 : 0.6), flip: !!a.back, call: [t - p.callAt, CALL.eep] }); zoo.note('pika', lerp(p.x, p.hx, a.go), lerp(p.y - p.top + 2, p.y, a.go), a.bm, { col: 'perch' }); }
       }

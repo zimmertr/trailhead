@@ -1296,7 +1296,7 @@ export function makeClimb() {
           if (u < 1.3) { const k = smooth(0, 1.3, u), to = ring(1.3); p = [lerp(VW + 20, to[0], k), lerp(hy - 60, to[1], k) - 12 * Math.sin(k * Math.PI)]; left = true; }
           else if (u < loop) { p = ring(u); left = Math.sin(u * 2.6) > 0; }
           else if (u < land) { const k = smooth(loop, land, u), from = ring(loop); p = [lerp(from[0], perch[0], k), lerp(from[1], perch[1] - 8, k) - 9 * Math.sin(k * Math.PI) + 8 * k * k]; left = perch[0] < from[0]; if (k > 0.6) bm = bb[k > 0.85 ? 0 : 1]; }
-          else if (u < off) { const n = BIRD.calls.filter(c => u > c).length, call = BIRD.calls.some(c => u > c && u < c + 0.32); if (n > (st.sang || 0)) env.sfx('warble'); st.sang = n; p = perch; left = u < off - 0.7; bm = bbSit[call ? 1 : 0]; }
+          else if (u < off) { const n = BIRD.calls.filter(c => u > c).length, call = BIRD.calls.some(c => u > c && u < c + 0.32); if (n > (st.sang || 0)) env.sfx('warble', 1, perch[0], perch[1]); st.sang = n; p = perch; left = u < off - 0.7; bm = bbSit[call ? 1 : 0]; }
           else { const a = u - off; p = [perch[0] + 55 * a + 70 * a * a, perch[1] - 8 - 34 * a - 6 * Math.sin(a * 5)]; left = false; }
           if (u < BIRD.calls[0]) st.sang = 0;
           if (p[0] < VW + 20) bird = { bm, x: Math.round(p[0]), y: Math.round(p[1]), left };
@@ -1381,8 +1381,10 @@ export function makeClimb() {
       // it was. Its clatter comes up only as the climb runs forward over that moment.
       const stone = cfg.astride && me.ph === 'up' ? stoneOf(id) : null, fell = stone ? tau - stone.t : -1;
       knife = { mode: me.mode, me: [sx, sy], bank: BANKED, stone: fell >= 0 ? fallStone(scr, X, Y, stone, fell, BANKED ? BANK.top + 3 - stone.y : 0) : null };
-      // Under the bank of cloud (H12) it lands out of sight, and the cloud dulls it.
-      if (stone && env.running && st.tau < stone.t + STONE.late && tau >= stone.t + STONE.late && tau - st.tau < 0.5) env.sfx('clatter', BANKED ? 0.6 : 1);
+      // Under the bank of cloud (H12) it lands out of sight, and the cloud dulls it. It is heard from the side it fell
+      // to, the column it has reached by then (G1), and no quieter for being under the view: how loud it is already
+      // says how far down it went.
+      if (stone && env.running && st.tau < stone.t + STONE.late && tau >= stone.t + STONE.late && tau - st.tau < 0.5) env.sfx('clatter', BANKED ? 0.6 : 1, X(stoneAt(stone, STONE.late)[0]));
       st.tau = tau;
       // Under reduced motion the picture pales and comes back instead, most at the moment he moves on (C2). No more
       // than half: the haze's third step turns the storm's blue-grey sky a bright ice blue.

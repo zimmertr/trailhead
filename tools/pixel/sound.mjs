@@ -44,6 +44,9 @@ console.log('  spread: ' + f1(Math.min(...all)) + ' to ' + f1(Math.max(...all)) 
 console.log('\neffects, the loudest 400 ms in LUFS through each set, and the highest peak in dBFS');
 console.log(col('', 12) + out.sets.map((_, s) => pad('S' + (s + 1), 7)).join('') + pad('peak', 8));
 for (const name of Object.keys(out.fx).sort((p, q) => out.fx[q][0].M - out.fx[p][0].M)) console.log(col(name, 12) + out.fx[name].map(m => pad(f1(m.M), 7)).join('') + pad(f1(Math.max(...out.fx[name].map(m => m.peak))), 8));
+console.log('\neffects by where in the view they happen, the loudest 400 ms in LUFS: left ear, right ear, one speaker');
+{ const f2 = v => v.toFixed(2), spots = Object.keys(Object.values(out.place)[0]); console.log(col('', 12) + spots.map(s => pad(s, 24)).join(''));
+  for (const [name, p] of Object.entries(out.place)) console.log(col(name, 12) + spots.map(s => pad([p[s].left, p[s].right, p[s].mono].map(f2).join(' '), 24)).join('')); }
 console.log('\nbeds, integrated loudness in LUFS');
 for (const name of AMB) console.log(col(name, 12) + pad(f1(out.amb[name].I), 7) + pad(f1(out.amb[name].peak), 8));
 console.log(col('rain, heavy', 12) + pad(f1(out.rain.I), 7) + pad(f1(out.rain.peak), 8));

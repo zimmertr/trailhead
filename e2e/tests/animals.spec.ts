@@ -1,7 +1,7 @@
 // Round 8, part L's animals: the hen's ducklings, the orca calf, the shorebirds on the low-tide flats and the
 // marks of a whistle or a call.
 import { type Page, expect, test } from '@playwright/test'
-import { open } from './support.ts'
+import { open, info, atRest } from './support.ts'
 
 type Chick = { x: number; y: number; dir: number; wet: boolean }
 type Duck = { st: string; x: number; y: number; wet: boolean }
@@ -338,5 +338,50 @@ test('in clear weather a bluebird sits on the Spires\' sign, a click steps it on
   await expect.poll(sky, { timeout: 10_000 }).toEqual(['clear'])
   await expect.poll(async () => { const b = await bird(); return !!b && !b.gone && b.st === 'sit' && b.x === home.x && b.hop === home.hop }, { timeout: 15_000 }).toBe(true)
   expect(await finds(), 'no find').toBe(before)
+  expect(problems).toEqual([])
+})
+
+// Round 10, G1 with D7: the bluebird's song comes from the side its sign stands on. The view is moved until the sign is
+// a tenth of the way in from the view's right edge, and then from its left. Each time the bird is clicked round to its
+// song with the game's clock stopped, the clock runs, and the warble says where it came from (window.__sfxAt, across
+// from the view's middle, -1 to 1) and is quieter than one in the middle would be.
+test('the bluebird\'s song is heard from the side its sign stands on', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Blue = { critter: string; hx: number; hy: number; ask: [string, number] | null }
+  type Song = { __sfx: string[]; __sfxLoud: number[]; __sfxAt: ([number, number] | null)[]; __crit: { items: Blue[] }; __api: { look: (x: number, y: number) => void; hitAt: (a: string) => number[] | null; pickAt: (x: number, y: number) => string | null; setSpeed: (k: number) => void } }
+  type View = { VW: number; VH: number; o: { x: number; y: number } }
+  const problems = await open(page, '/?arrive=0&rain=132&homes=0&speed=0')
+  await page.locator('#fork-x').click()
+  const view = async () => (await info(page)) as unknown as View
+  await page.evaluate(() => (window as unknown as Song).__api.look(0, 0))
+  await atRest(page)
+  const rest = await view()
+  const sign = await page.evaluate(() => { const c = (window as unknown as Song).__crit.items, i = c.findIndex((a) => a.critter === 'bluebird'), a = c[i]; return a ? { i, x: a.hx, y: a.hy } : null })
+  if (!sign) throw new Error('no bluebird on the map')
+  const does = () => page.evaluate((i) => { const a = (window as unknown as Song).__crit.items[i]; return a?.ask ? a.ask[0] : null }, sign.i)
+  const warbles = () => page.evaluate(() => { const w = window as unknown as Song; return w.__sfx.map((n, i) => ({ n, k: w.__sfxLoud[i] ?? 1, at: w.__sfxAt[i] ?? null })).filter((s) => s.n === 'warble') })
+  for (const across of [0.9, 0.1]) {
+    await page.evaluate((k) => (window as unknown as Song).__api.setSpeed(k), 0)
+    await page.evaluate(([x, y]) => (window as unknown as Song).__api.look(x ?? 0, y ?? 0), [sign.x - across * rest.VW - rest.o.x, sign.y - rest.VH / 2 - rest.o.y])
+    await atRest(page)
+    const now = await view(), side = 2 * (sign.x - now.o.x) / now.VW - 1
+    expect(Math.abs(side - (2 * across - 1)), `the sign, ${across} of the way across`).toBeLessThan(0.02)
+    // Its five things come round in order, so at most five clicks reach the song. A click goes to the middle of the
+    // first row of the bird that answers.
+    for (let n = 0; n < 5 && (n === 0 || (await does()) !== 'sing'); n++) {
+      const was = await does()
+      const at = await page.evaluate((i) => { const a = (window as unknown as Song).__api, p = a.hitAt(`animal:${i}`); if (!p) return null; let r = p[0]!; while (r - p[0]! < 200 && a.pickAt(r + 1, p[1]!) === `animal:${i}`) r++; return [Math.round((p[0]! + r) / 2), p[1]! + 2] }, sign.i)
+      if (!at) throw new Error('no click finds the bluebird')
+      await page.mouse.click(at[0]!, at[1]!)
+      await expect.poll(does, { message: `click ${n + 1}, ${across}` }).not.toBe(was)
+    }
+    expect(await does(), `its song, ${across}`).toBe('sing')
+    const before = (await warbles()).length
+    await page.evaluate(() => (window as unknown as Song).__api.setSpeed(1))
+    await expect.poll(async () => (await warbles()).length, { timeout: 8_000, intervals: [100] }).toBeGreaterThan(before)
+    const last = (await warbles()).at(-1)
+    expect(Math.abs((last?.at?.[0] ?? 9) - side), `across, ${across}`).toBeLessThan(0.02)
+    expect(last?.k, `how loud, ${across}`).toBeCloseTo(1 / 1.4, 1)
+  }
   expect(problems).toEqual([])
 })

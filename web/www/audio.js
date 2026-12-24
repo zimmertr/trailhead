@@ -109,6 +109,9 @@ const PLACES = { world: [0, 4], out: [6, 0], forest: [1, 5], lakeside: [5, 1], l
 // Anywhere else it is the first set. The numbers are places in SETS.
 const PLACE_SETS = { forest: 5, lakeside: 4, wall: 3 }, CAMP_AT_DUSK = 2;
 
+// How far an effect at the view's edge leans to its side (sfx() below): one ear is turned up by this and the other down.
+const LEAN = 0.5;
+
 export function makeAudio() {
   let ctx = null, master, music, trim, tone0, fx, amb, noiseBuf, muted = false, step = 0, nextAt = 0, cur = 0, set = 0, ownSet = null, dark = false, auto = true, place = 'world', turn = 0, loops = 0, level = 0.22, swap = null, pulse = null, ambName = '', ambNodes = [], ambTimer = null, rainG = null, rainK = 0;
   // The music follows the place unless the visitor has picked a track by hand, and a pick is kept between visits.
@@ -120,8 +123,9 @@ export function makeAudio() {
 
   // For the browser suite (round 8, K5): the last 50 effects asked for, sound on or off, and how loud the music was
   // (its gain) at the moment the tune or the set last changed, which a fade brings near 0 first.
-  // LOUD: how loud each of those was asked for, 1 for one in the view (round 9, C6).
-  const ASKED = [], LOUD = []; let lowAt = null; if (typeof window !== 'undefined') { window.__sfx = ASKED; window.__sfxLoud = LOUD; }
+  // LOUD: how loud each of those plays, 1 for one in the middle of the view (round 9, C6). AT: where in the view each
+  // happened, as sfx() takes it, or null for one with no place (round 10, G1).
+  const ASKED = [], LOUD = [], AT = []; let lowAt = null; if (typeof window !== 'undefined') { window.__sfx = ASKED; window.__sfxLoud = LOUD; window.__sfxAt = AT; }
 
   // held: the sound was running when the page went out of sight, and is waiting for it to come back.
   let held = false;
@@ -367,8 +371,18 @@ export function makeAudio() {
     // A name with no effect is an effect that has gone silent, so it says so, and the browser suite fails on that.
     // k: how loud, 0 to 1 (round 9, C6): one just past the view's edge comes quieter and duller, through a gain and a
     // low-pass of its own put in place of the effects' bus for this one call (each effect takes fx as it starts).
-    sfx(name, k = 1) { ASKED.push(name); LOUD.push(k); if (ASKED.length > 50) { ASKED.shift(); LOUD.shift(); } if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted) return;
-      const bus = fx; try { if (k < 1) { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = k; lp.type = 'lowpass'; lp.frequency.value = 1200 + 10000 * k; g.connect(lp); lp.connect(bus); fx = g; } FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } finally { fx = bus; } },
+    // at: where in the view it happened, as [across, down], each -1 to 1 from the middle (round 10, G1). Left out, it
+    // plays from the middle as it always did. Toward an edge it plays quieter and to that side: the side it is on keeps
+    // its level and the other falls to a third. One gain for each ear and not a StereoPannerNode, which plays a sound in
+    // the middle 3 dB quieter than one it is not given. These two always add up to the same, so one speaker loses nothing.
+    sfx(name, k = 1, at = null) {
+      const side = at ? Math.max(-1, Math.min(1, at[0])) : 0; if (at) k /= 1 + LEAN * Math.min(1, Math.max(Math.abs(side), Math.abs(at[1])));
+      // The list of names is emptied by the tests that count from a moment on: the other two lists follow it, so that
+      // the same place in each is always the same effect.
+      LOUD.length = AT.length = Math.min(LOUD.length, ASKED.length); ASKED.push(name); LOUD.push(k); AT.push(at); if (ASKED.length > 50) for (const l of [ASKED, LOUD, AT]) l.shift(); if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted) return;
+      const bus = fx; try {
+        let to = bus; if (side) { const both = ctx.createChannelMerger(2); to = ctx.createGain(); both.connect(bus); [-1, 1].forEach((ear, c) => { const g = ctx.createGain(); g.gain.value = 1 + ear * LEAN * side; to.connect(g); g.connect(both, 0, c); }); fx = to; }
+        if (k < 1) { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = k; lp.type = 'lowpass'; lp.frequency.value = 1200 + 10000 * k; g.connect(lp); lp.connect(to); fx = g; } FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } finally { fx = bus; } },
     ambience,
     // Rain on the lake (round 8, H15): a soft hiss with a lower patter under it, as loud as the drizzle is
     // heavy (k, 0 to 1). It is built the first time it rains with the sound on, and is silent between showers.

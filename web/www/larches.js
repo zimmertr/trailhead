@@ -454,11 +454,11 @@ function buildLarches() {
     enter(scr, arg, q) { cam = xOf(q); st.y = null; st.rung = -1; shy.reset(); pk0.easy = true; hay.passed = false; hay.was = null; hayMake(hayCount('larches')); },
     focus: () => focus,
     animals: zoo.animals,
-    act(id, env) {
+    act(id, env, x, y) {
       // The goats answer a click (round 6, note 10): the nanny looks up and snorts, the kid springs about and
       // bleats, and the billy on call bounds off along the verge and comes back.
-      if (id === 'nanny' || id === 'kid' || id === 'billy') { if (env.t - poked[id] > 1.5) { poked[id] = env.t; env.sfx(id === 'kid' ? 'bleat' : 'snort'); } return true; }
-      if (id === 'pika') { if (shy.startle(env.t)) { env.sfx('eep'); pkCall = env.t; } hay.stir = env.t; env.found('pika'); return true; } return false; },
+      if (id === 'nanny' || id === 'kid' || id === 'billy') { if (env.t - poked[id] > 1.5) { poked[id] = env.t; env.sfx(id === 'kid' ? 'bleat' : 'snort', 1, x, y); } return true; }
+      if (id === 'pika') { if (shy.startle(env.t)) { env.sfx('eep', 1, x, y); pkCall = env.t; } hay.stir = env.t; env.found('pika'); return true; } return false; },
     trigger(name, t) { if (name === 'gust') { gustGo = t; return true; } return false; },
     // The work history's words, on a name plaque over each sign in the view (H1): the place, then its title and years.
     labels() { const { camX, base, dir, VW } = last; return signs.filter(s => s.x - camX > 4 && s.x - camX < VW - 4).map(s => ({ id: 'work:' + s.w.name, tag: true, name: s.w.name, sub: s.w.title + ', ' + s.w.years, x: dir < 0 ? VW - 1 - (s.x - camX) : s.x - camX, y: base + s.y - s.bm.oy - 1 })); },
@@ -521,7 +521,7 @@ function buildLarches() {
       // The pika. At ease it goes about its haystack: a hop over, a pause with a mouthful of flowers, a hop back.
       // As he comes up it calls and bolts, from wherever it is, and comes back to its rock when he is well away.
       { const a = shy.step(t, Math.abs(mx - px - 11)); if (a && px - camX > 8 && px - camX < VW - 8 && !covered(onScr(px), base + py)) saw('pika');
-        if (shy.called) { env.sfx('eep'); pkCall = t; }
+        if (shy.called) { env.sfx('eep', 1, onScr(px), base + py); pkCall = t; }
         if (a && a.sit) {
           if (!pk0.easy) pk0.t0 = t;
           const u = frac((t - pk0.t0) / 6 + 0.6), h = u < 0.1 ? u / 0.1 : u < 0.5 ? 1 : u < 0.6 ? 1 - (u - 0.5) / 0.1 : 0;

@@ -1,7 +1,7 @@
 // The events and the debug panel (round 8, K1): the start buttons, the alpenglow with the light,
 // the view sent to where an event happens, and the panel's rings, animal acts and line on the sky.
 import { type Page, expect, test } from '@playwright/test'
-import { open, info, axe, found } from './support.ts'
+import { open, info, axe, found, atRest } from './support.ts'
 
 // Round 8, E2: life at every place. Each of the eleven events TJ kept (the sunbreak went on 25 November) for the Spires, the Peak, Reflection
 // Lake and the rainforest has a start button in the debug panel, happens where the view is sent, and counts
@@ -395,8 +395,53 @@ test('a rockfall just past the edge of the view is heard, quieter', async ({ pag
   const loud = () => page.evaluate(() => { const w = window as unknown as Near; return w.__sfx.map((n, i) => [n, w.__sfxLoud?.[i] ?? 1] as const).filter(([n]) => n === 'clack').map(([, k]) => k) })
   await expect.poll(loud, { timeout: 5_000 }).toHaveLength(1)
   const [k = 0] = await loud()
+  // 0.36 for a tenth of a view past the edge, and since round 10 (G1) two thirds of that for being at the edge: 0.24.
   expect(k).toBeGreaterThan(0.2)
   expect(k).toBeLessThan(0.95)
+  expect(problems).toEqual([])
+})
+
+// Round 10, G1: an effect is heard from where it happens. The view is moved so the block falls a tenth of the way in from
+// its left edge, and then a tenth in from its right: each clack says so (window.__sfxAt, across and down from the view's
+// middle, -1 to 1), and is quieter than one in the middle would be. A sound that has no place in the view gives none.
+test('a rockfall is heard from the side it falls on, and quieter toward the edge', async ({ page }) => {
+  test.setTimeout(60_000)
+  type Placed = { __sfx: string[]; __sfxLoud: number[]; __sfxAt: ([number, number] | null)[]; __api: { showEvent: (id: string) => number; trigger: (id: string) => boolean; look: (x: number, y: number) => void; jumpTo: (n: string) => Promise<boolean>; scene: () => string } }
+  type View = { VW: number; VH: number; o: { x: number; y: number } }
+  const problems = await open(page, '/?arrive=0')
+  await page.locator('#fork-x').click()
+  const view = async () => (await info(page)) as unknown as View
+  // The view is read and moved on only once it has come to rest: a pan that is still under way, as it is after any
+  // fixed wait on a machine that draws few frames, goes on pulling the view back from where the test looks next.
+  const ms = await page.evaluate(() => (window as unknown as Placed).__api.showEvent('rockfall'))
+  await page.waitForTimeout(ms)
+  await atRest(page)
+  const there = await view(), at = { x: there.o.x + there.VW / 2, y: there.o.y + there.VH / 2 }
+  await page.evaluate(() => (window as unknown as Placed).__api.look(0, 0))
+  await atRest(page)
+  const rest = await view()
+  const clacks = () => page.evaluate(() => { const w = window as unknown as Placed; return w.__sfx.map((n, i) => ({ n, k: w.__sfxLoud[i] ?? 1, at: w.__sfxAt[i] ?? null })).filter((s) => s.n === 'clack') })
+  let heard = 0
+  for (const across of [0.1, 0.9]) {
+    await page.evaluate(([x, y]) => (window as unknown as Placed).__api.look(x ?? 0, y ?? 0), [at.x - across * rest.VW - rest.o.x, at.y - rest.VH / 2 - rest.o.y])
+    await atRest(page)
+    expect(await page.evaluate(() => (window as unknown as Placed).__api.trigger('rockfall'))).toBe(true)
+    heard++
+    await expect.poll(async () => (await clacks()).length, { timeout: 5_000 }).toBe(heard)
+    const last = (await clacks()).at(-1)
+    // A few pixels of room, for the block falls beside the spot its button looks to.
+    expect(Math.abs((last?.at?.[0] ?? 9) - (2 * across - 1)), `across, ${across}`).toBeLessThan(0.08)
+    expect(last?.k, `how loud, ${across}`).toBeCloseTo(1 / 1.4, 1)
+  }
+  // The junction's own button is a sound of the page, with no place in the view.
+  await page.locator('#b-dusk').click()
+  expect(await page.evaluate(() => { const w = window as unknown as Placed; return [w.__sfx.at(-1), w.__sfxAt.at(-1)] })).toEqual(['select', null])
+  // So is what a scene sounds without saying where, as every effect was asked for before: the larch basin's gust has no
+  // place, and is as loud as it ever was.
+  expect(await page.evaluate(() => (window as unknown as Placed).__api.jumpTo('larches'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Placed).__api.scene()), { timeout: 15_000 }).toBe('larches')
+  await expect.poll(() => page.evaluate(() => (window as unknown as Placed).__api.trigger('gust')), { timeout: 5_000 }).toBe(true)
+  await expect.poll(() => page.evaluate(() => { const w = window as unknown as Placed, i = w.__sfx.lastIndexOf('wind'); return i < 0 ? null : [w.__sfxLoud[i], w.__sfxAt[i]] }), { timeout: 5_000 }).toEqual([1, null])
   expect(problems).toEqual([])
 })
 

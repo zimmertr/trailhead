@@ -1068,6 +1068,14 @@ test('a stone goes from under his hand on the knife-edge and falls into the haze
   expect(heard!.t - from.t, 'late').toBeGreaterThan(1500)
   expect(heard!.t, 'after the stone is out of sight').toBeGreaterThan(seen[last]!.t)
   expect(seen[seen.length - 1]!.heard, 'and once').toBe(1)
+  // Round 10, G1: it is heard from the column it fell down, which he has shuffled on past by then, and as from the
+  // middle of the view's height. Where it was last seen it was `gone` ahead of him, and it drifts no more than 25 on.
+  const at = await page.evaluate(() => { const w = window as unknown as Knife & { __sfxAt: ([number, number] | null)[] }; return { at: w.__sfxAt[w.__sfx.lastIndexOf('clatter')] ?? null, wide: w.__api.view()[0] } })
+  expect(at.at, 'the clatter has a place in the view').not.toBeNull()
+  const col = ((at.at?.[0] ?? -9) + 1) / 2 * at.wide, gone = seen[last]!.stone![0] - seen[last]!.me[0]
+  expect(Math.abs(col - heard!.me[0]), 'near him, not across the view').toBeLessThan(100)
+  expect(col - heard!.me[0], 'and no further ahead than it fell').toBeLessThan(gone + 25)
+  expect(at.at?.[1], 'and not from below').toBe(0)
   expect(problems).toEqual([])
 })
 

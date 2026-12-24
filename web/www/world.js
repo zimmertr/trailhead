@@ -435,7 +435,7 @@ export function makeWorld() {
     const T = t + serAhead + SLOT - 15, n = Math.floor(T / SLOT), a = T - n * SLOT - 10 * hash(n, 3, 4741); if (a < 0 || a > 4.5) return;
     const sk = serAt(n); if (sk < 0) return;
     const [sx, sy] = SER[sk], fall = 40, path = q => [sx + Math.round(2 * Math.sin(q * 5 + n)), sy + Math.round(fall * Math.pow(q, 1.6))];
-    const ear = hearAt(scr, sx - ox, sy - oy); if (ear > 0.03 && a > 0.9 && rumbled !== n) { rumbled = n; env.sfx('rumble', ear); }
+    const ear = hearAt(scr, sx - ox, sy - oy); if (ear > 0.03 && a > 0.9 && rumbled !== n) { rumbled = n; env.sfx('rumble', ear, sx - ox, sy - oy); }
     if (a > 0.2 && a < 3 && inClear(scr, sx - ox, sy - oy)) saw('serac');
     const dot = (x, y, c) => { const vx = x - ox, vy = y - oy; if (vx >= 0 && vy >= 0 && vx < scr.VW && vy < scr.VH) scr.fb[vy * scr.VW + vx] = c; };
     // The puffs: one where each stretch of the fall was passed, growing and fading from when it was made.
@@ -479,13 +479,13 @@ export function makeWorld() {
   // Which face a serac's spot is on (-1: none of Monolith's, so the Spires' icefall, which is always bare).
   const serFace = SER.map(([x, y]) => AVS.findIndex(A => [0, 1, 2, 3].some(d => A.set.has((y + d) * WW + x))));
   // cap: whether this squall's cloud comes out of the lenticular cloud, which was over the summit as it began (F2).
-  function startSquall(t, env, ox, oy, VW, VH) { AVA.squall = t; AVA.cap = DEBUG.clouds && takeLens(t); const [sx, sy] = spots.summit, ear = env ? hearAt({ VW, VH }, sx - ox, sy - oy) : 0; if (ear > 0.03) env.sfx('wind', ear); }
+  function startSquall(t, env, ox, oy, VW, VH) { AVA.squall = t; AVA.cap = DEBUG.clouds && takeLens(t); const [sx, sy] = spots.summit, ear = env ? hearAt({ VW, VH }, sx - ox, sy - oy) : 0; if (ear > 0.03) env.sfx('wind', ear, sx - ox, sy - oy); }
   function avalancheStep(t, env, ox, oy, VW, VH) {
     if (!AVS.length) return;
     if (t >= AVA.next) { const snowy = snowyFaces(); if (snowy.length) slide(snowy[Math.floor(hash(AVA.count, 5, 4792) * snowy.length)], t); }
     FACE.forEach((F, f) => { if (F.phase !== 'falling') return; const a = t - F.start, A = AVS[f];
       if (a >= AV_RELEASE && A.cx - ox > 8 && A.cx - ox < VW - 8 && A.y0 - oy > 0 && A.y0 - oy < VH - 8 && !covered(A.cx - ox, A.y0 - oy)) saw('avalanche');
-      if (a >= AV_RELEASE && !F.gone) { F.gone = true; F.cover = 0; const ear = hearAt({ VW, VH }, A.cx - ox, A.y0 - oy); if (ear > 0.03) env.sfx('avalanche', ear); }
+      if (a >= AV_RELEASE && !F.gone) { F.gone = true; F.cover = 0; const ear = hearAt({ VW, VH }, A.cx - ox, A.y0 - oy); if (ear > 0.03) env.sfx('avalanche', ear, A.cx - ox, A.y0 - oy); }
       if (a > AV_LONG) F.phase = 'bare'; });
     // Every face bare: the squall is due 60 to 120 s after the last slide began.
     if (AVA.squall < 0) { if (!FACE.every(bareNow)) AVA.squallAt = -1; else { if (AVA.squallAt < 0) AVA.squallAt = AVA.last + lerp(AV_GAP[0], AV_GAP[1], hash(AVA.count, 9, 4792)); if (t >= AVA.squallAt) startSquall(t, env, ox, oy, VW, VH); } }
@@ -1102,7 +1102,7 @@ export function makeWorld() {
       return ev.trigger(name, t) || crit.trigger(name, t) || life.trigger(name, t);
     },
     can: name => ev.can(name) && life.can(name),
-    act(id, env) { if (id === 'pool') { env.found('tidepool'); return false; } if (id.startsWith('dest:')) { const k = W.DEST.indexOf(id.slice(5)); if (lifted[k] > 0.5) return false; tapped = k; tapUntil = env.t + 3; return true; } if (/^(animal|orca|jelly|flock|air):|^whale$/.test(id)) { const snd = crit.click(id, pokeAt[0], pokeAt[1], env.t); if (snd) env.sfx(snd); return true; } if (id.startsWith('duck:')) { env.sfx(life.click(env.t)); return true; } return id.startsWith('cat:') ? kit.click(id.slice(4), env) : false; },
+    act(id, env, x, y) { if (id === 'pool') { env.found('tidepool'); return false; } if (id.startsWith('dest:')) { const k = W.DEST.indexOf(id.slice(5)); if (lifted[k] > 0.5) return false; tapped = k; tapUntil = env.t + 3; return true; } if (/^(animal|orca|jelly|flock|air):|^whale$/.test(id)) { const snd = crit.click(id, pokeAt[0], pokeAt[1], env.t); if (snd) env.sfx(snd, 1, x, y); return true; } if (id.startsWith('duck:')) { env.sfx(life.click(env.t), 1, x, y); return true; } return id.startsWith('cat:') ? kit.click(id.slice(4), env, x, y) : false; },
     draw(scr, env, legOn, qOn) {
       const { VW, VH, fb } = scr, { t, tq, dt } = env; nowT = t;
       // The way in (J13): while he comes up the trail from the foot of the map, that trail is the stretch
@@ -1221,7 +1221,7 @@ export function makeWorld() {
       mov.length = 0;
       if (!env.hideMe) mov.push({ me: true, x: here.x, y: here.y });
       { const fh = crit.ferryHull(t, ox, oy, VW, VH); if (fh) { mov.push({ ferryHull: true, y: fh.y }); if (inClear(scr, fh.x0 - ox + 12, fh.y - oy)) saw('ferry'); } }
-      kit.update(env, here, scr.narrow && !env.fixed, env.home && !env.fixed ? oy + (scr.narrow ? VH * 0.56 : VH - 38) : 0);
+      kit.update(env, here, scr.narrow && !env.fixed, env.home && !env.fixed ? oy + (scr.narrow ? VH * 0.56 : VH - 38) : 0, ox, oy);
       for (const it of kit.items()) mov.push(it);
       // Once he is at the box, its front is down (L2).
       regBox.bm = REGS[(env.done.lake ? 1 : 0) | (env.done.stack ? 2 : 0) | (env.done.spires ? 4 : 0) | (leg.path === 'register' && leg.to === 1 && q > 0.8 ? 8 : 0)];
@@ -1254,7 +1254,8 @@ export function makeWorld() {
         else drawStill(via(th, scr), th, tq, ox, oy, dl, clipBlit, flags, t);
       }
 
-      if (crit.sounds.length) { for (const name of crit.sounds) env.sfx(name); crit.sounds.length = 0; }
+      // A name alone, as the list held before round 10, is still a sound with no place.
+      if (crit.sounds.length) { for (const s of crit.sounds) { if (typeof s === 'string') env.sfx(s); else env.sfx(s[0], 1, s[1], s[2]); } crit.sounds.length = 0; }
       ev.draw(scr, ox, oy, t, env.mix || 0, env.hour); life.draw(via('life', scr), ox, oy, t, env, DEBUG.clouds ? sky : null);
       if (env.mix > 0.02) duskHills(fb, VW, VH, ox, oy, HLIT, gNow, env.mix, WARM);
       // Cloud shadows cross the meadow: everything under one goes a step darker, with a soft edge. Each is

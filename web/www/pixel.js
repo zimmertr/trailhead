@@ -358,7 +358,12 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   addEventListener('resize', onResize);
   // A thing to find, the first time it is found.
   const find = id => { if (found[id]) return; found[id] = 1; try { localStorage.setItem('trailhead.found', JSON.stringify(found)); } catch { /* private window */ } emit({ type: 'found', id }); };
-  const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, walked, shown: null, bookLit: false, sfx: (name, k = 1) => emit({ type: 'sfx', name, k }), emit, found: find };
+  // A scene asks for an effect: k is how loud, and x, y the spot of the view it happened at, in the view's pixels (round
+  // 10, G1). Left out, or not a number, it has no place and plays from the middle. The page is told the spot from the
+  // view's middle, -1 to 1 each way (audio.js, sfx).
+  /** @param {string} name @param {number} [k] @param {number} [x] @param {number} [y] */
+  const heardAt = (name, k = 1, x, y = scr.VH / 2) => emit({ type: 'sfx', name, k, at: x == null || isNaN(x + y) ? null : [clamp(2 * x / scr.VW - 1, -1, 1), clamp(2 * y / scr.VH - 1, -1, 1)] });
+  const env = { t: 0, tq: 0, dt: 0, mix: 0, moving: false, running: false, home: false, idle: 0, look, lookBox: FREE, done, walked, shown: null, bookLit: false, sfx: heardAt, emit, found: find };
   // The map's alpenglow, for the scenes that light their summits with it (round 8, L8).
   env.glow = () => world.glow(env); env.climb = () => world.climb(env); env.alpen = world.alpen;
   // For a scene that shows the map from afar: paints the map over the whole frame, its top left corner at this spot of the world.
@@ -612,7 +617,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const [x, y] = toView(e), h = probe(x, y, e.pointerType !== 'mouse');
       if (!h || !h.act) lastStir = simT;
       if (!h) walkTo(x, y);
-      if (h) { const k = scr.S / (window.devicePixelRatio || 1); if (h.label && !h.named) emit({ type: 'hover', label: h.label, x: h.x * k, y: h.y * k, tap: true }); if (h.act) { if (!drawn.scene.act || !drawn.scene.act(h.act, env)) emit({ type: 'act', id: h.act }); else { hover = null; tipAt = ''; tipQuiet = true; emit({ type: 'hover', label: null, x: 0, y: 0 }); } } }
+      if (h) { const k = scr.S / (window.devicePixelRatio || 1); if (h.label && !h.named) emit({ type: 'hover', label: h.label, x: h.x * k, y: h.y * k, tap: true }); if (h.act) { if (!drawn.scene.act || !drawn.scene.act(h.act, env, x, y)) emit({ type: 'act', id: h.act }); else { hover = null; tipAt = ''; tipQuiet = true; emit({ type: 'hover', label: null, x: 0, y: 0 }); } } }
     }
     if (dragging === 'look') dragging = null; lastPt = null;
   };

@@ -8,8 +8,9 @@ export type GameEvent =
   | { type: 'leave' }
   | { type: 'walk' }
   | { type: 'end'; route: string; next: string | null }
-  // k: how loud, 1 when it is left out.
-  | { type: 'sfx'; name: string; k?: number }
+  // k: how loud, 1 when it is left out. at: where in the view it happened, across and down from the middle, -1 to 1
+  // each (round 10, G1); null or left out when it has no place.
+  | { type: 'sfx'; name: string; k?: number; at?: [number, number] | null }
   | { type: 'theme'; dark: boolean }
   | { type: 'scene'; name: string }
   | { type: 'found'; id: string }
@@ -62,7 +63,8 @@ export interface Scene {
   go?(env: object): void
   key?(code: string, down: boolean, env: object): boolean
   pick?(x: number, y: number): Hit | null
-  act?(id: string, env: object): boolean
+  // x, y: the spot of the view that was clicked, where what it sets off is heard from.
+  act?(id: string, env: object, x: number, y: number): boolean
   can?(name: string): boolean
   trigger?(name: string, t: number, place?: string): boolean
   labels?(): Tag[]

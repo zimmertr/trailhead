@@ -854,10 +854,10 @@ function buildForest() {
       if (wy > g(wx) + farBank(wx) && wy < g(wx) + nearBank(wx)) return { label: NAMES.forest.creek, x: sx, y: sy - 8 };
       return null;
     },
-    act(id, env) {
+    act(id, env, x, y) {
       if (!(id in poked)) return false;
       if (env.t - poked[id] < 1.5) return true;
-      poked[id] = env.t; env.sfx({ elk: 'bugle', owl: 'hoot', slug: null, deer: 'snort', jay: 'chirp' }[id] || 'step');
+      poked[id] = env.t; env.sfx({ elk: 'bugle', owl: 'hoot', slug: null, deer: 'snort', jay: 'chirp' }[id] || 'step', 1, x, y);
       return true;
     },
     draw(scr, env, arg, q) {
