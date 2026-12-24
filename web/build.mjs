@@ -22,6 +22,15 @@ rmSync(dist, { recursive: true, force: true })
 mkdirSync(dist)
 cpSync(www, dist, { recursive: true, filter: (src) => !TOOLS_ONLY.has(src.slice(www.length + 1)) })
 
+// The stylesheets are served without their comments, and without the lines the comments leave empty: Lighthouse
+// counts every byte sent against the stylesheet's budget (docs/LIMITS.md), and the reasons belong in the repo, not
+// in a visitor's download. A quoted string is matched first and kept, so a comment's marks inside one are left alone.
+for (const name of ['style.css', 'noscript.css']) {
+  const css = readFileSync(join(www, name), 'utf8').replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\/\*[\s\S]*?\*\//g, (_, quoted) => quoted ?? '').replace(/^\s*\n/gm, '')
+  if (!css.includes('{')) throw new Error(`www/${name} has no rule left once its comments are out`)
+  writeFileSync(join(dist, name), css)
+}
+
 const page = readFileSync(join(www, 'index.html'), 'utf8')
 const body = page.indexOf('<canvas id="c"')
 if (body < 0) throw new Error('www/index.html has no <canvas id="c"> to start the body at')

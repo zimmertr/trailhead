@@ -31,6 +31,20 @@ test("the link preview names a picture of 1200 by 630 that is served, and the pa
   expect(body.length).toBeLessThan(300_000)
 })
 
+test('the stylesheets are served without their comments', async ({ request }) => {
+  // web/build.mjs takes them out, so a comment in web/www/style.css costs the stylesheet's budget nothing (round 10, A1).
+  for (const name of ['style.css', 'noscript.css']) {
+    const css = await (await request.get(`${origin}/${name}`)).text()
+    expect(css, name).not.toContain('/*')
+    expect(css, name).not.toMatch(/\n\s*\n/)
+    expect(css, name).toContain('{')
+  }
+  // What a comment must not take with it: the first rule after the file's opening comment, and a quoted string.
+  const css = await (await request.get(`${origin}/style.css`)).text()
+  expect(css).toMatch(/^@font-face \{ font-family: 'Jersey 10';/)
+  expect(css).toContain('canvas#c[style*="pointer"]')
+})
+
 test('the page of text is in the HTML before any script runs', async ({ request }) => {
   const html = await (await request.get(`${origin}/`)).text()
   const plain = /<main id="plain" tabindex="-1" hidden>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? ''
