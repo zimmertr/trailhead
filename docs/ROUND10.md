@@ -91,9 +91,9 @@ Done first, because later items lean on them.
 - [x] **B5. Harder Compression in nginx.** `gzip_comp_level 6;` in `web/nginx.conf`. Correct the line in `docs/DEVELOPMENT.md` that says level 1.
 - [x] **B6. Preload Only What the First View Uses.** Preload only the junction sign's fonts. Read Lighthouse after, and check no font flashes on the first card.
 - [x] **B7. The Late Scenes Arrive Early.** Fetch the forest's and the lake's code when the browser is idle, once the junction is up.
-- [ ] **B8. The Sea Row by Row.** `seaRow` in `critters.js` draws only the rows in view.
+- [x] **B8. The Sea Row by Row.** `seaRow` in `critters.js` draws only the rows in view.
 - [ ] **B9. Build the World Off the Main Thread.** The largest item. Profile what is left at the start after the bake's picture is read, then build the land in a worker or in slices between frames, whichever the profile supports. Done when Lighthouse's largest paint has clear room under 3,000 ms across CI's runs and nothing looks different.
-- [ ] **B10. When the Numbers Were Read.** A project card says when its numbers were read: from the API's `fetchedAt`, or from the date in the YAML when the API cannot be reached. The words are drafts.
+- [x] **B10. When the Numbers Were Read.** A project card says when its numbers were read: from the API's `fetchedAt`, or from the date in the YAML when the API cannot be reached. The words are drafts.
 
 ### C. Phones, Keys and Access
 
@@ -210,6 +210,7 @@ Done last of the building parts, because it changes the most. The mockups and TJ
 **Drafts for TJ to approve before the merge** (each is added here when its item is built):
 
 - The trail names, all drafts: Cache Creek, Happy Path, Fallback Falls, Infinite Loop, Long-Lived Branches, Edge Case Rim, Log Rotation.
+- B10, the line under a project's numbers (`content/game/interface.yaml`): `UI.card.read` "Read from GitHub {when}", and in `AGO` "within the last hour", "an hour ago", "{n} hours ago" and "on {date}". A card reads "Read from GitHub 3 hours ago" with the API up and "Read from GitHub on 2026-11-14" without it.
 
 ## 6. Links
 
@@ -259,3 +260,7 @@ One line per call, newest last.
 - 2026-12-23. B5 to C2 together on `round10`: type check and lint clean; the five spec files they touch (`routes`, `site`, `keyboard`, `register`, `scenes`) passed alone, 100 of 100.
 - 2026-12-23. The round's game artifact created at C2 (A7 and A8 are the first items that change the look), and the ranked ideas page updated with the thirteen ideas built so far.
 - 2026-12-23. CI on B5 to C2 (`cbdc1d6`): all 30 checks passed. Lighthouse with nginx at level 6: script 435,299 B (504,839 before; 84,701 B of room under 520,000), stylesheet 7,959 B (10,077 before; 4,891 B of room under 12,850), document 4,540 B, total 1.74 MB, largest paint 1,515 to 1,670 ms. B7's fetch after the first input stays out of Lighthouse's count, as meant.
+- 2026-12-23. B8 built by a subagent, read and accepted, ahead of B1 to B4 and B9. The idea's note was wrong on two points: `seaRow` holds each row's stretches of shore and the open water's glints, not animals, and the sea's loop already kept to the rows in view. What each frame wasted was columns: it walked through every glint west of the view (55,344 in the desktop's opening view) to draw none. The first glint in view is now found by halving the row's list, a two-line change. The sea's part of the frame that first shows the coast went from 21.2 to 10.2 ms on a phone slowed four times (median of 7 loads); `check.sh`'s zoomed-out view did not change, since the whole sea is in it. Fourteen pairs of films (Day and Dusk, desktop and phone, zoomed in and out, the sea's events started) matched byte for byte. Three ideas are filed.
+- 2026-12-23. B10 built by a subagent, read and accepted. A project card and the page of text say when the numbers were read: counted from the API's `fetchedAt` in hours up to 47 and then whole days (never "yesterday", which is wrong between 24 and 48 hours), or the date in the new `NUMBERS_READ` field of `sideproject-spires.yaml` when the numbers are the game's own. The API already answered `fetchedAt` for each project, so no service, contract or migration changed. The built page always gives the date. The line uses the card's existing `.legend` class: the stylesheet did not grow, the document grew 24 B. Looked at on a desktop and a 390 by 844 phone, Day and Dusk: it fits. The date 2026-11-14 comes from the file's own comment, the only source there is. Five phrases wait for TJ (section 5). An idea is filed (A Release as Old as Its Numbers).
+- 2026-12-23. B8 and B10 together on `round10`: type check, lint and the unit tests clean; `text`, `site`, `phones` and `wildlife` passed alone, 56 of 56. The subagent's one failure (the herd at the water) was the first version of A3 it was built on, which `round10` no longer has.
+- 2026-12-23. The ranked page takes the built ideas as each item lands. The ideas filed this round (20 so far, under Newest in `docs/IDEAS.md`) are not on it yet: each needs a score, and they are scored and added in one pass at K2, where the page and the file must agree.

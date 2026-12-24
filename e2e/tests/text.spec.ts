@@ -154,7 +154,7 @@ test('every card shows every part of it its table holds', async ({ page }) => {
       same('the draft mark', shows('card-draft'), !!c?.draft)
       same('the facts', shows('card-facts') ? $('card-facts').querySelectorAll('dt').length : 0, p ? 4 : 0)
       same('when they were read', shows('card-read'), !!p)
-      same('the clue',shows('card-egg') ? $('card-egg').textContent : null, p ? p.clue : null)
+      same('the clue', shows('card-egg') ? $('card-egg').textContent : null, p ? p.clue : null)
       if (k === 'base-camp') {
         same('the button', shows('card-go'), false)
         same('the menu', texts('#card-menu .plank span'), [...Object.values(PROJECTS).map((q) => q.name), UI.card.walkOut])

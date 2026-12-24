@@ -11,7 +11,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A One-Page Resume From the Same Content** (pixel MVP). The plain page already holds every card as text. A print stylesheet would make it a resume that prints on one sheet, always in step with the site.
 - **A Photo of the Real Cats** (pixel MVP). A photo of the real Doot Doot and Peevers could go on the personal note.
 - **The Lenticular Cloud Tells the Forecast** (round 4). Tapping the cloud over Mount Monolith could show a line from Bluebird Forecast, TJ's weather app: high wind on the summit, no climbing today. It would link the sky to one of his projects.
-- **When the Numbers Were Read** (round 6, A2). A project card could say "as of" the API's `fetchedAt`, small under the stars, so a stale count reads as stale. When the API can't be reached, the card shows the numbers baked into the game; it could say when those were read (the YAML says), so an old number never passes for a live one.
 
 ## The Trailhead, the Register and the Cats
 
@@ -518,7 +517,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Paint Deep Rows Cheaply** (round 8, I1). The lakeside's meadow is painted 420 rows deep with the same slab and gravel tests all the way down, though no slab lies that low. The lower rows could take a shorter path and give back the 35 ms they cost, and then be painted deep enough for a phone with a card open.
 - **A Real Phone** (round 8, I5). The slow-phone numbers are Chrome slowed four times. One afternoon with a mid-range Android phone over USB and Chrome's remote tools would say whether the canvas itself costs more there.
 - **Frames as a Number in CI** (round 8, I5). `slow.sh` could run in CI against the built image and fail when a scene's 95th passes 16.7 ms, as Lighthouse fails on the largest paint.
-- **The Sea Row by Row** (round 8, I5). The map's one slow frame now and then is spent drawing the sea's animals row by row (`seaRow` in `critters.js`). Drawing only the rows in view would take it off the limit.
 
 ## The Site and Its Services
 
@@ -535,6 +533,10 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Slow Fonts on Film** (round 10, B6). `frames.mjs` reads `SLOWFONT`, but `frames.sh` passes only `CALM` into the container, so the setting does nothing through the script, and the film waits for the fonts anyway. Passing it through and not waiting for font files would let a film show a face swapping.
 - **The Storm Slows Down Too** (round 10, C2). With reduced motion set, the storm on Kubernetes-Manifests still drives its cloud, flakes and wind strokes across the whole view. They could step a few times a second, as the water does.
 - **Dots That Share a Tap** (round 10, C1). On a phone the six summits' dots on the trail map stand about 11 pixels apart, so a tap often lands on the neighbour. Tapping a crowded group could bring up its names to choose from.
+- **The Whale Drawn While Idle** (round 10, B8). The whale's breach drawings are made one a frame as the map starts, 5 to 11 ms each on a phone slowed four times, even with no sea in view. Making them when the browser is idle would take the map's largest regular cost out of its first frames.
+- **The Coast on the Slow Phone** (round 10, B8). `slow.sh` times the map three ways and none of them shows the sea on a phone. A case that sends the view to the coast would time the frame where the shore first appears.
+- **A Row of Shore Found Once** (round 10, B8). The first time a row of the sea is drawn it is searched across its full width: about 535 rows in the one frame when a phone first reaches the coast, 6 to 15 ms on a processor slowed four times. Finding the rows a few a frame before the coast is in view would spread that out.
+- **A Release as Old as Its Numbers** (round 10, B10). When the API gives a project no release but the game has one written in, the card keeps the written release above a line that says the numbers were read hours ago. The release could say it is the game's own.
 - **Script Comments Stripped in the Image** (round 10, A4). `web/build.mjs` could take the comments out of the game's modules as it writes `dist/`, as it does for the stylesheets, so reasons and types cost a visitor nothing. It needs a real JavaScript parser, not a pattern, and TJ's word first, since record 0001 says the modules are served as they are.
 - **The View Makes Room for the Whale** (round 10, A5). When a start button or a line of the board sends the view to the sea, the view could stop where the most open water is clear of the sign. A breach or a blow asked for would then always have room, even on a phone on its side.
 - **A Breach Clear of the Panels Too** (round 10, A5). A breach still comes up in the best spot there is, which can be partly under a panel when nothing is clear. It could wait a slot, as a blow now stays down.
