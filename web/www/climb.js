@@ -627,6 +627,34 @@ function lanyards(scr, X, Y, cfg, pts, pl, a, xAt, arcAt, tau, hx, hy, me) {
     scr.set(Math.round(p[0]), Math.round(p[1]) - 1, R.yellow[1]); scr.set(Math.round(p[0]) + 1, Math.round(p[1]) - 1, R.yellow[1]);
   });
 }
+// A stone knocked off the knife-edge (round 10, H11): it goes from under his hand as he shuffles astride, drops down
+// the fin's face, knocks against it once (`hit` seconds on) and is thrown clear, and falls on into the haze until
+// it is `deep` under the crest. It is heard `late` seconds after it went, long after it is out of sight.
+const STONE = { at: 0.45, g: 150, hit: 0.38, deep: 240, late: 2.3 };
+// Where it is `a` seconds after it went, from the spot s it went from. It never rises, so it reads as falling.
+function stoneAt(s, a) {
+  const b = a - STONE.hit;
+  return b < 0 ? [s.x + 12 * a, s.y + STONE.g * a * a] : [s.x + 12 * STONE.hit + 22 * b, s.y + STONE.g * STONE.hit * STONE.hit + 40 * b + STONE.g * b * b];
+}
+// The stone and what comes off with it: snow flicked up from under his hand as it goes, chips where it knocks the
+// face, and the stone itself, the smallest of the cairn's, turned over and over as it tumbles. It is in ink
+// against the pale face and the haze alike, smaller the further down it is (a block of four from 80 under the
+// crest, one pixel from 130), and over its last 80 the haze takes it. Answers where it was drawn, or nothing once
+// it is gone.
+function fallStone(scr, X, Y, s, a) {
+  if (a < 0.3) for (let k = 0; k < 3; k++) scr.set(X(s.x - 2 + k * 2 - (4 + k) * a), Y(s.y - 2 - (14 + 4 * k) * a + 50 * a * a), R.snow[k === 1 ? 2 : 4]);
+  const b = a - STONE.hit, [hx, hy] = stoneAt(s, STONE.hit);
+  if (b >= 0 && b < 0.3) for (let k = 0; k < 3; k++) scr.set(X(hx + (k - 1) * 20 * b + 8 * b), Y(hy - (12 + 6 * k) * b + 110 * b * b), k === 1 ? R.rock[4] : INK);
+  // A puff of dust where it struck, that swells and thins and stays behind as the stone goes on.
+  if (b >= 0 && b < 0.45) { const r = 2 + 7 * b, cx = X(hx) + 1, cy = Y(hy) - 1; for (let dy = -Math.ceil(r); dy <= r; dy++) for (let dx = -Math.ceil(r); dx <= r; dx++) if (dx * dx + dy * dy * 1.6 <= r * r && bayer(cx + dx, cy + dy) > 0.25 + b / 0.45 * 0.75) scr.set(cx + dx, cy + dy, R.rock[4]); }
+  const [x, y] = stoneAt(s, a), depth = y - s.y, sx = X(x), sy = Y(y);
+  if (depth >= STONE.deep) return null;
+  if (depth > STONE.deep - 80 && bayer(sx, sy) >= (STONE.deep - depth) / 80) return [sx, sy];
+  if (depth >= 130) scr.set(sx, sy, INK);
+  else if (depth >= 80) { const lit = Math.floor(a * 14) & 3; for (let k = 0; k < 4; k++) scr.set(sx + (k & 1), sy + (k >> 1), k === lit ? R.rock[3] : INK); }
+  else scr.put(STONES[4], sx, sy + 2, (Math.floor(a * 9) & 1) === 1);
+  return [sx, sy];
+}
 // The whiteout closing over everything, dithered in by a.
 function whiteOut(scr, a) {
   const { VW, VH, fb } = scr;
@@ -997,6 +1025,19 @@ export function makeClimb() {
   const shutView = t => { if (bino && bino.close == null && t - egg > VIEW.open) bino.close = t; };
   const busyFor = kind => kind === 'wands' ? CAIRN[st.did] || 0 : BUSY[kind] || 0;
   const busy = t => last.ph === 'up' && ROUTES[last.id] && ((!!bino && !bino.going) || t - egg < busyFor(ROUTES[last.id].kind));
+  // The stone knocked off the knife-edge (round 10, H11): when in the climb it goes (as he comes to STONE.at of the
+  // way along the stretch he shuffles astride), and the spot on the crest under his leading hand it goes from.
+  const stones = {};
+  const stoneOf = id => {
+    if (!(id in stones)) {
+      const cfg = ROUTES[id], pl = plan(id), xs = cfg.astride ? lerp(cfg.astride[0], cfg.astride[1], STONE.at) : 0; stones[id] = null;
+      if (cfg.astride) for (let tau = T_UP; tau < pl.tSum; tau += 0.02) if (where(id, tau).x >= xs) { stones[id] = { t: tau, x: xs + 11, y: hOf(cfg.pts, xs + 11) - 1 }; break; }
+    }
+    return stones[id];
+  };
+  // For the browser suite: how he was going in the last frame, and where he and the stone were drawn.
+  let knife = null;
+  window.__knife = () => knife;
 
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
@@ -1026,7 +1067,7 @@ export function makeClimb() {
       for (const leg of pl.legs) if (leg.ice) for (const h of leg.hit) out.push({ at: h.t / D, name: h.tool ? 'tink' : 'step' });
       return out;
     },
-    enter(scr, arg, q) { const w = where(arg.id, q * plan(arg.id).dur); cam.x = w.x; cam.y = w.y; st.y = null; st.lift = null; egg = -99; bino = null; st.fixed = false; st.banged = -99; st.cairn = cairnGet(); st.did = null; st.left = false; st.clack = -99; st.synced = -99; },
+    enter(scr, arg, q) { const w = where(arg.id, q * plan(arg.id).dur); cam.x = w.x; cam.y = w.y; st.tau = q * plan(arg.id).dur; st.y = null; st.lift = null; egg = -99; bino = null; st.fixed = false; st.banged = -99; st.cairn = cairnGet(); st.did = null; st.left = false; st.clack = -99; st.synced = -99; },
     focus: () => focus,
     animals: zoo.animals,
     hold: env => busy(env.t),
@@ -1294,6 +1335,12 @@ export function makeClimb() {
       else { const rimed = cfg.brk && me.ph === 'up'; bm = ((me.mode === 'wind' && windK > 0.25) || (gust > 0.3 && up < 0.9) ? (rimed ? fig.windR : fig.wind) : (rimed ? fig.walkR : fig.walk))[env.moving ? Math.floor(Math.abs(d) / 3.6) % 6 : 1]; flip = !!me.back; }
       if (bm) { scr.put(bm, sx + Math.round(dx), sy + dy, flip); }
       if (held) scr.put(STONES[STACK[st.cairn][0]], held[0], held[1], false);
+      // The stone he knocks off the knife-edge (H11), from the climb's own clock, so a dragged timeline puts it where
+      // it was. Its clatter comes up only as the climb runs forward over that moment.
+      const stone = cfg.astride && me.ph === 'up' ? stoneOf(id) : null, fell = stone ? tau - stone.t : -1;
+      knife = { mode: me.mode, me: [sx, sy], stone: fell >= 0 ? fallStone(scr, X, Y, stone, fell) : null };
+      if (stone && env.running && st.tau < stone.t + STONE.late && tau >= stone.t + STONE.late && tau - st.tau < 0.5) env.sfx('clatter');
+      st.tau = tau;
       // Under reduced motion the picture pales and comes back instead, most at the moment he moves on (C2). No more
       // than half: the haze's third step turns the storm's blue-grey sky a bright ice blue.
       if (me.cut != null) { if (env.calm) haze(scr, 0.5 * smooth(0, 0.5, me.cut) * (1 - smooth(0.5, 1, me.cut)), 0, VH, true); else whiteOut(scr, smooth(0, 0.35, me.cut) * (1 - smooth(0.65, 1, me.cut))); }

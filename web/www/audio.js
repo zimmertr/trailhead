@@ -294,6 +294,8 @@ export function makeAudio() {
     slap: t => { noise(fx, t, 0.035, 3.3, 2200, 1.1, 'bandpass'); noise(fx, t, 0.02, 1.25, 5200, 2, 'bandpass'); },
     // One stone set down on another: a short dry knock and its echo.
     clack: t => { noise(fx, t, 0.03, 0.5, 1700, 2.5, 'bandpass'); tone(fx, 'triangle', 420, t, 0.04, 0.3, 300); noise(fx, t + 0.06, 0.02, 0.15, 2400, 2.5, 'bandpass'); },
+    // A stone landing a long way down (round 10, H11): four dry knocks, each sooner and softer than the one before.
+    clatter: t => [[0, 1], [0.14, 0.6], [0.24, 0.4], [0.31, 0.25]].forEach(([d, v]) => { noise(fx, t + d, 0.035, 0.5 * v, 1500, 2.5, 'bandpass'); tone(fx, 'triangle', 360, t + d, 0.04, 0.3 * v, 250); }),
     tink: t => { noise(fx, t, 0.02, 0.36, 6200, 3, 'bandpass'); tone(fx, 'square', 2400, t, 0.03, 0.2, 1900); },
     bang: t => { tone(fx, 'triangle', 150, t, 0.3, 0.7, 42); noise(fx, t, 0.16, 0.4, 320, 0.8, 'lowpass'); noise(fx, t + 0.01, 0.07, 0.2, 2600, 2, 'bandpass'); tone(fx, 'square', 520, t + 0.03, 0.2, 0.08, 470); },
     // Ice breaking far off: a long low roll, a second wave of it, and a deep note under both (E4).

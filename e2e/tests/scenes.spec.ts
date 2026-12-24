@@ -1024,3 +1024,44 @@ for (const [what, from, to] of [['the whiteout on Kubernetes-Manifests', 0.36, 0
     expect(most.reduce).toBeLessThan(0.9)
   })
 }
+
+// Round 10, H11: on the knife-edge of the trailhead project's climb, while he shuffles astride it, a stone goes from
+// under his leading hand and falls a long way into the haze: down all the way, never up, and then it is gone. Its
+// clatter comes up late, well after it went and after it is out of sight, and once (window.__sfx keeps the effects
+// asked for, with the sound on or off). window.__knife gives how he was going in the last frame and where he and
+// the stone were drawn, in the view's pixels.
+test('a stone goes from under his hand on the knife-edge and falls into the haze, with a late clatter', async ({ page }) => {
+  test.setTimeout(60_000)
+  type Seen = { mode: string; me: [number, number]; stone: [number, number] | null }
+  type Knife = { __sfx: string[]; __api: { start: () => void; scene: () => string }; __knife: () => Seen | null }
+  const problems = await open(page, '/?route=spire:trailhead&p=0.47')
+  await expect.poll(() => page.evaluate(() => (window as unknown as Knife).__api.scene()), { timeout: 15_000 }).toBe('climb')
+  const seen = await page.evaluate(() => new Promise<(Seen & { t: number; heard: number })[]>((done) => {
+    const w = window as unknown as Knife, out: (Seen & { t: number; heard: number })[] = [], t0 = performance.now()
+    w.__sfx.length = 0
+    w.__api.start()
+    const frame = () => {
+      const k = w.__knife(), t = performance.now() - t0
+      if (k) out.push({ ...k, t, heard: w.__sfx.filter((n) => n === 'clatter').length })
+      if (t > 7000 || (out.length && out[out.length - 1]!.heard && t - out.find((f) => f.heard)!.t > 800)) done(out); else requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  }))
+  const first = seen.findIndex((f) => f.stone), fall = seen.filter((f) => f.stone), last = seen.length - 1 - [...seen].reverse().findIndex((f) => f.stone)
+  expect(fall.length, 'frames with the stone in them').toBeGreaterThan(20)
+  expect(seen[first]!.mode, 'it goes while he is astride').toBe('astride')
+  expect(seen.slice(0, first).some((f) => f.mode === 'astride'), 'and not as he sits down').toBe(true)
+  const from = seen[first]!, drop = fall.map((f) => f.stone![1] - f.me[1])
+  expect(from.stone![0] - from.me[0], 'from in front of him, where his hand is').toBeGreaterThan(3)
+  expect(from.stone![0] - from.me[0]).toBeLessThan(16)
+  expect(Math.abs(drop[0]!), 'off the crest').toBeLessThan(5)
+  expect(Math.min(...drop.slice(1).map((d, k) => d - drop[k]!)), 'it never rises').toBeGreaterThanOrEqual(-1)
+  expect(Math.max(...drop), 'a long way down').toBeGreaterThan(200)
+  expect(seen.slice(first, last + 1).every((f) => f.stone), 'it is there all the way down').toBe(true)
+  const heard = seen.find((f) => f.heard)
+  expect(heard, 'the clatter comes').toBeTruthy()
+  expect(heard!.t - from.t, 'late').toBeGreaterThan(1500)
+  expect(heard!.t, 'after the stone is out of sight').toBeGreaterThan(seen[last]!.t)
+  expect(seen[seen.length - 1]!.heard, 'and once').toBe(1)
+  expect(problems).toEqual([])
+})
