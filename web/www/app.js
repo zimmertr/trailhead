@@ -31,6 +31,9 @@ let /** @type {import('../types.ts').Api} */ api, shown = null, profile = [], to
 // Another line that takes the toast while he is held (a find) gives it back when it goes (round 9, B1).
 let waiting = false, waitLine = '';
 const isWait = id => String(id).startsWith('wait:');
+// A sign of the forest is a stop too, with no card: he stands at it until an arm is chosen (record 0014).
+const isSign = id => String(id).startsWith('sign:');
+const noCard = id => isWait(id) || isSign(id);
 // The junction sign and a card can each be closed with the square in their corner. A small tab is left to open them again.
 let forkShut = false, cardShut = false, tabText = '';
 // Set when the world cannot be drawn at all and the page of text has taken its place for good.
@@ -234,7 +237,7 @@ function say(text, ms = 4200) { toast.textContent = text; toast.hidden = false; 
 function buildMarks() {
   const marks = $('marks'); marks.replaceChildren();
   const r = api.route(), stops = api.stops();
-  const all = [{ at: 0, label: r === 'back' ? '' : r.startsWith('spire:') || r === 'spires-home' ? UI.marks.camp : UI.marks.trailhead }, ...stops.filter(s => s.at < 0.995 && !isWait(s.id)).map(s => ({ at: s.at, label: LABELS[s.id] || (PROJECTS[s.id] ? PROJECTS[s.id].name : s.id) })), { at: 1, label: r.startsWith('spire:') ? UI.marks.camp : ENDS[r] || UI.marks.trailhead }];
+  const all = [{ at: 0, label: r === 'back' ? '' : r.startsWith('spire:') || r === 'spires-home' ? UI.marks.camp : UI.marks.trailhead }, ...stops.filter(s => s.at < 0.995 && !noCard(s.id)).map(s => ({ at: s.at, label: LABELS[s.id] || (PROJECTS[s.id] ? PROJECTS[s.id].name : s.id) })), { at: 1, label: r.startsWith('spire:') ? UI.marks.camp : ENDS[r] || UI.marks.trailhead }];
   for (const m of all) if (m.label) marks.append(el('span', { class: 'mark' + (m.at === 0 ? ' first' : m.at === 1 ? ' last' : ''), style: 'left:' + (m.at * 100) + '%', 'data-at': m.at, text: m.label }));
   profile = api.profile(160);
   nudgeMarks();
@@ -277,7 +280,7 @@ function drawProfile(p) {
     g.fillStyle = passed ? '#c8a266' : '#6e462c'; for (let yy = y + 2 + ((x * 7) % 3); yy < h; yy += 3) if ((x + yy) % 2 === 0) g.fillRect(x, yy, 1, 1);
     g.fillStyle = passed ? '#f4d048' : '#f8ebb8'; g.fillRect(x, y, 1, 1);
   }
-  for (const s of [{ at: 0 }, ...api.stops().filter(q => !isWait(q.id)), { at: 1 }]) { const x = Math.round(s.at * (w - 1)), y = yOf(x), on = s.at <= p + 0.001; g.fillStyle = '#d2a472'; g.fillRect(x, y - 5, 1, 5); g.fillStyle = on ? '#e05824' : '#f7f1dc'; g.fillRect(x + (s.at === 1 ? -3 : 1), y - 5, 3, 2); }
+  for (const s of [{ at: 0 }, ...api.stops().filter(q => !noCard(q.id)), { at: 1 }]) { const x = Math.round(s.at * (w - 1)), y = yOf(x), on = s.at <= p + 0.001; g.fillStyle = '#d2a472'; g.fillRect(x, y - 5, 1, 5); g.fillStyle = on ? '#e05824' : '#f7f1dc'; g.fillRect(x + (s.at === 1 ? -3 : 1), y - 5, 3, 2); }
   const mx = Math.round(p * (w - 1)), my = yOf(mx);
   g.fillStyle = '#1a1424'; g.fillRect(mx - 2, my - 5, 5, 6); g.fillStyle = '#f4d048'; g.fillRect(mx - 1, my - 4, 3, 4); g.fillStyle = '#e05824'; g.fillRect(mx - 1, my - 4, 3, 1);
 }
@@ -726,7 +729,8 @@ try {
     theme: 'light', breakAt, arrive: fork.hidden === false && !/[?&](arrive=0|p=|stop=|sheet=)/.test(location.search),
     onEvent(e) {
       if (e.type === 'broken') washedOut(e);
-      else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; waitLine = UI.wait[e.id.slice(5)] || UI.wait.go; say(waitLine, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } showCard(e.id); } }
+      else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; waitLine = UI.wait[e.id.slice(5)] || UI.wait.go; say(waitLine, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } if (isSign(e.id)) hideCard(); else showCard(e.id); } }
+      else if (e.type === 'way') buildMarks();
       else if (e.type === 'leave') { hideCard(); if (waiting) { waiting = false; toast.hidden = true; } }
       else if (e.type === 'end') { if (e.route === 'walk') { /* he stays where the click sent him */ } else if (e.route === 'register') inBook(true); else if (e.route.startsWith('spire:')) toCamp().then(checkRegister); else home().then(() => { if (e.next) travel(e.next); }); }
       else if (e.type === 'sfx') audio.sfx(e.name, e.k, e.at);
@@ -752,7 +756,10 @@ try {
   const q = new URLSearchParams(location.search);
   if (q.get('done')) api.mark(q.get('done').split(','));
   if (q.get('route')) { await api.setRoute(q.get('route')); buildMarks(); }
-  if (q.get('p')) api.scrub(+q.get('p'));
+  // p: a point of the route, by the arm that names the lake at each of the forest's signs. trail and q: a trail of the
+  // forest by its name (in, happy, creek, falls, loop) and how far along it, 0 to 1.
+  if (q.get('p')) await api.jump(+q.get('p'));
+  if (q.get('trail')) { await api.toTrail(q.get('trail'), +q.get('q') || 0); buildMarks(); }
   if (q.get('stop')) for (let i = 0; i < +q.get('stop'); i++) api.key('ArrowRight');
   // The view position is set once the opening has finished, since a scene change puts it back.
   if (q.get('look')) setTimeout(() => api.look(.../** @type {[number, number]} */ (q.get('look').split(',').map(Number))), 900);
@@ -902,9 +909,10 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (e.code === photoHeld) photoHeld = ''; if (api) api.grab(e.code, false); if (e.code === 'Space') pressUp(); });
 
 let dragging = false;
-const scrubTo = e => { const r = line.getBoundingClientRect(); api.scrub((e.clientX - r.left) / r.width); };
-line.addEventListener('pointerdown', e => { dragging = true; line.setPointerCapture(e.pointerId); scrubTo(e); });
-line.addEventListener('pointermove', e => { if (dragging) scrubTo(e); });
+// more: part of the drag the press began. A drag carried back over a sign of the forest stops there until the next press (record 0014).
+const scrubTo = (e, more) => { const r = line.getBoundingClientRect(); api.scrub((e.clientX - r.left) / r.width, more); };
+line.addEventListener('pointerdown', e => { dragging = true; line.setPointerCapture(e.pointerId); scrubTo(e, false); });
+line.addEventListener('pointermove', e => { if (dragging) scrubTo(e, true); });
 line.addEventListener('pointerup', () => { dragging = false; });
 line.addEventListener('pointercancel', () => { dragging = false; });
 // A swipe along the bar scrubs from anywhere on it (round 10, C3): the line puts him under the finger, and a finger
@@ -917,8 +925,9 @@ bar.addEventListener('pointermove', e => {
   if (!swipe || !e.isPrimary) return;
   const d = e.clientX - swipe.x;
   if (!swipe.on && Math.abs(d) < Math.max(16, Math.abs(e.clientY - swipe.y))) return;
+  const more = swipe.on;
   if (!swipe.on) { swipe.on = true; pressLost(); }
-  api.scrub(swipe.p + d / line.clientWidth);
+  api.scrub(swipe.p + d / line.clientWidth, more);
 });
 bar.addEventListener('pointerup', swipeEnd); bar.addEventListener('pointercancel', swipeEnd);
 // A second finger anywhere makes it a pinch or a drag.

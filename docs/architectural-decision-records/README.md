@@ -37,3 +37,4 @@ A new record that reverses an old one says `Supersedes NNNN` in its status line.
 | [0011](0011-client-identity-comes-from-cf-connecting-ip-alone.md) | The API's rate limit counts clients by CF-Connecting-IP alone | 2026-11-12 | Accepted |
 | [0012](0012-the-pr-builds-the-images-through-yggdrasils-docker-build-module.md) | The PR builds the images through yggdrasil's docker-build module, and the smoke tests run in a job of their own | 2026-11-21 | Accepted. Supersedes 0007 |
 | [0013](0013-addresses-are-paths-and-the-build-writes-a-document-for-each.md) | Addresses are paths, and the build writes a document for each | 2026-12-22 | Accepted |
+| [0014](0014-a-leg-may-end-at-a-sign-where-the-visitor-picks-the-next.md) | A leg of a route may end at a sign, where the visitor picks the next leg | 2026-12-22 | Accepted |

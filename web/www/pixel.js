@@ -44,11 +44,31 @@ const SECS = { wall: 133.6, larches: 18.5, approach: 22.2, camp: 1.4 };
 // at the start is the lake's, and its marks and its profile used to load both with the page. Each stands in
 // with its length, its stops, its sounds and its ups and downs (25 heights, start to end) until he sets off,
 // scrubs or jumps there. A browser test holds every number here to the scene's own.
+// The forest's are the Trail In's, which is all of the forest the route holds before sign 1, and how long Happy Path
+// takes, for the junction sign's time and a place past the signs asked for by name (record 0014).
 const LATER = {
-  forest: { dur: 14.13, stops: [{ id: 'who', at: 0.272 }], cues: [{ at: 0.3273, name: 'hop' }], elev: [10.5, 9, 4.5, 1.5, 3, 3, 0, -6, -12, -10.5, -4.5, 3, 4.5, 3, 3, 12, 43.5, 79.5, 114, 142.5, 168, 169.5, 175.5, 171, 168] },
+  forest: { dur: { in: 4.0231, happy: 10.1091 }, stops: [{ id: 'who', at: 0.6146 }], cues: [], elev: [10.5, 10.5, 10.5, 9, 9, 7.5, 6, 4.5, 3, 3, 1.5, 1.5, 1.5, 1.5, 3, 3, 3, 3, 3, 3, 1.5, 0, -1.5, -3, -4.5] },
   lakeside: { dur: 9.75, stops: [{ id: 'mountains', at: 0.1645 }, { id: 'note', at: 0.575 }], cues: [], elev: [3, 3, 1.5, 1.5, 0, 0, -1.5, -1.5, -3, -3, -3, -3, -3, -1.5, -1.5, -1.5, 0, 0, 1.5, 1.5, 3, 3, 3, 3, 3] }
 };
-const standIn = n => { const T = LATER[n], k = T.elev.length - 1; return { name: n, later: true, dur: () => T.dur, stops: () => T.stops, cues: () => T.cues, elev: (arg, q) => { const f = clamp(q, 0, 1) * k, i = Math.min(k - 1, Math.floor(f)); return lerp(T.elev[i], T.elev[i + 1], f - i); } }; };
+const standIn = n => { const T = LATER[n], k = T.elev.length - 1, own = arg => !arg.trail || arg.trail === 'in';
+  return { name: n, later: true, dur: arg => T.dur[arg.trail || 'in'] || T.dur, stops: arg => own(arg) ? T.stops : [], cues: arg => own(arg) ? T.cues : [], elev: (arg, q) => { const f = (own(arg) ? clamp(q, 0, 1) : 1) * k, i = Math.min(k - 1, Math.floor(f)); return lerp(T.elev[i], T.elev[i + 1], f - i); } }; };
+
+// The forest's trails (round 10, I1 to I3; record 0014). Each is a leg of the lake's route, and this says how it ends:
+// with nothing here, on the lakeshore; otherwise at a sign, with its number, the trail on each arm, and which arm names
+// Reflection Lake (to). The arms belong to the trail he arrives by, so a sign met from another side can offer others.
+const TRAILS = {
+  in: { sign: 1, left: 'creek', right: 'happy', to: 'right' },
+  happy: {},
+  creek: { sign: 2, left: 'loop', right: 'falls', to: 'right' },
+  falls: {},
+  loop: { sign: 1, left: 'creek', right: 'happy', to: 'right' }
+};
+// Infinite Loop's legs: west through the fog hollow, then back on the Trail In, past the About TJ card and short of
+// sign 1 (REJOIN of the way along it). The beach (item I4) goes between the two: this function is all it replaces.
+const REJOIN = 0.7;
+const loopLegs = () => [['forest', { trail: 'loop' }], ['forest', { trail: 'in', from: REJOIN }]];
+// A trail as legs for a route's list: each with its trail's name, and the last with how the trail ends.
+const trailLegs = name => { const raw = name === 'loop' ? loopLegs() : [['forest', { trail: name }]], T = TRAILS[name]; return raw.map(([s, arg], i) => [s, arg, { trail: name, ...(i === raw.length - 1 && T.sign ? { ends: T } : {}) }]); };
 
 // The colours that are rock and snow underfoot, by their ramps in core.js; everything else is dirt (env.foot).
 const UNDER = { rock: 'rock', granite: 'rock', basalt: 'rock', mauve: 'rock', gold: 'rock', snow: 'snow', farsnow: 'snow', ice: 'snow', glac: 'snow', serac: 'snow' };
@@ -93,7 +113,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // A route is a list of legs, each one scene drawing one stretch. Legs are weighted by how long
   // they take, so the timeline runs at an even pace across scene changes.
   const ROUTES = {
-    lake: () => [['world', { path: 'lake', from: 0, to: world.lakeIn }], ['forest', {}], ['lakeside', {}], ['world', { path: 'lake', from: world.lakeOut, to: 1 }]],
+    // Of the forest, only the Trail In: the trails after it join the route as he chooses them at the signs (record 0014).
+    lake: () => [['world', { path: 'lake', from: 0, to: world.lakeIn }], ...trailLegs('in'), ['lakeside', {}], ['world', { path: 'lake', from: world.lakeOut, to: 1 }]],
     // The map hands over where the trail comes up into the burn (round 8, C2), and the larch basin's scene,
     // which begins in the burn, runs the way the trail heads from there.
     stack: () => [['world', { path: 'stack', from: 0, to: world.stackIn }], ['larches', { dir: [0.01, 0.03, 0.05, 0.07].reduce((s, q) => s + world.paths.stack.at(world.stackIn + q).dx, 0) < 0 ? -1 : 1 }], ['wall', {}], ['world', { path: 'stack', from: 1, to: 0 }]],
@@ -167,7 +188,12 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     return true;
   }
 
-  let route = 'lake', /** @type {Leg[]} */ legs = [], stops = [], cues = [], total = 1;
+  let route = 'lake', /** @type {Leg[]} */ legs = [], stops = [], cues = [];
+  // The forest's trails he has run this visit, in the order he first set foot on each (for the trail map, item I6).
+  const ran = new Set();
+  // pinned: the sign a drag back was stopped at, until the next press (record 0014). off: the arm he has just chosen,
+  // for the frame that closes the window on him as he runs off that way.
+  let /** @type {Leg | null} */ pinned = null, /** @type {{ side: string, from: Leg } | null} */ off = null;
   let p = 0, running = false, shown = null, mix = theme === 'dark' ? 1 : 0;
   // One world clock for day and dusk (T76), on the map and in every scene. A cycle is 390 s: 285 of day, a 20 s
   // sunset, 65 of dusk, a 20 s sunrise, so about three quarters of it is day (round 6, note 32). A visit starts
@@ -192,6 +218,10 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   const hourNow = () => mix > 0.5 ? 'dusk' : clock.t >= SUNRISE || clock.t < SUNSET / 3 ? 'morning' : clock.t < 2 * SUNSET / 3 ? 'midday' : 'evening';
   let darkNow = mix > 0.5;
   let /** @type {Leg} */ drawn = null, tr = null, scrubbing = 0, stillAt = performance.now() / 1000;
+  // Two stretches with no window between them: both the map's, or two trails painted on one strip of the forest.
+  const joined = (a, b) => (a.s === 'world' && b.s === 'world') || (a.scene === b.scene && !!a.scene.joins && a.scene.joins(a.arg, b.arg));
+  // The stretch on screen changes. A trail of the forest counts as run from the moment it does.
+  const on = l => { drawn = l; if (l.trail) ran.add(l.trail); };
   // Held down, Space or the Start button doubles his pace for as long as it is held.
   const FAST = 2; let fast = false, pace = 1;
   const look = { x: 0, y: 0 }, FREE = { x0: -150, x1: 150, y0: -40, y1: 40, k: 1 };
@@ -270,21 +300,53 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   const walked = {};
   const walk = k => { const P = world.paths[k], pts = []; for (let d = 0; d <= P.len; d += 2) { const a = P.at(d / P.len); pts.push([a.x, a.y]); } const f = P.at(k === 'lake' ? world.lakeOut : 1); walked[k] = pts; walked.at = [f.x, f.y]; };
 
-  function plan(name) {
-    const raw = ROUTES[name]().filter(([s]) => scenes[s]);
-    let t = 0;
-    legs = raw.map(([s, arg]) => { const dur = scenes[s].dur(arg); const l = { s, scene: scenes[s], arg, dur, a: t }; t += dur; return l; });
-    total = t || 1;
+  /** @returns {Leg[]} */
+  const made = raw => raw.filter(([s]) => scenes[s]).map(([s, arg, more]) => ({ s, scene: scenes[s], arg, dur: scenes[s].dur(arg), t0: 0, t1: 1, ...more }));
+  // Lays the legs along the bar, each as wide as its seconds. keep: a leg whose end, and everything before it, stay
+  // where they are, so the legs after it share what is left of the bar (record 0014). A sign is a stop at the end of
+  // its leg, and has no card.
+  function lay(keep = null) {
+    const i0 = keep ? legs.indexOf(keep) + 1 : 0, at = keep ? keep.t1 : 0, after = legs.slice(i0), secs = after.reduce((a, l) => a + l.dur, 0) || 1;
+    let t = at;
+    for (const l of after) { l.t0 = t; t += l.dur * (1 - at) / secs; l.t1 = t; }
+    if (after.length) after[after.length - 1].t1 = 1;
     stops = []; cues = [];
     for (const l of legs) {
-      l.t0 = l.a / total; l.t1 = (l.a + l.dur) / total;
       for (const st of l.scene.stops(l.arg)) stops.push({ ...st, at: l.t0 + st.at * (l.t1 - l.t0), leg: l });
+      if (l.ends) stops.push({ id: 'sign:' + l.ends.sign, at: l.t1, leg: l, sign: true });
       if (l.scene.cues) for (const c of l.scene.cues(l.arg)) cues.push({ name: c.name, at: l.t0 + c.at * (l.t1 - l.t0) });
     }
-    route = name;
+    if (shown) shown = stops.find(s => s.id === shown.id && s.leg === shown.leg) || shown;
   }
+  function plan(name) { legs = made(ROUTES[name]()); pinned = null; lay(); route = name; }
   const legAt = q => legs.find(l => q <= l.t1 + 1e-9) || legs[legs.length - 1];
   const local = (l, q) => clamp((q - l.t0) / Math.max(1e-9, l.t1 - l.t0), 0, 1);
+  // How far along the bar a second takes him on this leg. Even over a route with no choice in it.
+  const rate = l => (l.t1 - l.t0) / Math.max(1e-9, l.dur);
+  // The sign he has not chosen at yet: the route holds nothing of the forest past it. And that sign, when he stands at it.
+  const openLeg = () => legs.find(l => l.ends && !l.took);
+  const atSign = () => { const o = openLeg(); return o && Math.abs(p - o.t1) < 1e-7 ? o : null; };
+  const lastTook = () => [...legs].reverse().find(l => l.took);
+  // An arm is taken: its trail's legs go in after the sign's. And given up: they, and every trail chosen after, go again.
+  const take = (l, side) => { l.took = side; legs.splice(legs.indexOf(l) + 1, 0, ...made(trailLegs(l.ends[side])).map(x => Object.assign(x, { chosen: true }))); };
+  const giveUp = l => { const i = legs.indexOf(l); let j = i + 1; while (legs[j] && legs[j].chosen) j++; legs.splice(i + 1, j - i - 1); l.took = null; };
+  // By name (record 0014): he is put u of the way along leg l. Past a sign with no choice yet, the arm that names the
+  // lake is taken for him at each. No choice at or after l stands. A changed route is laid out afresh.
+  function putOn(l, u) {
+    const o = openLeg(), past = !!o && legs.indexOf(l) > legs.indexOf(o);
+    if (past) for (let q; (q = openLeg());) take(q, q.ends.to);
+    const first = legs.slice(legs.indexOf(l)).find(x => x.took); if (first) giveUp(first);
+    if (past || first) { lay(); emit({ type: 'way' }); }
+    pinned = null; p = l.t0 + u * (l.t1 - l.t0);
+  }
+  // The lake's route as it is by the arm that names the lake at every sign: what the junction's sign times, and where
+  // the trail map puts the forest's card.
+  const quickest = r => { const raw = ROUTES[r](); for (let i = 0; i < raw.length; i++) { const e = raw[i][2] && raw[i][2].ends; if (e) raw.splice(i + 1, 0, ...trailLegs(e[e.to])); } return raw; };
+  // How long a trail takes, all its legs together, and how far that is: the Trail In and Happy Path together are as
+  // long as the map says the hidden stretch of the loop is, from where it enters the forest to the lake's outlet.
+  const trailSecs = name => trailLegs(name).reduce((a, [s, arg]) => a + scenes[s].dur(arg), 0);
+  const trailKm = name => trailSecs(name) * world.forestKm / (trailSecs('in') + trailSecs('happy'));
+  const lakeKm = name => trailKm(name) + (TRAILS[name].sign ? lakeKm(TRAILS[name][TRAILS[name].to]) : 0);
   await need(ROUTES.lake().map(l => l[0]));
   plan('lake');
   drawn = legs[0];
@@ -317,16 +379,18 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
 
   function step(dt) {
     if (!running || (tr && tr.phase === 'out' && !tr.to)) return;
+    if (atSign()) { running = false; return; }
     wake();
     // A scene may keep him where he is while something plays out (he swims back before he runs on).
     if (!tr && drawn.scene.hold && drawn.scene.hold(env)) return;
     // A scene may have played on behind a card while it was read (the West Ridge's followers, H17):
     // the timeline catches up by that much as he sets off again.
-    if (!tr && drawn.scene.skip) { const sk = drawn.scene.skip(); if (sk > 0) p = Math.min(drawn.t1 - 1e-6, p + sk / total); }
-    const before = p;
+    if (!tr && drawn.scene.skip) { const sk = drawn.scene.skip(); if (sk > 0) p = Math.min(drawn.t1 - 1e-6, p + sk * rate(drawn)); }
+    const before = p, open = openLeg();
     pace += ((fast ? FAST : 1) - pace) * (1 - Math.exp(-dt * 9));
-    let next = Math.min(1, p + dt * pace / total);
-    const hit = stops.find(s => s.at > before + 1e-6 && s.at <= next + 1e-6);
+    // Nothing carries him past a sign he has not chosen at (record 0014).
+    let next = Math.min(open ? open.t1 : 1, p + dt * pace * rate(legAt(p)));
+    const hit = stops.find(s => s.at > before + 1e-6 && s.at <= next + 1e-6 && !(s.sign && s.leg.took));
     if (hit) next = hit.at;
     for (const c of cues) if (c.at > before + 1e-6 && c.at <= next + 1e-6) emit({ type: 'sfx', name: c.name });
     p = next;
@@ -458,15 +522,16 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // reaches the next one, so he never stands still at a scene change. `to` is the stretch it closes for.
     // Under reduced motion the window does not close: the scene simply changes (F7).
     if (running && !tr && scrubbing <= 0 && drawn === legAt(p) && !calm.matches) {
-      const nx = legs[legs.indexOf(drawn) + 1], left = (drawn.t1 - p) * total;
-      if (legs.includes(drawn) && nx && nx !== broken && !nx.scene.later && !(nx.s === 'world' && drawn.s === 'world') && left > 0.12 && left <= 0.3 && !stops.some(s => s.at > p && s.at <= drawn.t1 + 1e-6)) { tr = { phase: 'out', k: 0, to: nx, lead: left }; emit({ type: 'sfx', name: 'iris' }); }
+      const nx = legs[legs.indexOf(drawn) + 1], left = (drawn.t1 - p) / rate(drawn);
+      if (legs.includes(drawn) && nx && nx !== broken && !nx.scene.later && !joined(drawn, nx) && left > 0.12 && left <= 0.3 && !stops.some(s => s.at > p && s.at <= drawn.t1 + 1e-6)) { tr = { phase: 'out', k: 0, to: nx, lead: left }; emit({ type: 'sfx', name: 'iris' }); }
     }
     // His next stretch has not arrived yet (A6): he waits at the edge of this one until it has.
     if (legAt(p).scene.later) { wake(); p = clamp(p, drawn.t0, drawn.t1 - 1e-6); }
     const want = legAt(p);
     if (want !== drawn && want !== broken && !tr) {
-      if (want.s === 'world' && drawn.s === 'world') drawn = want;
-      else { tr = { phase: 'out', k: 0, fast: scrubbing > 0 || !running }; emit({ type: 'sfx', name: 'iris' }); }
+      if (joined(drawn, want)) on(want);
+      // side: the arm he chose at a sign, so the scene he leaves can show him running off that way as the window closes.
+      else { tr = { phase: 'out', k: 0, fast: scrubbing > 0 || !running, side: running && off && off.from === drawn ? off.side : null }; emit({ type: 'sfx', name: 'iris' }); }
     }
     if (tr) {
       tr.k += calm.matches ? 1 : dt / (tr.fast ? 0.14 : tr.lead || (tr.phase === 'out' ? 0.3 : 0.36));
@@ -475,7 +540,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       if (tr.k >= 1) {
         if (tr.phase === 'out') {
           if (tr.to && legAt(p) !== tr.to) p = Math.min(1, tr.to.t0 + 1e-6);
-          drawn = legAt(p);
+          on(legAt(p));
           // Back on the map from the register's close-up (L6): the map's own pixel size first, so the view
           // is placed for the size it will be drawn at and opens exactly where he left it.
           if (drawn.s === 'world' && route === 'register-back' && zC && scr.S !== zC) scr.setScale(zC);
@@ -529,6 +594,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     env.squallWind = 0;
     env.walkMark = route === 'walk' && p < 1 ? walkMark : null;
     env.running = running; env.moving = running || scrubbing > 0; env.shown = shown ? shown.id : null;
+    // He has chosen an arm and the window is closing on him: which arm, and how far shut it is.
+    env.leave = tr && tr.phase === 'out' && tr.side ? { side: tr.side, k: Math.min(1, tr.k) } : null;
     if (arrive) {
       if (p !== 0 || shown || scrubbing > 0 || legs[0].s !== 'world' || !fromFork(legs[0].arg)) arrive = null;
       else if (drawn.s === 'world') { arrive.q += sdt / arrive.secs; if (arrive.q >= 1) arrive = null; }
@@ -562,7 +629,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     const f = drawn.scene.focus(), o = drawn.s === 'world' ? world.at(0, 0) : null;
     const key = [drawn.s, scr.S, scr.VW, scr.VH, Math.round(f.x), Math.round(f.y), o ? o.x : '', o ? o.y : '', o ? world.camKey() : '', look.x.toFixed(2), look.y.toFixed(2)].join();
     if (key !== restKey || tr || glide || panTo || dragging || env.moving) { restKey = key; restAt = now; }
-    window.__info = { p, route, running, baked: BAKE.used, bakeNote: BAKE.note, scene: drawn.s, VW: scr.VW, VH: scr.VH, S: scr.S, small: scr.small, fx: f.x, fy: f.y, o, pose: drawn.s === 'world' ? world.pose() : null, lite: LITE.on, cost: Math.round(cost * 10) / 10 };
+    // trail and face: the trail of the forest he is on, and which way he heads there (-1 west, 1 east), for the tests.
+    window.__info = { p, route, running, trail: drawn.trail || null, face: f.face || 0, baked: BAKE.used, bakeNote: BAKE.note, scene: drawn.s, VW: scr.VW, VH: scr.VH, S: scr.S, small: scr.small, fx: f.x, fy: f.y, o, pose: drawn.s === 'world' ? world.pose() : null, lite: LITE.on, cost: Math.round(cost * 10) / 10 };
   }
   drawn.scene.enter(scr, drawn.arg, 0);
   requestAnimationFrame(draw);
@@ -651,7 +719,14 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // The pointer has left the world (onto a sign or a name tag, or off the page): drop the hover label.
   canvas.addEventListener('pointerleave', () => { ptrCss = env.ptr = null; tipAt = ''; if (hover) { hover = null; canvas.style.cursor = ''; emit({ type: 'hover', label: null, x: 0, y: 0 }); } });
 
-  const stopNear = q => stops.find(s => Math.abs(s.at - q) < 0.006);
+  // The stop a point of the bar is at. A sign he has chosen at is no stop, and one he has not is only come to from before it.
+  const stopNear = q => stops.find(s => Math.abs(s.at - q) < 0.006 && !(s.sign && s.leg.took));
+  // He has been put somewhere: he stands there, on a sign if he is within a step of it, and its stop is shown.
+  function land() {
+    running = false; scrubbing = 0.16;
+    const s = stopNear(p); if (s && s.sign) p = s.at;
+    if (s) { if (shown !== s) { shown = null; showStop(s); } } else leave();
+  }
   /** @type {Api} */
   const api = {
     // For screenshots: put the dragged view somewhere, in scene pixels from where the camera rests.
@@ -718,7 +793,42 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     windNow: () => env.squallWind || 0,
     async jumpTo(name) {
       const r = Object.keys(ROUTES).find(k => !/back|home/.test(k) && ROUTES[k]().some(([n]) => n === name)); if (!r) return false;
-      await api.setRoute(r); const l = legs.find(g => g.s === name); if (l) await api.scrub(l.t0 + 0.03 * (l.t1 - l.t0)); return true;
+      await api.setRoute(r); const w = wake(); if (w) await w; if (route !== r) return false;
+      const l = legs.find(g => g.s === name); if (l) { putOn(l, 0.03); land(); } return true;
+    },
+    // The forest's signs and trails (record 0014). sign: the one he stands at, its number, and for each arm its
+    // trail, how far that goes (to Reflection Lake, on the arm that names it) and whether it is that arm; null
+    // anywhere else. choose: takes an arm, and says whether it did. trail: the trail he is on. taken: the trails
+    // run this visit.
+    sign() {
+      const l = atSign(); if (!l) return null;
+      const e = l.ends, arm = side => ({ trail: e[side], km: Math.round((side === e.to ? lakeKm : trailKm)(e[side]) * 10) / 10, lake: side === e.to });
+      return { n: e.sign, left: arm('left'), right: arm('right') };
+    },
+    choose(side) {
+      const l = atSign(); if (!l || (side !== 'left' && side !== 'right')) return false;
+      take(l, side); lay(l); pinned = null; off = { side, from: l };
+      leave(); running = true; emit({ type: 'way' }); emit({ type: 'sfx', name: 'select' });
+      return true;
+    },
+    trail: () => (drawn && drawn.trail) || null,
+    taken: () => [...ran],
+    // For the tools and the tests: puts him u of the way along a trail, by the fewest signs from the Trail In.
+    async toTrail(name, u = 0) {
+      if (!TRAILS[name]) return false;
+      await api.setRoute('lake'); await need(['forest', 'lakeside'], true); if (route !== 'lake') return false;
+      let ways = [['in']], way = null;
+      while (!way && ways.length && ways[0].length < 9) { const more = []; for (const w of ways) { const T = TRAILS[w[w.length - 1]]; if (w[w.length - 1] === name) way = way || w; else if (T.sign) more.push([...w, T.left], [...w, T.right]); } ways = more; }
+      if (!way) return false;
+      for (const next of way.slice(1)) { const o = openLeg(); take(o, o.ends.left === next ? 'left' : 'right'); }
+      lay(); emit({ type: 'way' });
+      const l = legs.find(x => x.trail === name); p = l.t0 + clamp(u, 0, 1) * (l.t1 - l.t0); land(); return true;
+    },
+    // To a point of the route by name, for p= in the address: the route is the one the lake's arms give.
+    jump(f) {
+      const w = wake(); if (w) { const r = route; return w.then(() => { if (route === r) api.jump(f); }); }
+      for (let q; (q = openLeg());) take(q, q.ends.to);
+      lay(); const l = legAt(clamp(f, 0, 1)); putOn(l, local(l, f)); emit({ type: 'way' }); land();
     },
     async setRoute(r) {
       if (!ROUTES[r]) return;
@@ -760,7 +870,8 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     clock: () => ({ mode: clock.mode, t: clock.t, speed: clock.speed, mix, cycle: CYCLE, sunset: SUNSET, sunrise: SUNRISE, hour: hourNow() }),
     setClock({ mode, t, speed } = {}) { if (mode) clock.mode = mode; if (t != null) clock.t = ((t % CYCLE) + CYCLE) % CYCLE; if (speed) clock.speed = speed; },
     // A scene holding him for something of its own (the binoculars) is told he is setting off, so it lets go.
-    start() { if (route === 'walk' && p >= 1) return; if (p >= 1) p = 0; leave(); if (!tr && drawn.scene.go) drawn.scene.go(env); running = true; },
+    // At a sign it does nothing: only a choice moves him on (record 0014).
+    start() { if ((route === 'walk' && p >= 1) || atSign()) return; if (p >= 1) p = 0; leave(); if (!tr && drawn.scene.go) drawn.scene.go(env); running = true; },
     walkTo,
     arrive: comeIn,
     stop() { running = false; pace = 1; },
@@ -780,12 +891,18 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // Which branch of the trails he is on (0 the lake's way out, 1 its way back, 2 the peak's, 3 the Spires') and how far along it (for test scripts).
     onTrail: () => hereOnTrail(),
     progress: () => p,
-    scrub(f) {
+    // more: the same press, drag or swipe as the scrub before it.
+    scrub(f, more = false) {
+      if (!more) pinned = null;
+      // Forward it stops at a sign he has not chosen at (record 0014).
+      const o = openLeg(); f = clamp(f, 0, o ? o.t1 : 1);
       // Into a scene that has not arrived: it is fetched first, and the scrub lands when it has.
-      const w = legAt(clamp(f, 0, 1)).scene.later && wake();
-      if (w) { const r = route; return w.then(() => { if (route === r) api.scrub(f); }); }
-      p = clamp(f, 0, 1); running = false; scrubbing = 0.16;
-      const s = stopNear(p); if (s) { if (shown !== s) { shown = null; showStop(s); } } else leave();
+      const w = legAt(f).scene.later && wake();
+      if (w) { const r = route; return w.then(() => { if (route === r) api.scrub(f, more); }); }
+      // Back it stops at the last sign he chose at, whose choice is undone, and stays there until the next press.
+      const last = pinned || lastTook();
+      if (last && f < last.t1) { f = last.t1; if (!pinned) { giveUp(last); lay(last); pinned = last; emit({ type: 'way' }); } }
+      p = f; land();
     },
     // A scene that has something open of its own (the binoculars) takes the keys first, down and up.
     grab(code, down) { return !tr && !!drawn.scene.key && !!drawn.scene.key(code, down, env); },
@@ -796,7 +913,12 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       if (code === 'ArrowDown' || code === 'KeyS') { running = false; return true; }
       const fwd = code === 'ArrowRight' || code === 'KeyD';
       if (fwd || code === 'ArrowLeft' || code === 'KeyA') {
-        const s = fwd ? stops.find(q => q.at > p + 1e-4) : [...stops].reverse().find(q => q.at < p - 1e-4);
+        // At a sign they choose, as its two buttons do (record 0014).
+        if (atSign()) { api.choose(fwd ? 'right' : 'left'); return true; }
+        let s = fwd ? stops.find(q => q.at > p + 1e-4 && !(q.sign && q.leg.took)) : [...stops].reverse().find(q => q.at < p - 1e-4 && !(q.sign && q.leg.took));
+        // Back stops at the last sign he chose at, and that choice is undone.
+        const last = lastTook();
+        if (!fwd && last && (!s || s.at < last.t1)) { giveUp(last); lay(last); emit({ type: 'way' }); s = stops.find(q => q.sign && q.leg === last); }
         // Into a scene that has not arrived (A6): it is fetched first and he lands there when it has, as goto()
         // does. Without this he was held at the edge of the map with the milestone's card up (round 8, I3).
         if (s && s.leg.scene.later) { const r = route; wake().then(() => { if (route === r) api.goto(s.id); }); return true; }
@@ -864,7 +986,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const out = [{ id: '', x: world.T.x, y: world.T.y, big: true }];
       for (const r of ['lake', 'stack', 'spires']) {
         await need(ROUTES[r]().map(l => l[0]));
-        const legs = ROUTES[r]().filter(([n]) => scenes[n]).map(([n, arg]) => ({ n, arg, dur: scenes[n].dur(arg), stops: scenes[n].stops(arg) }));
+        const legs = quickest(r).filter(([n]) => scenes[n]).map(([n, arg]) => ({ n, arg, dur: scenes[n].dur(arg), stops: scenes[n].stops(arg) }));
         legs.forEach((l, i) => { for (const st of l.stops) {
           let pt;
           if (l.n === 'world') { const a = world.paths[l.arg.path].at(lerp(l.arg.from, l.arg.to, st.at)); pt = [a.x, a.y]; }
@@ -876,7 +998,10 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
               // On the lake loop each scene has its own part of the hidden trail: the forest as far as the lake's
               // outlet, the lakeshore from there on. A stop sits along its own scene's part, by time (round 5, F5).
               const part = r === 'lake' && l.n === 'forest' ? [before.arg.to, world.lakeMid] : r === 'lake' && l.n === 'lakeside' ? [world.lakeMid, after.arg.from] : null;
-              const a = P.at(part ? lerp(part[0], part[1], st.at) : lerp(before.arg.to, after.arg.from, t / T)); pt = [a.x, a.y];
+              // The forest is several trails, and they share its part: a stop sits where its time falls among them all.
+              let u = st.at, all = 0, gone = 0; for (let m = j + 1; m < k; m++) if (legs[m].n === l.n) { if (m < i) gone += legs[m].dur; all += legs[m].dur; }
+              u = (gone + u * l.dur) / all;
+              const a = P.at(part ? lerp(part[0], part[1], u) : lerp(before.arg.to, after.arg.from, t / T)); pt = [a.x, a.y];
             } else if (r === 'stack') {
               // Stops on the climb, spaced evenly from the foot of the ridge to the summit in their order, stepping
               // left and right of the line as a route zigzags up, so their dots stand clear of each other.
@@ -916,13 +1041,20 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       return true;
     },
     // Puts him at a milestone by name, with its card open.
-    goto(id) { const s = stops.find(q => q.id === id); if (!s) return false; if (s.leg.scene.later) { const r = route; wake().then(() => { if (route === r) api.goto(id); }); return true; } running = false; scrubbing = 0.16; p = s.at; shown = null; showStop(s); return true; },
+    goto(id) {
+      const s = stops.find(q => q.id === id); if (!s) return false;
+      if (s.leg.scene.later) { const r = route; wake().then(() => { if (route === r) api.goto(id); }); return true; }
+      // By name, so a place past a sign opens (record 0014). The route may be laid out afresh, and the stop with it.
+      putOn(s.leg, local(s.leg, s.at)); const now = stops.find(q => q.id === id && q.leg === s.leg) || s;
+      running = false; scrubbing = 0.16; p = now.at; shown = null; showStop(now); return true;
+    },
     info: () => ({ lengths: world.lengths() }),
     // What the timeline knows of a scene, loaded or standing in, with k heights along it: for the test that
     // holds LATER to the scenes themselves.
-    facts(n, k = 25) { const s = scenes[n]; return s ? { later: !!s.later, dur: s.dur({}), stops: s.stops({}), cues: s.cues ? s.cues({}) : [], elev: Array.from({ length: k }, (_, i) => s.elev({}, i / (k - 1))) } : null; },
-    // How long a route takes from the junction and back, in seconds, for the junction sign.
-    async routeTime(r) { if (!ROUTES[r]) return 0; await need(ROUTES[r]().map(l => l[0]).filter(n => !(n in SECS))); return ROUTES[r]().reduce((a, [n, arg]) => a + (scenes[n] ? scenes[n].dur(arg) : SECS[n] || 0), 0); },
+    facts(n, k = 25, arg = {}) { const s = scenes[n]; return s ? { later: !!s.later, dur: s.dur(arg), stops: s.stops(arg), cues: s.cues ? s.cues(arg) : [], elev: Array.from({ length: k }, (_, i) => s.elev(arg, i / (k - 1))) } : null; },
+    // How long a route takes from the junction and back, in seconds, for the junction sign. The lake's is timed by the
+    // arm that names the lake at each sign.
+    async routeTime(r) { if (!ROUTES[r]) return 0; await need(ROUTES[r]().map(l => l[0]).filter(n => !(n in SECS))); return quickest(r).reduce((a, [n, arg]) => a + (scenes[n] ? scenes[n].dur(arg) : SECS[n] || 0), 0); },
     dispose() { alive = false; removeEventListener('resize', onResize); }
   };
   return api;

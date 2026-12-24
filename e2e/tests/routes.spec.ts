@@ -37,7 +37,10 @@ for (const route of ['lake', 'stack', 'spires', ...SUMMITS.map((id) => `spire:${
   test(`the ${route} route draws at every tenth of the way`, async ({ page }) => {
     const problems = await open(page, `/?route=${route}`)
     for (let k = 0; k < 10; k++) {
-      await scrub(page, 0.05 + k / 10)
+      // A click on the lake's bar stops at the forest's first sign (record 0014), so its tenths are opened by name, by
+      // the arm that names the lake at each sign. forest.spec.ts draws every trail.
+      if (route === 'lake') await page.evaluate((f) => (window as unknown as { __api: { jump: (f: number) => Promise<void> | undefined } }).__api.jump(f), 0.05 + k / 10)
+      else await scrub(page, 0.05 + k / 10)
       // A few frames of the scene there, so one that throws while it draws is caught.
       await page.waitForTimeout(400)
       expect((await info(page))?.route, `at ${5 + k * 10}%`).toBe(route)
@@ -73,15 +76,17 @@ test('the lake\'s scenes stand in on the timeline until he sets off, and match o
   page.on('request', (request) => loaded.push(plainName(new URL(request.url()).pathname)))
   const problems = await open(page, '/')
   type Facts = { later: boolean; dur: number; stops: { id: string; at: number }[]; cues: { name: string; at: number }[]; elev: number[] }
-  type Teller = { __api: { facts: (n: string) => Facts; jumpTo: (n: string) => Promise<boolean>; setRoute: (r: string) => Promise<void> } }
-  const facts = (n: string) => page.evaluate((name) => (window as unknown as Teller).__api.facts(name), n)
-  const before = { forest: await facts('forest'), lakeside: await facts('lakeside') }
+  type Teller = { __api: { facts: (n: string, k?: number, arg?: { trail: string }) => Facts; jumpTo: (n: string) => Promise<boolean>; setRoute: (r: string) => Promise<void> } }
+  // Of the forest, the two trails the lake's arm gives: the Trail In, and Happy Path, which the junction sign's time counts.
+  const SCENES = { forest: ['forest', { trail: 'in' }], happy: ['forest', { trail: 'happy' }], lakeside: ['lakeside', undefined] } as const
+  const facts = (n: keyof typeof SCENES) => page.evaluate(([name, arg]) => (window as unknown as Teller).__api.facts(name, 25, arg), SCENES[n])
+  const before = { forest: await facts('forest'), happy: await facts('happy'), lakeside: await facts('lakeside') }
   expect(before.forest.later).toBe(true)
   expect(before.lakeside.later).toBe(true)
   await page.locator('#run').click()
   await expect.poll(() => loaded.includes('/forest.js') && loaded.includes('/lakeside.js'), { timeout: 5_000 }).toBe(true)
   await expect.poll(async () => (await facts('lakeside')).later, { timeout: 10_000 }).toBe(false)
-  for (const name of ['forest', 'lakeside'] as const) {
+  for (const name of ['forest', 'happy', 'lakeside'] as const) {
     const now = await facts(name), was = before[name]
     expect(now.later, name).toBe(false)
     expect(now.dur, name).toBeCloseTo(was.dur, 1)
@@ -89,7 +94,8 @@ test('the lake\'s scenes stand in on the timeline until he sets off, and match o
     now.stops.forEach((x, i) => expect(x.at, `${name} ${x.id}`).toBeCloseTo(was.stops[i]!.at, 3))
     expect(now.cues.map((x) => x.name), name).toEqual(was.cues.map((x) => x.name))
     now.cues.forEach((x, i) => expect(x.at, `${name} ${x.name}`).toBeCloseTo(was.cues[i]!.at, 3))
-    now.elev.forEach((h, i) => expect(Math.abs(h - was.elev[i]!), `${name} height ${i}`).toBeLessThan(0.1))
+    // Happy Path stands in with its length alone: the bar draws no trail before it is chosen or asked for.
+    if (name !== 'happy') now.elev.forEach((h, i) => expect(Math.abs(h - was.elev[i]!), `${name} height ${i}`).toBeLessThan(0.1))
   }
   expect(problems).toEqual([])
 })

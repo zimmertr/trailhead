@@ -1025,6 +1025,8 @@ export function makeWorld() {
     // lake's shore along the loop (where it comes out by the water), to the foot of the peak's ridge, to base
     // camp; and the lake loop all the way round, for the trail map. Round 3 wrote the lake's 5.2 by hand.
     lengths: () => { const km = (k, f = 1) => Math.round(paths[k].len * f * KM * 10) / 10; return { lake: km('lake', lakeOut), loop: km('lake'), stack: km('stack'), spires: km('spires') }; },
+    // The stretch of the lake's loop that the forest stands for, in kilometres, for the distances on its signs.
+    forestKm: paths.lake.len * (lakeMid - lakeIn) * KM,
     dur: leg => leg.secs || Math.abs(leg.to - leg.from) * paths[leg.path].len / RUN,
     // The way in (round 8, J13): a route asked for while he is still coming up from the foot of the map
     // waits at the junction until he is there. And he stops short of the herd while it crosses the bottom trail

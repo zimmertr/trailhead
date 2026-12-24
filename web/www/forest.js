@@ -15,7 +15,11 @@ import { paintMonolith, faceSnow, MW as PMW, MH as PMH, TOPY as PTOPY } from './
 // wide one (round 8, I1: on a phone the painting stopped at 240, above a band of one flat green).
 const SW = 1640, UP = 480, DOWN = 320;
 const X0 = SW - 500, LEN = 640;
-const D_SIGN = 300, D_SLUG = 372, D_ELK = 452, D_GIANT = 524, D_STUMP = 132;
+// The About TJ card and its little sign moved east, and the slug west, to make room for sign 1 between them (round 10, I3).
+const D_SIGN = 193, D_SLUG = 396, D_ELK = 452, D_GIANT = 524, D_STUMP = 132;
+// The two signs of the forest floor (record 0014): how far in he stops at each. Sign 1 stands in the clearing the
+// About TJ sign left, and sign 2 on the east bank of the pool under the fall.
+const D1 = 314, D2 = 595;
 let sasquatchSeen = false;
 
 // How far the forest has thinned out: 0 in the thick of it, 1 where it ends at the lake, and 1 again
@@ -48,7 +52,7 @@ const FOOT = X0 - 678, FALL = FOOT + 24, RUN = X0 - FOOT, CW = 700, LEDGE = -56,
 const RIM = x => -114 - Math.round(2 * Math.sin(x / 23) + 1.5 * Math.sin(x / 9)) + Math.round(86 * smooth(572, 690, x));
 const ZIG = [[FOOT, g(FOOT)], [FOOT - 72, -40], [FOOT - 12, -78], [FOOT - 90, RIM(FOOT - 90)]], RIM0 = ZIG[3][0];
 const ZLEN = ZIG.slice(1).map((b, i) => Math.hypot(b[0] - ZIG[i][0], b[1] - ZIG[i][1]));
-const TOTAL = RUN + ZLEN.reduce((a, b) => a + b, 0) + TOP_X - RIM0, DUR = 8.2 * TOTAL / LEN;
+const TOTAL = RUN + ZLEN.reduce((a, b) => a + b, 0) + TOP_X - RIM0;
 // The tread of leg i at x: flat for each step, rising a step at a time, so his feet land on the stones.
 const stepY = (i, x) => { const a = ZIG[i], b = ZIG[i + 1], run = Math.abs(b[0] - a[0]), k = Math.min(Math.floor(Math.abs(x - a[0]) / STEP), Math.ceil(run / STEP) - 1); return Math.round(a[1] + (b[1] - a[1]) * Math.min(1, (k + 0.5) * STEP / run)); };
 function along(d) {
@@ -57,6 +61,24 @@ function along(d) {
   for (let i = 0; i < ZLEN.length; i++) { if (r <= ZLEN[i]) { const u = r / ZLEN[i], a = ZIG[i], b = ZIG[i + 1], x = a[0] + (b[0] - a[0]) * u; return [x, stepY(i, Math.round(x)), b[0] > a[0] ? 1 : -1, i + 1]; } r -= ZLEN[i]; }
   const x = Math.min(TOP_X, RIM0 + r); return [x, RIM(Math.round(x)), 1, ZLEN.length + 1];
 }
+// The trails (record 0014). Each has its length in pixels, the strip it is painted on (on), where he is d pixels
+// along it (at, as along answers), its stops and its sounds. The Trail In and Happy Path together are as long as the
+// whole forest was before round 10 (QUICK), so the lakeshore keeps its place on the route's bar by the lake's arm.
+// Until item I3 draws them, Happy Path, Fallback Falls and Infinite Loop run on the floor's own picture.
+const QUICK = Math.round(TOTAL);
+const onFloor = d => { const x = X0 - d; return [x, g(x), -1, 0]; };
+const TRAIL = {
+  in: { len: D1, on: 'floor', at: onFloor, stops: [{ id: 'who', d: D_SIGN }] },
+  creek: { len: D2 - D1, on: 'floor', at: d => onFloor(D1 + d), cues: [{ d: D_SLUG - 11 - D1, name: 'hop' }] },
+  happy: { len: QUICK - D1, on: 'floor', at: d => { const x = X0 - D1 + d; return [x, g(x), 1, 0]; } },
+  falls: { len: TOTAL - D2, on: 'floor', at: d => along(D2 + d) },
+  loop: { len: RUN - D2, on: 'floor', at: d => onFloor(D2 + d) }
+};
+const trailOf = arg => TRAIL[arg.trail] || TRAIL.in;
+// A leg is a trail from its start, or from part of the way along it (from: where Infinite Loop comes back onto the Trail In).
+const span = arg => { const T = trailOf(arg), f = arg.from || 0; return [T, f * T.len, (1 - f) * T.len]; };
+const place = (arg, q) => { const [T, d0, len] = span(arg); return T.at(d0 + q * len); };
+const marks = (arg, list = []) => { const [, d0, len] = span(arg); return list.filter(m => m.d >= d0).map(m => ({ ...m, at: (m.d - d0) / len })); };
 // The trail's tread seen from the side: three rows of dirt, lit on top, and the shadow of its cut edge under it.
 function paintTread(S, x, y) {
   S.set(x, y, pick('dirt', 0.72 + 0.24 * (hash(x, 3, 4010) - 0.5), x, y, 0.7)); S.set(x, y + 1, pick('dirt', 0.4, x, y + 1, 0.7));
@@ -598,10 +620,13 @@ function monolith(scr, camX, base, my) {
 // What the timeline needs to know of the forest, which takes no pictures to answer.
 const META = {
   name: 'forest',
-  dur: () => DUR,
-  stops: () => [{ id: 'who', at: D_SIGN / TOTAL }],
-  elev: (arg, q) => -along(q * TOTAL)[1] * 1.5,
-  cues: () => [{ at: (D_SLUG - 11) / TOTAL, name: 'hop' }]
+  dur: arg => 8.2 * span(arg)[2] / LEN,
+  stops: arg => marks(arg, trailOf(arg).stops),
+  elev: (arg, q) => -place(arg, q)[1] * 1.5,
+  cues: arg => marks(arg, trailOf(arg).cues),
+  // Two legs on one strip, the second starting where the first ends (or the other way round, scrubbed back): he runs
+  // from one onto the other with no window between.
+  joins: (a, b) => trailOf(a).on === trailOf(b).on && [[a, b], [b, a]].some(([u, v]) => { const e = place(u, 1), s = place(v, 0); return Math.hypot(e[0] - s[0], e[1] - s[1]) < 3; })
 };
 export const makeForest = () => shell(META, buildForest, ['enter', 'focus', 'pick', 'act', 'draw', 'trigger']);
 function buildForest() {
@@ -688,7 +713,10 @@ function buildForest() {
   const trunks = [];
   // Where drops fall from the moss hanging off each limb (issue #36): x, the drop's start and the ground, a phase.
   const drips = [];
-  const reserve = [[X0 - D_SIGN - 34, X0 - D_SIGN + 10], [X0 - D_ELK - 34, X0 - D_ELK + 34]];
+  // The clearings round the About TJ sign and the elk. The first is written as it was when the sign stood 300 in: the
+  // giants and small trees are thrown past these by one run of dice, and a clearing that moved would move them all.
+  // Sign 1 stands in it now.
+  const reserve = [[X0 - 334, X0 - 290], [X0 - D_ELK - 34, X0 - D_ELK + 34]];
   // One giant always stands at D_GIANT. The bear leaned out from behind it until round 5 (T41); it stays so the
   // rest of the forest, the owl's tree among it, stands where it always did.
   let giant = null;
@@ -729,7 +757,7 @@ function buildForest() {
   // The owl: on a mossy limb of the giant right behind the stump (TJ, round 5 T38). The Steller's jay that sat
   // on the stump is gone, so the owl has the middle of the run to itself. The limb is high enough to clear
   // the young trees in front of the giant.
-  const busy = [D_SIGN, D_SLUG, D_ELK, D_GIANT, D_STUMP];
+  const busy = [D_SIGN, D_SLUG, D_ELK, D_GIANT, D_STUMP, D1, D2];
   const owlT = trunks.filter(t => t.bm).reduce((a, t) => !a || Math.abs(t.x - stumpX) < Math.abs(a.x - stumpX) ? t : a, null);
   const perch = owlT && (() => { const bm = makeLimb(2900, 28, 1), x = owlT.x + Math.round(owlT.w / 2 - 2), y = owlT.y - 84, col = bm.ox + 14; let top = 0; while (top < bm.h && !bm.d[top * bm.w + col]) top++;
     things.push({ bm, x, y, z: owlT.y + 0.1 }); return { x: x + 14, y: y - bm.oy + top, z: owlT.y + 0.2 }; })();
@@ -831,7 +859,7 @@ function buildForest() {
 
   return {
     ...META,
-    enter(scr, arg, q) { cam = along(q * TOTAL)[0]; st.y = null; sasGo = null; },
+    enter(scr, arg, q) { cam = place(arg, q)[0]; st.y = null; sasGo = null; },
     focus: () => focus,
     animals: zoo.animals,
     // The debug panel's start button (E5f): Sasquatch steps out at the far edge of the view, even if he has been seen this visit.
@@ -864,7 +892,8 @@ function buildForest() {
       const { VW, VH, fb } = scr, { t, tq } = env, wt = env.wt ?? t;   // the water's time, stepping under reduced motion (round 9, F3)
       zoo.start();
       if (!bench) { bench = things.filter(th => th.bench).sort((a, b) => (a.z || a.y) - (b.z || b.y)); front = things.filter(th => !th.bench); }
-      const d = q * TOTAL, [mx, my, face, leg] = along(d);
+      // d: how far in along the forest floor he is, for what happens as he passes. ran: how far he has run on this leg, for his stride.
+      const [mx, my, face, leg] = place(arg, q), d = X0 - mx, ran = q * span(arg)[2];
       // He stands right of the middle: clear of the card, and with more of the way ahead in view.
       const anchor = scr.narrow ? 0.5 : 0.6;
       cam += (mx - cam) * (env.calm ? 1 : Math.min(1, env.dt * 8));
@@ -943,9 +972,9 @@ function buildForest() {
       for (const th of list) {
         const sx = th.x - camX;
         if (th.me) {
-          const bm = snack ? sit[Math.floor(t * 1.5) & 1] : env.moving ? (hop ? run.side[4] : cycle(run.side, d / SIDE_STRIDE)) : run.sideIdle[0];
-          if (env.moving && !hop) env.foot(d / SIDE_STRIDE, (dx, dy) => main.get(mx + dx, my + dy));
-          focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
+          const bm = snack ? sit[Math.floor(t * 1.5) & 1] : env.moving ? (hop ? run.side[4] : cycle(run.side, ran / SIDE_STRIDE)) : run.sideIdle[0];
+          if (env.moving && !hop) env.foot(ran / SIDE_STRIDE, (dx, dy) => main.get(mx + dx, my + dy));
+          focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14; focus.face = face;
           scr.shadow(Math.round(sx), Math.round(base + my), 5, 1);
           scr.put(bm, sx, base + my - hop + (snack ? 2 : 0), face < 0);
           jayAt = null;

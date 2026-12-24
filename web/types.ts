@@ -7,6 +7,8 @@ export type GameEvent =
   | { type: 'stop'; id: string }
   | { type: 'leave' }
   | { type: 'walk' }
+  // The legs of his route have changed: a trail chosen at a sign, given up, or taken for him (record 0014).
+  | { type: 'way' }
   | { type: 'end'; route: string; next: string | null }
   // k: how loud, 1 when it is left out. at: where in the view it happened, across and down from the middle, -1 to 1
   // each (round 10, G1); null or left out when it has no place.
@@ -18,8 +20,15 @@ export type GameEvent =
   | { type: 'hover'; label: string | null; x: number; y: number; tap?: boolean }
   | { type: 'act'; id: string }
 
-// What a leg asks of its scene: the map a trail and the part of it, a climb its project, a side scene which way he runs.
-export interface LegArg { path?: string; from?: number; to?: number; secs?: number; id?: string; dir?: number }
+// What a leg asks of its scene: the map a trail and the part of it, a climb its project, a side scene which way he runs,
+// the forest which of its trails (and from how far along it, for the one Infinite Loop comes back onto).
+export interface LegArg { path?: string; from?: number; to?: number; secs?: number; id?: string; dir?: number; trail?: string }
+
+// How a trail of the forest ends at a sign: the sign's number, the trail on each arm, and the arm that names the lake.
+export interface Ends { sign: number; left: string; right: string; to: 'left' | 'right' }
+
+// An arm of the sign he stands at: its trail, how far it goes (to the lake, on the arm that names it), and whether it is that arm.
+export interface Arm { trail: string; km: number; lake: boolean }
 
 // What answers a tap or a hover, and where its name goes in the view's pixels.
 export interface Hit { x: number; y: number; label?: string; act?: string; what?: string; named?: boolean }
@@ -55,7 +64,7 @@ export interface Scene {
   elev?(arg: LegArg, q: number): number
   cues?(arg: LegArg): { name: string; at: number }[]
   enter?(scr: object, arg: LegArg, q: number): void
-  focus?(): { x: number; y: number }
+  focus?(): { x: number; y: number; face?: number }
   draw?(scr: object, env: object, arg: LegArg, q: number): void
   warm?(): void
   scale?(scr: object): number
@@ -75,6 +84,8 @@ export interface Scene {
   // Camp's: draws a climb's line up its tower, or lets go of it (null). A climb's: that line, foot to summit.
   trace?(id: string | null, line?: number[][]): void
   line?(arg: LegArg): number[][]
+  // The forest's: whether two of its legs are painted on one strip, so that no window closes between them.
+  joins?(a: LegArg, b: LegArg): boolean
   pages?(): Pages | null
   view?(v: string): number
   // The map's alone.
@@ -85,8 +96,10 @@ export interface Scene {
   ringOn?(key: string): void
 }
 
-// One stretch of a route: t0 and t1 are where it begins and ends on the route, 0 to 1.
-export interface Leg { s: string; scene: Scene; arg: LegArg; dur: number; a: number; t0?: number; t1?: number }
+// One stretch of a route: t0 and t1 are where it begins and ends on the route, 0 to 1. A leg of the forest has its
+// trail's name. The last leg of a trail that ends at a sign has ends, and took once he has chosen there. chosen: the
+// leg joined the route by a choice (record 0014).
+export interface Leg { s: string; scene: Scene; arg: LegArg; dur: number; t0: number; t1: number; trail?: string; ends?: Ends; took?: string | null; chosen?: boolean }
 
 export type ClockMode = 'auto' | 'day' | 'dusk'
 
@@ -140,7 +153,13 @@ export interface Api {
   trailMarks(): { lakeIn: number; lakeOut: number; spiresIn: number }
   onTrail(): { i: number; s: number } | null
   progress(): number
-  scrub(f: number): void | Promise<void>
+  scrub(f: number, more?: boolean): void | Promise<void>
+  sign(): { n: number; left: Arm; right: Arm } | null
+  choose(side: string): boolean
+  trail(): string | null
+  taken(): string[]
+  toTrail(name: string, u?: number): Promise<boolean>
+  jump(f: number): void | Promise<void>
   grab(code: string, down: boolean): boolean
   key(code: string): boolean
   done(): Record<string, boolean>
@@ -167,7 +186,7 @@ export interface Api {
   trace(id: string | null): boolean
   goto(id: string): boolean
   info(): { lengths: { lake: number; loop: number; stack: number; spires: number } }
-  facts(n: string, k?: number): object | null
+  facts(n: string, k?: number, arg?: LegArg): object | null
   routeTime(r: string): Promise<number>
   dispose(): void
 }
@@ -177,6 +196,8 @@ export interface Info {
   p: number
   route: string
   running: boolean
+  trail: string | null
+  face: number
   baked: boolean
   bakeNote: string
   scene: string

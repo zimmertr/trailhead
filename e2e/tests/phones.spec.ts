@@ -1,7 +1,7 @@
 // Phones (round 8, K1): the Debug button in the top bar, the scenes painted to the bottom of a
 // tall window, and every card, sheet and menu fitting with what can be tapped big enough.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, fresh, jump, open, info, axe, found, atRest, unfonted } from './support.ts'
+import { type Point, origin, fresh, jump, open, info, axe, found, atRest, unfonted, fingers, between } from './support.ts'
 
 // On a phone the Debug button stays in the top bar and opens its panel (round 8, note 23). The bar's planks
 // all fit across the screen at the widths phones come in.
@@ -271,22 +271,6 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]] as [number, n
   })
 }
 
-// Round 10, C3: fingers, as the browser's own touch input, so it scrolls, cancels and clicks as it would for a visitor.
-// Each finger is a list of the points it passes through; a finger set down while another is moving gives null first.
-type Point = [number, number]
-const fingers = async (page: Page, paths: (Point | null)[][], ms = 16) => {
-  const cdp = await page.context().newCDPSession(page)
-  let was = 0
-  for (let i = 0; i < paths[0]!.length; i++) {
-    const touchPoints = paths.flatMap((path, id) => (path[i] ? [{ x: path[i]![0], y: path[i]![1], id }] : []))
-    await cdp.send('Input.dispatchTouchEvent', { type: touchPoints.length > was ? 'touchStart' : 'touchMove', touchPoints })
-    was = touchPoints.length
-    await page.waitForTimeout(ms)
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await cdp.detach()
-}
-const between = (a: Point, b: Point, n = 10): Point[] => Array.from({ length: n + 1 }, (_, i) => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n])
 const middle = async (page: Page, sel: string): Promise<Point> => { const b = (await page.locator(sel).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] }
 
 test.describe('with a finger', () => {
@@ -294,8 +278,9 @@ test.describe('with a finger', () => {
   const at = async (page: Page) => (await info(page))!.p
   const lineWidth = (page: Page) => page.locator('#line').evaluate((e) => e.clientWidth)
 
+  // On the peak's route, which has no sign to stop a swipe (the lake's is the test after this one).
   test('a swipe along the bar scrubs from anywhere on it, and presses neither button', async ({ page }) => {
-    const problems = await open(page, '/?route=lake&p=0.3&arrive=0')
+    const problems = await open(page, '/?route=stack&p=0.3&arrive=0')
     const w = await lineWidth(page), p0 = await at(page)
     // From Start: he goes along by as far as the finger did, stands there, and has not been set off.
     const start = await middle(page, '#run')
@@ -306,7 +291,7 @@ test.describe('with a finger', () => {
     const home = await middle(page, '#home'), p1 = await at(page)
     await fingers(page, [between(home, [home[0] - 50, home[1]])])
     await expect.poll(async () => Math.abs(await at(page) - (p1 - 50 / w))).toBeLessThan(0.01)
-    expect((await info(page))!.route).toBe('lake')
+    expect((await info(page))!.route).toBe('stack')
     // On the line itself he is under the finger, as before.
     const box = (await page.locator('#line').boundingBox())!, y = box.y + box.height / 2
     await fingers(page, [between([box.x + box.width * 0.2, y], [box.x + box.width * 0.5, y])])
@@ -319,6 +304,25 @@ test.describe('with a finger', () => {
     // A tap still presses: Start sets him off, and he is stopped by the next.
     await page.touchscreen.tap(...start)
     await expect.poll(async () => (await info(page))!.running).toBe(true)
+    expect(unfonted(problems)).toEqual([])
+  })
+
+  // Round 10, I1 (record 0014): a swipe forward stops at a sign of the forest he has not chosen at, and one back over a
+  // sign he chose at stops there, with the choice undone, however far the finger goes on.
+  test('a swipe along the bar stops at a sign of the forest, forward and back', async ({ page }) => {
+    type Forest = { __api: { toTrail: (n: string, u: number) => Promise<boolean>; sign: () => { n: number } | null; stops: () => { id: string; at: number }[] } }
+    const problems = await open(page, '/?route=lake&arrive=0')
+    const signAt = () => page.evaluate(() => (window as unknown as Forest).__api.stops().find((s) => s.id === 'sign:1')!.at)
+    const sign = () => page.evaluate(() => (window as unknown as Forest).__api.sign()?.n ?? 0)
+    await page.evaluate(() => (window as unknown as Forest).__api.toTrail('in', 0.3))
+    const start = await middle(page, '#run'), home = await middle(page, '#home')
+    await fingers(page, [between(start, [start[0] + 200, start[1] - 4], 20)])
+    await expect.poll(sign).toBe(1)
+    expect(await at(page)).toBeCloseTo(await signAt(), 6)
+    await page.evaluate(() => (window as unknown as Forest).__api.toTrail('happy', 0.5))
+    await fingers(page, [between(home, [home[0] - 250, home[1]], 25)])
+    await expect.poll(sign).toBe(1)
+    expect(await at(page)).toBeCloseTo(await signAt(), 6)
     expect(unfonted(problems)).toEqual([])
   })
 

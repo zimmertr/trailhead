@@ -127,6 +127,23 @@ export async function scrub(page: Page, p: number) {
   await expect.poll(async () => Math.abs(((await info(page))?.p ?? -1) - p), { timeout: 15_000 }).toBeLessThan(0.03)
 }
 
+// Round 10, C3: fingers, as the browser's own touch input, so it scrolls, cancels and clicks as it would for a visitor.
+// Each finger is a list of the points it passes through; a finger set down while another is moving gives null first.
+export type Point = [number, number]
+export const fingers = async (page: Page, paths: (Point | null)[][], ms = 16) => {
+  const cdp = await page.context().newCDPSession(page)
+  let was = 0
+  for (let i = 0; i < paths[0]!.length; i++) {
+    const touchPoints = paths.flatMap((path, id) => (path[i] ? [{ x: path[i]![0], y: path[i]![1], id }] : []))
+    await cdp.send('Input.dispatchTouchEvent', { type: touchPoints.length > was ? 'touchStart' : 'touchMove', touchPoints })
+    was = touchPoints.length
+    await page.waitForTimeout(ms)
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}
+export const between = (a: Point, b: Point, n = 10): Point[] => Array.from({ length: n + 1 }, (_, i) => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n])
+
 // A second of frames, so a scene that throws while it draws is caught.
 export const watch = (page: Page) => page.waitForTimeout(1000)
 
