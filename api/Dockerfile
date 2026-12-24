@@ -6,7 +6,7 @@
 
 # The build stage bundles the service with esbuild into one file and writes
 # the license text of every package in that bundle beside it.
-FROM mirror.gcr.io/library/node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS build
+FROM mirror.gcr.io/library/node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /repo
 COPY package.json package-lock.json .npmrc ./
 # Every workspace's manifest, so npm can read the whole lock; only the ones
@@ -29,7 +29,7 @@ RUN npm run build -w content && node tools/bundle.ts api api/src/main.ts
 
 # Alpine over Debian, and the bundle over node_modules, by measured findings
 # (record 0006).
-FROM mirror.gcr.io/library/node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+FROM mirror.gcr.io/library/node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 LABEL org.opencontainers.image.title="trailhead-api" \
       org.opencontainers.image.description="The public API behind tjzimmerman.com" \
       org.opencontainers.image.source="https://github.com/zimmertr/trailhead" \
