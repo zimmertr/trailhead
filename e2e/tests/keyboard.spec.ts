@@ -75,6 +75,8 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
       await show.focus(); await page.keyboard.press('Enter'); await expect(page.locator('#card table')).toBeVisible(); await expect(page.locator('#card-go')).toBeFocused()
       await note('the sample at ' + slug, ['#card', '#top', '#bar'])
       await page.locator('#card-go').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#card-title')).toHaveText(title); await expect(show).toBeFocused(); samples++ }
+    // A sign in the forest (round 10, I2): its two arms are reached by Tab and show the focus.
+    await page.evaluate(() => (window as unknown as { __api: { toTrail: (name: string, u: number) => Promise<boolean> } }).__api.toTrail('creek', 1)); await expect(page.locator('#arms')).toBeVisible({ timeout: 20_000 }); await note('a forest sign', ['#arms', '#top', '#bar'])
     await jump(page, 'nowhere-at-all'); await expect(page.locator('#card-title')).toHaveText(/off route/i, { timeout: 20_000 }); await note('off route', ['#card', '#top', '#bar'])
     for (const sheet of ['map', 'keys', 'kiosk']) { await jump(page, sheet); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await expect(page.locator('#sheet')).toHaveAccessibleName(/\S/); await note('sheet ' + sheet, ['#sheet'], '#sheet'); await page.keyboard.press('Escape'); if (await page.locator('#sheet').isVisible()) all.push(`sheet ${sheet}: Escape does not close it`) }
     await fresh(page, 'register'); await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 20_000 }); await note('the register box', ['#book', '#book-x'])

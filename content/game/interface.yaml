@@ -48,6 +48,17 @@ UI:
   wait:
     go: Press Space or Start to carry on.
     belay: Press Space or Start to climb.
+  # A sign in the forest (round 10, I2), where he stops until an arm is chosen. Drafts. label: what a screen reader
+  # calls the sign. pick: the line under it. far: how long an arm's trail is. to: on the arm that leads to the lake,
+  # the lake's name and how far it is by that arm. left and right: what a screen reader says for an arm's arrow, before
+  # the arm's own words.
+  sign:
+    label: Trail sign
+    pick: Pick a trail
+    far: '{km} km'
+    to: '{place} {km} km'
+    left: Left
+    right: Right
   card:
     summit: 'On the summit: {top}'
     facts:
@@ -479,7 +490,7 @@ HELP:
   - - Hold Space
     - go faster
   - - Left / Right, A / D
-    - jump between milestones
+    - jump between milestones, pick a trail at a sign
   - - Up / Down, W / S
     - start, stop
   - - M or Esc

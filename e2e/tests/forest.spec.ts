@@ -2,7 +2,7 @@
 // else takes him past one, every way through reaches the lake heading east, scrubbing back stops at the last sign, and
 // the route's number never goes back or jumps.
 import { type Page, expect, test } from '@playwright/test'
-import { jump, open, unfonted } from './support.ts'
+import { axe, found, jump, open, unfonted } from './support.ts'
 
 type Arm = { trail: string; km: number; lake: boolean }
 type Sign = { n: number; left: Arm; right: Arm }
@@ -31,7 +31,7 @@ test('he stops at a sign, and Space, Start, Up and W do nothing there', async ({
   const at = (await state(page)).p
   expect(at).toBeCloseTo(await stopAt(page, 'sign:1'), 9)
   const tries: [string, () => Promise<unknown>][] = [
-    ['Space', () => page.keyboard.press('Space')], ['Start', () => page.locator('#run').click()], ['Up', () => page.keyboard.press('ArrowUp')], ['W', () => page.keyboard.press('KeyW')],
+    ['Space', () => page.keyboard.press('Space')], ['Start', async () => { const b = (await page.locator('#run').boundingBox())!; await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2) }], ['Up', () => page.keyboard.press('ArrowUp')], ['W', () => page.keyboard.press('KeyW')],
     ['Space held', async () => { await page.keyboard.down('Space'); await page.waitForTimeout(600); await page.keyboard.up('Space') }],
     ['start()', () => page.evaluate(() => (window as unknown as Forest).__api.start())],
   ]
@@ -54,6 +54,117 @@ for (const [n, from, key, trail] of KEYS) {
     await page.keyboard.press(key)
     await expect.poll(async () => (await state(page)).trail, { timeout: 15_000 }).toBe(trail)
     expect((await state(page)).sign).toBe(0)
+    expect(unfonted(problems)).toEqual([])
+  })
+}
+
+// A key held down repeats. Its repeats neither choose at a sign nor undo a choice, so an arrow held a moment too long
+// takes the arm once and he runs on along it.
+test('an arrow key held down at a sign takes its arm once and does not give it up', async ({ page }) => {
+  const problems = await open(page, '/?route=lake&arrive=0')
+  await onTrail(page, 'in', 1)
+  await atSign(page, 1)
+  const at = (await state(page)).p
+  for (let k = 0; k < 6; k++) { await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(60) }
+  await page.keyboard.up('ArrowLeft')
+  await page.waitForTimeout(600)
+  const now = await state(page)
+  expect(now.trail).toBe('creek')
+  expect(now.sign).toBe(0)
+  expect(now.p).toBeGreaterThan(at)
+  expect(unfonted(problems)).toEqual([])
+})
+
+// The sign's two buttons (round 10, I2). What each says comes from content/game/: the trail's name, how far it goes,
+// and on the arm that leads to the lake the lake's name and how far it is.
+// said: what a screen reader says for the arm's button, as a pattern: its side, its trail, how far.
+type Said = { name: string; far: string; said: string }
+type Words = { UI: { sign: { label: string; pick: string; left: string; right: string; far: (km: number, lake: boolean) => string } }; NAMES: { forest: { trails: Record<string, string> } }; DEST_NAMES: { lake: string } }
+const armWords = (page: Page) => page.evaluate(async (path) => {
+  const C = (await import(path)) as Words, s = (window as unknown as Forest).__api.sign()!, plain = (t: string) => t.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+  const one = (side: 'left' | 'right'): Said => { const a = s[side], name = C.NAMES.forest.trails[a.trail]!, far = C.UI.sign.far(a.km, a.lake); return { name, far, said: [C.UI.sign[side], name, far].map(plain).join('\\s*') } }
+  return { label: C.UI.sign.label, pick: C.UI.sign.pick, lake: C.DEST_NAMES.lake, left: one('left'), right: one('right') }
+}, '/content.js')
+const ARMS: [number, string, 'left' | 'right', string][] = [[1, 'in', 'left', 'creek'], [1, 'in', 'right', 'happy'], [2, 'creek', 'left', 'loop'], [2, 'creek', 'right', 'falls']]
+for (const [n, from, side, trail] of ARMS) {
+  test(`at sign ${n} the ${side} button takes him onto ${trail}`, async ({ page }) => {
+    const problems = await open(page, '/?route=lake&arrive=0')
+    await expect(page.locator('#arms')).toBeHidden()
+    await onTrail(page, from, 1)
+    await atSign(page, n)
+    await expect(page.locator('#arms')).toBeVisible()
+    await expect(page.locator('#run')).toHaveAttribute('aria-disabled', 'true')
+    const W = await armWords(page)
+    await page.getByRole('button', { name: new RegExp(`^${W[side].said}$`) }).click()
+    await expect.poll(async () => (await state(page)).trail, { timeout: 15_000 }).toBe(trail)
+    await expect(page.locator('#arms')).toBeHidden()
+    await expect(page.locator('#run')).not.toHaveAttribute('aria-disabled')
+    expect(unfonted(problems)).toEqual([])
+  })
+}
+
+// What a screen reader is given at each sign: a named region with two buttons, the left arm first, each saying its
+// side, its trail and how far, and the line that says to pick one. One arm, and only one, names the lake. The
+// accessibility checker passes with the sign up, by Day and at Dusk.
+for (const [n, from] of [[1, 'in'], [2, 'creek']] as const) {
+  test(`a screen reader hears sign ${n} as two buttons, one of which names the lake`, async ({ page }) => {
+    const problems = await open(page, '/?route=lake&arrive=0')
+    await onTrail(page, from, 1)
+    await atSign(page, n)
+    const W = await armWords(page)
+    await expect(page.locator('#arms')).toMatchAriaSnapshot(`
+      - region "${W.label}":
+        - button /^${W.left.said}$/
+        - button /^${W.right.said}$/
+        - paragraph: ${W.pick}
+    `)
+    expect([W.left, W.right].filter((a) => a.far.includes(W.lake)).length).toBe(1)
+    for (const a of [W.left, W.right]) expect(a.far).toMatch(/\d/)
+    await expect(page.locator('#arms button').first()).toContainText(W.left.name)
+    await expect(page.locator('#arms button').last()).toContainText(W.right.far)
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => (window as unknown as { __api: { setTheme: (t: string) => void } }).__api.setTheme(t), theme)
+      await page.waitForTimeout(600)
+      expect(found(await axe(page)), theme).toEqual([])
+    }
+    expect(unfonted(problems)).toEqual([])
+  })
+}
+
+// With the keyboard: Tab comes to the left arm, then the right, then Start, each showing the focus, and Enter on an
+// arm takes it. On a phone held upright and on a desktop each arm is at least 44 by 44, the sign is inside the window
+// and clear of the route's bar, and he is not under it.
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`at ${width} by ${height} the sign's arms are big enough to tap, in Tab's order, and not over him`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/?route=lake&arrive=0')
+    await onTrail(page, 'in', 1)
+    await atSign(page, 1)
+    await expect(page.locator('#arms')).toBeVisible()
+    await page.waitForTimeout(800)
+    const left = (await page.locator('#arms button').first().boundingBox())!, right = (await page.locator('#arms button').last().boundingBox())!
+    const sign = (await page.locator('#arms').boundingBox())!, bar = (await page.locator('#bar').boundingBox())!
+    for (const b of [left, right]) { expect(b.width).toBeGreaterThanOrEqual(44); expect(b.height).toBeGreaterThanOrEqual(44) }
+    expect(left.x).toBeLessThan(right.x)
+    expect(left.y + left.height).toBeLessThanOrEqual(right.y + 1)
+    expect(sign.x).toBeGreaterThanOrEqual(0)
+    expect(sign.x + sign.width).toBeLessThanOrEqual(width)
+    expect(sign.y).toBeGreaterThanOrEqual(0)
+    expect(right.y + right.height).toBeLessThanOrEqual(bar.y)
+    const under = await page.evaluate(() => { const [x, y] = (window as unknown as { __api: { me: () => [number, number] } }).__api.me(); return document.elementFromPoint(x, y)?.id ?? '' })
+    expect(under, 'what is over him').toBe('c')
+    await page.locator('#arms button').first().focus()
+    const ring = () => page.evaluate(() => { const e = document.activeElement!, s = getComputedStyle(e); return { side: (e as HTMLElement).dataset.side ?? e.id, ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 } })
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    expect(await ring()).toEqual({ side: 'left', ring: true })
+    await page.keyboard.press('Tab')
+    expect(await ring()).toEqual({ side: 'right', ring: true })
+    await page.keyboard.press('Tab')
+    expect((await ring()).side).toBe('run')
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await state(page)).trail, { timeout: 15_000 }).toBe('happy')
     expect(unfonted(problems)).toEqual([])
   })
 }
@@ -210,6 +321,18 @@ test('a card past the signs opens from its address, and he must still choose whe
   now = await state(page)
   expect({ running: now.running, trail: now.trail }).toEqual({ running: false, trail: 'in' })
   expect(problems).toEqual([])
+})
+
+// p= in the address is by name too, by the lake's arm at each sign. A point before sign 1 leaves the choice open: he
+// runs to the sign and stops, with the forest past it off the route again.
+test('opened by p= before the signs, he must still choose at sign 1', async ({ page }) => {
+  const problems = await open(page, '/?route=lake&p=0.3&arrive=0')
+  await expect.poll(async () => (await state(page)).trail, { timeout: 15_000 }).toBe('in')
+  await page.keyboard.press('Space')
+  await atSign(page, 1)
+  const now = await state(page)
+  expect({ running: now.running, trail: now.trail }).toEqual({ running: false, trail: 'in' })
+  expect(unfonted(problems)).toEqual([])
 })
 
 // Every trail draws all the way along (the lake's route in routes.spec.ts opens only the trails the lake's arm gives).

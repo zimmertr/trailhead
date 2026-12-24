@@ -152,6 +152,8 @@ for (const [width, height] of [[320, 568], [360, 740], [390, 844], [844, 390], [
       const show = page.locator('#card-links button')
       if (await show.isVisible()) { await show.click(); await expect(page.locator('#card table')).toBeVisible(); samples++; await note('the sample at ' + slug, ['#card', '#tab']); await page.locator('#card-go').click(); await expect(page.locator('#card-title')).toHaveText(title) } }
     expect(samples, 'how many projects show a sample').toBe(2)
+    // A sign in the forest (round 10, I2): its two arms and the line under them.
+    await page.evaluate(() => (window as unknown as { __api: { toTrail: (name: string, u: number) => Promise<boolean> } }).__api.toTrail('creek', 1)); await expect(page.locator('#arms')).toBeVisible({ timeout: 20_000 }); await note('a forest sign', ['#arms'])
     await jump(page, 'nowhere-at-all'); await expect(page.locator('#toast')).toBeVisible({ timeout: 20_000 }); await note('off route', ['#card', '#tab', '#toast'])
     for (const sheet of ['map', 'keys', 'kiosk']) { await jump(page, sheet); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await note('sheet ' + sheet, ['#sheet']) }
     await fresh(page, 'register'); await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 20_000 }); await note('the register box', ['#book', '#book-x'])
@@ -221,7 +223,7 @@ const barOver = (page: Page, sel: string) => page.locator(sel).evaluate((e) => {
   return out
 })
 for (const [width, height] of [[844, 390], [568, 320], [390, 844]] as [number, number][]) {
-  test(`on a phone ${width} by ${height} the route's slider leaves a card, the junction sign and a card's tab their lowest rows`, async ({ page }) => {
+  test(`on a phone ${width} by ${height} the route's slider leaves a card, both signs and a card's tab their lowest rows`, async ({ page }) => {
     test.setTimeout(120_000)
     await page.setViewportSize({ width, height })
     const problems = await open(page, '/')
@@ -265,8 +267,14 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]] as [number, n
     if (width > height) {
       expect(s.clear * 6, 'how much of the slider stands clear of the card').toBeGreaterThanOrEqual(44)
       await page.mouse.click(s.x, s.y)
-      await expect.poll(async () => Math.abs((await info(page))!.p - (s.x - s.left) / s.width), { timeout: 15_000 }).toBeLessThan(0.03)
+      // As far as the forest's first sign, which only a choice takes him past (record 0014).
+      const sign = await page.evaluate(() => (window as unknown as { __api: { stops: () => { id: string; at: number }[] } }).__api.stops().find((x) => x.id === 'sign:1')!.at)
+      await expect.poll(async () => Math.abs((await info(page))!.p - Math.min(sign, (s.x - s.left) / s.width)), { timeout: 15_000 }).toBeLessThan(0.03)
     }
+    // A sign in the forest, whose two arms stand above the bar in a card's place.
+    await page.evaluate(() => (window as unknown as { __api: { toTrail: (name: string, u: number) => Promise<boolean> } }).__api.toTrail('creek', 1))
+    await expect(page.locator('#arms')).toBeVisible({ timeout: 20_000 }); await atRest(page)
+    expect(await barOver(page, '#arms'), 'a forest sign').toEqual([])
     expect(problems).toEqual([])
   })
 }
@@ -323,6 +331,19 @@ test.describe('with a finger', () => {
     await fingers(page, [between(home, [home[0] - 250, home[1]], 25)])
     await expect.poll(sign).toBe(1)
     expect(await at(page)).toBeCloseTo(await signAt(), 6)
+    expect(unfonted(problems)).toEqual([])
+  })
+
+  // Round 10, I2: a tap on an arm of a forest sign takes that arm.
+  test('a tap on an arm of a forest sign takes it', async ({ page }) => {
+    type Forest = { __api: { toTrail: (n: string, u: number) => Promise<boolean>; trail: () => string | null } }
+    const problems = await open(page, '/?route=lake&arrive=0')
+    await page.evaluate(() => (window as unknown as Forest).__api.toTrail('creek', 1))
+    await expect(page.locator('#arms')).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(600)
+    await page.locator('#arms button[data-side="right"]').tap()
+    await expect.poll(() => page.evaluate(() => (window as unknown as Forest).__api.trail()), { timeout: 15_000 }).toBe('falls')
+    await expect(page.locator('#arms')).toBeHidden()
     expect(unfonted(problems)).toEqual([])
   })
 

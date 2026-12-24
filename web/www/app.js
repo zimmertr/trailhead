@@ -230,6 +230,25 @@ async function walkOut() { audio.sfx('select'); hideCard(); await api.setRoute('
 // A name on the map sends him there from wherever he is on it.
 async function send(dest) { audio.start(); const how = await api.go(dest); if (how === 'start') return travel(dest); if (how === 'home') forkShut = false; if (how) { audio.sfx('select'); if (how === 'turn') buildMarks(); } }
 async function toCamp() { await api.setRoute('spires'); buildMarks(); api.goto('base-camp'); }
+// The forest's sign (round 10, I2; record 0014). While he stands at one its two arms are two buttons, the left arm
+// first, with a line under them, and Start is marked as doing nothing. Asked every frame, since a sign is come to
+// and left by a run, a scrub, a key, an address and a choice undone, and changed only when the answer does.
+const arms = $('arms');
+let armsNow = '';
+// Each arm's arrow is a picture named Left or Right and comes first, so a screen reader says the side and then the
+// arm's own words; the stylesheet puts the right arm's arrow at its far end.
+for (const side of ['left', 'right']) arms.append(el('button', { class: 'plank choice', 'data-side': side, onclick: e => { pressed(e).blur(); audio.start(); api.choose(side); } }, el('i', { class: 'arrow ' + side, role: 'img', 'aria-label': UI.sign[side] }), el('span', {}, el('span'), el('span', { class: 'where' }))));
+arms.append(el('p', { text: UI.sign.pick }));
+arms.setAttribute('aria-label', UI.sign.label);
+function syncArms() {
+  const s = api.sign(), now = s ? s.n + s.left.trail + s.right.trail : '';
+  if (now === armsNow) return; armsNow = now;
+  const run = $('run'); if (s) run.setAttribute('aria-disabled', 'true'); else run.removeAttribute('aria-disabled');
+  if (!s) { hide(arms); return; }
+  for (const b of arms.querySelectorAll('button')) { const a = s[b.dataset.side], name = NAMES.forest.trails[a.trail], far = UI.sign.far(a.km, a.lake), [top, under] = b.querySelectorAll('span > span');
+    top.textContent = name; under.textContent = far; }
+  arms.hidden = false;
+}
 function say(text, ms = 4200) { toast.textContent = text; toast.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { if (waiting && text !== waitLine) say(waitLine, 600000); else toast.hidden = true; }, ms); }
 
 // ------------------------------------------------------------------ the route along the bottom
@@ -260,7 +279,7 @@ const POSTS = window.matchMedia ? matchMedia('(max-width: 760px), (max-height: 4
 let nextAt = null, nextKey = '';
 function nextMark(p) {
   let m = null;
-  if (POSTS.matches && card.hidden && fork.hidden && tab.hidden) for (const d of kidsOf($('marks'))) if (+d.dataset.at > p + 0.001) { m = d; break; }
+  if (POSTS.matches && [card, fork, arms, tab].every(e => e.hidden)) for (const d of kidsOf($('marks'))) if (+d.dataset.at > p + 0.001) { m = d; break; }
   const key = m ? m.dataset.at + m.textContent + innerWidth + 'x' + innerHeight : '';
   if (m === nextAt && key === nextKey) return;
   if (nextAt) { nextAt.classList.remove('next'); nextAt.style.translate = ''; }
@@ -782,7 +801,7 @@ try {
   // H10), so that a thing behind one does not count as observed: the junction's placard and signs, a card,
   // the debug panel, the music menu, the buttons along the top, the route bar and a message. While a sheet
   // or the plain page is up, nothing behind it counts.
-  const PANELS = '#fork .placard, #fork .post, #card, #debug, #music, #bar, #toast, #tab, #top .plank, #snap';
+  const PANELS = '#fork .placard, #fork .post, #card, #arms .plank, #arms p, #debug, #music, #bar, #toast, #tab, #top .plank, #snap';
   const tellCover = () => { if (!sheet.hidden || !plain.hidden) { api.cover([], true); return; } const out = []; for (const n of document.querySelectorAll(PANELS)) { const r = n.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(r); } api.cover(out, false); };
   setInterval(tellCover, 250); tellCover();
   // For screenshot scripts: the debug panel's controls (speed, start buttons) without clicking.
@@ -836,12 +855,12 @@ function fadeCard() {
   if (more) card.style.setProperty('--foot', POSTS.matches ? $('card-go').parentElement.offsetHeight + 'px' : '0px');
 }
 // On a phone the slider answers a tap up to 44 pixels above the foot of its line (style.css), which is over the lowest
-// rows of a card, the junction sign or a card's tab, standing just above the bar. Those rows are theirs (round 10): the
+// rows of a card, the junction sign, a forest sign or a card's tab, standing just above the bar. Those rows are theirs (round 10): the
 // slider's target is cut back to clear whichever is up, across its width and down to its foot, and is whole beside
 // it. Asked every frame, as the card's fade is, and written only when it changes.
 let lidWas = '';
 function lidThumb() {
-  const thumb = $('thumb'), t = thumb.getBoundingClientRect(), up = [fork, card, tab].find(e => !e.hidden), r = t.height < 44 && up ? up.getBoundingClientRect() : null;
+  const thumb = $('thumb'), t = thumb.getBoundingClientRect(), up = [fork, card, arms, tab].find(e => !e.hidden), r = t.height < 44 && up ? up.getBoundingClientRect() : null;
   const h = r ? Math.min(44 - t.height, Math.ceil(r.bottom - t.bottom + 44)) : 0, a = r ? Math.max(0, r.left - t.left) : 0, b = r ? Math.min(t.width, r.right - t.left) : 0;
   const lid = h > 0 && b > a ? a + ' ' + b + ' ' + h : '', set = (k, v) => { if (lid) thumb.style.setProperty(k, v + 'px'); else thumb.style.removeProperty(k); };
   if (lid === lidWas) return; lidWas = lid; set('--la', a); set('--lb', b); set('--lh', h);
@@ -904,7 +923,7 @@ addEventListener('keydown', e => {
   if (api && api.grab(e.code, true)) { e.preventDefault(); return; }
   if (on.closest && on.closest('button, a') && (e.code === 'Space' || e.code === 'Enter')) return;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && chosen) pressDown(); return; }
-  if (api.key(e.code)) e.preventDefault();
+  if (api.key(e.code, e.repeat)) e.preventDefault();
 });
 addEventListener('keyup', e => { if (e.code === photoHeld) photoHeld = ''; if (api) api.grab(e.code, false); if (e.code === 'Space') pressUp(); });
 
@@ -963,6 +982,7 @@ addEventListener('resize', () => { nameBox = null; });
   allIn(document, '.mark').forEach(d => d.classList.toggle('passed', +d.dataset.at <= p + 0.001));
   nextMark(p);
   $('run').textContent = UI.run[running ? 1 : 0];
+  syncArms();
   skyIcon();
   const atFork = !(running || p > 0.002 || shown != null || api.route() !== 'lake');
   if (!atFork) chosen = true;

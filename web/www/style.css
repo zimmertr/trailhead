@@ -93,7 +93,7 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 .placard p { max-width: 36em; }
 .rule { height: var(--px); background: repeating-linear-gradient(90deg, var(--paper-ink) 0 calc(var(--px) * 2), transparent calc(var(--px) * 2) calc(var(--px) * 4)); opacity: .55; }
 
-#fork, #card { position: fixed; z-index: 2; left: max(18px, env(safe-area-inset-left, 0px)); bottom: calc(var(--px) * 38 + env(safe-area-inset-bottom, 0px)); width: min(456px, calc(100% - 36px)); display: flex; flex-direction: column; gap: calc(var(--px) * 3); }
+#fork, #card, #arms { position: fixed; z-index: 2; left: max(18px, env(safe-area-inset-left, 0px)); bottom: calc(var(--px) * 38 + env(safe-area-inset-bottom, 0px)); width: min(456px, calc(100% - 36px)); display: flex; flex-direction: column; gap: calc(var(--px) * 3); }
 /* A placard closes with a small wooden square in its corner, never smaller than a fingertip can hit, however small the
    world's pixels are on a phone. */
 .x { position: absolute; z-index: 2; right: calc(var(--px) * 2); top: calc(var(--px) * 2); width: max(calc(var(--px) * 9), 30px); height: max(calc(var(--px) * 9), 30px); display: grid; place-items: center; background: var(--wood-3); border: var(--px) solid var(--ink); box-shadow: inset 0 var(--px) 0 var(--wood-4), inset 0 calc(var(--px) * -1) 0 var(--wood-2); }
@@ -145,6 +145,16 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 .post::before { content: ""; position: absolute; left: calc(var(--px) * 8); top: calc(var(--px) * -2); bottom: 0; width: calc(var(--px) * 4); background: var(--wood-2); border: var(--px) solid var(--ink); border-top: 0; box-shadow: inset var(--px) 0 0 var(--wood-3); }
 .post .plank { width: 100%; }
 #signs::before { bottom: calc(var(--px) * -36); }
+/* A sign in the forest (record 0014): two arms on one post, the left arm above the right as on the post he stands at,
+   each a plank that is a button and tall enough for a fingertip, and the line that says to pick one. Start does
+   nothing there, so it is dimmed. */
+#arms { gap: var(--px); width: min(420px, calc(100% - 36px)); align-items: center; }
+#arms::before { content: ""; position: absolute; left: 50%; margin-left: calc(var(--px) * -3); top: calc(var(--px) * -3); bottom: calc(var(--px) * -36); width: calc(var(--px) * 4); background: var(--wood-2); border: var(--px) solid var(--ink); box-shadow: inset var(--px) 0 0 var(--wood-3); }
+#arms .plank { width: 82%; min-height: 44px; padding: var(--px) calc(var(--px) * 4); text-align: left; align-self: flex-start; }
+#arms .plank + .plank { align-self: flex-end; justify-content: flex-end; text-align: right; }
+#arms .plank + .plank .arrow { order: 1; }
+#arms p { position: relative; margin-top: calc(var(--px) * 2); padding: var(--px) calc(var(--px) * 4); font-size: 20px; background: var(--paper); border: var(--px) solid var(--ink); box-shadow: var(--px) var(--px) 0 var(--shade); }
+#run[aria-disabled] { opacity: .45; }
 
 /* The card. Where it came from decides its paper. */
 #card { --cl: calc(var(--px) * 6); --cr: calc(var(--px) * 6); --cb: calc(var(--px) * 4); padding: calc(var(--px) * 5) var(--cr) var(--cb) var(--cl); max-height: calc(100% - var(--px) * 54); overflow: auto; scroll-padding-bottom: calc(var(--foot, 0px) + 36px); }
@@ -168,7 +178,7 @@ button.plank:active { transform: translateY(var(--px)); box-shadow: inset 0 var(
 /* 44 by 44 to tap (ENGINE.md, Phones) */
 #thumb::before, #book-x::before, .links :is(a, button)::before { content: ""; position: absolute; inset: min(0px, calc(50% - 24px)); }
 #thumb::before, #book-x::before { top: auto; bottom: 0; height: max(100%, 44px); }
-/* On a phone the slider's target stands up over the lowest rows of a card, the junction sign or a card's tab. Those
+/* On a phone the slider's target stands up over the lowest rows of a card, a sign or a card's tab. Those
    rows are theirs: the target is cut back across whichever is up, from --la to --lb along it and --lh down (app.js). */
 #thumb::before { clip-path: polygon(0 0, var(--la, 0) 0, var(--la, 0) var(--lh, 0), var(--lb, 0) var(--lh, 0), var(--lb, 0) 0, 100% 0, 100% 100%, 0 100%); }
 .facts { display: grid; grid-template-columns: repeat(3, auto); gap: 0 calc(var(--px) * 5); justify-content: start; }
@@ -366,7 +376,7 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
 #plain .links { margin-top: 4px; gap: 6px 18px; }
 
 @media (max-width: 760px) {
-  #fork, #card { left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); width: auto; }
+  #fork, #card, #arms { left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); width: auto; }
   #tab { left: max(12px, env(safe-area-inset-left, 0px)); }
   #card { max-height: 50%; }
   .cols { grid-template-columns: 1fr; }
@@ -390,7 +400,7 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
 
 @media (max-height: 480px) and (orientation: landscape) {
   /* A phone on its side: the signs keep to the left two fifths so he stays in view beside them. */
-  #fork, #card { width: min(456px, 46%); bottom: calc(var(--px) * 30 + env(safe-area-inset-bottom, 0px)); }
+  #fork, #card, #arms { width: min(456px, 46%); bottom: calc(var(--px) * 30 + env(safe-area-inset-bottom, 0px)); }
   #card { max-height: var(--room); padding-top: calc(var(--px) * 3); --cl: calc(var(--px) * 4); --cr: calc(var(--px) * 4); --cb: calc(var(--px) * 3); }
   /* A project's licence goes on one row with its label here, so the card is a row shorter and its last
      line and button stay on the screen. */
@@ -409,7 +419,9 @@ input, textarea { font: inherit; color: var(--paper-ink); background: #fffcee; b
 /* Signs drop into place in a few steps, the way a sprite moves, never a slide. */
 @keyframes drop { from { transform: translateY(calc(var(--px) * -5)); opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  #card:not([hidden]), #sheet:not([hidden]) > section, #toast:not([hidden]), #fork:not([hidden]) .placard, #fork:not([hidden]) .plank { animation: drop .16s steps(4) both; }
+  #card:not([hidden]), #sheet:not([hidden]) > section, #toast:not([hidden]), #fork:not([hidden]) .placard, #fork:not([hidden]) .plank, #arms:not([hidden]) > * { animation: drop .16s steps(4) both; }
+  #arms .plank + .plank { animation-delay: .07s; }
+  #arms p { animation-delay: .14s; }
   #toast:not([hidden]) { animation-name: drop-c; }
   #fork li:nth-child(1) .plank { animation-delay: .07s; }
   #fork li:nth-child(2) .plank { animation-delay: .14s; }

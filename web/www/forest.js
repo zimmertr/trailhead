@@ -322,12 +322,32 @@ function makeStump(seed) {
   return b;
 }
 
+// The grove's name board. Until round 10 it had two pointed planks; it is one square board now, so that only a
+// junction's sign has arms (makeArmSign).
 function makeTrailSign() {
   const b = new BM(26, 30); b.ox = 13; b.oy = 29;
-  for (let y = 4; y < 30; y++) { b.set(12, y, R.wood[2]); b.set(13, y, R.wood[1]); }
-  const plank = (x0, x1, y, dir) => { for (let x = x0; x <= x1; x++) for (let j = 0; j < 5; j++) b.set(x, y + j, j === 0 ? R.wood[4] : j === 4 ? R.wood[2] : R.wood[3]); const tip = dir < 0 ? x0 - 1 : x1 + 1; for (let j = 1; j < 4; j++) b.set(tip, y + j, R.wood[3]); b.set(tip + dir, y + 2, R.wood[3]); for (let x = x0 + 2; x < x1 - 1; x += 2) b.set(x, y + 2, R.wood[0]); };
-  plank(3, 15, 6, -1); plank(10, 22, 13, 1);
-  b.set(12, 3, R.wood[4]); b.set(13, 3, R.wood[3]); b.set(12, 29, R.moss[4]); b.set(14, 29, R.moss[5]);
+  for (let y = 9; y < 30; y++) { b.set(12, y, R.wood[2]); b.set(13, y, R.wood[1]); }
+  for (let x = 3; x <= 22; x++) for (let j = 0; j < 10; j++) b.set(x, 7 + j, j === 0 ? R.wood[4] : j === 9 ? R.wood[2] : R.wood[3]);
+  for (let x = 5; x < 21; x++) { if (hash(x, 1, 4304) < 0.75) b.set(x, 10, R.wood[0]); if (x < 17 && hash(x, 2, 4304) < 0.7) b.set(x, 13, R.wood[0]); }
+  b.set(12, 29, R.moss[4]); b.set(14, 29, R.moss[5]);
+  outline(b, INK);
+  return b;
+}
+
+// A junction's sign (round 10, I2), after a picture of one: a mossy post half as tall again as he is, with two arms
+// at two heights, the upper pointing left and the lower right, their words routed in as broken lines.
+function makeArmSign() {
+  const b = new BM(38, 33); b.ox = 19; b.oy = 32;
+  for (let y = 2; y < 33; y++) { b.set(18, y, R.wood[3]); b.set(19, y, R.wood[2]); b.set(20, y, R.wood[1]); }
+  const arm = (x0, x1, y, dir) => {
+    for (let x = x0; x <= x1; x++) for (let j = 0; j < 7; j++) b.set(x, y + j, j === 0 ? R.wood[4] : j === 6 ? R.wood[1] : j === 5 ? R.wood[2] : R.wood[3]);
+    for (let i = 1; i <= 3; i++) { const tx = dir < 0 ? x0 - i : x1 + i; for (let j = i; j < 7 - i; j++) b.set(tx, y + j, j === i ? R.wood[4] : R.wood[3]); }
+    for (let x = x0 + 2; x < x1 - 1; x++) { if (hash(x, y, 4301) < 0.7) b.set(x, y + 2, R.wood[0]); if (x < x1 - 5 && hash(x, y, 4302) < 0.6) b.set(x, y + 4, R.wood[0]); }
+    b.set(19, y + 3, R.wood[0]);
+  };
+  arm(5, 23, 5, -1); arm(15, 33, 15, 1);
+  for (let x = 4; x <= 22; x++) if (hash(x, 1, 4303) < 0.55) { b.set(x, 5, R.moss[x & 1 ? 5 : 4]); if (hash(x, 2, 4303) < 0.3) b.set(x, 6, R.moss[3]); }
+  b.set(18, 1, R.moss[5]); b.set(19, 1, R.moss[4]); b.set(20, 2, R.moss[4]); b.set(17, 32, R.moss[4]); b.set(21, 32, R.moss[5]);
   outline(b, INK);
   return b;
 }
@@ -753,6 +773,8 @@ function buildForest() {
   things.push({ bm: stump, x: stumpX, y: g(stumpX) - 9 });
   const signX = X0 - D_SIGN - 15;
   things.push({ bm: makeTrailSign(), x: signX, y: g(signX) - 6 });
+  // The two junctions' signs (round 10, I2), each a little ahead of where he stops, on the verge behind the trail.
+  { const armSign = makeArmSign(); for (const d of [D1, D2]) { const x = X0 - d - 28; things.push({ bm: armSign, x, y: g(x) - 6 }); } }
   // The eerie corner of the rainforest (E5d), by rule, with no turns of the dice so nothing else moves.
   // The owl: on a mossy limb of the giant right behind the stump (TJ, round 5 T38). The Steller's jay that sat
   // on the stump is gone, so the owl has the middle of the run to itself. The limb is high enough to clear

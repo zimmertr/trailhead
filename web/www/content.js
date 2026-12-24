@@ -38,6 +38,8 @@ export const UI = {
   ...U,
   auto: name => fill(U.auto, { name }),
   found: (name, n, of) => fill(U.found, { name, n, of }),
+  // A forest sign's arm (round 10, I2): how far its trail goes, or to the lake by it.
+  sign: { ...U.sign, far: (km, lake) => fill(lake ? U.sign.to : U.sign.far, { km, place: DEST_NAMES.lake }) },
   card: { ...U.card, summit: top => fill(U.card.summit, { top: top.toLowerCase() }), read: (p, now = new Date()) => fill(U.card.read, { when: readWhen(p.read, now) }) },
   map: {
     ...M,

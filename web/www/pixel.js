@@ -906,7 +906,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     },
     // A scene that has something open of its own (the binoculars) takes the keys first, down and up.
     grab(code, down) { return !tr && !!drawn.scene.key && !!drawn.scene.key(code, down, env); },
-    key(code) {
+    // held: a repeat of a key held down, which neither chooses at a sign nor undoes a choice, so a key held a moment
+    // too long cannot take an arm and give it up again.
+    key(code, held = false) {
       if (code === 'Space') { api.toggle(); return true; }
       if (code === 'Equal' || code === 'NumpadAdd' || code === 'Minus' || code === 'NumpadSubtract') { zoomBy(code === 'Equal' || code === 'NumpadAdd' ? 1 : -1, Math.abs(look.x) + Math.abs(look.y) > 2 ? [innerWidth / 2, innerHeight / 2] : null); return true; }
       if (code === 'ArrowUp' || code === 'KeyW') { if (!running) api.start(); return true; }
@@ -914,11 +916,11 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const fwd = code === 'ArrowRight' || code === 'KeyD';
       if (fwd || code === 'ArrowLeft' || code === 'KeyA') {
         // At a sign they choose, as its two buttons do (record 0014).
-        if (atSign()) { api.choose(fwd ? 'right' : 'left'); return true; }
+        if (atSign()) { if (!held) api.choose(fwd ? 'right' : 'left'); return true; }
         let s = fwd ? stops.find(q => q.at > p + 1e-4 && !(q.sign && q.leg.took)) : [...stops].reverse().find(q => q.at < p - 1e-4 && !(q.sign && q.leg.took));
         // Back stops at the last sign he chose at, and that choice is undone.
         const last = lastTook();
-        if (!fwd && last && (!s || s.at < last.t1)) { giveUp(last); lay(last); emit({ type: 'way' }); s = stops.find(q => q.sign && q.leg === last); }
+        if (!fwd && last && (!s || s.at < last.t1)) { if (held) return true; giveUp(last); lay(last); emit({ type: 'way' }); s = stops.find(q => q.sign && q.leg === last); }
         // Into a scene that has not arrived (A6): it is fetched first and he lands there when it has, as goto()
         // does. Without this he was held at the edge of the map with the milestone's card up (round 8, I3).
         if (s && s.leg.scene.later) { const r = route; wake().then(() => { if (route === r) api.goto(s.id); }); return true; }

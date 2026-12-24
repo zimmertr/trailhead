@@ -161,7 +161,7 @@ export interface Api {
   toTrail(name: string, u?: number): Promise<boolean>
   jump(f: number): void | Promise<void>
   grab(code: string, down: boolean): boolean
-  key(code: string): boolean
+  key(code: string, held?: boolean): boolean
   done(): Record<string, boolean>
   walked(): string[]
   forget(): void

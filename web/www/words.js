@@ -609,7 +609,14 @@ export const W = {
    "owl": "Barred owl",
    "slug": "Banana slug",
    "deer": "Black-tailed deer",
-   "jay": "Canada jay"
+   "jay": "Canada jay",
+   "trails": {
+    "in": "Trail In",
+    "creek": "Cache Creek",
+    "happy": "Happy Path",
+    "falls": "Fallback Falls",
+    "loop": "Infinite Loop"
+   }
   },
   "lakeside": {
    "sign": "Cold Start Cove",
@@ -758,6 +765,14 @@ export const W = {
   "wait": {
    "go": "Press Space or Start to carry on.",
    "belay": "Press Space or Start to climb."
+  },
+  "sign": {
+   "label": "Trail sign",
+   "pick": "Pick a trail",
+   "far": "{km} km",
+   "to": "{place} {km} km",
+   "left": "Left",
+   "right": "Right"
   },
   "card": {
    "summit": "On the summit: {top}",
@@ -1301,7 +1316,7 @@ export const W = {
   ],
   [
    "Left / Right, A / D",
-   "jump between milestones"
+   "jump between milestones, pick a trail at a sign"
   ],
   [
    "Up / Down, W / S",

@@ -61,6 +61,13 @@ NAMES:
     slug: Banana slug
     deer: Black-tailed deer
     jay: Canada jay
+    # The forest's trails, on the arms of its signs (round 10, I2). Drafts.
+    trails:
+      in: Trail In
+      creek: Cache Creek
+      happy: Happy Path
+      falls: Fallback Falls
+      loop: Infinite Loop
   lakeside:
     sign: Cold Start Cove
     marmot: Hoary marmot
