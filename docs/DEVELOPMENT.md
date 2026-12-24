@@ -17,7 +17,7 @@ Each target is what one CI job runs ([CICD.md](CICD.md)).
 | Target | Runs |
 |---|---|
 | `make lint` | ESLint over the repo with `--max-warnings 0`, then `tools/eslint/selftest.js`, which fails unless each custom rule trips on its fixture. ESLint has its own package on TypeScript 6 (record [0010](architectural-decision-records/0010-eslint-runs-on-typescript-6-in-its-own-package.md)) |
-| `make typecheck` | `tsc` (TypeScript 7) over the Node side. The game is plain JavaScript and is linted, not type-checked |
+| `make typecheck` | `tsc` (TypeScript 7) over the Node side, then over the game's `pixel.js` and `app.js` through their JSDoc (`web/tsconfig.json`). The game's other modules are linted, not type-checked |
 | `make test` | The unit suite with line and branch coverage, HTML in `coverage/unit/` |
 | `make test-db` | The database suite against a throwaway Postgres it starts and removes |
 | `make check-openapi` | Fails when `api/openapi.json` differs from the routes. `make openapi` rewrites it |

@@ -51,7 +51,7 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-unsafe-assignment': 'off', '@typescript-eslint/no-unsafe-member-access': 'off', '@typescript-eslint/no-unsafe-argument': 'off' },
   },
   { files: ['**/*.js'], ...tseslint.configs.disableTypeChecked },
-  // The pixel world is plain browser JS with no build step and no types (web/CLAUDE.md), so it
+  // The pixel world is plain browser JS with no build step (web/CLAUDE.md), so it
   // and its tools get ESLint's own recommended rules and none of the site's.
   {
     files: ['web/www/**/*.js', 'web/build.mjs', 'tools/pixel/**/*.mjs'],

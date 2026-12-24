@@ -1,11 +1,12 @@
 # web
 
-The pixel world, served by nginx as it is: plain browser JavaScript with no build step and no types (record 0001). `build.mjs` writes `dist/` for the image.
+The pixel world, served by nginx as it is: plain browser JavaScript with no build step (record 0001). `pixel.js` and `app.js` are type-checked in place (`// @ts-check` and JSDoc, by `make typecheck`); the other modules have no types. `build.mjs` writes `dist/` for the image.
 
 | Path | Owns |
 |---|---|
 | `www/` | The game: `index.html`, `style.css`, every module, `ground.png`, `preview.png` (the link preview, made by `tools/pixel/preview.sh`) and `fonts/` (the pixel fonts cut down by `tools/fonts/subset.sh`). `words.js` holds every word it shows, copied from `content/game/` by `make words` (never edit it by hand); `content.js` fills in the numbers. `page.js` builds the page of text, for the browser and for `build.mjs` alike |
 | `ENGINE.md` | The engine rules every animal, plant and solid thing keeps. `www/rules.js` checks the map against them, and the browser suite fails on a breach |
+| `types.ts`, `tsconfig.json` | The shapes `pixel.js` and `app.js` share (`Api`, which `mount()` answers and `window.__api` is, its events, a scene, `window.__info`), and which files are checked. No visitor downloads either. A new `api` method gets its line in `Api` |
 | `build.mjs` | Copies `www/` to `dist/`, gives the page its document head (charset, viewport, description, icon, the API for live stars, the link preview at `SITE_URL`), writes the page of text into `#plain`, takes the comments out of the stylesheets and writes `third-party-licenses.txt` from the fonts' licences. The render tools' own pages stay out |
 | `nginx.conf`, `security-headers.conf` | How the image serves it, and the headers on every response |
 

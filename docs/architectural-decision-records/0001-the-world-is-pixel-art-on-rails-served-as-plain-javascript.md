@@ -37,3 +37,5 @@ The visitor is on rails. Every camera follows a route or stands at a fixed view.
 ## Consequences
 
 `make lint` holds the game to ESLint's recommended rules, and `make browser` opens every route against the built web image and fails on anything written to the console. Neither checks types, so a misspelled property is found only when its code runs. Every picture is code (or, from round 6, a generated picture the code draws from), so changing how something looks is a code change.
+
+Since round 10, `make typecheck` checks two modules in place through JSDoc, `pixel.js` and `app.js`, still with no build step.

@@ -1,3 +1,4 @@
+// @ts-check
 // The page around the world: the junction sign, the cards, the route along the bottom, and the
 // sheets that open over it (trail map, kiosk, register, keys, plain page).
 import { mount } from './pixel.js';
@@ -11,15 +12,20 @@ import { plainPage } from './page.js';
 import { dice } from './dice.js';
 
 const $ = id => document.getElementById(id);
+// The type check cannot know that these are HTML elements, so each says so once.
+const canvasOf = id => /** @type {HTMLCanvasElement} */ ($(id));
+const kidsOf = n => /** @type {HTMLCollectionOf<HTMLElement>} */ (n.children);
+const allIn = (n, q) => /** @type {NodeListOf<HTMLElement>} */ (n.querySelectorAll(q));
+const pressed = e => /** @type {HTMLElement} */ (e.currentTarget);
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]); else if (k === 'style') n.style.cssText = attrs[k]; else n.setAttribute(k, attrs[k]); } n.append(...kids.filter(k => k != null)); return n; };
 const status = $('status'), fork = $('fork'), card = $('card'), line = $('line'), sheet = $('sheet'), plain = $('plain'), tip = $('tip'), toast = $('toast'), tab = $('tab');
 // Hides a panel, and if the focus is on something in it, takes it off at once (round 8, N4). The browser moves it only
 // when it next draws, and a key pressed before then went to the hidden button, which the key handler leaves to the
 // button, so Space did nothing: after a card went, he walked on. The focus goes nowhere, as after a click
 // (ENGINE.md, Keyboard); a closer that gives it back somewhere does so after this.
-const hide = n => { if (n.contains(document.activeElement)) document.activeElement.blur(); n.hidden = true; };
+const hide = n => { const a = /** @type {HTMLElement} */ (document.activeElement); if (n.contains(a)) a.blur(); n.hidden = true; };
 const audio = makeAudio();
-let api, shown = null, profile = [], toastT = 0;
+let /** @type {import('../types.ts').Api} */ api, shown = null, profile = [], toastT = 0, tipT = 0;
 // A scene may hold him at a spot with no card (a stop whose id starts with 'wait:'), until Space or Start: one line says so.
 // Another line that takes the toast while he is held (a find) gives it back when it goes (round 9, B1).
 let waiting = false, waitLine = '';
@@ -34,6 +40,7 @@ const projectOf = id => PROJECTS[id];
 // Live stars and releases from the site's API, which web's build names in a meta tag. Without it (the
 // artifact, the tools) or when the API can't be reached, the numbers in content/game/sideproject-spires.yaml stand.
 // Asked once, when a project card first opens, so a visit that never reaches the Spires asks nothing.
+/** @type {HTMLMetaElement} */
 const liveFrom = document.querySelector('meta[name="trailhead:stars"]');
 let liveAsked = null;
 const liveNumbers = () => liveAsked || (liveAsked = !liveFrom ? Promise.resolve() : fetch(liveFrom.content).then(r => (r.ok ? r.json() : null)).then(d => {
@@ -173,7 +180,7 @@ function fillBook() {
   }
   let at = 0;
   [...REGISTER, ...mine.map(e => ({ ...e, pending: true }))].forEach((e, i) => {
-    const h = [...String(e.name)].reduce((a, c) => a + c.charCodeAt(0), 0), [font, fz] = e.pending ? ['Patrick Hand', 0.92] : HANDS[(i + 1) % HANDS.length], ink = e.pending ? INKS[2] : INKS[(i * 2 + 1) % INKS.length];
+    const h = [...String(e.name)].reduce((a, c) => a + c.charCodeAt(0), 0), [font, fz] = /** @type {[string, number]} */ (e.pending ? ['Patrick Hand', 0.92] : HANDS[(i + 1) % HANDS.length]), ink = e.pending ? INKS[2] : INKS[(i * 2 + 1) % INKS.length];
     const st = "font-family:'" + font + "',cursive;font-size:" + (pitch * 0.9 * fz).toFixed(1) + 'px;line-height:' + pitch + 'px;color:' + ink + ';top:' + (top + at * pitch) + 'px;--tilt:' + ((h % 7) - 3) * 0.25 + 'deg;--drop:' + (pitch * 0.14).toFixed(1) + 'px;';
     const t = el('p', { class: 'hand', style: st + 'left:' + (col + 3 * k) + 'px;right:' + 4 * k + 'px' }, el('span', { class: 'who', text: e.name }), ' ' + e.note);
     if (e.pending) t.append(el('span', { class: 'pending', text: UI.register.pending }));
@@ -205,7 +212,7 @@ function buildMarks() {
 }
 // Labels of milestones that sit close together are pushed apart, left to right.
 function nudgeMarks() {
-  const marks = [...$('marks').children]; if (!marks.length) return;
+  const marks = [...kidsOf($('marks'))]; if (!marks.length) return;
   // On a phone the stops are posts (round 8, L24), which stand where their stops are.
   if (POSTS.matches) { for (const m of marks) m.style.marginLeft = '0px'; return; }
   let edge = -1e9;
@@ -220,7 +227,7 @@ const POSTS = window.matchMedia ? matchMedia('(max-width: 760px), (max-height: 4
 let nextAt = null, nextKey = '';
 function nextMark(p) {
   let m = null;
-  if (POSTS.matches && card.hidden && fork.hidden && tab.hidden) for (const d of $('marks').children) if (+d.dataset.at > p + 0.001) { m = d; break; }
+  if (POSTS.matches && card.hidden && fork.hidden && tab.hidden) for (const d of kidsOf($('marks'))) if (+d.dataset.at > p + 0.001) { m = d; break; }
   const key = m ? m.dataset.at + m.textContent + innerWidth + 'x' + innerHeight : '';
   if (m === nextAt && key === nextKey) return;
   if (nextAt) { nextAt.classList.remove('next'); nextAt.style.translate = ''; }
@@ -230,7 +237,7 @@ function nextMark(p) {
   m.style.translate = (r.left < L.left ? L.left - r.left : r.right > L.right ? L.right - r.right : 0) + 'px 0';
 }
 function drawProfile(p) {
-  const c = $('prof'), k = api.scale(), w = Math.max(40, Math.round(line.clientWidth / k)), h = Math.max(8, Math.round(line.clientHeight / k));
+  const c = canvasOf('prof'), k = api.scale(), w = Math.max(40, Math.round(line.clientWidth / k)), h = Math.max(8, Math.round(line.clientHeight / k));
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   const g = c.getContext('2d'); g.clearRect(0, 0, w, h);
   const lo = Math.min(...profile), hi = Math.max(...profile, lo + 1), yOf = i => { const f = i / (w - 1) * (profile.length - 1), a = Math.floor(f), b = Math.min(profile.length - 1, a + 1), v = profile[a] + (profile[b] - profile[a]) * (f - a); return Math.round(h - 3 - (v - lo) / Math.max(hi - lo, 60) * (h - 9)); };
@@ -290,7 +297,7 @@ function openSheet(name, from = null) {
   // Pressed from the keyboard (a click with no detail), photo mode takes the focus as a dialog would (photo, below).
   if (name === 'keys') body.append(el('button', { class: 'plank', onclick: e => { const back = sheetFrom; closeSheet(); photo(true, !e.detail, back); } }, el('span', { text: UI.photo.open })));
   const title = body.querySelector('h2'); if (title) { title.id = 'sheet-title'; sheet.setAttribute('aria-labelledby', 'sheet-title'); }
-  sheet.hidden = false; for (const e of document.body.children) if (e !== sheet && e.tagName !== 'SCRIPT') e.inert = true;
+  sheet.hidden = false; for (const e of kidsOf(document.body)) if (e !== sheet && e.tagName !== 'SCRIPT') e.inert = true;
   // The game hears of the panels four times a second, which a scene being made can hold up for longer than that, so a
   // sheet tells it at once that nothing behind it counts (after round 8: a party at camp counted as observed behind one).
   if (api && api.cover) api.cover([], true);
@@ -298,7 +305,7 @@ function openSheet(name, from = null) {
 }
 function closeSheet() {
   if (sheet.hidden) return;
-  hide(sheet); for (const e of document.body.children) e.inert = false;
+  hide(sheet); for (const e of kidsOf(document.body)) e.inert = false;
   audio.sfx('close'); audio.focus(shown ? 1 : 0);
   const back = sheetFrom; sheetFrom = null;
   if (back && back.isConnected && back !== document.body && (!back.checkVisibility || back.checkVisibility())) back.focus({ preventScroll: true });
@@ -329,7 +336,7 @@ function photo(on, keys = false, back = null) {
 function savePhoto() {
   // Only the view: the canvas stays at the largest size any frame has asked for (core.js), and a frame draws its
   // top-left corner, so after a zoom in, or in a scene with bigger pixels than the map's, the rest is black.
-  const c = $('c'), [w, h] = api.view(), k = Math.max(1, Math.round(c.getBoundingClientRect().width * (window.devicePixelRatio || 1) / c.width));
+  const c = canvasOf('c'), [w, h] = api.view(), k = Math.max(1, Math.round(c.getBoundingClientRect().width * (window.devicePixelRatio || 1) / c.width));
   const big = document.createElement('canvas'); big.width = w * k; big.height = h * k;
   const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, w, h, 0, 0, big.width, big.height);
   big.toBlob(b => {
@@ -454,10 +461,11 @@ function trailMap() {
   api.mapDots().then(dots => { for (const { id, x, y, big } of dots.filter(d => d.id === '' || UI.map.dots[d.id] || CARDS[d.id] || PROJECTS[d.id])) { const name = id === '' ? UI.map.title : UI.map.dots[id] || (CARDS[id] ? CARDS[id].title : PROJECTS[id].name); box.append(el('button', { class: 'dot' + (big ? ' big' : ''), style: `left:${(x - MAP.x) / MAP.w * 100}%;top:${(y - MAP.y) / MAP.h * 100}%`, 'aria-label': name, onclick: () => navigate('#' + slugOf(id)) }, el('span', { text: name }))); } });
   // Under the map, the same places as words: every milestone is a link.
   const lengths = api.info().lengths, list = ids => el('ul', {}, ...ids.map(id => el('li', {}, el('button', { text: CARDS[id] ? CARDS[id].title : PROJECTS[id].name, onclick: () => navigate('#' + slugOf(id)) }))));
+  const { lake, stack, spires } = /** @type {Record<string, [string, (km: number) => string]>} */ (/** @type {unknown} */ (UI.map));
   const key = el('div', { class: 'key' },
-    el('div', {}, el('h3', { text: UI.map.lake[0] }), el('small', { text: UI.map.lake[1](lengths.loop) }), list(['who', 'mountains', 'note'])),
-    el('div', {}, el('h3', { text: UI.map.stack[0] }), el('small', { text: UI.map.stack[1](lengths.stack) }), list(['platform-engineering', 'site-reliability-engineering', 'software-engineering', 'summit'])),
-    el('div', {}, el('h3', { text: UI.map.spires[0] }), el('small', { text: UI.map.spires[1](lengths.spires) }), list(SPIRE_ORDER)));
+    el('div', {}, el('h3', { text: lake[0] }), el('small', { text: lake[1](lengths.loop) }), list(['who', 'mountains', 'note'])),
+    el('div', {}, el('h3', { text: stack[0] }), el('small', { text: stack[1](lengths.stack) }), list(['platform-engineering', 'site-reliability-engineering', 'software-engineering', 'summit'])),
+    el('div', {}, el('h3', { text: spires[0] }), el('small', { text: spires[1](lengths.spires) }), list(SPIRE_ORDER)));
   const done = api.done(), all = done.lake && done.stack && done.spires;
   const side = el('div', { class: 'side' },
     el('h3', { text: UI.map.elsewhere }), el('ul', { class: 'links' }, ...['resume', 'linkedin', 'github', 'strava', 'peakbagger', 'mountainproject'].map(linkLi)),
@@ -507,7 +515,7 @@ function kiosk() {
   const cell = (k, v, cls) => el('div', {}, el('dt', { text: k }), el('dd', { class: cls || '', text: v }));
   // What lives and happens here, in two lists (round 8, F2): what has been on the screen this visit, and the rest.
   // A line of the second list is a button where the map knows a place for what it names (round 8, H9; lookFor).
-  const [seen, told, names] = UI.kiosk.sightings(api.saw()), list = (cls, [head, none], lines, keys) => el('div', { class: 'wide ' + cls }, el('dt', { text: head }), el('dd', {}, lines.length ? el('ul', {}, ...lines.map((s, i) => keys && api.hasPlace(keys[i]) ? el('li', {}, el('button', { text: s, onclick: () => lookFor(keys[i]) })) : el('li', { text: s }))) : el('span', { text: none })));
+  const [seen, told, names] = UI.kiosk.sightings(api.saw()), /** @type {(cls: string, head: string[], lines: string[], keys?: string[][]) => HTMLElement} */ list = (cls, [head, none], lines, keys) => el('div', { class: 'wide ' + cls }, el('dt', { text: head }), el('dd', {}, lines.length ? el('ul', {}, ...lines.map((s, i) => keys && api.hasPlace(keys[i]) ? el('li', {}, el('button', { text: s, onclick: () => lookFor(keys[i]) })) : el('li', { text: s }))) : el('span', { text: none })));
   return [el('div', { class: 'band' }, el('h2', { text: UI.kiosk.title }), el('p', { text: UI.kiosk.sub }), el('p', { class: 'weather', text: UI.kiosk.weather(api.skyNow()) })),
     el('dl', { class: 'board' }, cell(UI.kiosk.version, running), cell(UI.kiosk.deployed, deployed), cell(UI.kiosk.uptime, up), cell(UI.kiosk.status[0], UI.kiosk.status[1], 'open'),
       cell(UI.map.lake[0], done.lake ? UI.kiosk.lakeDone : UI.kiosk.open), cell(UI.map.stack[0], done.stack ? UI.kiosk.stackDone : UI.kiosk.open), cell(UI.map.spires[0], UI.kiosk.summits(SPIRE_ORDER.filter(s => done['spire:' + s]).length)), list('seen', UI.kiosk.observed, seen), list('told', UI.kiosk.reported, told, names)),
@@ -532,8 +540,8 @@ function openPlain() {
   if (!worldDown) setAddress('page');
   plain.hidden = false; plain.scrollTop = 0; if (api && !worldDown) api.stop();
   if (api && api.cover) api.cover([], true);
-  for (const e of document.body.children) if (e !== plain && e.tagName !== 'SCRIPT') e.inert = true;
-  (plain.querySelector('.band button') || plain.querySelector('h1')).focus({ preventScroll: true });
+  for (const e of kidsOf(document.body)) if (e !== plain && e.tagName !== 'SCRIPT') e.inert = true;
+  /** @type {HTMLElement} */ (plain.querySelector('.band button') || plain.querySelector('h1')).focus({ preventScroll: true });
 }
 // The world cannot be drawn: everything that belongs to it goes, and the page of text is what is left.
 function plainOnly() {
@@ -554,7 +562,7 @@ let plainFrom = null, plainWas = null;
 function leavePlain() { if (plainWas === null) return navigate(''); const was = plainWas; closePlain(); setAddress(was); }
 function closePlain() {
   if (plain.hidden) return;
-  plain.hidden = true; for (const e of document.body.children) e.inert = false;
+  plain.hidden = true; for (const e of kidsOf(document.body)) e.inert = false;
   // Opened from the trail map, whose sheet has closed: focus goes to the top bar's button instead.
   const back = plainFrom && plainFrom.isConnected && plainFrom !== document.body && (!plainFrom.checkVisibility || plainFrom.checkVisibility()) ? plainFrom : $('b-page');
   if (!worldDown) back.focus({ preventScroll: true }); plainFrom = null;
@@ -565,6 +573,7 @@ function closePlain() {
 let lastScene = 'world';
 const trackName = () => { const k = audio.track(); return k.auto ? UI.auto(k.name) : k.name; };
 // The time of day (T76): AUTO (the default on every visit) follows the world clock, DAY and DUSK hold that light.
+/** @type {import('../types.ts').ClockMode[]} */
 const CLOCK_MODES = ['auto', 'day', 'dusk'];
 function toggleDusk() { const m = api.clock().mode; api.setClock({ mode: CLOCK_MODES[(CLOCK_MODES.indexOf(m) + 1) % 3] }); syncTop(); audio.sfx('select'); }
 // The music button (round 6, note 29). Before the browser lets anything play it asks for the click that does;
@@ -596,15 +605,15 @@ function musicMenu(open) {
   const r = b.getBoundingClientRect();
   music.hidden = false; music.style.cssText = 'top:' + Math.round(r.bottom + 4) + 'px;left:' + Math.round(Math.max(8, Math.min(r.left, innerWidth - 8 - music.offsetWidth))) + 'px';
   music.hidden = false; b.setAttribute('aria-expanded', 'true');
-  (music.querySelector('[aria-checked="true"]') || music.querySelector('button')).focus();
+  /** @type {HTMLElement} */ (music.querySelector('[aria-checked="true"]') || music.querySelector('button')).focus();
   audio.sfx('open');
 }
 music.addEventListener('keydown', e => {
-  const items = [...music.querySelectorAll('button, input')], at = items.indexOf(document.activeElement);
+  const items = [...allIn(music, 'button, input')], at = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
   if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { items[(at + (e.code === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); e.preventDefault(); e.stopPropagation(); }
   else if (e.code === 'Escape' || e.code === 'Tab') { musicMenu(false); $('b-track').focus(); e.preventDefault(); e.stopPropagation(); }
 });
-addEventListener('pointerdown', e => { if (!music.hidden && !music.contains(e.target) && !$('b-track').contains(e.target)) musicMenu(false); }, true);
+addEventListener('pointerdown', e => { const on = /** @type {Node} */ (e.target); if (!music.hidden && !music.contains(on) && !$('b-track').contains(on)) musicMenu(false); }, true);
 const coarse = window.matchMedia ? matchMedia('(pointer: coarse)') : { matches: false };
 // The music button's spoken name carries the track it shows, so what is read matches what is seen.
 const trackLabel = $('b-track').getAttribute('aria-label');
@@ -635,7 +644,7 @@ function skyIcon() {
   const sink = free ? Math.ceil(Math.min(f, 1 - f) * 12) : 0, now = (moon ? 'moon' : 'sun') + (sink ? ' low' : '');
   if (now + sink === skyWas) return;
   skyWas = now + sink;
-  const i = $('b-dusk').querySelector('.sky'); i.className = 'sky ' + now; i.style.setProperty('--sink', sink);
+  const [i] = allIn($('b-dusk'), '.sky'); i.className = 'sky ' + now; i.style.setProperty('--sink', String(sink));
 }
 
 
@@ -650,7 +659,7 @@ try {
   fork.hidden = !!(new URLSearchParams(location.search).get('route') || location.hash.length > 1);
   // A visit that opens at the Trailhead opens on him running in from the foot of the map (round 8, J13).
   // arrive=0 in the address has him stood at the junction from the first frame, for screenshots.
-  api = await mount($('c'), {
+  api = await mount(canvasOf('c'), {
     theme: 'light', breakAt, arrive: fork.hidden === false && !/[?&](arrive=0|p=|stop=|sheet=)/.test(location.search),
     onEvent(e) {
       if (e.type === 'broken') washedOut(e);
@@ -661,9 +670,8 @@ try {
       else if (e.type === 'walk') { hideCard(); buildMarks(); }
       else if (e.type === 'theme') { syncTop(); if (e.dark) setTimeout(() => { if (api.theme() === 'dark') api.find('dusk'); }, 2500); }
       else if (e.type === 'scene') { if (!debug.hidden) openDebug(true); audio.ambience(e.name === 'register' ? 'world' : e.name); audio.place(e.name === 'world' && lastScene !== 'world' && lastScene !== 'register' ? 'out' : e.name); lastScene = e.name; syncTop(); }
-      else if (e.type === 'say') say(e.text);
       else if (e.type === 'found' && FINDS[e.id]) { const n = Object.keys(api ? api.found() : {}).filter(k => FINDS[k]).length; if (e.id !== 'kiosk') { say(UI.found(FINDS[e.id][0], n, Object.keys(FINDS).length), 5200); audio.sfx('egg'); } }
-      else if (e.type === 'hover') { tip.hidden = !e.label; if (e.label) { tip.textContent = e.label; const hw = tip.offsetWidth / 2 + 6; tip.style.left = Math.min(Math.max(e.x, hw), innerWidth - hw) + 'px'; tip.style.top = (e.y - 4) + 'px'; if (e.tap) { clearTimeout(tip._t); tip._t = setTimeout(() => { tip.hidden = true; }, 2200); } } }
+      else if (e.type === 'hover') { tip.hidden = !e.label; if (e.label) { tip.textContent = e.label; const hw = tip.offsetWidth / 2 + 6; tip.style.left = Math.min(Math.max(e.x, hw), innerWidth - hw) + 'px'; tip.style.top = (e.y - 4) + 'px'; if (e.tap) { clearTimeout(tipT); tipT = setTimeout(() => { tip.hidden = true; }, 2200); } } }
       else if (e.type === 'act') { if (e.id === 'kiosk') openKiosk(true); else if (e.id === 'register') openBook(); else if (e.id === 'home') { audio.sfx('select'); home(); } else if (e.id.startsWith('spire:')) climb(e.id.slice(6)); else if (e.id.startsWith('dest:')) send(e.id.slice(5)); }
     }
   });
@@ -671,7 +679,7 @@ try {
   const lengths = api.info().lengths;
   for (const d of DESTINATIONS) $('signs').append(el('li', {}, el('button', { class: 'plank choice', 'data-route': d.route, onclick: e => { e.currentTarget.blur(); travel(d.route); } }, el('i', { class: 'arrow ' + d.dir }), el('span', {}, el('span', { text: d.sign }), el('span', { class: 'where', text: d.about })), el('small', { text: UI.map.plank[d.route](lengths[d.route]) }))));
   // Each sign also says how long its route takes there and back, once its scenes are loaded.
-  for (const b of $('signs').querySelectorAll('[data-route]')) api.routeTime(b.dataset.route).then(sec => { if (sec > 1) b.querySelector('small').append(document.createElement('br'), UI.map.takes(sec)); });
+  for (const b of allIn($('signs'), '[data-route]')) api.routeTime(b.dataset.route).then(sec => { if (sec > 1) b.querySelector('small').append(document.createElement('br'), UI.map.takes(sec)); });
   for (const id of ['top', 'bar']) $(id).hidden = false;
   buildMarks(); syncTop();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(nudgeMarks);
@@ -684,7 +692,7 @@ try {
   if (q.get('p')) api.scrub(+q.get('p'));
   if (q.get('stop')) for (let i = 0; i < +q.get('stop'); i++) api.key('ArrowRight');
   // The view position is set once the opening has finished, since a scene change puts it back.
-  if (q.get('look')) setTimeout(() => api.look(...q.get('look').split(',').map(Number)), 900);
+  if (q.get('look')) setTimeout(() => api.look(.../** @type {[number, number]} */ (q.get('look').split(',').map(Number))), 900);
   // ?start=avalanche,osprey starts those timed events (the debug menu's names) once the opening is done,
   // for screenshots; the clocks' own switches (sea=, tide=, serac=, lens=, rain=, bear=) still set where a clock begins.
   if (q.get('start')) setTimeout(() => { for (const id of q.get('start').split(',')) api.trigger(id.trim()); }, 900);
@@ -722,7 +730,7 @@ try {
 for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(ev, () => audio.start(), { capture: true, passive: true });
 // The sound plays only while the page is in front (round 8, note 24): it stops when the tab is hidden, the
 // window loses focus, the page is put away or a phone's screen sleeps, and comes back when he does.
-for (const [ev, gone] of [['blur', true], ['pagehide', true], ['focus', false], ['pageshow', false]]) addEventListener(ev, () => audio.away(gone || document.hidden));
+for (const [ev, gone] of /** @type {[string, boolean][]} */ ([['blur', true], ['pagehide', true], ['focus', false], ['pageshow', false]])) addEventListener(ev, () => audio.away(gone || document.hidden));
 document.addEventListener('visibilitychange', () => audio.away(document.hidden || !document.hasFocus()));
 addEventListener('popstate', () => navigate(location.hash));
 // Space and the Start button: a press starts or stops him. Held for more than a quarter of a second, he goes
@@ -743,23 +751,24 @@ addEventListener('blur', () => { if (press.down) { press.down = false; clearTime
 $('book-x').addEventListener('click', () => (pageOpen ? closePage() : closeBook()));
 $('fork-x').addEventListener('click', () => { forkShut = true; audio.sfx('close'); });
 $('card-x').addEventListener('click', () => { cardShut = true; hide(card); audio.focus(0); audio.sfx('close'); });
-tab.addEventListener('click', e => { e.currentTarget.blur(); if (shown && cardShut) { cardShut = false; card.hidden = false; audio.focus(1); } else forkShut = false; audio.sfx('open'); });
-$('home').addEventListener('click', e => { e.currentTarget.blur(); if (api.route().startsWith('spire:')) toCamp(); else home(); audio.sfx('select'); });
+tab.addEventListener('click', e => { pressed(e).blur(); if (shown && cardShut) { cardShut = false; card.hidden = false; audio.focus(1); } else forkShut = false; audio.sfx('open'); });
+$('home').addEventListener('click', e => { pressed(e).blur(); if (api.route().startsWith('spire:')) toCamp(); else home(); audio.sfx('select'); });
 $('card-go').addEventListener('click', () => { const c = CARDS[shown]; audio.sfx('select'); if (c && c.home) home(); else api.start(); });
-$('b-map').addEventListener('click', e => { const b = e.currentTarget; b.blur(); openSheet('map', e.detail ? null : b); });
+$('b-map').addEventListener('click', e => { const b = pressed(e); b.blur(); openSheet('map', e.detail ? null : b); });
 function musicButton() { if (!soundAsked && !audio.live() && !audio.muted()) { soundAsked = true; audio.start(); audio.sfx('select'); syncTop(); return; } soundAsked = true; musicMenu(music.hidden); }
 $('b-track').addEventListener('click', musicButton);
-$('b-dusk').addEventListener('click', e => { e.currentTarget.blur(); toggleDusk(); });
-$('b-help').addEventListener('click', e => { const b = e.currentTarget; b.blur(); openSheet('keys', e.detail ? null : b); });
+$('b-dusk').addEventListener('click', e => { pressed(e).blur(); toggleDusk(); });
+$('b-help').addEventListener('click', e => { const b = pressed(e); b.blur(); openSheet('keys', e.detail ? null : b); });
 $('b-page').addEventListener('click', () => navigate('#page'));
 // The debug menu is public (T9): its button sits next to Keys (not on a phone, where the trail map's foot opens it).
-$('b-debug').addEventListener('click', e => { e.currentTarget.blur(); openDebug(debug.hidden); });
+$('b-debug').addEventListener('click', e => { pressed(e).blur(); openDebug(debug.hidden); });
 $('close').addEventListener('click', closeSheet);
 sheet.addEventListener('pointerdown', e => { if (e.target === sheet) closeSheet(); });
 
 addEventListener('keydown', e => {
   if (worldDown) return;
-  if (e.target.closest && e.target.closest('input, textarea')) return;
+  const on = /** @type {Element} */ (e.target);
+  if (on.closest && on.closest('input, textarea')) return;
   audio.start();
   if (photoKey(e)) return;
   if (e.code === 'Backquote' && !e.metaKey && !e.ctrlKey && !e.altKey) { openDebug(debug.hidden); e.preventDefault(); return; }
@@ -777,7 +786,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyP') { openPlain(); return; }
   if (e.code === 'KeyK') { openSheet('keys'); return; }
   if (api && api.grab(e.code, true)) { e.preventDefault(); return; }
-  if (e.target.closest && e.target.closest('button, a') && (e.code === 'Space' || e.code === 'Enter')) return;
+  if (on.closest && on.closest('button, a') && (e.code === 'Space' || e.code === 'Enter')) return;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && chosen) pressDown(); return; }
   if (api.key(e.code)) e.preventDefault();
 });
@@ -794,7 +803,7 @@ $('thumb').addEventListener('keydown', e => { if (e.code === 'ArrowLeft' || e.co
 // The look round rests on a destination (round 8, L22): its plank on the junction sign takes the hover look
 // for as long as it does. Only the look changes; the keyboard's focus stays where it is.
 let litPlank = null;
-function lightPlank(route) { if (route === litPlank) return; litPlank = route; for (const b of $('signs').querySelectorAll('[data-route]')) b.classList.toggle('on', b.dataset.route === route); }
+function lightPlank(route) { if (route === litPlank) return; litPlank = route; for (const b of allIn($('signs'), '[data-route]')) b.classList.toggle('on', b.dataset.route === route); }
 const names = $('names'); let nameKey = '', nameBox = null;
 addEventListener('resize', () => { nameBox = null; });
 (function tick() {
@@ -802,8 +811,8 @@ addEventListener('resize', () => { nameBox = null; });
   if (worldDown) return;
   const p = api.progress(), running = api.running();
   drawProfile(p);
-  $('thumb').setAttribute('aria-valuenow', Math.round(p * 100));
-  document.querySelectorAll('.mark').forEach(d => d.classList.toggle('passed', +d.dataset.at <= p + 0.001));
+  $('thumb').setAttribute('aria-valuenow', String(Math.round(p * 100)));
+  allIn(document, '.mark').forEach(d => d.classList.toggle('passed', +d.dataset.at <= p + 0.001));
   nextMark(p);
   $('run').textContent = UI.run[running ? 1 : 0];
   skyIcon();
@@ -824,11 +833,11 @@ addEventListener('resize', () => { nameBox = null; });
   // but not a button, since the climb starts from camp.
   const labels = sheet.hidden && plain.hidden ? api.labels() : [], done = api.done(), key = labels.map(l => l.id + (done[l.id.startsWith('go:') ? l.id.slice(3) : 'spire:' + l.id] ? '+' : '')).join('|');
   if (key !== nameKey) { nameKey = key; nameBox = null; names.replaceChildren(...labels.map(l => { const go = l.id.startsWith('go:'); if (l.sub) return el('div', { class: 'name' }, el('span', { text: l.name }), el('small', { text: l.sub })); if (l.tag) return el('div', { class: 'name' + (done['spire:' + l.id] ? ' done' : ''), text: l.name }); return el('button', { class: 'name' + (done[go ? l.id.slice(3) : 'spire:' + l.id] ? ' done' : ''), text: l.name, onclick: e => { e.currentTarget.blur(); if (go) send(l.id.slice(3)); else climb(l.id); } }); })); }
-  if (!nameBox) { nameBox = { t: $('top').getBoundingClientRect().bottom + 4, b: $('bar').getBoundingClientRect().top - 6, w: innerWidth, sizes: [...names.children].map(b => [b.offsetWidth, b.offsetHeight]) }; }
+  if (!nameBox) { nameBox = { t: $('top').getBoundingClientRect().bottom + 4, b: $('bar').getBoundingClientRect().top - 6, w: innerWidth, sizes: [...kidsOf(names)].map(b => [b.offsetWidth, b.offsetHeight]) }; }
   // A place that is out of view keeps its name at the nearest edge, so he can be sent there from anywhere on the map.
   const put = [];
   labels.forEach((l, i) => {
-    const b = names.children[i], [w, h] = nameBox.sizes[i]; let x = l.x, y = l.y;
+    const b = kidsOf(names)[i], [w, h] = nameBox.sizes[i]; let x = l.x, y = l.y;
     if (l.id.startsWith('go:')) {
       x = Math.min(nameBox.w - 8 - w / 2, Math.max(8 + w / 2, x)); y = Math.min(nameBox.b, Math.max(nameBox.t + h, y));
       for (let n = 0; n < 4 && put.some(q => Math.abs(q[1] - y) < h + 3 && Math.abs(q[0] - x) < (q[2] + w) / 2 + 4); n++) y += (y > (nameBox.t + nameBox.b) / 2 ? -1 : 1) * (h + 4);

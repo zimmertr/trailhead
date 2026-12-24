@@ -129,6 +129,6 @@ The Helm chart is in zimmertr/trailhead-helm. Every check runs in Docker as a `m
 ## 7. Open items
 
 - **Analytics and error reporting.** Not built. The first plan measured visits, errors and frame rate before launch; the game sends nothing today.
-- **TypeScript.** The game is untyped JavaScript. A port, or type checking through `// @ts-check`, is deferred by TJ.
+- **TypeScript.** The game is JavaScript, with `pixel.js` and `app.js` type-checked through `// @ts-check`. A port is deferred by TJ.
 - **The card styles.** Each card looks like the thing it comes from; whether to keep that is TJ's call ([#55](https://github.com/zimmertr/trailhead/issues/55)).
 - **Hostnames.** Which hosts the site, the API and the panel answer on is deferred.

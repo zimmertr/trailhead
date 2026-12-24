@@ -1,6 +1,8 @@
+// @ts-check
 // Trailhead as SNES-style pixel art. This file runs the show: it owns the screen, the one number
 // that says how far along a route he is, and the cut from one scene to the next. Each scene lives
 // in its own file and only has to draw itself for a given place along its stretch of the route.
+/** @import { Api, ClockMode, GameEvent, Leg, Scene } from '../types.ts' */
 
 import { clamp, lerp, Screen, DEBUG, LITE, R, SAW,COVER, covered } from './core.js';
 import { makeWorld } from './world.js';
@@ -42,9 +44,14 @@ const WEATHER = ['shower', 'squall', 'gustnow', 'shade', 'clear'], COUNTRY = { f
 
 // breakAt is for testing what happens when something goes wrong: a scene's name makes that scene throw
 // the first time it is drawn, 'load:' and a name makes it fail to build, 'renderer' breaks the frame itself.
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {{ onEvent?: (e: GameEvent) => void, theme?: string, breakAt?: string | null, arrive?: boolean }} [opts]
+ */
 export async function mount(canvas, { onEvent = () => {}, theme = 'light', breakAt = null, arrive: arriving = false } = {}) {
   const scr = new Screen(canvas);
   const world = makeWorld();
+  /** @type {Record<string, Scene>} */
   const scenes = { world };
   // broken: the stretch of route whose scene threw, left undrawn until he is somewhere else.
   let broken = null, sabotage = breakAt;
@@ -104,7 +111,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // walk from one to another goes back to where they part and out along the other, by the shortest way.
   let walkLegs = [], walkMark = null, BR = null;
   ROUTES.walk = () => walkLegs.map(([path, from, to]) => ['world', { path, from, to }]);
-  const branches = () => BR || (BR = [['lake', 0, world.lakeIn], ['lake', 1, world.lakeOut], ['stack', 0, 1], ['spires', 0, 1]].map(([path, a, b]) => {
+  const branches = () => BR || (BR = /** @type {[string, number, number][]} */ ([['lake', 0, world.lakeIn], ['lake', 1, world.lakeOut], ['stack', 0, 1], ['spires', 0, 1]]).map(([path, a, b]) => {
     const P = world.paths[path], n = Math.max(2, Math.ceil(P.len * Math.abs(b - a) / 2)), pts = [];
     for (let k = 0; k <= n; k++) { const s = a + (b - a) * k / n, q = P.at(s); pts.push({ s, f: k / n, x: q.x, y: q.y }); }
     return { path, a, b, pts };
@@ -142,7 +149,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     return true;
   }
 
-  let route = 'lake', legs = [], stops = [], cues = [], total = 1;
+  let route = 'lake', /** @type {Leg[]} */ legs = [], stops = [], cues = [], total = 1;
   let p = 0, running = false, shown = null, mix = theme === 'dark' ? 1 : 0;
   // One world clock for day and dusk (T76), on the map and in every scene. A cycle is 390 s: 285 of day, a 20 s
   // sunset, 65 of dusk, a 20 s sunrise, so about three quarters of it is day (round 6, note 32). A visit starts
@@ -157,6 +164,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // not see the sunset come sooner, and the animals keep the morning's ways.
   const stillQ = typeof window !== 'undefined' && window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null, still = () => !!stillQ && stillQ.matches;
   const asked = typeof location !== 'undefined' && /[?&]time=([\d.]+)/.exec(location.search);
+  /** @type {{ mode: ClockMode, t: number, speed: number }} */
   const clock = { mode: theme === 'dark' ? 'dusk' : 'auto', t: asked ? +asked[1] % CYCLE : still() ? 0 : FIRST, speed: 1 };
   const cycleMix = s => { s = ((s % CYCLE) + CYCLE) % CYCLE; const e = v => v * v * (3 - 2 * v); return s < SUNSET ? 0 : s < DUSK_AT ? e((s - SUNSET) / FADE) : s < SUNRISE ? 1 : 1 - e((s - SUNRISE) / FADE); };
   const autoMix = () => (still() ? 0 : cycleMix(clock.t));
@@ -165,7 +173,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // and the day in thirds by the clock. Held at Day while the clock is in its dusk, it is evening.
   const hourNow = () => mix > 0.5 ? 'dusk' : clock.t >= SUNRISE || clock.t < SUNSET / 3 ? 'morning' : clock.t < 2 * SUNSET / 3 ? 'midday' : 'evening';
   let darkNow = mix > 0.5;
-  let drawn = null, tr = null, scrubbing = 0, stillAt = performance.now() / 1000;
+  let /** @type {Leg} */ drawn = null, tr = null, scrubbing = 0, stillAt = performance.now() / 1000;
   // Held down, Space or the Start button doubles his pace for as long as it is held.
   const FAST = 2; let fast = false, pace = 1;
   const look = { x: 0, y: 0 }, FREE = { x0: -150, x1: 150, y0: -40, y1: 40 };
@@ -213,7 +221,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // frame's colour, never the copy of the map's lowest rows that used to be drawn there.
   function pastFoot() { const o = world.at(0, 0), y0 = Math.max(0, Math.ceil(world.WH - o.y)); if (y0 < scr.VH) scr.fb.fill(R.ink[0], y0 * scr.VW, scr.VH * scr.VW); }
   function startGlide(g) {
-    const dpr = window.devicePixelRatio || 1, o1 = world.at(0, 0), S1 = scr.S, opts = { duration: GLIDE, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'forwards' };
+    const dpr = window.devicePixelRatio || 1, o1 = world.at(0, 0), S1 = scr.S, /** @type {KeyframeAnimationOptions} */ opts = { duration: GLIDE, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'forwards' };
     if (g.shot) {
       const k = S1 / g.S, dx = (g.o.x - o1.x) * S1 / dpr, dy = (g.o.y - o1.y) * S1 / dpr;
       canvas.after(g.shot);
@@ -264,6 +272,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   drawn = legs[0];
   if (arriving) comeIn('run');
 
+  /** @param {GameEvent} e */
   function emit(e) { try { onEvent(e); } catch (err) { console.error(err); } }
   // Something threw. A scene that throws is left undrawn and the page is told, so it can take him to
   // the off-route page. If it was the map, the off-route page itself, or anything outside the scenes,
@@ -545,6 +554,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   const probe = (x, y, blunt) => { if (!drawn.scene.pick) return null; let h = drawn.scene.pick(x, y); if (!h && blunt) for (const r of [5, 9]) for (let a = 0; a < 8 && !h; a++) h = drawn.scene.pick(x + r * Math.cos(a * Math.PI / 4), y + r * Math.sin(a * Math.PI / 4)); return h; };
   // Two fingers pinch to zoom, smoothly, about the point between them.
   const touches = new Map(); let pinch0 = 0, pinchZ = 0;
+  /** @returns {[number, number[]]} */
   const spread = () => { const [a, b] = [...touches.values()]; return [Math.hypot(a[0] - b[0], a[1] - b[1]), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]; };
   canvas.addEventListener('wheel', e => { if (drawn.s !== 'world') return; e.preventDefault(); acted(); const dy = clamp(e.deltaY * (e.deltaMode === 1 ? 30 : 1), -240, 240); zoomTo((zT || scr.S) * Math.exp(-dy * 0.0016), [e.clientX, e.clientY]); }, { passive: false });
   canvas.addEventListener('pointerdown', e => { touches.set(e.pointerId, [e.clientX, e.clientY]); pressHit = touches.size === 1 && !!(probe(...toView(e), e.pointerType !== 'mouse') || {}).act; if (touches.size > 1) { if (touches.size === 2) { dragging = 'pinch'; pinch0 = spread()[0]; pinchZ = zT || scr.S; lastPt = null; } try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } return; } dragging = 'look'; recentre = false; moved = 0; lastPt = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } });
@@ -583,6 +593,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   canvas.addEventListener('pointerleave', () => { ptrCss = env.ptr = null; tipAt = ''; if (hover) { hover = null; canvas.style.cursor = ''; emit({ type: 'hover', label: null, x: 0, y: 0 }); } });
 
   const stopNear = q => stops.find(s => Math.abs(s.at - q) < 0.006);
+  /** @type {Api} */
   const api = {
     // For screenshots: put the dragged view somewhere, in scene pixels from where the camera rests.
     look(x, y) { look.x = x; look.y = y; recentre = false; },
@@ -786,6 +797,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // on the part of trail that scene stands for, by time; one on the climb sits on the line from the foot of
     // the ridge to the summit; base camp at the trail's end; each project on its own summit.
     async mapDots() {
+      /** @type {Awaited<ReturnType<Api['mapDots']>>} */
       const out = [{ id: '', x: world.T.x, y: world.T.y, big: true }];
       for (const r of ['lake', 'stack', 'spires']) {
         await need(ROUTES[r]().map(l => l[0]));
