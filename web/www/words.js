@@ -952,6 +952,7 @@ export const W = {
     "cubplay": "Bear cubs play",
     "cubclimb": "Bear cub climbs a tree",
     "marmot": "Marmots whistle",
+    "herd": "Elk cross the trail",
     "serac": "Serac fall",
     "avalanche": "Avalanche",
     "ava0": "Avalanche, west face",

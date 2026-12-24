@@ -7,7 +7,7 @@ import { ell, goat, marmot, speck, bluebird } from './fauna.js';
 import { NW, NH } from './land.js';
 import { makeCollide } from './collide.js';
 import { callMarks, CALL as CALL_LEN } from './calls.js';
-import { inClear, hearAt } from './events.js';
+import { inClear, hearAt, makeClock } from './events.js';
 import { NAMES } from './content.js';
 import { dice } from './dice.js';
 
@@ -573,8 +573,11 @@ export function makeCritters(W, opts = {}) {
     if (h.roam) { if (a.r0 == null) a.r0 = a.r; a.r = a.r0 * h.roam; } else if (a.r0 != null) { a.r = a.r0; a.r0 = null; }
     const P = h.at && a.ok && a.walker && !a.mum ? placeOf(a, h.at) : null;
     // Its home moves there and it sets off along the way that was found, or back along it when the hour is over.
-    if (P && !a.away) { a.away = { home: [a.hx, a.hy], route: P.route }; [a.hx, a.hy] = P.to; a.path = P.route.slice(1); a.homing = true; a.tries = 0; }
-    else if (!P && a.away) { [a.hx, a.hy] = a.away.home; a.path = [...a.away.route].reverse().slice(1).concat([a.away.home]); a.away = null; a.homing = true; a.tries = 0; }
+    // One that is over the bottom trail when the hour turns (round 10, E5) goes back by the way it came first.
+    const back = a.over && a.path ? a.path : [], moves = !!P !== !!a.away;
+    if (P && !a.away) { a.away = { home: [a.hx, a.hy], route: P.route }; [a.hx, a.hy] = P.to; a.path = back.concat(P.route.slice(1)); a.homing = true; a.tries = 0; }
+    else if (!P && a.away) { [a.hx, a.hy] = a.away.home; a.path = back.concat([...a.away.route].reverse().slice(1), [a.away.home]); a.away = null; a.homing = true; a.tries = 0; }
+    if (moves && !first) hourTakes(a, t);
     // The page opened at this hour, so it is there already. After that it walks.
     if (first && P && a.walker) { a.fx = a.tx = a.hx; a.fy = a.ty = a.hy; a.x = Math.round(a.hx); a.y = Math.round(a.hy); a.homing = false; a.path = null; youngWith(a); }
     // They do not all go down at once.
@@ -713,11 +716,132 @@ export function makeCritters(W, opts = {}) {
     // Two that have butted heads back off from each other once it is over, so they do not graze and lie down
     // head to head for minutes after (round 8, I6).
     if (b && b.walker) for (const [p, q] of [[a, b], [b, a]]) { const s = p.fx >= q.fx ? 1 : -1, w = p.bm ? p.bm.w : 10; for (const d of [0.6, 0.9, 1.2]) { const x = p.fx + s * w * d, y = p.fy; if (pass(x, y) && free(p, x, y) && way(pass, p.fx, p.fy, x, y)) { p.tx = x; p.ty = y; p.st = 'walk'; p.goal = null; break; } } } };
+  // ---- the herd crosses the bottom trail (round 10, E5) ---------------------------------------
+  // Now and then the herd walks to the bottom trail (the lake loop's way out, from the junction to the forest) one behind
+  // another, and waits at its edge. When he comes they cross ahead of him, and he stops and lets them pass. If he does
+  // not come they cross without him. They graze on the far side for a while and go home the way they came, each when it
+  // likes, letting him by as every animal does (E4). The clock says when they set off from home: once in four minutes or
+  // so, the first time a quarter of a minute into a visit. At one in two minutes the elk that cross were away from home
+  // for two thirds of the day, and bedded down a third less often.
+  //   reach: how far on foot from the trail the herd may live, in pixels. far: how far past it they may go. gap: how far
+  //   each keeps behind the one before it. pace: how much faster than its walk it goes. meet: how near he must be for
+  //   them to begin to cross. wait: how long they wait for him, in seconds. stop: how far short of them he stops. clear:
+  //   how far past the trail the last must be before he goes on. behind: one this far short of the trail's edge or
+  //   farther is not waited for. most: the longest he waits, in seconds, whatever they do. stay: how long each grazes on
+  //   the far side, at least, and how much longer at most.
+  const FILE = { reach: 640, far: 150, gap: 27, pace: 2.4, meet: 162, wait: 35, stop: 62, clear: 26, behind: 110, most: 16, stay: [14, 12] };
+  const FEV = { herd: { slot: 240, first: 12, dur: 40, ok: () => !!herdBy() } }, fileClock = makeClock(FEV);
+  // Dice of their own, so that the other animals do what they did before.
+  const frand = rng(6501);
+  // Where a herd may cross the bottom trail: every spot, eight pixels apart, with open ground on both sides. Not on its
+  // first stretch, where he has only just set out, nor its last, where the round window closes on him. They go over it at
+  // a slant, one that is more across the picture than down it, so that they are seen from the side. at: the spot. from,
+  // to: just short of the trail and just past it, either way over. nx, ny: which way that is.
+  let sites = null;
+  const crossings = () => { if (sites) return sites; const L = W.trails.lake, all = []; let d = 0;
+    walkOut: for (let i = 1; i < L.length; i++) { const [x0, y0] = L[i - 1], [x1, y1] = L[i], n = Math.hypot(x1 - x0, y1 - y0); if (!n) continue;
+      for (let k = (8 - d % 8) % 8; k < n; k += 8) { const x = lerp(x0, x1, k / n), y = lerp(y0, y1, k / n); if (W.forestAmt(x, y) > 0.75) { d += k; break walkOut; } all.push([x, y, d + k, (x1 - x0) / n, (y1 - y0) / n]); } d += n; }
+    sites = []; for (const [x, y, s, tx, ty] of all) if (s > 110 && s < d - 40) for (const side of [1, -1]) for (const w of [1.3, -1.3]) { const nx = -ty * side, ny = tx * side, ux = (nx + tx * w) / 1.64, uy = (ny + ty * w) / 1.64; if (Math.abs(ux) < 0.5) continue;
+      const from = [Math.round(x - ux * 26), Math.round(y - uy * 26)], to = [Math.round(x + ux * 26), Math.round(y + uy * 26)];
+      if (![from, to].some(p => !pass(...p) || W.nearTrail(...p, 8)) && way(pass, ...from, ...to)) sites.push({ at: [Math.round(x), Math.round(y)], from, to, nx, ny }); }
+    return sites; };
+  // Where the herd of each bull would cross: the nearest of those on foot from where it lives, for the first of the herd
+  // that has one (a stream no elk may cross can part them). Worked out once for each home the herd has (its Dusk place is
+  // one), and in idle time, a frame's looks (LOOKS) at a time, since what the ground answered is kept (routeFind).
+  // seekOne does one such piece of it: false when there is nothing left to find.
+  const isBull = a => a.critter === 'elk' && a.f === elkBull, herdOf = a => items.filter(b => b.critter === 'elk' && b.herd === a.herd), homeKey = a => a.hx + ',' + a.hy;
+  const sited = a => !!a.cross && a.cross.key === homeKey(a) && a.cross.done;
+  const seekOne = () => { const a = items.find(b => isBull(b) && !sited(b)); if (!a) return false;
+    if (!a.cross || a.cross.key !== homeKey(a)) a.cross = { key: homeKey(a), n: 0, done: false, site: null };
+    const c = a.cross, m = herdOf(a)[c.n], S = crossings(); if (!m || !S.length) { c.done = true; return true; }
+    looks = LOOKS; const P = routeFind(m.hx, m.hy, (x, y) => { const s = S.find(s => s.room !== false && Math.abs(s.from[0] - x) < 10 && Math.abs(s.from[1] - y) < 10 && way(asks, x, y, ...s.from)); return s ? s.from : null; }, FILE.reach, true);
+    if (P === null) c.n++; if (!P) return true;
+    // It must have room for them past it too: three spots to graze on.
+    const s = S.find(s => s.from === P[P.length - 1]), spots = [];
+    if (s.room == null) { const Q = routeFind(...s.to, (x, y) => { const p = farSpot(m, s, spots, x, y); if (p) spots.push(p); return spots.length > 2 ? p : null; }, FILE.far, true); if (Q === undefined) return true; s.room = !!Q; }
+    if (s.room) { c.site = s; c.done = true; } return true; };
+  // Where one that is over may stop to graze, in a cell past the trail: off the trail, and clear of the spots others take.
+  const farSpot = (a, { at, nx, ny }, taken, x, y) => { if ((x - at[0]) * nx + (y - at[1]) * ny < 26 || W.nearTrail(x, y, 14)) return null; const s = okIn(a, x, y); return s && taken.every(p => Math.hypot(p[0] - s[0], (p[1] - s[1]) / 0.6) > 26) ? s : null; };
+  let seeking = false;
+  const herdAhead = () => { if (seeking) return; seeking = true; whenIdle(dl => { seeking = false; do { if (!seekOne()) return; } while (dl.timeRemaining() > 8); herdAhead(); }); };
+  herdAhead();
+  // The herd that lives nearest its crossing, of those that have one and are at home.
+  const herdBy = () => { let best = null, bd = 1e9; for (const a of items) if (isBull(a) && !a.homing && sited(a) && a.cross.site) { const [x, y] = a.cross.site.at, d = Math.hypot(x - a.hx, y - a.hy); if (d < bd) { bd = d; best = a; } } return best; };
+  // The herd on its way now: where it crosses (cross), the elk whose way is still to be found (left), those in the file
+  // with the nearest first (on), where each is to stop past the trail (ends), when the first of them came to the trail's
+  // edge (there), whether they have begun to cross (go), and since when he has waited for them (since). hurry: a start
+  // button was pressed, so they do not wait for him. fileLast: the clock's number of the last crossing.
+  // calling: a bull has bugled and the far bull's answer is still to come, or is being heard. The herd does not set off
+  // meanwhile, and those on their way that looked up stand and listen until it is over, unless they have begun to cross.
+  let file = null, fileLast = null, holdsHim = false, calling = false;
+  // A way with the corners that need not be there taken out: from each point to the furthest of the next dozen it can walk
+  // straight to.
+  const straighten = P => { const out = [P[0]]; for (let i = 0; i < P.length - 1;) { let j = Math.min(P.length - 1, i + 12); while (j > i + 1 && !way(pass, ...P[i], ...P[j])) j--; out.push(P[j]); i = j; } return out; };
+  // The next elk's way (one a frame, and one whose search runs out of looks goes on in the next): on foot to the near
+  // edge, over, and on to ground of its own on the far side. One with no such way, or already over, is left at home. So
+  // is one in the middle of what a click or a start button asked of it (asked: when, which is when that act began): what
+  // was asked of it comes first, as it does for one in the file (clicked, below).
+  const planOne = (F, t) => { const a = F.left[0], { from, to } = F.cross;
+    if (a.st === 'act' && a.asked === a.t0) { F.left.shift(); return; }
+    const there = routeFind(a.fx, a.fy, (x, y) => Math.hypot(x - from[0], y - from[1]) < 14 && way(asks, x, y, ...from) ? from : null, FILE.reach, true); if (there === undefined) return;
+    const beyond = there && routeFind(...to, (x, y) => { const s = farSpot(a, F.cross, F.ends, x, y); return s && free(a, ...s) ? s : null; }, FILE.far, true); if (beyond === undefined) return;
+    F.left.shift(); if (!there || !beyond) return;
+    const near = straighten([[a.fx, a.fy], ...there]), pts = [...near, ...straighten([to, ...beyond])];
+    const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    if (a.st === 'act') endAct(a, t);
+    // gone: how far along its way it is. edge: how far along it the near edge lies, so that all are measured from there.
+    a.file = { pts, cum, gone: 0, edge: cum[near.length - 1], end: pts[pts.length - 1] };
+    F.on.push(a); F.ends.push(a.file.end); };
+  // One of the file goes on: along its own way, never nearer than the gap behind the one before it, and no farther than
+  // the trail's edge until they cross. b: the one before it, if that is still on its way. A trail it comes to on the way
+  // there it crosses as every animal does, letting him by (E4).
+  function inFile(a, b, dt, t) { const F = a.file, { pts, cum } = F; a.goal = null; a.legs = null; a.hop = 0;
+    const room = Math.min(b && b.file ? b.file.gone - b.file.edge - (F.gone - F.edge) - FILE.gap : 1e9, file && file.go ? 1e9 : F.edge - F.gone); let i = 1; while (i < cum.length - 1 && cum[i] <= F.gone) i++;
+    const dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1], n = Math.hypot(dx, dy) || 1, go = Math.min(room, a.v * FILE.pace * dt / Math.hypot(dx / n, dy / n / 0.7), cum[i] - F.gone);
+    if (Math.abs(dx) > 0.5) a.flip = (dx > 0 ? 1 : -1) !== a.faces;
+    // Waiting its turn, or for him, it grazes and looks about.
+    if (go <= 0 && cum[i] > F.gone) { a.st = 'graze'; a.bm = !file.go && frac(t * 0.13 + a.hx * 0.37) < 0.55 ? a.f.graze : a.f.look; return; }
+    a.st = 'walk'; [a.tx, a.ty] = pts[i]; if (F.gone < F.edge && letsHimBy(a, t)) { a.bm = a.f.look; return; }
+    [a.tx, a.ty] = F.end; F.gone += go; const f = (F.gone - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
+    if (!step(a, pts[i - 1][0] + dx * f, pts[i - 1][1] + dy * f)) { balked(a); leaveFile(a, t); } else if (F.gone >= cum[cum.length - 1] - 0.01) leaveFile(a, t); else a.bm = a.f.walk[Math.floor(t * 8 + a.hx) & 1]; }
+  // Over (or stopped short, which its way being looked along should never let happen): it grazes, and in a while goes home
+  // the way it came. Where the hour has moved its home meanwhile, it goes on from there along the way the hour gave it.
+  const leaveFile = (a, t) => { const { pts, cum, gone } = a.file; a.file = null; a.st = 'graze'; a.until = t + 6 + 8 * frand();
+    a.path = [...pts.filter((p, i) => cum[i] < gone).reverse(), ...(a.homing && a.path ? a.path : [[a.hx, a.hy]])]; a.homing = true; a.over = true; a.tries = 0; a.wait = file && file.hour ? t : t + FILE.stay[0] + FILE.stay[1] * frand(); };
+  // The hour comes first. When it moves the herd's home (byHour), one still on its way to the trail turns back at once,
+  // one that is on the trail goes over, and neither it nor one that is over already stays to graze there. So the herd is
+  // at the water at Dusk and home in the morning as soon as it was before it crossed anything.
+  const hourTakes = (a, t) => { if (file) { file.left = file.left.filter(b => b !== a); if (file.on.includes(a)) file.hour = true; }
+    if (a.file && !(file && file.go && a.file.gone >= a.file.edge)) leaveFile(a, t);
+    if (a.over) a.wait = Math.min(a.wait || 0, t); };
+  // Where a click has just set one of the file to something, it does that for a few seconds, and then takes its place again.
+  const clicked = (a, t) => a.asked != null && t - a.asked < 4 && a.st !== 'walk';
+  // Each frame: whether the herd sets off, the next one's way is found, whether they begin to cross, and whether he is to
+  // wait. here: where he is.
+  function crossing(t, here) {
+    const e = fileClock.now('herd', t); calling = items.some(a => a.critter === 'elk' && (a.answerAt != null || t - a.far < 3.6));
+    if (!file && !calling && e && e[0] !== fileLast) { fileLast = e[0]; const L = herdBy(), c = L && L.cross.site, to = a => Math.hypot(a.fx - c.from[0], a.fy - c.from[1]);
+      if (L) file = { cross: c, left: herdOf(L).filter(a => !a.homing).sort((p, q) => to(p) - to(q)), on: [], ends: [], there: null, go: false, since: null, hurry: !!e[2] }; }
+    holdsHim = false; if (!file) return; const F = file, { at, from } = F.cross;
+    if (F.left.length) planOne(F, t);
+    const going = F.on.filter(a => a.file); if (!going.length) { if (!F.left.length) file = null; return; }
+    const left = road && road(...at);
+    if (!F.go) { if (F.there == null && going.some(a => a.file.gone >= a.file.edge - 0.01)) F.there = t;
+      // Never when he is too near to stop for them, or stands where they cross. Where he goes on standing there, they give
+      // it up in the end and go home.
+      const close = left != null ? left < FILE.stop + 10 : here && Math.hypot(here.x - at[0], here.y - at[1]) < 30, late = F.there == null ? 0 : t - F.there - FILE.wait;
+      if (F.there != null && !close && (F.hurry || late > 0 || (left != null && left < FILE.meet))) F.go = true; else if (late > 20) for (const a of going) leaveFile(a, t); }
+    const over = Math.hypot(at[0] - from[0], at[1] - from[1]) + FILE.clear;
+    if (!F.go || left == null || left < 6 || left > FILE.stop || !going.some(a => a.file.gone > a.file.edge - FILE.behind && a.file.gone < a.file.edge + over)) return;
+    if (F.since == null) F.since = t; holdsHim = t - F.since < FILE.most; }
+
   function walk(a, dt, t) {
     // The answer to his bugle comes (H4): faint, from beyond the nearer edge of the map, and every elk that
     // is not busy lifts its head and turns that way. The bull listens too.
     if (a.answerAt != null && t >= a.answerAt) { a.answerAt = null; a.far = t; const side = a.x < NW / 2 ? -1 : 1;
       for (const b of items) if (b.critter === 'elk' && b.walker && b.st !== 'act' && b.st !== 'walk') { lookUp(b, t, 3.6); turn(b, side); } }
+    // One of the herd on its way over the bottom trail (round 10, E5).
+    if (a.file && !clicked(a, t) && !(calling && a.st === 'look' && file && !file.go)) { if (a.st === 'act') endAct(a, t); inFile(a, file && file.on[file.on.indexOf(a) - 1], dt, t); return; }
     // A kid springs straight up (round 6, note 10).
     a.hop = a.spring != null && t - a.spring < 1.4 ? Math.round(6 * Math.abs(Math.sin((t - a.spring) * Math.PI / 0.7))) : 0;
     if (a.st === 'walk') {
@@ -735,7 +859,7 @@ export function makeCritters(W, opts = {}) {
     if (a.st !== 'act') a.bm = a.st === 'graze' ? a.f.graze : a.f.stand && !a.watch && frac(t * 0.11 + a.hx * 0.37) < 0.5 ? a.f.stand : a.f.look;
     // A kid that has been left behind (its mother has walked off) goes after her at once.
     // So does one whose home has moved with the hour (H1): it makes for the new one until it is within its range of it.
-    if (a.homing && !(a.path && a.path.length) && Math.hypot(a.fx - a.hx, (a.fy - a.hy) / 0.6) <= a.r + 8) a.homing = false;
+    if (a.homing && !(a.path && a.path.length) && Math.hypot(a.fx - a.hx, (a.fy - a.hy) / 0.6) <= a.r + 8) a.homing = a.over = false;
     const lag = a.mum ? Math.hypot(a.fx - a.mum.fx, (a.fy - a.mum.fy) / 0.6) > a.r + 8 : !!a.homing && t >= (a.wait || 0);
     if (a.st === 'act') { if (t < a.until && !(lag && !a.with)) { acting(a, t); return; } endAct(a, t); if (!lag) return; }
     if (t < a.until && !lag) return;
@@ -767,7 +891,7 @@ export function makeCritters(W, opts = {}) {
       if (lag && a.mum && wayBack(a, t)) return;
       if (lag) { const dNow = Math.hypot(a.fx - cx, a.fy - cy); for (let k = 0; k < 12; k++) { const an = rand() * TAU, rr = 10 + 22 * rand(), tx = a.fx + Math.cos(an) * rr, ty = a.fy + Math.sin(an) * rr * 0.6; if (Math.hypot(tx - cx, ty - cy) < dNow - 6 && a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return; } }
         // One making for a home that moved with the hour looks again in a moment, and after a dozen looks stays where it is.
-        if (a.homing) { a.wait = t + 2.5; a.tries = (a.tries || 0) + 1; if (a.tries > 12) a.homing = false; } }
+        if (a.homing) { a.wait = t + 2.5; a.tries = (a.tries || 0) + 1; if (a.tries > 12) a.homing = a.over = false; } }
     }
     a.st = roll < 0.72 ? 'graze' : 'look'; a.until = t + (a.st === 'look' ? 2.5 + rand() * 4 : 5 + rand() * 11);
     if (a.st === 'look' && rand() < 0.3) a.flip = !a.flip;
@@ -2017,7 +2141,8 @@ export function makeCritters(W, opts = {}) {
     // ahead: the trail still ahead of him while he runs, or null (road, above).
     update(dt, t, here, hour, ahead = null) {
       nowT = t; looks = LOOKS; road = ahead; if (eagleItem) eagleSits(t); if (bbItem) bbStep(t); for (const a of items) if (a.spots) { if (here) watchBelow(a, t, here); else a.watch = false; }
-      if (hour && hour !== part) { const first = part === null; part = hour; for (const a of items) byHour(a, t, first); }
+      if (hour && hour !== part) { const first = part === null; part = hour; for (const a of items) byHour(a, t, first); herdAhead(); }
+      crossing(t, here);
       for (const a of items) {
         if (a.walker) walk(a, dt, t);
         else if (a.cub) cubStep(a, dt, t);
@@ -2087,8 +2212,9 @@ export function makeCritters(W, opts = {}) {
     // The debug panel's list of acts (round 8, H13): every walker with the five things it does, under the name
     // a click shows for it and where it is now. An animal that has gone to ground for the hour is left out.
     actors: () => items.map((a, i) => a.walker && a.does && !a.gone ? { i, name: nameOf(a), x: a.x, y: a.y, does: a.does } : null).filter(Boolean),
-    // One of a walker's own acts, by name, now: for the debug panel and the checks. Whether it began.
-    doAct(i, name, t) { const a = items[i]; return !!a && !!a.walker && a.does.includes(name) && begin(a, name, t); },
+    // One of a walker's own acts, by name, now: for the debug panel and the checks. Whether it began. It was asked for,
+    // as by a click (asked), so the herd's crossing leaves the animal to it (round 10, E5).
+    doAct(i, name, t) { const a = items[i]; if (!a || !a.walker || !a.does.includes(name) || !begin(a, name, t)) return false; a.asked = t; return true; },
     tideAt: t => ebbAt(t) / EBB,
     // For the checks: where the two fishing birds live and how far into its flight each is (under 0: not yet).
     birds: t => { const E = eagle(), c = E && E.flight(slotOf(EAG, t, eagAhead)[0]); return { eagle: E && { perch: [E.p.x, E.p.y, E.p.tall], over: E.C, fish: E.fish, tops: TOPS.map(p => [p.x, p.y, p.tall]), s: slotOf(EAG, t, eagAhead)[1], len: c && c.len, mark: c && c.mark },
@@ -2110,6 +2236,11 @@ export function makeCritters(W, opts = {}) {
       spots.jelly.forEach((j, k) => { const p = jellyAt(k, t); out.push(p ? { kind: 'jelly', i: k, x: p[0], y: p[1], room: col.room('floater', p[0], p[1], t, 2), cs: W.coast(p[0], p[1]) } : { kind: 'jelly', i: k, lost: true }); });
       return out;
     },
+    // Whether he is to stop and let the herd over the trail in front of him (round 10, E5).
+    holds: () => holdsHim,
+    // Whether an event of the animals' could start now, for the debug panel's buttons.
+    // While a herd's crossing is still being looked for it says yes, and the button (trigger) finishes looking.
+    can: name => !FEV[name] || FEV[name].ok() || items.some(a => isBull(a) && !a.homing && !sited(a)),
     // The shared rules of where each kind of mover may be, for the debug overlay and the timed events.
     collide: col,
     // The debug menu's spawn list (C4): each kind of map animal and the homes its own rule gave it, in world
@@ -2119,7 +2250,7 @@ export function makeCritters(W, opts = {}) {
     homes: () => SPAWN.map(k => ({ kind: k, homes: homesOf(k) })).filter(k => k.homes.length),
     spawn(kind, i) {
       // What it makes or moves has its places for the hour worked out ahead (round 8, K2).
-      placeAhead();
+      placeAhead(); herdAhead();
       if (kind === 'shore') return shoreSpawn(i, nowT);
       // The eagle moves to that stack's top (every one of them, or "everywhere", is its own again); the osprey
       // is brought straight to its hover over the lake.
@@ -2136,7 +2267,7 @@ export function makeCritters(W, opts = {}) {
       const all = items.filter(a => a.critter === kind && !a.mum);
       // Its young go with it, each to ground of its own beside her (the ground a kid had at the old home,
       // moved over, may be a cliff at the new one).
-      const put = (a, x, y) => { const [sx, sy] = a.ok ? settle(a.ok, x, y) : [x, y], dx = sx - a.hx, dy = sy - a.hy; for (const b of [a, ...items.filter(k => k.mum === a)]) { b.away = null; b.path = null; b.homing = false; b.places = null; [b.hx, b.hy] = b !== a && (b.ok || a.ok) ? settleBy(a, b.ok || a.ok, sx + clamp(b.hx - a.hx, -18, 18), sy + clamp(b.hy - a.hy, -10, 10)) : [b.hx + dx, b.hy + dy]; b.fx = b.tx = b.x = b.hx; b.fy = b.ty = b.y = b.hy; if (b.walker) b.st = 'graze'; else if (b.cub) rest(b, nowT, 1); } };
+      const put = (a, x, y) => { const [sx, sy] = a.ok ? settle(a.ok, x, y) : [x, y], dx = sx - a.hx, dy = sy - a.hy; for (const b of [a, ...items.filter(k => k.mum === a)]) { b.away = null; b.path = null; b.homing = false; b.places = null; b.file = null; b.over = false; [b.hx, b.hy] = b !== a && (b.ok || a.ok) ? settleBy(a, b.ok || a.ok, sx + clamp(b.hx - a.hx, -18, 18), sy + clamp(b.hy - a.hy, -10, 10)) : [b.hx + dx, b.hy + dy]; b.fx = b.tx = b.x = b.hx; b.fy = b.ty = b.y = b.hy; if (b.walker) b.st = 'graze'; else if (b.cub) rest(b, nowT, 1); } };
       const perchOn = (a, lift) => { a.perch = a.lift = lift; a.r = lift ? 0 : 16; };
       // One animal stands for each group: a herd's bull, a band's first ram, a mother, a sow. home: which of its
       // kind's homes the group is on. One that has not been put anywhere yet is on the home nearest where it began.
@@ -2281,6 +2412,7 @@ export function makeCritters(W, opts = {}) {
       if (name === 'osprey') return OSPREY ? OSPREY.dive : null;
       if (name === 'cubplay' || name === 'cubclimb') return sow ? [sow.fx, sow.fy] : null;
       if (name === 'marmot') return mar ? [mar[0], mar[1]] : null;
+      if (name === 'herd') { const L = herdBy(); return L ? L.cross.site.at : null; }
       return null;
     },
     // The debug panel's start buttons (E5f): the humpback breaches now, or rolls and blows now (its first
@@ -2294,6 +2426,8 @@ export function makeCritters(W, opts = {}) {
           if (P) Object.assign(items.find(a => a.critter === 'whale'), { slot: n, x: P[0] + 10, y: P[1], up: null, blows: [P, null, null] }); }
         whaleAhead = n * SLOT + starts(n) + (name === 'blow' ? 17 : 0) - t - T0; return true; }
       if (name === 'eagle') { eagAhead += startNow(EAG, t + eagAhead); return true; }
+      // The herd sets off for the bottom trail now, unless it has no way there or is on its way already.
+      if (name === 'herd') { while (seekOne()); if (file || !herdBy()) return false; fileClock.start('herd', t); return true; }
       if (name === 'marmot') { let n = 0; for (const a of items) if (a.critter === 'marmot') { a.call = t; n++; } return n > 0; }
       // In each bear family: the cubs play now, or the first cub with a trunk near climbs it now.
       if (name === 'cubplay' || name === 'cubclimb') { let did = false;

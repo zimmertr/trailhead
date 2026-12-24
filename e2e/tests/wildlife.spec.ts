@@ -264,7 +264,7 @@ test('the hour leans on what an animal does and how far it strays', async ({ pag
 // A cow is left where such a walk leaves one, on top of another as she beds at midday, three times over; each time the
 // two are apart by the soak's own rule (half the narrower one's width across, or two pixels deep) within a few seconds.
 test('a walker left on top of another steps aside before it does anything in place', async ({ page }) => {
-  type Elk = { critter: string; walker?: boolean; does?: string[]; x: number; y: number; fx: number; fy: number; tx: number; ty: number; st: string; act?: string; until: number; goal: unknown; path: unknown; homing: boolean; bm?: { w: number } }
+  type Elk = { critter: string; walker?: boolean; does?: string[]; x: number; y: number; fx: number; fy: number; tx: number; ty: number; st: string; act?: string; until: number; goal: unknown; path: unknown; homing: boolean; file?: unknown; bm?: { w: number } }
   type Herd = { __crit: { items: Elk[]; doAct: (i: number, name: string, t: number) => boolean; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __api: { now: () => number } }
   const problems = await open(page, '/?homes=0&time=120')
   const cows = await page.evaluate(() => (window as unknown as Herd).__crit.items.flatMap((a, i) => (a.critter === 'elk' && a.walker && !(a.does ?? []).includes('bugle') ? [i] : [])))
@@ -275,6 +275,9 @@ test('a walker left on top of another steps aside before it does anything in pla
   for (let round = 0; round < 3; round++) {
     const put = await page.evaluate(([i, j]) => {
       const w = window as unknown as Herd, c = w.__crit, t = w.__api.now(), a = c.items[i as number] as Elk, b = c.items[j as number] as Elk
+      // On a slow page the herd is on its way to the trail by now (round 10, E5). Both are taken out of that first, as the
+      // game's own move does (put() in critters.js), or the one first in line would stand and wait for him where she is put.
+      a.file = b.file = null
       if (!c.doAct(i as number, 'bed', t)) return false
       // Four pixels to one side of her, on ground a land animal may stand on, looking about as the bugle left it.
       const x = [a.fx + 4, a.fx - 4].find((v) => c.collide.canBe('land', Math.round(v), Math.round(a.fy), 0))
@@ -525,6 +528,185 @@ test('every animal on its way over the trail lets him by, and goes on when he ha
   for (let s = 0; s < 24 && (await look(again)).some((a) => a.off < 8); s++) await page.clock.runFor(500)
   for (const a of await look(again)) expect(a.off, `how far past the trail the ${a.kind} is while he stands on it`).toBeGreaterThanOrEqual(8)
   expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// Round 10, E5: now and then the herd crosses the bottom trail in single file ahead of him, and he stops to let them
+// pass. The route's one progress number stands still meanwhile and goes on from there, no card opens, and Stop, Start,
+// Space and the timeline do what they always do. More than one elk goes, each steps onto the trail at the same spot a
+// second or more after the one before it, and all of them are over it when he runs on.
+type Herd = { __crit: { items: { critter: string; fx: number; fy: number; homing?: boolean; file?: unknown }[]; holds: () => boolean; where: (n: string) => [number, number] | null }; __api: { trigger: (n: string) => boolean; start: () => void; stop: () => void; scrub: (f: number) => void; setRoute: (r: string) => Promise<void>; trailAt: (path: string, s: number) => [number, number]; trailMarks: () => { lakeIn: number } }; __info: { p: number; running: boolean; S: number; fx: number; fy: number; o: { x: number; y: number } } }
+test('the herd crosses the bottom trail ahead of him, and he stops until they are over', async ({ page }) => {
+  test.setTimeout(150_000)
+  const problems = await stopped(page, '/?homes=0&seed=1&arrive=0&time=100')
+  const look = () => page.evaluate(() => { const w = window as unknown as Herd, i = w.__info; return { p: i.p, running: i.running, holds: w.__crit.holds?.() ?? false, near: Math.min(...w.__crit.items.filter((a) => a.critter === 'elk').map((a) => Math.hypot(a.fx - i.fx - i.o.x, a.fy - i.fy - i.o.y - 14))) } })
+  // Runs the clock on until he waits, for at most twelve seconds. each: what to do after every tenth of a second.
+  const untilHeld = async (each = async () => {}) => { for (let k = 0; k < 120 && !(await look()).holds; k++) { await page.clock.runFor(100); await each() } return (await look()).holds }
+  expect(await page.evaluate(() => (window as unknown as Herd).__api.trigger('herd')), 'the start button').toBe(true)
+  // Where they cross, on the map, and which way the trail runs there (tx, ty). off: how far that spot is from the trail he runs.
+  const lane = await page.evaluate(() => {
+    const w = window as unknown as Herd, i = w.__info, k = 1 / i.S, [ax, ay] = w.__crit.where('herd') ?? [0, 0], last = w.__api.trailMarks().lakeIn
+    const trail = Array.from({ length: 1500 }, (_, n) => w.__api.trailAt('lake', (last * n) / 1499)).map(([x, y]) => [x * k + i.o.x, y * k + i.o.y] as const)
+    const off = (n: number) => Math.hypot((trail[n]?.[0] ?? 0) - ax, (trail[n]?.[1] ?? 0) - ay)
+    let m = 0
+    for (let n = 1; n < trail.length; n++) if (off(n) < off(m)) m = n
+    const [x0, y0] = trail[Math.max(0, m - 5)] ?? [0, 0], [x1, y1] = trail[Math.min(trail.length - 1, m + 5)] ?? [0, 0], l = Math.hypot(x1 - x0, y1 - y0) || 1
+    return { ax, ay, tx: (x1 - x0) / l, ty: (y1 - y0) / l, off: off(m) }
+  })
+  expect(lane.off, 'how far the crossing is from the bottom trail').toBeLessThan(3)
+  // Each elk: which side of the trail it is on there (under 0 or over), how far along the trail from the crossing, and whether it is in the file.
+  const elk = () => page.evaluate(({ ax, ay, tx, ty }) => (window as unknown as Herd).__crit.items.filter((a) => a.critter === 'elk').map((a) => ({ side: (a.fy - ay) * tx - (a.fx - ax) * ty, along: (a.fx - ax) * tx + (a.fy - ay) * ty, file: !!a.file })), lane)
+  // went: the elk that joined the file. over: each of them as it is first seen on the other side of the trail, and when.
+  const home = await elk(), went = new Set<number>(), over: { n: number; tick: number; along: number }[] = []
+  let tick = 0
+  const note = async () => {
+    tick++
+    const now = await elk()
+    now.forEach((a, n) => {
+      if (a.file) went.add(n)
+      if (went.has(n) && a.side * (home[n]?.side ?? 0) < 0 && !over.some((o) => o.n === n)) over.push({ n, tick, along: a.along })
+    })
+  }
+  await page.evaluate(() => (window as unknown as Herd).__api.start())
+  expect(await untilHeld(note), 'he stops for them').toBe(true)
+  // He stands short of them and still counts as running, and goes on by himself when they are over.
+  const at = await look()
+  let waited = 0
+  for (; waited < 170; waited++) {
+    const now = await look()
+    if (!now.holds) break
+    expect(now.p, 'how far along his route he is while he waits').toBe(at.p)
+    expect(now.running, 'he counts as running while he waits').toBe(true)
+    expect(now.near, 'how near an elk comes to him').toBeGreaterThan(25)
+    await page.clock.runFor(100)
+    await note()
+  }
+  expect(waited, 'tenths of a second he waited').toBeGreaterThan(10)
+  expect(waited, 'tenths of a second he waited').toBeLessThan(165)
+  // In single file: more than one, all of them over, one after another at one spot of the trail.
+  expect(went.size, 'elk that set off').toBeGreaterThan(1)
+  expect(over.map((o) => o.n).sort(), 'the elk that are over the trail when he runs on').toEqual([...went].sort())
+  for (const [k, o] of over.entries()) {
+    if (!k) continue
+    expect(o.tick - (over[k - 1]?.tick ?? 0), 'tenths of a second between one elk over the trail and the next').toBeGreaterThanOrEqual(10)
+    expect(Math.abs(o.along - (over[0]?.along ?? 0)), 'how far along the trail from where the first went over').toBeLessThan(5)
+  }
+  await expect(page.locator('#sheet')).toBeHidden()
+  await page.clock.runFor(1500)
+  expect((await look()).p, 'he goes on by himself').toBeGreaterThan(at.p)
+  await expect(page.locator('#sheet')).toBeHidden()
+  // They go home by themselves.
+  await page.evaluate(() => (window as unknown as Herd).__api.stop())
+  for (let s = 0; s < 40 && (await page.evaluate(() => (window as unknown as Herd).__crit.items.some((a) => a.critter === 'elk' && a.homing))); s++) await page.clock.runFor(3000)
+  expect(await page.evaluate(() => (window as unknown as Herd).__crit.items.some((a) => a.critter === 'elk' && a.homing)), 'an elk still on its way home').toBe(false)
+  // Again: Space stops him there and sets him off again, and he waits on for them.
+  await page.evaluate(() => (window as unknown as Herd).__api.setRoute('lake'))
+  await page.clock.runFor(200)
+  expect(await page.evaluate(() => (window as unknown as Herd).__api.trigger('herd'))).toBe(true)
+  await page.evaluate(() => (window as unknown as Herd).__api.start())
+  expect(await untilHeld()).toBe(true)
+  const held = await look()
+  await page.keyboard.press('Space')
+  await page.clock.runFor(200)
+  expect(await look()).toMatchObject({ p: held.p, running: false, holds: false })
+  await page.keyboard.press('Space')
+  await page.clock.runFor(200)
+  expect(await look()).toMatchObject({ running: true, holds: true })
+  expect((await look()).p, 'he sets off and waits again within a step').toBeCloseTo(held.p, 2)
+  // The timeline takes him anywhere at once, past them too.
+  await page.evaluate(() => (window as unknown as Herd).__api.scrub(0.2))
+  await page.clock.runFor(400)
+  expect(await look()).toMatchObject({ p: 0.2, running: false, holds: false })
+  expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// Round 10, E5: the elk that look up at a bugle listen until the far bull has answered, whether the herd was about to set
+// off for the trail or was on its way there. Then they go.
+for (const under of [false, true]) test(under ? 'a bugle stops the herd on its way to the trail until the far bull has answered' : 'the herd does not set off for the trail between a bugle and its answer', async ({ page }) => {
+  type Elk = { critter: string; does?: string[]; st: string; far?: number; file?: unknown }
+  type Bugle = { __crit: { items: Elk[]; doAct: (i: number, name: string, t: number) => boolean }; __api: { trigger: (n: string) => boolean; now: () => number } }
+  const problems = await stopped(page, '/?homes=0&seed=1&arrive=0&time=120')
+  const setOff = async () => { expect(await page.evaluate(() => (window as unknown as Bugle).__api.trigger('herd')), 'the start button').toBe(true) }
+  const inFile = () => page.evaluate(() => (window as unknown as Bugle).__crit.items.filter((a) => a.critter === 'elk' && a.file).length)
+  if (under) { await setOff(); await page.clock.runFor(1000); expect(await inFile(), 'elk on their way').toBeGreaterThan(1) }
+  const cows = await page.evaluate(() => { const w = window as unknown as Bugle, it = w.__crit.items, i = it.findIndex((a) => a.critter === 'elk' && (a.does ?? []).includes('bugle')); return w.__crit.doAct(i, 'bugle', w.__api.now()) ? it.flatMap((a, k) => (a.critter === 'elk' && k !== i && a.st === 'look' ? [k] : [])) : null })
+  expect(cows?.length ?? 0, 'cows that look up at the bugle').toBeGreaterThan(1)
+  if (!under) await setOff()
+  let answered = false
+  for (let k = 0; k < 60 && !answered; k++) {
+    await page.clock.runFor(100)
+    const now = await page.evaluate((c) => { const it = (window as unknown as Bugle).__crit.items; return { far: it.some((a) => a.critter === 'elk' && a.far != null), cows: c.map((n) => it[n]?.st) } }, cows ?? [])
+    answered = now.far
+    expect(now.cows, `the cows, ${k / 10} seconds after the bugle`).toEqual(now.cows.map(() => 'look'))
+  }
+  expect(answered, 'the far bull answers').toBe(true)
+  await page.clock.runFor(4500)
+  expect(await inFile(), 'elk on their way once it is over').toBeGreaterThan(1)
+  expect(problems).toEqual([])
+})
+
+// Round 10, E5: no button is pressed here. The herd sets off by itself early in a visit and stands at the trail's edge one
+// behind another until he comes. The start button does not show that, since what it starts does not wait for him.
+test('the herd sets off by itself, waits at the trail one behind another, and crosses when he comes', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await stopped(page, '/?homes=0&seed=1&arrive=0&time=2')
+  const file = () => page.evaluate(() => (window as unknown as Herd).__crit.items.filter((a) => a.critter === 'elk' && a.file).map((a) => [a.fx, a.fy] as [number, number]))
+  // Until more than one is on its way and none has moved for a second.
+  let was = '', now = await file(), still = 0
+  for (let k = 0; k < 90 && still < 2; k++) {
+    await page.clock.runFor(500)
+    now = await file()
+    still = now.length > 1 && JSON.stringify(now) === was ? still + 1 : 0
+    was = JSON.stringify(now)
+  }
+  expect(still, 'they stand and wait').toBe(2)
+  const gaps = now.flatMap((a, i) => now.slice(i + 1).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1])))
+  expect(Math.min(...gaps), 'pixels between the two that stand nearest each other').toBeGreaterThan(18)
+  await page.evaluate(() => (window as unknown as Herd).__api.setRoute('lake'))
+  await page.evaluate(() => (window as unknown as Herd).__api.start())
+  const holds = () => page.evaluate(() => (window as unknown as Herd).__crit.holds())
+  for (let k = 0; k < 120 && !(await holds()); k++) await page.clock.runFor(100)
+  expect(await holds(), 'he stops for them').toBe(true)
+  expect(JSON.stringify(await file()), 'and they are crossing').not.toBe(was)
+  expect(problems).toEqual([])
+})
+
+// Round 10, E5: the hour comes first. When Dusk moves the herd's home while it is at the crossing, the elk still short of
+// the trail turn back and those that are over do not stay to graze, and the same when the morning comes. So the herd is at
+// the water and home again within half a minute, as on a day it crossed nothing (it was two minutes and more).
+// after: how many seconds into the crossing the hour turns: on their way to the trail, and over it.
+type Hourly = { __crit: { items: { critter: string; fx: number; fy: number; hx: number; hy: number; homing?: boolean; file?: unknown; over?: boolean }[] }; __api: { trigger: (n: string) => boolean; setClock: (c: { t: number }) => void; clock: () => { hour: string } } }
+for (const after of [3, 13]) test(`the hour takes the herd from its crossing, ${after} seconds into it`, async ({ page }) => {
+  test.setTimeout(150_000)
+  const problems = await stopped(page, '/?homes=0&seed=1&arrive=0&time=2')
+  const state = () => page.evaluate(() => { const w = window as unknown as Hourly, elk = w.__crit.items.filter((a) => a.critter === 'elk'); return { hour: w.__api.clock().hour, elk: elk.length, busy: elk.filter((a) => a.file || a.over).length, there: elk.filter((a) => !a.homing && Math.hypot(a.fx - a.hx, a.fy - a.hy) < 45).length } })
+  // Runs the clock on until it is that hour and every elk is at the herd's home, and says how many tenths of a second it took.
+  const until = async (hour: string) => { let k = 0; for (; k < 1200; k++) { const s = await state(); if (s.hour === hour && s.there === s.elk) break; await page.clock.runFor(100) } return k }
+  expect(await page.evaluate(() => (window as unknown as Hourly).__api.trigger('herd')), 'the start button').toBe(true)
+  await page.clock.runFor(after * 1000)
+  expect((await state()).busy, 'elk at the crossing when the hour turns').toBeGreaterThan(1)
+  await page.evaluate(() => (window as unknown as Hourly).__api.setClock({ t: 312 }))
+  expect(await until('dusk'), 'tenths of a second until the herd is at the water').toBeLessThan(300)
+  await page.evaluate(() => (window as unknown as Hourly).__api.setClock({ t: 2 }))
+  expect(await until('morning'), 'tenths of a second until the herd is home').toBeLessThan(300)
+  expect(await page.evaluate(() => window.__rules?.())).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// Round 10, E5: what was asked of an elk comes before the crossing. A cow bedded through the debug panel's hook, as a
+// click would bed her, stays bedded when the herd sets off, and the others go without her. She is the first cow, one of
+// the two of this herd that have a way to the trail.
+test('an elk doing what was asked of it is left at home when the herd crosses', async ({ page }) => {
+  type Asked = { __crit: { items: { critter: string; walker?: boolean; does?: string[]; st: string; act?: string; file?: unknown }[]; doAct: (i: number, name: string, t: number) => boolean }; __api: { trigger: (n: string) => boolean; now: () => number } }
+  const problems = await stopped(page, '/?homes=0&seed=1&arrive=0&time=120')
+  const cow = await page.evaluate(() => (window as unknown as Asked).__crit.items.findIndex((a) => a.critter === 'elk' && !!a.walker && !(a.does ?? []).includes('bugle')))
+  expect(await page.evaluate((i) => { const w = window as unknown as Asked; return w.__crit.doAct(i, 'bed', w.__api.now()) }, cow), 'she beds').toBe(true)
+  expect(await page.evaluate(() => (window as unknown as Asked).__api.trigger('herd')), 'the start button').toBe(true)
+  await page.clock.runFor(3000)
+  const now = await page.evaluate((i) => { const it = (window as unknown as Asked).__crit.items, a = it[i]; return { st: a?.st, act: a?.act, file: !!a?.file, others: it.filter((b) => b.critter === 'elk' && b.file).length } }, cow)
+  expect(now, 'she is still bedded, and not in the file').toMatchObject({ st: 'act', act: 'bed', file: false })
+  expect(now.others, 'elk that set off without her').toBeGreaterThan(0)
   expect(problems).toEqual([])
 })
 

@@ -1027,8 +1027,9 @@ export function makeWorld() {
     lengths: () => { const km = (k, f = 1) => Math.round(paths[k].len * f * KM * 10) / 10; return { lake: km('lake', lakeOut), loop: km('lake'), stack: km('stack'), spires: km('spires') }; },
     dur: leg => leg.secs || Math.abs(leg.to - leg.from) * paths[leg.path].len / RUN,
     // The way in (round 8, J13): a route asked for while he is still coming up from the foot of the map
-    // waits at the junction until he is there.
-    hold: env => !!env.arrive,
+    // waits at the junction until he is there. And he stops short of the herd while it crosses the bottom trail
+    // (round 10, E5): he is still on his way, so the button says Stop and he goes on by himself when they are over.
+    hold: env => !!env.arrive || crit.holds(),
     stops: () => [],
     // North on the map is uphill, which is all the profile along the bottom needs.
     elev: (leg, q) => (T.y - where(leg, q).y) * 0.8,
@@ -1171,7 +1172,7 @@ export function makeWorld() {
       if (name === 'lens') return startLens(t);
       return ev.trigger(name, t) || crit.trigger(name, t) || life.trigger(name, t);
     },
-    can: name => ev.can(name) && life.can(name),
+    can: name => ev.can(name) && life.can(name) && crit.can(name),
     act(id, env, x, y) { if (id === 'pool') { env.found('tidepool'); return false; } if (id.startsWith('dest:')) { const k = W.DEST.indexOf(id.slice(5)); if (lifted[k] > 0.5) return false; tapped = k; tapUntil = env.t + 3; return true; } if (/^(animal|orca|jelly|flock|air):|^whale$/.test(id)) { const snd = crit.click(id, pokeAt[0], pokeAt[1], env.t); if (snd) env.sfx(snd, 1, x, y); return true; } if (id.startsWith('duck:')) { env.sfx(life.click(env.t), 1, x, y); return true; } return id.startsWith('cat:') ? kit.click(id.slice(4), env, x, y) : false; },
     draw(scr, env, legOn, qOn) {
       const { VW, VH, fb } = scr, { t, tq, dt } = env; nowT = t;
@@ -1305,7 +1306,7 @@ export function makeWorld() {
       for (const th of list) {
         const dl = liftAt(th.x, th.y), oy = OY + dl;
         if (th.me) {
-          const goes = (env.moving || env.arrive) && !(leg.walkTo && q > leg.walkTo), set = goes ? (facing === 'side' ? runner.side : facing === 'up' ? runner.up : runner.down) : (facing === 'side' ? runner.sideIdle : facing === 'up' ? runner.upIdle : runner.downIdle);
+          const goes = (env.moving || env.arrive) && !crit.holds() && !(leg.walkTo && q > leg.walkTo), set = goes ? (facing === 'side' ? runner.side : facing === 'up' ? runner.up : runner.down) : (facing === 'side' ? runner.sideIdle : facing === 'up' ? runner.upIdle : runner.downIdle);
           const strides = Math.abs(leg.to - leg.from) * q * here.P.len / (facing === 'side' ? SIDE_STRIDE : FRONT_STRIDE), bm = cycle(set, strides);
           if (goes) env.foot(strides, (dx, dy) => ground[(Math.round(th.y) + dy) * WW + Math.round(th.x) + dx]);
           // Ground nearer the camera than he is stands in front of him: what was there is put back over him.
