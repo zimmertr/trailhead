@@ -2028,8 +2028,10 @@ export function makeCritters(W, opts = {}) {
       const flow = T * 6, wat5 = R.water[5]; SEAFX.sparks = SEAFX.chan = 0;
       for (let wy = ya; wy < yb; wy++) {
         const r = wy - SEA.y0, row = r * SEA.w, irow = (wy - oy) * VW - ox, { runs, glints } = seaRow(r);
-        // Out in the open water only the glints change.
-        for (let g = 0; g < glints.length; g++) { const wx = glints[g]; if (wx < xa) continue; if (wx >= xb) break; let p = PH[row + wx] + shift; if (p >= 240) p -= 240; if (p < 22) fb[irow + wx] = GATE[row + wx] === 2 ? nearC : far; }
+        // Out in the open water only the glints change. They are in order along the row, so the first one in the view is
+        // found by halving (round 10, B8): walking up to it passed 55,000 glints in a frame that showed none of them.
+        let g = 0; for (let end = glints.length; g < end;) { const m = (g + end) >> 1; if (glints[m] < xa) g = m + 1; else end = m; }
+        for (; g < glints.length; g++) { const wx = glints[g]; if (wx >= xb) break; let p = PH[row + wx] + shift; if (p >= 240) p -= 240; if (p < 22) fb[irow + wx] = GATE[row + wx] === 2 ? nearC : far; }
         for (let q = 0; q < runs.length; q += 2) {
         const x0 = Math.max(xa, runs[q]), x1 = Math.min(xb, runs[q + 1]); if (x0 >= x1) continue;
         let j = row + x0, i = irow + x0;
