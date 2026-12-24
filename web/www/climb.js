@@ -746,6 +746,25 @@ function phoneApp(scr, x, y, u, t) {
   box((w >> 1) - 9, h - 6, (w >> 1) + 9, h - 6, R.navy[2]);
 }
 
+// The thing on each summit as it is seen from another one (round 10, D4): the weather station, the server rack, the
+// bench with its bar racked, the binoculars, the world tree and the cairn, each about a third of the size it is
+// (TOPS). Only what tells them apart at a dozen pixels is kept, a little larger than it would be, and each has the
+// dark outline of the ones up close, which keeps the grey ones clear of the grey rock.
+const SMALL = {
+  bluebird: ['r...M...r', 'rMMMMMMMr', '....M....', '....M....', 'wwwwM....', 'wwwwM....', 'wwwwMNNN.', '....MNNN.', '....M....', '....M....', '....M....', '...mMm...'],
+  tks: ['sssssss', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nnnnnnN', 'm....m.'],
+  'hevy-garmin-sync': ['.n...........n.', 'rn...........nr', 'rnMMMMMMMMMMMnr', 'rn.M.......M.nr', '.n.M.......M.n.', '...M.......M...', '...M.......M...', '...MNNNNNNNM...', '...M.......M...', '...M.......M...'],
+  trailhead: ['..M...M....', 'MTttttttt..', 'MTtttttttw.', '..TTTTTTTTw', '....MMm....', '.....Mm....', '.....Mm....', '.....Mm....', '....MMmm...'],
+  yggdrasil: ['....GGGG.......', '..GLLLGGGGG....', '.GLLLGGLLGGGD..', 'GGLLGGGLGGGGDD.', 'GGGGDGGGGDGGDDD', '.GGDDbGGDDbDDD.', '..DD.bbDbb.D...', '......bbb......', '......bb.......', '......bb.......', '......bb.......', '.....bbbb......'],
+  'kubernetes-manifests': ['....cM...', '...cMMd..', '....oo...', '..cMMMd..', '..cMMdd..', '...ooo...', '.cMMMMMd.', 'cMMMMMMdd', '.MMMdddd.']
+};
+function smallTop(id) {
+  const rows = SMALL[id], b = new BM(rows[0].length + 2, rows.length + 2), C = { m: R.rock[1], M: R.rock[3], c: R.rock[4], d: R.rock[2], o: INK, r: R.red[1], w: R.white[1], s: R.snow[4], n: R.navy[0], N: R.navy[2], t: R.teal[2], T: R.teal[1], G: R.moss[3], L: R.moss[5], D: R.moss[1], b: R.bark[1] };
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') b.set(x + 1, y + 1, C[ch]); }));
+  b.ox = b.w >> 1; b.oy = b.h - 2;
+  outline(b, INK);
+  return b;
+}
 // The massif behind a climb (round 10, D3): camp's own wall (SPIRES and paintSpires in camp.js) with the summit he is on
 // left out, so the other five stand in their real order, the ones west of him to his left and the ones east of him to
 // his right. The nearer a neighbour the wider it stands, and all of them are in the window once he is on top. There a
@@ -756,7 +775,7 @@ function phoneApp(scr, x, y, u, t) {
 // of the camera's way across and up it goes along with. FACE is how tall the wall is drawn, GAP how much open sky is
 // left west and east of him (more to the east, where the thing on his summit stands), REACH how far off on each side
 // the last summit stands, and STEP how much narrower each tower out to it is than the one before.
-const BACK = { w: 1200, up: 380, down: 80, x: 600, drift: 0.42, rise: 0.55, face: 150, gap: [24, 40], reach: 190, step: 0.84 };
+const BACK = { w: 1200, up: 380, down: 80, x: 600, drift: 0.42, rise: 0.55, face: 150, gap: [24, 40], reach: 184, step: 0.84 };
 function massif(id) {
   const me = SPIRES.findIndex(s => s.id === id), pts = ROUTES[id].pts, high = -hOf(pts, sxOf(ROUTES[id])), n = SPIRES.length;
   // How far off the summit k places along stands: past the gap, half the first tower, and the ones between. A side with
@@ -770,7 +789,10 @@ function massif(id) {
     for (const [dx, kh, kw, j] of [[0.62, 0.72, 0.7, 3], [-0.62, 0.45, 0.8, 4], [0, 1, 1, 0]]) tower(b, k + j, Math.round(x + (k === 7 ? 1 : -1) * dx * w), foot, foot - yb + BACK.face * h * kh, Math.round(w * kw), null);
   const others = paintSpires(b, at[0] - 50, at[n - 1] + 50, yb, BACK.face, null, { me, at, gap: [BACK.x - BACK.gap[0], BACK.x + BACK.gap[1]], deep: foot - yb }).filter(g => g.id !== id);
   outline(b, R.rock[1]);
-  return Object.assign(new Strip(1, 0, 0), { w: b.w, up: BACK.up, h: b.h, d: b.d, others });
+  const back = Object.assign(new Strip(1, 0, 0), { w: b.w, up: BACK.up, h: b.h, d: b.d, others });
+  // Each stands in the snow on its tower's highest few pixels.
+  for (const g of others) back.stamp(smallTop(g.id), g.x, g.top + 2 - BACK.up);
+  return back;
 }
 
 export function makeClimb() {

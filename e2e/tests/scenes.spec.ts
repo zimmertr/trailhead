@@ -632,6 +632,28 @@ for (const [what, width, height] of [['a desktop', 1440, 900], ['a phone', 390, 
   })
 }
 
+// Round 10, D4: each of the other five carries the thing on its top. Read from Kubernetes-Manifests, whose view of
+// them nothing stands in front of: right above each top there are pixels of the dark outline every one of them has,
+// where the towers have none, and what is drawn there differs from one summit to the next.
+test('each of the other summits has its own thing on its top', async ({ page }) => {
+  const problems = await openAt(page, 'spire:kubernetes-manifests', 0.75, 'climb')
+  await page.evaluate(() => (window as unknown as { __api: { goto: (n: string) => boolean } }).__api.goto('kubernetes-manifests'))
+  await atRest(page)
+  const tops = await page.evaluate(async () => {
+    const core = (await import(new URL('./core.js', location.origin).href)) as { INK: number; DAY: number[][] }
+    const [W, H] = (window as unknown as Others).__api.view(), copy = document.createElement('canvas'); copy.width = W; copy.height = H
+    const g = copy.getContext('2d', { willReadFrequently: true })!
+    g.drawImage(document.querySelector('#c') as HTMLCanvasElement, 0, 0, W, H, 0, 0, W, H)
+    return (window as unknown as Others).__others()!.tops.map(({ id, x, y }) => {
+      const d = g.getImageData(x - 8, y - 11, 17, 11).data, px = Array.from({ length: d.length / 4 }, (_, i) => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]].join())
+      return { id, ink: px.filter((c) => c === core.DAY[core.INK]!.join()).length, shape: px.map((c) => (c === core.DAY[core.INK]!.join() ? 1 : 0)).join('') }
+    })
+  })
+  for (const t of tops) expect(t.ink, `outline over ${t.id}`).toBeGreaterThan(8)
+  expect(new Set(tops.map((t) => t.shape)).size, 'five different things').toBe(5)
+  expect(problems).toEqual([])
+})
+
 // Round 10, C2: for a visitor who asked for reduced motion, neither of the climbs' two white screens fills the
 // picture: the snow that closes over him in the maze on Kubernetes-Manifests, and the burst he pushes off in at the
 // top of a glissade. Each stretch is run through at half speed with every frame read: how much of the view its two
