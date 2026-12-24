@@ -13,6 +13,9 @@ const KITS = {
   // Soft shell pants, green puffy, green helmet, mountaineering pack, boots and gloves.
   alpine: { top: R.kit, upper: [R.rock[0], R.rock[1]], lower: [R.rock[0], R.rock[1]], hand: [R.navy[0], R.navy[1]], hat: R.kit, pack: [R.blaze[0], R.blaze[1]], packW: 3, strap: R.blaze[0], shoe: [R.bark[0], R.bark[1], R.bark[2]] }
 };
+// On the walk in to the West Ridge he is dressed for the climb but keeps his trail cap on: the helmet rides in his
+// pack through the larch basin and goes on at the others' packs (round 10, H1; larches.js and ridge.js).
+KITS.walkin = { ...KITS.wall, hat: R.blaze, brim: true };
 
 function ik(hx, hy, fx, fy, a, b, forward) {
   const dx = fx - hx, dy = fy - hy, d = Math.min(a + b - 0.01, Math.hypot(dx, dy)), base = Math.atan2(dy, dx);

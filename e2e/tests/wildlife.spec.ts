@@ -187,7 +187,7 @@ test('the goat on the ledge watches the runner on the trail below', async ({ pag
   await expect.poll(async () => (await look())?.watch, { timeout: 25_000 }).toBe(true)
   expect(await look()).toMatchObject(watching)
   // Above the ledge he is not watched.
-  await open(page, '/?homes=0&arrive=0&route=stack&p=0.93')
+  await open(page, '/?homes=0&arrive=0&route=stack&p=0.935')
   const above = await look()
   expect(above?.dy).toBeLessThan(0)
   expect(above?.watch).toBe(false)

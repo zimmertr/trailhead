@@ -668,7 +668,7 @@ const ridgeFrames = (page: Page, secs: number) => page.evaluate((ms) => new Prom
 // visitor who asked for reduced motion gets none of it: there the view sits on him, as it did.
 test('on the West Ridge the view looks ahead of the leader as he climbs, and comes back to him when he is stopped', async ({ page, browser }) => {
   test.setTimeout(90_000)
-  const problems = await open(page, '/?route=stack&p=0.199')
+  const problems = await open(page, '/?route=stack&p=0.205')
   await expect.poll(() => page.evaluate(() => (window as unknown as Ridge).__api.scene()), { timeout: 15_000 }).toBe('wall')
   await page.evaluate(() => (window as unknown as Ridge).__api.start())
   const far = (f: RidgeFrame) => Math.hypot(f.lead[0], f.lead[1])
@@ -686,7 +686,7 @@ test('on the West Ridge the view looks ahead of the leader as he climbs, and com
   expect(Math.max(...still.slice(1).map((f, k) => Math.abs(far(f) - far(still[k]!)))), 'and it eases there').toBeLessThan(14)
   expect(problems).toEqual([])
   const calm = await browser.newPage({ reducedMotion: 'reduce' })
-  const calmProblems = await open(calm, '/?route=stack&p=0.199')
+  const calmProblems = await open(calm, '/?route=stack&p=0.205')
   await expect.poll(() => calm.evaluate(() => (window as unknown as Ridge).__api.scene()), { timeout: 15_000 }).toBe('wall')
   await calm.evaluate(() => (window as unknown as Ridge).__api.start())
   const none = await ridgeFrames(calm, 1.5)
@@ -707,14 +707,14 @@ test('for the haul the view holds all three clear of the panels, and pulls back 
   const FIG = 26, HAUL = ['rig', 'pull', 'heave']
   // From just before he comes off to the three of them on the summit, and of those frames the ones of the haul.
   const play = async (pg: Page) => {
-    const problems = await open(pg, '/?route=stack&p=0.6489')
+    const problems = await open(pg, '/?route=stack&p=0.6515')
     await expect.poll(() => pg.evaluate(() => (window as unknown as Ridge).__api.scene()), { timeout: 15_000 }).toBe('wall')
     await pg.evaluate(() => (window as unknown as Ridge).__api.start())
     // Every frame until the three have been on the summit a few seconds of the climb's own clock, however long a busy
     // machine takes over it.
     const all = await pg.evaluate(() => new Promise<RidgeFrame[]>((done) => {
       const out: RidgeFrame[] = [], t0 = performance.now()
-      const frame = () => { const d = (window as unknown as Ridge).__ridge(); if (d) out.push(d); if ((d && d.tau > 96.5) || performance.now() - t0 > 60_000) done(out); else requestAnimationFrame(frame) }
+      const frame = () => { const d = (window as unknown as Ridge).__ridge(); if (d) out.push(d); if ((d && d.tau > 97.8) || performance.now() - t0 > 60_000) done(out); else requestAnimationFrame(frame) }
       requestAnimationFrame(frame)
     }))
     const haul = all.filter((f) => HAUL.includes(f.who.lead.pose))
@@ -773,7 +773,7 @@ test('a belayer on the West Ridge is hunched and shivers where it is cold, and n
     const at = fs.slice(1).filter((f, k) => f.shiver && fs[k]!.shiver && f.shake !== fs[k]!.shake).map((f) => f.t)
     return Math.min(Infinity, ...at.slice(1).map((t, k) => t - at[k]!))
   }
-  const problems = await at(page, 0.199)
+  const problems = await at(page, 0.205)
   const low = await watch(page, 3.2)
   expect(low.every((f) => !f.cold && !f.shiver), 'low on a clear day she is not cold').toBe(true)
   const upright = low[0]!.tall
@@ -782,7 +782,7 @@ test('a belayer on the West Ridge is hunched and shivers where it is cold, and n
   await expect.poll(() => page.evaluate(() => (window as unknown as Held).__ridge()!.who.red.cold), { timeout: 45_000, message: 'cold in the squall' }).toBe(true)
   expect(problems).toEqual([])
   const high = await browser.newPage()
-  const highProblems = await at(high, 0.441)
+  const highProblems = await at(high, 0.4452)
   const up = await watch(high, 6)
   expect(up.every((f) => f.cold), 'at the third belay she is cold').toBe(true)
   expect(Math.max(...up.map((f) => f.tall)), 'and drawn hunched').toBeLessThanOrEqual(upright - 3)
@@ -793,7 +793,7 @@ test('a belayer on the West Ridge is hunched and shivers where it is cold, and n
   expect(highProblems).toEqual([])
   await high.close()
   const calm = await browser.newPage({ reducedMotion: 'reduce' })
-  const calmProblems = await at(calm, 0.441)
+  const calmProblems = await at(calm, 0.4452)
   const slow = await watch(calm, 6)
   expect(slow.some((f) => f.shiver), 'under reduced motion she shivers too').toBe(true)
   expect(quickest(slow), 'slowly').toBeGreaterThan(400)
@@ -824,6 +824,68 @@ test('the larch basin has a sign for each place he has worked, passed oldest fir
   expect(order, 'passed oldest first').toEqual(work.map((w) => w.name))
   expect(problems).toEqual([])
 })
+
+// Round 10, H1: he comes through the larch basin and in to the packs on the West Ridge in his trail cap, and from
+// the foot of the climb he wears his green helmet. The helmet's green and the cap's orange are counted in a box
+// round his head, read off the canvas by Day. Nothing else of his is in either colour, and nobody else is near him
+// in the basin or as he walks in; at the foot of the climb only the helmet's green is asked for, since the woman's
+// hair is the cap's orange.
+test('he keeps his trail cap on through the larches and changes it for his helmet at the packs', async ({ page }) => {
+  type Hat = { __api: { scrub: (p: number) => void; scene: () => string; stops: () => { id: string; at: number }[]; setTheme: (t: string) => void } }
+  const problems = await open(page, '/?route=stack&p=0.09&seed=3')
+  await page.evaluate(() => (window as unknown as Hat).__api.setTheme('light'))
+  const scene = () => page.evaluate(() => (window as unknown as Hat).__api.scene())
+  await expect.poll(scene, { timeout: 15_000 }).toBe('larches')
+  const at = async (p: number) => {
+    await page.evaluate((q) => (window as unknown as Hat).__api.scrub(q), p)
+    await expect.poll(async () => Math.abs(((await info(page))?.p ?? -1) - p), { timeout: 15_000 }).toBeLessThan(0.0005)
+    await atRest(page)
+  }
+  const hat = () => page.evaluate(async () => {
+    const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][] }
+    const tones = (ramp: string) => core.R[ramp]!.map((k) => core.DAY[k]!.join())
+    const green = tones('kit'), orange = tones('blaze'), v = window.__info as unknown as { fx: number; fy: number }
+    const copy = document.createElement('canvas'); copy.width = 18; copy.height = 16
+    const g = copy.getContext('2d', { willReadFrequently: true })!
+    g.drawImage(document.querySelector('#c') as HTMLCanvasElement, Math.round(v.fx) - 9, Math.round(v.fy) - 15, 18, 16, 0, 0, 18, 16)
+    const d = g.getImageData(0, 0, 18, 16).data, n = { green: 0, orange: 0 }
+    for (let p = 0; p < d.length; p += 4) { const c = `${d[p]},${d[p + 1]},${d[p + 2]}`; if (green.includes(c)) n.green++; else if (orange.includes(c)) n.orange++ }
+    return n
+  })
+  await at(0.09)
+  const basin = await hat()
+  expect(basin.green, 'no helmet in the larch basin').toBe(0)
+  expect(basin.orange, 'his cap in the larch basin').toBeGreaterThan(8)
+  // The ridge begins where the basin ends: stepping back from the foot of the climb finds its first moment.
+  const belay = (await page.evaluate(() => (window as unknown as Hat).__api.stops())).find((s) => s.id === 'wait:belay')!.at
+  await at(belay)
+  expect(await scene()).toBe('wall')
+  expect((await hat()).green, 'his helmet at the foot of the climb').toBeGreaterThan(20)
+  let first = belay
+  for (let p = belay; p > belay - 0.04; p -= 0.002) { await at(p); if (await scene() !== 'wall') break; first = p }
+  await at(first)
+  const walkIn = await hat()
+  expect(walkIn.green, 'no helmet as he walks in to the packs').toBe(0)
+  expect(walkIn.orange, 'his cap as he walks in to the packs').toBeGreaterThan(8)
+  expect(problems).toEqual([])
+})
+
+// Round 10, H1: a card on the West Ridge opens at the very end of a pitch, which is the very start of the next, and
+// the picture held there is the one it has always been, however long the script before it is: at the first two belays
+// everyone is at the anchor, she still holding his rope from above, and at Software Engineering's the leader is
+// setting off on her belay. (The change of hat made the script 1.3 seconds longer, and all three changed sides.)
+for (const [card, lead, red] of [['platform-engineering', 'stand', 'tbelay'], ['site-reliability-engineering', 'stand', 'tbelay'], ['software-engineering', 'lead', 'belay']] as [string, string, string][]) {
+  test(`the West Ridge holds its own picture at the card for ${card}`, async ({ page }) => {
+    const problems = await open(page, `/?arrive=0#proficiency-peak/${card}`)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Ridge).__api.scene()), { timeout: 15_000 }).toBe('wall')
+    await expect(page.locator('#card')).toBeVisible()
+    const who = () => page.evaluate(() => { const d = (window as unknown as Ridge).__ridge(); return d ? [d.who.lead.pose, d.who.red.pose] : null })
+    await expect.poll(who, { timeout: 15_000 }).toEqual([lead, red])
+    await page.waitForTimeout(1500)
+    expect(await who(), 'and it stays').toEqual([lead, red])
+    expect(problems).toEqual([])
+  })
+}
 
 // Round 9, G8: as the drizzle ends with the sun out, a faint rainbow stands over the lakeside's far shore for a
 // few seconds, in the map's rainbow's colours. A few of those colours are in the view at any time (his kit, the

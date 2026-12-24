@@ -39,7 +39,7 @@ const READY = ['forest', 'lakeside', 'wall', 'camp', 'climb', 'offroute', 'larch
 // How long the scenes the junction signs time take, in seconds, so a sign can say how long its route is
 // without loading the scene (asking them loaded every scene with the page, a fifth of its script). A
 // browser test holds these to the scenes' own numbers.
-const SECS = { wall: 132.3, larches: 18.5, approach: 21, camp: 1.4 };
+const SECS = { wall: 133.6, larches: 18.5, approach: 21, camp: 1.4 };
 // What the timeline needs of the lake's two scenes before their code has arrived (round 8, A6): the route bar
 // at the start is the lake's, and its marks and its profile used to load both with the page. Each stands in
 // with its length, its stops, its sounds and its ups and downs (25 heights, start to end) until he sets off,

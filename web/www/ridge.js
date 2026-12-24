@@ -582,6 +582,9 @@ const dAtX = x => { for (let i = 1; i < ROUTE.length; i++) if (ROUTE[i][0] >= x)
 // nobody climbs through anybody.
 const AT = { tj: -28, lead: 0, red: -14 };
 const PACKS = dAtX(198), TIE = dAtX(231);
+// The change of hat at the packs (round 10, H1): how long it takes in seconds, and how far through it the helmet is on.
+// SWAP_STEPS is where each of its five drawings ends (swapFrames): the cap is put down at the third's end.
+const SWAP = 1.3, SWAP_ON = 0.8, SWAP_STEPS = [0.14, 0.32, 0.47, 0.64, SWAP_ON];
 const PITCH = ['tie', 'a1', 'a2', 'a3', 'a4', 'top'];
 // The wind (H11) comes from the west across the ridge, nothing at the foot and strong at the top. Above
 // the flake belay at the slab's top, where the ridge turns exposed, everyone has their hood up.
@@ -782,8 +785,12 @@ function makeScript() {
   // theirs, walks on to the start tree and ties in beside the leader, who is racking up; the woman,
   // eating by the packs, gets up and ties in too. Then he waits for Space, and they bump fists. She
   // belays the leader, so TJ then steps back to where she stood and she steps up to the foot of the climb.
-  move('tj', PACKS, 'walk', SPEED.walk, 'stand'); go('tj', PACKS, 'drop', 0.6, 'stand'); move('tj', TIE, 'walk', SPEED.walk, 'stand');
-  hold('red', clock.tj - 0.8); move('red', dAtX(214), 'walk', SPEED.walk, 'stand');
+  move('tj', PACKS, 'walk', SPEED.walk, 'stand'); go('tj', PACKS, 'drop', 0.6, 'stand');
+  // He came in wearing his trail cap, and changes it for his helmet here (round 10, H1): the helmet is on from `lidOn`.
+  // She gets up as he turns to go and no sooner: walking past him 0.4 s earlier, as she did, hid the end of it.
+  const lidOn = clock.tj + SWAP * SWAP_ON; go('tj', PACKS, 'swap', SWAP, 'stand');
+  const leave = clock.tj; move('tj', TIE, 'walk', SPEED.walk, 'stand');
+  hold('red', leave); move('red', dAtX(214), 'walk', SPEED.walk, 'stand');
   // Helmets on and tied in, as one quick beat of about 2 s (round 5, T68): hands to the head, her helmet
   // on at `lidAt`, then the knots.
   const lidAt = sync() + 0.35; for (const k of ['tj', 'red']) go(k, pos[k], 'lid', 0.7, 'stand');
@@ -886,7 +893,7 @@ function makeScript() {
   stops.push({ id: 'summit', t: sumT + SUMMIT_LEN - 0.4 });
   // The summit anchor comes down as they set off for the edge.
   const descT = sync(); for (const k of WHO) go(k, pos[k], 'desc', DESC_LEN); anc[anc.length - 1].gone = descT + 0.6;
-  return { tr, ropes, stops, pro, anc, slipAt, fallAt, whipAt, haulAt, rigAt, upAt, yanks, bumpAt, sumT, descT, lidAt, dropAt: tr.tj[1].t0 + 0.35, dur: clock.tj };
+  return { tr, ropes, stops, pro, anc, slipAt, fallAt, whipAt, haulAt, rigAt, upAt, yanks, bumpAt, sumT, descT, lidAt, lidOn, dropAt: tr.tj[1].t0 + 0.35, dur: clock.tj };
 }
 const SCRIPT = makeScript(), DUR = SCRIPT.dur;
 // How far TJ hangs out from the line at a moment after he comes off: out over the air and back to kick
@@ -1016,6 +1023,25 @@ function kitFrames(kit, cord = R.teal) {
     shrug: frontFig(kit, { held: (b, cx, y) => { const K = typeof kit === 'string' ? KITS[kit] : kit; for (const sd of [-1, 1]) { for (let yy = y + 3; yy <= y + 7; yy++) { b.set(cx + 5 * sd, yy, 0); b.set(cx + 4 * sd, yy, 0); } b.set(cx + 5 * sd, y + 3, K.top[1]); b.set(cx + 6 * sd, y + 2, K.top[1]); b.set(cx + 7 * sd, y + 1, K.top[1]); b.set(cx + 8 * sd, y, K.hand[1]); b.set(cx + 9 * sd, y, K.hand[1]); } } }),
     rap: [sideFig(kit, { lean: -2, hands: [[3, -4], [-3, 6]], feet: [[8, 1], [7, 3]] }), sideFig(kit, { lean: -1, hands: [[3, -5], [-3, 6]], feet: [[6, 2], [5, 4]] })]
   };
+}
+// His trail cap, seen from the side with its brim to the right: in his hand, and lying on his pack afterwards.
+const drawCap = (b, x, y) => { for (let i = 0; i < 3; i++) { b.set(x + i, y - 1, R.blaze[i ? 1 : 2]); b.set(x + i, y, R.blaze[1]); } b.set(x + 3, y, R.blaze[0]); b.set(x + 4, y, R.blaze[0]); };
+// The helmet off his head, a dome with its rim down, in his hands. cx is its middle and y its rim.
+const drawLid = (b, cx, y) => { [5, 5, 4, 3, 2].forEach((hw, j) => { for (let x = -hw; x <= hw; x++) b.set(cx + x, y - j, R.kit[j === 0 && x > -hw ? 0 : x < -1 ? 2 : 1]); }); };
+// The change of hat at the packs (round 10, H1), five drawings in order, each facing his pack: a hand up at the
+// cap's brim; bare-headed with the cap in his hand; crouched to the pack with the cap; still crouched, the cap put
+// down and the helmet lifted out; and the helmet held over his head in both hands. kitFrames' `lid` has it on,
+// his hands at the rim. Held against the pictures logged in design/art/R10-H1, which show the same five.
+function swapFrames() {
+  const cap = KITS.walkin, bare = { ...KITS.wall, bare: true }, k = KITS.wall, down = { crouch: 4, lean: 5, look: 'down', feet: [[3, 8.5], [-3, 8.5]] };
+  const over = list => (b, sh) => { for (const [x, y, c] of list) b.set(sh[0] + x, sh[1] + y, c); };
+  return [
+    sideFig(cap, { lean: 0, hands: [[3, -5], [-1, 6.5]], held: over([[4, -4, k.top[1]], [4, -5, k.top[1]], [5, -6, k.top[2]], [6, -7, k.hand[1]], [6, -8, k.hand[1]], [7, -8, k.hand[1]]]) }),
+    sideFig(bare, { lean: 0, hands: [[5, 1], [-1, 6.5]], held: (b, sh) => drawCap(b, sh[0] + 5, sh[1]) }),
+    sideFig(bare, { ...down, hands: [[5, 6], [3, 8]], held: (b, sh) => drawCap(b, sh[0] + 5, sh[1] + 5) }),
+    sideFig(bare, { ...down, hands: [[6, 5], [4, 6]], held: (b, sh) => drawLid(b, sh[0] + 7, sh[1] + 4) }),
+    sideFig(bare, { lean: 0, hands: [[3, -5], [-1, -5]], held: (b, sh) => { drawLid(b, sh[0] + 1, sh[1] - 12); over([[5, -5, k.top[1]], [5, -6, k.top[1]], [5, -7, k.top[1]], [5, -8, k.top[1]], [5, -9, k.top[2]], [5, -10, k.hand[1]], [5, -11, k.hand[1]], [-3, -9, k.top[0]], [-3, -10, k.hand[0]], [-3, -11, k.hand[0]]])(b, sh); } })
+  ];
 }
 // A piece of gear on the rock: a cam's lobes across the crack with its sling hanging below, a tiny cam,
 // the rusty piton or the bolt's hanger. `open` is how far the lobes are spread (shut while it is
@@ -1352,6 +1378,9 @@ function buildRidge() {
   for (const w of WHO) KH[w] = { ...KO(w), hood: true };
   // She sits and eats bare-headed, and her helmet goes on with his at the foot of the climb.
   const BARE = kitFrames(PAIR[1]);
+  // He walks in and puts his pack down in his trail cap, changes it for the helmet there, and the cap stays on
+  // his pack (round 10, H1).
+  const CAPPED = kitFrames('walkin', R.blaze), DOFF = swapFrames(), capDown = new BM(7, 4); capDown.ox = 1; capDown.oy = 2; drawCap(capDown, 1, 2); outline(capDown, INK);
   // On the snow, facing in, an ice axe in each hand: right axe up, left axe up, right foot up, left foot up.
   // The axe: held near the foot of its shaft, its head above the hand with the pick driven into the snow.
   const axe = (b, x, y) => { for (let k = 1; k <= 4; k++) b.set(x, y - k, R.bark[2]); for (let k = -1; k <= 2; k++) b.set(x + k, y - 5, R.rock[k === 2 ? 0 : 1]); b.set(x + 2, y - 4, R.rock[0]); b.set(x - 1, y - 6, R.rock[3]); };
@@ -1487,7 +1516,11 @@ function buildRidge() {
       const tau0 = q * DUR, card = env.running ? null : SCRIPT.stops.find(st => st.settle && Math.abs(st.t - tau0) < 0.02);
       if (card) { if (aheadAt !== card.t) { aheadAt = card.t; ahead = 0; } ahead = Math.min(card.settle - card.t, ahead + env.dt); }
       else if (!env.running) { ahead = 0; aheadAt = -1; }
-      const { VW, VH, fb } = scr, { t } = env, tau = tau0 + ahead, S = stateAt(tau), k = env.calm ? 1 : Math.min(1, env.dt * 5);
+      // A card's moment is the very end of a pitch, which is also the very start of the next, so which of the two
+      // pictures is held there used to turn on the last bit of the arithmetic, and all three changed sides when the
+      // script grew by the change of hat (round 10, H1). Each is now held a hair to the side it has always had: the
+      // first two with everyone at the anchor, Software Engineering's with the leader setting off and the view on him.
+      const { VW, VH, fb } = scr, { t } = env, tau = card ? card.t + (card.id === 'software-engineering' ? 1e-6 : -1e-6) + ahead : tau0 + ahead, S = stateAt(tau), k = env.calm ? 1 : Math.min(1, env.dt * 5);
       // The camera holds on whoever is on the live end of a rope (between the two of them on pitch 1, and
       // between climber and belayer while someone hangs on the rope, so the catch is seen),
       // so it does not jump back to the belayer each time the climber stops; him the rest of the time.
@@ -1594,7 +1627,7 @@ function buildRidge() {
       // in the strip (the ledge, which is drawn by itself). Two pixels down, since a crest's edge is ragged. On the summit and the way off he walks by the clock, both feet.
       const walks = (w, n, s) => { if (w === 'tj') env.foot(n, typeof s === 'string' ? s : (dx, dy) => main.get(s.x + dx, dy + 2 - s.h)); };
       const draw1 = w => {
-        const s = P[w], fr = w === 'red' && tau < SCRIPT.lidAt ? BARE : (s.hood ? FH : F)[w], sx = Math.round(s.x) - cx, sy = rowOf(s.h);
+        const s = P[w], fr = w === 'red' && tau < SCRIPT.lidAt ? BARE : w === 'tj' && tau < SCRIPT.lidOn ? CAPPED : (s.hood ? FH : F)[w], sx = Math.round(s.x) - cx, sy = rowOf(s.h);
         const put = (bm, x, y, f) => { scr.put(bm, x, y, f); s.fig = { x, y, f, back: bm.oy === 28, side: bm.oy === 36, tall: tallOf(bm) }; };
         const u = s.u, flick = Math.floor(t * 3) & 1;
         if (s.pose === 'sit') { pair.snack(scr, 1, sx, sy, t, 0); return; }
@@ -1630,8 +1663,12 @@ function buildRidge() {
         if (s.pose === 'heave') { put(fr.yard[u < 0.5 ? 0 : 1], sx, sy, true); return; }
         if (s.pose === 'walk' || (s.moving && !s.steep && s.pose !== 'drop')) { if (env.moving && s.moving) walks(w, s.d / SIDE_STRIDE, s); put(env.moving && s.moving ? cycle(fr.side, s.d / SIDE_STRIDE) : fr.idle, sx, sy, s.dir < 0); return; }
         if (s.pose === 'drop') { put(u < 0.25 || u > 0.85 ? fr.idle : fr.crouch, sx, sy, true); return; }
+        // The change of hat: its drawings in turn, then the helmet on with his hands at its rim. Under reduced motion
+        // he stands and the one becomes the other.
+        if (s.pose === 'swap') { put(env.calm ? fr.idle : u < SWAP_ON ? DOFF[SWAP_STEPS.findIndex(e => u < e)] : fr.lid[0], sx, sy, false); return; }
         if (s.pose === 'rack') { put(fr.rack[Math.floor(t * 1.5) & 1], sx, sy, true); return; }
-        if (s.pose === 'lid') { put(fr.lid[tau < SCRIPT.lidAt ? 0 : 1], sx, sy, false); return; }
+        // His is on already, so his hands go straight to the chin strap.
+        if (s.pose === 'lid') { put(fr.lid[w === 'red' && tau < SCRIPT.lidAt ? 0 : 1], sx, sy, false); return; }
         if (s.pose === 'tie') { put(fr.tie[Math.floor(t * 6) & 1], sx, sy, false); return; }
         if (s.pose === 'bump') { put(u < 0.2 || u > 0.85 ? fr.idle : fr.bump[u > 0.45 && u < 0.7 ? 1 : 0], sx, sy, w !== 'tj'); return; }
         if (s.pose === 'lead' || s.pose === 'climb') { const st = styleAt(s.d); if (st || !s.lb) put(st ? fr[st][Math.floor(s.d / 4) & 1] : fr.anchor[0], sx, sy - 12, false); else put(figAt(w, s.lb, null, 0, s.hood), sx + s.bx, sy - 12, false); return; }
@@ -1689,7 +1726,7 @@ function buildRidge() {
         else { const r = th.pine; for (let j = 0; j < r; j++) for (let dd = -r + j; dd <= r - j; dd++) scr.set(sx + dd, sy - j, R.conifer[(dd + j) & 1 ? 2 : 3 - (j > r / 2 ? 0 : 1)]); }
       }
       // The packs under the overhanging rock: theirs from the start, his once he has put it down.
-      { const px = Math.round(posAt(PACKS).x) - cx + 2, py = rowOf(posAt(PACKS).h - 1); scr.put(packs[0], px - 6, py, false); scr.put(packs[1], px + 3, py + 1, true); if (tau > dropAt) scr.put(packs[2], px + 12, py + 1, false); }
+      { const px = Math.round(posAt(PACKS).x) - cx + 2, py = rowOf(posAt(PACKS).h - 1); scr.put(packs[0], px - 6, py, false); scr.put(packs[1], px + 3, py + 1, true); if (tau > dropAt) scr.put(packs[2], px + 12, py + 1, false); if (tau > (env.calm ? SCRIPT.lidOn : SCRIPT.lidOn - SWAP * (SWAP_ON - SWAP_STEPS[2]))) scr.put(capDown, px + 9, py - 5, false); }
       const pro = SCRIPT.pro, lit = i => tau >= pro[i].clip && tau < pro[i].gone;
       // The live ropes, from the belayer's hands through the carabiner of every piece clipped between
       // them, in order, to the climber's waist; where the line between two of those goes along or

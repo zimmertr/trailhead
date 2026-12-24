@@ -333,7 +333,8 @@ function makeWorkSign(seed) {
 }
 
 function buildLarches() {
-  const rand = rng(61), run = makeRunner('wall'), st = {}, focus = { x: 0, y: 0 };
+  // He comes through in his climbing clothes and his trail cap (round 10, H1): the helmet goes on at the packs.
+  const rand = rng(61), run = makeRunner('walkin'), st = {}, focus = { x: 0, y: 0 };
   const far = new Strip(1200, 200, 6); paintFar(far, rand);
   const peak = makePeak();
   const mid = new Strip(1300, 80, 30); paintMid(mid, rand);
@@ -448,7 +449,7 @@ function buildLarches() {
   const list = [];
   const xOf = q => at(q).x;
   // On the rungs, side-on and facing the rock: hands and feet move up them in turn.
-  const rungFig = [0, 1].map(f => sideFig('wall', { feet: f ? [[4, 3], [3, 8]] : [[3, 8], [4, 3]], hands: f ? [[5, -10], [5, -4]] : [[5, -4], [5, -10]], lean: 3, look: 'up' }));
+  const rungFig = [0, 1].map(f => sideFig('walkin', { feet: f ? [[4, 3], [3, 8]] : [[3, 8], [4, 3]], hands: f ? [[5, -10], [5, -4]] : [[5, -4], [5, -10]], lean: 3, look: 'up' }));
 
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {

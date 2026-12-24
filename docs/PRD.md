@@ -63,7 +63,7 @@ A run through rainforest to the lake and round it, with three stops:
 
 ### Proficiency Peak
 
-Iron rungs up into the larch basin, the walk to the foot of the West Ridge (5.7), five pitches with the black-haired man leading, the red-haired woman second and TJ last on two ropes, a fall on the last pitch caught and hauled, the summit, and the descent: a rappel to a ledge, a stuck rope, and a traverse down steep snow with two ice axes.
+Iron rungs up into the larch basin, the walk to the foot of the West Ridge (5.7) in his trail cap, which he changes for his helmet at the packs, five pitches with the black-haired man leading, the red-haired woman second and TJ last on two ropes, a fall on the last pitch caught and hauled, the summit, and the descent: a rappel to a ledge, a stuck rope, and a traverse down steep snow with two ice axes.
 
 | Stop | The card comes from |
 | --- | --- |
