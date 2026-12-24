@@ -606,6 +606,32 @@ test('a faint rainbow stands over the far shore by the lake as the drizzle ends'
   expect(lifting.problems).toEqual([])
 })
 
+// Round 10, D3: from the top of each climb the other five summits stand in the order camp has them (SPIRES in camp.js),
+// the ones west of his to his left and the ones east of it to his right, and all five are in the window, on a
+// desktop and on a phone held upright.
+type Others = { __others: () => { me: number; tops: { id: string; x: number; y: number }[] } | null; __api: { view: () => [number, number] } }
+for (const [what, width, height] of [['a desktop', 1440, 900], ['a phone', 390, 844]] as [string, number, number][]) {
+  test(`on ${what}, each summit shows the other five in camp's order on their own sides of him`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/?arrive=0')
+    const order = await page.evaluate(async () => ((await import(new URL('./camp.js', location.origin).href)) as { SPIRES: { id: string }[] }).SPIRES.map((s) => s.id))
+    expect(order).toHaveLength(6)
+    for (const id of order) {
+      await page.evaluate(async (r) => { const a = (window as unknown as Go).__api; await a.setRoute(r); (a as unknown as { goto: (n: string) => boolean }).goto(r.slice(6)) }, 'spire:' + id)
+      await expect.poll(() => page.evaluate(() => (window as unknown as Scenes).__api.scene()), { timeout: 15_000 }).toBe('climb')
+      await atRest(page)
+      const [seen, [w, h]] = await page.evaluate(() => [(window as unknown as Others).__others()!, (window as unknown as Others).__api.view()] as const)
+      const tops = seen.tops, mine = order.indexOf(id)
+      expect(tops.map((s) => s.id), `the order from ${id}`).toEqual(order.filter((s) => s !== id))
+      expect([...tops].sort((a, b) => a.x - b.x).map((s) => s.id), `west to east from ${id}`).toEqual(tops.map((s) => s.id))
+      expect(tops.filter((s) => s.x < seen.me).map((s) => s.id), `on his left on ${id}`).toEqual(order.slice(0, mine))
+      for (const s of tops) expect(s.x > 0 && s.x < w && s.y > 0 && s.y < h, `${s.id} in the window from ${id}: ${s.x}, ${s.y} of ${w} by ${h}`).toBe(true)
+    }
+    expect(problems).toEqual([])
+  })
+}
+
 // Round 10, C2: for a visitor who asked for reduced motion, neither of the climbs' two white screens fills the
 // picture: the snow that closes over him in the maze on Kubernetes-Manifests, and the burst he pushes off in at the
 // top of a glissade. Each stretch is run through at half speed with every frame read: how much of the view its two

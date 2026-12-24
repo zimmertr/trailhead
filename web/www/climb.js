@@ -9,6 +9,7 @@ import { sideFig, frontFig, backFig } from './tj.js';
 import { T as JUNCTION } from './land.js';
 import { NAMES, FINDS, UI } from './content.js';
 import { flurry, spindrift, veil as haze } from './weather.js';
+import { SPIRES, SUMMITS, paintSpires, tower } from './camp.js';
 
 const W = 1000, OFF = 320, UP = 340, DOWN = 240, SX = 262;
 // What the wind can lift: snow and ice (round 8, E1).
@@ -745,27 +746,43 @@ function phoneApp(scr, x, y, u, t) {
   box((w >> 1) - 9, h - 6, (w >> 1) + 9, h - 6, R.navy[2]);
 }
 
+// The massif behind a climb (round 10, D3): camp's own wall (SPIRES and paintSpires in camp.js) with the summit he is on
+// left out, so the other five stand in their real order, the ones west of him to his left and the ones east of him to
+// his right. The nearer a neighbour the wider it stands, and all of them are in the window once he is on top. There a
+// summit as high as his stands a little over his head, so that it clears his own ridge, and the rest above or below
+// that by as much as they are higher or lower. Past the ends of the wall stand the two big walls that close camp's
+// picture, with their shoulders, as the walk to camp shows them.
+// BACK: its size, the line its rows are counted from, and where his own summit falls in it. DRIFT and RISE are how much
+// of the camera's way across and up it goes along with. FACE is how tall the wall is drawn, GAP how much open sky is
+// left west and east of him (more to the east, where the thing on his summit stands), REACH how far off on each side
+// the last summit stands, and STEP how much narrower each tower out to it is than the one before.
+const BACK = { w: 1200, up: 380, down: 80, x: 600, drift: 0.42, rise: 0.55, face: 150, gap: [24, 40], reach: 190, step: 0.84 };
+function massif(id) {
+  const me = SPIRES.findIndex(s => s.id === id), pts = ROUTES[id].pts, high = -hOf(pts, sxOf(ROUTES[id])), n = SPIRES.length;
+  // How far off the summit k places along stands: past the gap, half the first tower, and the ones between. A side with
+  // only one or two on it does not spread them over the whole reach: they stand near.
+  const steps = k => { let s = 0.5; for (let i = 1; i < k; i++) s += BACK.step ** i; return s; };
+  const side = k => { const gap = BACK.gap[k < 0 ? 0 : 1], wide = Math.min(72, (BACK.reach - gap) / steps(k < 0 ? me : n - 1 - me)); return Math.sign(k) * (gap + wide * steps(Math.abs(k))); };
+  const at = SPIRES.map((s, i) => Math.round(BACK.x + (i === me ? 0 : side(i - me)))), b = new BM(BACK.w, BACK.up + BACK.down);
+  // The row of a summit as high as his own, and from it the wall's foot.
+  const level = BACK.up - 100 - (1 - BACK.rise) * high, yb = Math.round(level + BACK.face * SUMMITS[me][1]), foot = BACK.up + BACK.down;
+  for (const [k, x, h, w] of [[7, at[0] - 185, 0.8, 130], [8, at[n - 1] + 185, 0.75, 120]])
+    for (const [dx, kh, kw, j] of [[0.62, 0.72, 0.7, 3], [-0.62, 0.45, 0.8, 4], [0, 1, 1, 0]]) tower(b, k + j, Math.round(x + (k === 7 ? 1 : -1) * dx * w), foot, foot - yb + BACK.face * h * kh, Math.round(w * kw), null);
+  const others = paintSpires(b, at[0] - 50, at[n - 1] + 50, yb, BACK.face, null, { me, at, gap: [BACK.x - BACK.gap[0], BACK.x + BACK.gap[1]], deep: foot - yb }).filter(g => g.id !== id);
+  outline(b, R.rock[1]);
+  return Object.assign(new Strip(1, 0, 0), { w: b.w, up: BACK.up, h: b.h, d: b.d, others });
+}
+
 export function makeClimb() {
   const strips = {}, tops = {};
   const slope = (() => { const cfg = { kind: 'slope', pts: [[0, 0], [60, -12], [160, -62], [300, -150], [420, -236], [640, -400]] }; return { cfg, S: paint(cfg, 300) }; })();
   const far = new Strip(900, 200, 60);
   for (let x = 0; x < 900; x++) { const top = -70 - 110 * fbm(x / 60, 1.3, 240, 4) * (0.5 + 0.5 * Math.abs(Math.sin(x / 70))); for (let y = Math.round(top); y < 60; y++) far.set(x, y, y - top < 5 + 4 * vnoise(x / 5, 1, 241) ? R.farsnow[fbm((x + 2) / 60, 1.3, 240, 4) > fbm((x - 2) / 60, 1.3, 240, 4) ? 0 : 1] : pick('far', 0.5 + 0.4 * (vnoise(x / 5, y / 12, 242) - 0.5), x, y)); }
-  // The rest of the massif stands behind whichever summit he is on.
-  const mid = new Strip(900, 260, 80);
-  // Broad, blunt towers of the same grey granite as the Spires at camp (C01), of uneven heights and widths:
-  // a rounded top breaking over into sheer sides, lit on the west, snow on the top, on a few ledges and in
-  // runnels down the gullies between them.
-  { const tops = []; for (let k = 0; k < 9; k++) tops.push({ cx: 30 + k * 104 + hash(k, 1, 260) * 40, top: -230 + hash(k, 2, 260) * 150, hw: 22 + hash(k, 3, 260) * 22 });
-    // Most step down to a lower shoulder on one side, so they do not read as a row of thumbs.
-    const sky = (s, i, x) => { const sd = hash(i, 4, 260) < 0.5 ? -1 : 1, sh = hash(i, 5, 260) > 0.3, w = Math.abs(x - s.cx) / s.hw, ws = Math.sign(x - s.cx) === sd && sh ? w * 0.62 : w, u = ws;
-      return s.top + 10 * Math.min(1, u) ** 2 + (sh && Math.sign(x - s.cx) === sd && w > 0.55 ? 16 + 8 * hash(i, 6, 260) : 0) + (u > 0.8 ? 60 * (u - 0.8) ** 1.5 * (1 + 0.5 * vnoise(x / 9, i, 261)) : 0) + 3 * (vnoise(x / 6, i * 3.1, 262) - 0.5); };
-    const order = tops.map((s, i) => i).sort((a, c) => tops[a].top - tops[c].top);
-    for (const i of order) { const s = tops[i]; for (let x = 0; x < 900; x++) { const t0 = Math.round(sky(s, i, x)); if (t0 >= 80) continue; for (let y = t0; y < 80; y++) {
-      const d = y - t0, u = (x - s.cx) / s.hw, plane = Math.floor(x / 9 + 0.5 * vnoise(y / 30, i, 263)), crack = Math.abs(frac((x + 1.2 * Math.sin(y / 9 + i)) / 13) - 0.5) < 0.05 && vnoise(x / 5, y / 7, 264 + i) > 0.35;
-      const runnel = vnoise((x + 3 * Math.sin(y / 7 + i)) / 2.2, y / 26, 265 + i) > 0.86 && d > 6 && d < 60, ledge = frac(y / 23 + 0.6 * vnoise(x / 20, i, 266)) < 0.05 && vnoise(x / 9, y / 4, 267) > 0.68 && !runnel;
-      const v = 0.6 - 0.32 * clamp(u + 0.2, -1, 1) - 0.25 * smooth(0, 160, d) + 0.1 * (hash(plane, i, 268) - 0.5);
-      mid.set(x, y, d < 1 ? R.rock[1] : d < 3 + 2 * vnoise(x / 4, i, 269) ? R.snow[u < 0.2 ? 4 : 3] : runnel || ledge ? R.snow[u < 0 ? 3 : 2] : crack ? R.rock[0] : pick('rock', v, x, y, 0.6)); } } }
-  }
+  // The rest of the massif stands behind whichever summit he is on, made with its route (round 10, D3).
+  const mids = {}, massifOf = id => mids[id] || (mids[id] = massif(id));
+  // For the browser suite: where the last frame drew the other summits' tops, and him, in the scene's pixels.
+  let seen = null;
+  window.__others = () => (seen ? { me: seen.me, tops: seen.mid.others.map(g => ({ id: g.id, x: g.x - seen.midX, y: g.top - BACK.up + seen.midY })) } : null);
   // The seracs of the icefall, standing behind the route on its benches: where along it, how wide, how tall.
   // Spaced at random along the way to the summit, every third one leaning hard toward the line.
   const seracs = []; { const rs = rng(699); for (let x = -26, k = 0; x < ROUTES.tks.sx - 20; x += 16 + rs() * 24, k++) { const tall = Math.round(26 + rs() * 56), lean = k % 3 === 1 ? (rs() < 0.5 ? -1 : 1) * (0.2 + rs() * 0.12) : null; seracs.push({ x, bm: makeSerac(700 + k * 7, Math.round(12 + rs() * 14), tall, lean) }); } }
@@ -1096,7 +1113,10 @@ export function makeClimb() {
       if (storm < 0.3 && bank < 0.3 && !sea) for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v - camX * 0.06) % (VW + 140) + VW + 140) % (VW + 140) - 70, c.y * VH * 0.5 + 12 + cam.y * 0.12);
       drawStrip(scr, far, 200 + camX * 0.15, base + 40 + cam.y * 0.8 + 30 + Math.round(8 * sunk));
       if (sea > 0) inversion(scr, Math.round(base + cfg.sea[0]) - 9, camX, t, sea, 60);
-      drawStrip(scr, mid, 120 + camX * 0.42, base + cam.y * 0.55 + 46 - Math.round(8 * sunk), false, 0);
+      // His own place in the massif is behind him once he is on top, whatever the window's width.
+      const mid = massifOf(id), midX = Math.round(BACK.x - (1 - BACK.drift) * VW * (scr.narrow ? 0.5 : 0.52) + (camX - SXr - OFF) * BACK.drift), midY = Math.round(base + cam.y * BACK.rise + 46 - Math.round(8 * sunk));
+      drawStrip(scr, mid, midX, midY, false, 0);
+      seen = { mid, midX, midY, me: Math.round(me.x + OFF - camX) };
       // A sea of cloud below the summits.
       if (!cfg.brk && !cfg.wait) for (let y = Math.max(0, Math.round(base + cam.y * 0.8 + 60)); y < VH; y++) { const row = y * VW, d = clamp((y - (base + cam.y * 0.8 + 60)) / 80, 0, 1); for (let x = 0; x < VW; x++) { const n = fbm((x + camX * 0.3 + t * 4) / 60, y / 14, 243, 3); if (n > 0.6 - d * 0.3) fb[row + x] = n > 0.68 - d * 0.3 ? R.white[1] : R.sky[4]; } }
       // The far peaks go first: the cloud takes them before any snow reaches him.

@@ -148,7 +148,7 @@ function farGoat(pose, kid) {
 // Painted into b between x0 and x1, its foot at yb, the highest summit H above it. Returns where each
 // project's summit is (geo, in SPIRES order) and the wall's foot in each column (feet).
 // Each summit: where it stands across the wall (u), its height, and its half width at the two ends.
-const SUMMITS = [[0.08, 0.68, 0.13], [0.26, 0.82, 0.14], [0.45, 0.9, 0.15], [0.63, 1, 0.14], [0.79, 0.7, 0.13], [0.94, 0.53, 0.12]];
+export const SUMMITS = [[0.08, 0.68, 0.13], [0.26, 0.82, 0.14], [0.45, 0.9, 0.15], [0.63, 1, 0.14], [0.79, 0.7, 0.13], [0.94, 0.53, 0.12]];
 const AT = SUMMITS.map(s => s[0]);
 // The couloirs, from the notches between summits: where, and how far down the wall they run.
 const GULLIES = [[0.17, 0.95], [0.355, 1], [0.54, 0.75], [0.71, 0.5]];
@@ -176,35 +176,51 @@ function face(x, y, p, d, hgt, n, dry, sc) {
   if (on && Math.abs(f - 0.5) < 0.07) v -= 0.3; else if (on && f > 0.57 && f < 0.64) v += 0.1;
   return pick('rock', clamp(v, 0, 1), x, y, 0.7);
 }
-export function paintSpires(b, x0, x1, yb, H, feet) {
-  const span = x1 - x0, U = x => (x - x0) / span, sc = Math.min(1, span / 220);
+// from (round 10, D3): the wall as it stands seen from one of its own summits, for the climbs. from.me is the summit he
+// is on, which is left out with the pinnacles, couloirs and knife-edge that lean on it; from.at says where each summit
+// stands instead, so the near ones can stand further apart than the far ones; from.gap is where the open place round him
+// ends to the west and to the east; and from.deep is how much further down the rock goes, since from up there the
+// wall's foot is far below. The towers keep the shapes and the order camp has.
+export function paintSpires(b, x0, x1, yb, H, feet, from = null) {
+  const span = x1 - x0, me = from ? from.me : -1, deep = from ? from.deep : 0, us = [0, ...AT, 1], xs = from && [x0, ...from.at, x1];
+  // A neighbour's near side ends half way to his summit, and that is where the gap ends too.
+  if (from) { const w = (us[me] + AT[me]) / 2, e = (AT[me] + us[me + 2]) / 2; us.splice(me + 2, 0, e); xs.splice(me + 2, 0, from.gap[1]); us.splice(me + 1, 0, w); xs.splice(me + 1, 0, from.gap[0]); }
+  // Across the wall and back again: u is 0 at its west end and 1 at its east one.
+  const between = (v, a, c) => { let i = 1; while (i < a.length - 1 && v > a[i]) i++; return c[i - 1] + (c[i] - c[i - 1]) * (v - a[i - 1]) / (a[i] - a[i - 1]); };
+  const U = from ? x => between(x, xs, us) : x => (x - x0) / span, X = from ? u => between(u, us, xs) : u => x0 + u * span;
+  const mine = u => me >= 0 && u > (me ? AT[me - 1] : -1) && u < (me < 5 ? AT[me + 1] : 2), gullies = GULLIES.filter(g => !mine(g[0])), minor = MINOR.filter(m => !mine(m[0])), sc = Math.min(1, span / 220);
   // Which summit's tower a column belongs to and where across it (p), and how high the wall stands there
   // (0 to 1 of H): the towers' rounded profiles, as on the map, over a low wall between them.
   const mass = u => {
     let e = 0.42 + 0.05 * vnoise(u * 9, 1, 300), k = -1, p = 0;
+    // The wall dips where his own summit is left out, so he stands against the sky and not against more rock.
+    if (me >= 0) e -= 0.36 * smooth(me ? AT[me - 1] : -0.04, AT[me] - 0.03, u) * smooth(me < 5 ? AT[me + 1] : 1.04, AT[me] + 0.03, u);
     SUMMITS.forEach(([su, sh, hw0], i) => {
+      if (i === me) return;
       const [wk, side, shh, brk] = SHAPE[i], nb = SUMMITS[i + (u < su ? -1 : 1)], hw = (nb ? Math.abs(nb[0] - su) / 2 : hw0 * 0.7) * wk, q = (u - su) / hw, s = Math.abs(q);
       // The top, with its shoulder: past halfway out on that side it drops to a lower step before breaking over.
       const step = side && Math.sign(q) === side ? smooth(0.42, 0.5, s) * (1 - shh) : 0;
       const v = sh * (1 - 0.2 * s * s - step - 3.5 * Math.pow(Math.max(0, s - brk - 0.05 * (vnoise(u * 60, i, 338) - 0.5)), 1.4) + q * (i & 1 ? -0.05 : 0.05));
       if (v > e) { e = v; k = i; p = clamp(q, -1, 1); }
     });
-    for (const [mu, mh, mw] of MINOR) { const q = (u - mu) / mw, s = Math.abs(q), v = mh * (1 - 0.25 * s * s - 3 * Math.pow(Math.max(0, s - 0.7), 1.3)); if (v > e) { e = v; k = 6; p = clamp(q, -1, 1); } }
-    const kn = 0.78 * smooth(0.47, 0.5, u) * smooth(0.6, 0.57, u); if (kn > e) { e = kn; k = 3.5; p = (u - 0.535) / 0.07; }
+    for (const [mu, mh, mw] of minor) { const q = (u - mu) / mw, s = Math.abs(q), v = mh * (1 - 0.25 * s * s - 3 * Math.pow(Math.max(0, s - 0.7), 1.3)); if (v > e) { e = v; k = 6; p = clamp(q, -1, 1); } }
+    const kn = mine(0.535) ? 0 : 0.78 * smooth(0.47, 0.5, u) * smooth(0.6, 0.57, u); if (kn > e) { e = kn; k = 3.5; p = (u - 0.535) / 0.07; }
     return [e, k, p];
   };
-  const knife = u => smooth(0.48, 0.51, u) * smooth(0.59, 0.56, u);
+  const knife = u => mine(0.535) ? 0 : smooth(0.48, 0.51, u) * smooth(0.59, 0.56, u);
   // The skyline: the masses, roughened a little along the tops, and small teeth along the knife-edge.
   const top = x => { const u = U(x), [e] = mass(u), w = x / (5 * sc), tooth = knife(u) * 4 * sc * tri(w) * (0.3 + 0.7 * hash(Math.floor(w), 3, 302)); return yb - H * e * smooth(-0.04, 0.03, u) * smooth(1.04, 0.97, u) - tooth - 2.2 * sc * (vnoise(x / 3, 2, 301) - 0.5) - 3 * sc * Math.max(0, vnoise(x / 7, 5, 339) - 0.55) / 0.45; };
   const dryAt = u => smooth(0.69, 0.74, u) * smooth(0.89, 0.85, u);
+  // Where each couloir starts, found once: asked for at every pixel, the skyline was most of what the wall cost to paint.
+  const runs = gullies.map(([gu, len]) => { const gx = X(gu); return [gx, top(gx) + 1, len]; });
   for (let x = Math.max(0, Math.round(x0 - span * 0.04)); x <= Math.min(b.w - 1, x1 + span * 0.04); x++) {
-    const u = U(x), t0 = Math.round(top(x)), dry = dryAt(u), foot = Math.round(yb + 3 * (vnoise(x / 9, 7, 303) - 0.5));
+    const u = U(x), t0 = Math.round(top(x)), dry = dryAt(u), foot = Math.round(yb + deep + 3 * (vnoise(x / 9, 7, 303) - 0.5));
     if (t0 >= foot) continue;
     const [, k, p] = mass(u), hgt = foot - t0, apron = hgt * (0.7 + 0.12 * vnoise(x / 11, 8, 304) + 0.15 * dry);
     for (let y = Math.max(0, t0); y <= Math.min(b.h - 1, foot); y++) {
       const d = y - t0;
       let gully = 0;
-      for (const [gu, len] of GULLIES) { const gx = x0 + gu * span, gt = top(gx) + 1, kk = (y - gt) / (foot - gt); if (kk < -0.02 || kk > len + 0.3) continue; const o = x - gx - 2 * Math.sin(y / 8) * sc, w = (1.2 + 2.5 * sc * Math.max(0, kk) + 12 * sc * smooth(len - 0.25, len + 0.25, kk)) * (kk > len ? Math.max(0, 1 - (kk - len) / 0.3) : 1); if (Math.abs(o) < w) gully = o > w - 1.2 ? 2 : 1; }
+      for (const [gx, gt, len] of runs) { const kk =(y - gt) / (foot - gt); if (kk < -0.02 || kk > len + 0.3) continue; const o = x - gx - 2 * Math.sin(y / 8) * sc, w = (1.2 + 2.5 * sc * Math.max(0, kk) + 12 * sc * smooth(len - 0.25, len + 0.25, kk)) * (kk > len ? Math.max(0, 1 - (kk - len) / 0.3) : 1); if (Math.abs(o) < w) gully = o > w - 1.2 ? 2 : 1; }
       let c;
       if (gully && dry < 0.5) c = gully === 2 ? R.glac[3] : pick('snow', 0.86 - 0.1 * vnoise(x / 2, y / 3, 310), x, y, 0.5);
       else if (d > apron) c = pick('glac', 0.74 + 0.1 * (p < 0 ? 1 : -1) * smooth(0, 0.4, Math.abs(p)) + 0.15 * (vnoise(x / 4, y / 4, 306) - 0.5) - (frac((d - apron) / 9 + 0.6 * vnoise(x / 20, 4, 311)) < 0.1 ? 0.28 : 0), x, y, 0.6);
@@ -213,7 +229,7 @@ export function paintSpires(b, x0, x1, yb, H, feet) {
     }
     if (feet) feet.push([x, foot]);
   }
-  return SPIRES.map((sp, k) => { const x = Math.round(x0 + AT[k] * span); let t = top(x); for (let i = -4; i <= 4; i++) t = Math.min(t, top(x + i)); return { id: sp.id, name: sp.name, x, top: Math.round(t), by: yb, w: Math.round(span * 0.2), h: Math.round(yb - t) }; });
+  return SPIRES.map((sp, k) => { const x = Math.round(X(AT[k])); let t = top(x); for (let i = -4; i <= 4; i++) t = Math.min(t, top(x + i)); return { id: sp.id, name: sp.name, x, top: Math.round(t), by: yb, w: Math.round(span * 0.2), h: Math.round(yb - t) }; });
 }
 
 // One granite tower close by, painted a column at a time with the wall's own rock (face): a rough rounded

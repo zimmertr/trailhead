@@ -112,6 +112,7 @@ How every animal, plant and solid thing in the pixel world is built. `web/www/ru
 - Air under a crest pales downward to its haze and deepens again under it, and never puts its deepest step in the middle of a tall window. At Dusk the middle steps of `skyband` (7 and 8) are mauve-purple, so a wide band of them reads as a heavy stripe.
 - Rows added under a picture get their plants and stones from an `rng()` of their own, so nothing above them moves.
 - The view stays on the painted strip. A scene whose strip does not wrap clamps its camera between 0 and the strip's width less the window's (`climb.js`, `ridge.js`).
+- The towers behind a climb are camp's own wall seen from the summit he is on: `massif()` in `climb.js` hands `paintSpires()` in `camp.js` the summit to leave out and where the other five stand. A change to a summit's height, shape or place at camp therefore shows behind the climbs too. A test reads their order through `window.__others()`.
 - A scene notes each animal as it draws it (`census()` in `side.js`), in the shape the map's animals have. It notes them only after `window.__animals()` has asked once, so anything reading it asks, lets a frame pass and asks again. `window.__animals` answers for whatever scene is drawn, `ground` says whether an animal stands on its ground where the scene knows it, and the soak checks every scene.
 
 ## Keyboard
