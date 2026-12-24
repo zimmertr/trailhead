@@ -25,7 +25,8 @@ export interface LegArg { path?: string; from?: number; to?: number; secs?: numb
 export interface Hit { x: number; y: number; label?: string; act?: string; what?: string; named?: boolean }
 
 // lean and deep: a mountain's feature, which side its plaque hangs to and how far below its top a plaque may hang instead.
-export interface Tag { id: string; name: string; x: number; y: number; sub?: string; tag?: boolean; lift?: number; lean?: number; deep?: number }
+// flat: a plaque with no pointer, where the page is given the place to put it and not the thing it names.
+export interface Tag { id: string; name: string; x: number; y: number; sub?: string; tag?: boolean; flat?: boolean; lift?: number; lean?: number; deep?: number }
 
 interface Box { x: number; y: number; w: number; h: number }
 

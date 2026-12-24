@@ -209,6 +209,69 @@ for (const how of ['the keys', 'a pinch']) {
   })
 }
 
+// Round 10, H14: the binoculars name the place they are over. The view opens on the Trailhead and says so, on a
+// plaque like the names at camp (a line of text in the page, so a screen reader reads it as it reads those), with
+// its foot on the foot of the round view, above the BACK button, and whole in the window. Moved out from there in
+// widening rings, the view comes over a place a sign names and the plaque says that instead; over open ground it
+// says nothing. Closed, the plaque goes. On a phone held upright the round view is at its smallest.
+for (const [width, height] of [[1440, 900], [390, 844]] as [number, number][]) {
+  test(`at ${width} by ${height} the binoculars name the place they are over`, async ({ browser }) => {
+    test.setTimeout(90_000)
+    const page = await browser.newPage({ viewport: { width, height } })
+    const problems = await open(page, '/#sideproject-spires/trailhead')
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('egg')), { timeout: 15_000 }).not.toBeNull()
+    const spot = await page.evaluate(() => window.__api.hitAt('egg'))
+    if (!spot) throw new Error('the binoculars are not on the page')
+    await page.mouse.click(spot[0], spot[1])
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('back')), { timeout: 5_000 }).not.toBeNull()
+    type Words = { DEST_NAMES: Record<string, string>; SIGNS: Record<string, string> }
+    const words = await page.evaluate(async () => { const { W } = (await import(new URL('./words.js', location.origin).href)) as { W: Words }; return { trailhead: W.DEST_NAMES.trailhead ?? '', signs: Object.values(W.SIGNS) } })
+    const plaque = page.locator('#names .name')
+    await expect(plaque).toHaveText(words.trailhead)
+    const placed = () => page.evaluate(() => {
+      const b = (document.querySelector('#names .name') as HTMLElement).getBoundingClientRect(), back = window.__api.hitAt('back') ?? [0, 0]
+      const stem = getComputedStyle(document.querySelector('#names .name') as HTMLElement, '::after').display
+      return { tag: (document.querySelector('#names .name') as HTMLElement).tagName, left: b.left, right: innerWidth - b.right, overBack: back[1] - b.bottom, pastCorner: (b.left + b.right) / 2 - back[0], stem }
+    })
+    const first = await placed()
+    expect(first.tag, 'a line of text, not a button').toBe('DIV')
+    expect(first.stem, 'no pointer under it').toBe('none')
+    expect(first.left).toBeGreaterThanOrEqual(0)
+    expect(first.right).toBeGreaterThanOrEqual(0)
+    expect(first.overBack, 'its foot above the BACK button').toBeGreaterThanOrEqual(-1)
+    expect(first.overBack, 'and close above it').toBeLessThan(16)
+    // Its middle is over the button, which starts at the corner hitAt() finds and is under 120 CSS pixels wide.
+    expect(first.pastCorner).toBeGreaterThan(0)
+    expect(first.pastCorner).toBeLessThan(120)
+    // Out from the Trailhead in rings 40 pixels apart, three frames a spot, until a sign's name comes up; the names
+    // and the gaps passed on the way are kept, and every plaque must be whole in the window.
+    const seen = await page.evaluate(async (signs) => {
+      const api = window.__api as unknown as { look: (x: number, y: number) => void }, frames = (n: number) => new Promise<void>((done) => { const f = () => { if (--n > 0) requestAnimationFrame(f); else done() }; requestAnimationFrame(f) })
+      const spots: [number, number][] = []
+      for (let i = -12; i <= 12; i++) for (let j = -12; j <= 12; j++) spots.push([i * 40, j * 40])
+      spots.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]))
+      const names: string[] = []; let gaps = 0, off = ''
+      for (const [x, y] of spots) {
+        api.look(x, y); await frames(3)
+        const el = document.querySelector<HTMLElement>('#names .name')
+        if (!el) { gaps++; continue }
+        const b = el.getBoundingClientRect(), name = el.textContent ?? ''
+        if (b.left < 0 || b.right > innerWidth) off ||= name
+        if (!names.includes(name)) names.push(name)
+        if (signs.includes(name)) break
+      }
+      return { names, gaps, off }
+    }, words.signs)
+    expect(seen.names.some((n) => words.signs.includes(n)), `a sign's name among ${seen.names.join(', ')}`).toBe(true)
+    expect(seen.gaps, 'spots over open ground with no name').toBeGreaterThan(0)
+    expect(seen.off, 'a plaque past the window\'s edge').toBe('')
+    await page.keyboard.press('Space')
+    await expect(plaque).toHaveCount(0)
+    expect(problems).toEqual([])
+    await page.close()
+  })
+}
+
 // The route bar's Trailhead button is the way home that is always on screen (PRD, requirement 7). Part way up the
 // peak it takes him back to the junction; on a climb it says Camp and takes him back to base camp, with the camp's
 // menu of summits up. Round 8, K5.

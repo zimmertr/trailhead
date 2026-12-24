@@ -1032,6 +1032,15 @@ export function makeWorld() {
       this.draw(scr, { ...env, dt: 0, moving: false, home: false, idle: 0, look: { x: 0, y: 0 }, hideMe: true, fixed: { x, y } }, { path: 'lake', from: 0, to: 0 }, 0);
       [cam.x, cam.y, last, focus, facing, flip] = keep;
     },
+    // The named place nearest a spot of the map and within `reach` of it, or '' (round 10, H14: what the binoculars
+    // are over): the Trailhead and the three destinations, the places the signs name, and the lookout.
+    nameAt(x, y, reach) {
+      let best = '', bd = reach; const near = (px, py, name) => { const d = Math.hypot(px - x, py - y); if (d < bd && name) { bd = d; best = name; } };
+      near(T.x, T.y, DEST_NAMES.trailhead); for (const id of ['lake', 'stack', 'spires']) near(spots.places[id][0], spots.places[id][1], DEST_NAMES[id]);
+      for (const [sx, sy, id] of spots.signs) near(sx, sy - 8, SIGNS[id]);
+      if (spots.lookout) near(spots.lookout[0], spots.lookout[1] - 14, NAMES.lookout);
+      return best;
+    },
     // Back from the register's close-up (L6) the view opens on the Trailhead's own frame, not one leaning toward him.
     enter(scr, leg, q) { regTrip = leg.path === 'register'; const [tx, ty] = target(scr, where(leg, q), regTrip ? { lead: 0 } : undefined); cam.x = tx; cam.y = ty; },
     focus: () => focus,

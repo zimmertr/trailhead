@@ -1163,6 +1163,9 @@ export function makeClimb() {
     },
     // Two fingers moved apart (1) or together (-1) on the picture do the same.
     closer(way, env) { nearer(way > 0 ? 2 : 1, env); },
+    // The name of the place the binoculars are over, for the page to pin under the round view as it pins the
+    // summits' names at camp: a plaque that is no button and has no pointer (flat).
+    labels: () => last.over ? [{ id: 'over:' + last.over.name, name: last.over.name, x: last.over.x, y: last.over.y, tag: true, flat: true }] : [],
     pick(sx, sy) {
       // Through the binoculars only the BACK button can be pressed, and a tap elsewhere does nothing.
       if (bino) { const b = last.back; return b && sx >= b[0] && sx <= b[2] && sy >= b[1] && sy <= b[3] ? { named: true, x: sx, y: sy, act: 'back' } : { named: true, x: sx, y: sy }; }
@@ -1209,7 +1212,7 @@ export function makeClimb() {
       if (bino && (me.ph !== 'up' || tau < pl.tSum - 0.05 || tau > pl.tPush || (bino.close != null && t - bino.close > VIEW.shut))) { bino = null; env.look.x = env.look.y = 0; }
       // How long ago the view was asked to close, or -1 while it is open.
       const shut = bino && bino.close != null ? t - bino.close : -1;
-      last = { camX, base, id, ph: me.ph, t, away: !!bino && u > 0.7 && shut < 0.3, back: null };
+      last = { camX, base, id, ph: me.ph, t, away: !!bino && u > 0.7 && shut < 0.3, back: null, over: null };
       const up = clamp((tau - T_UP) / (pl.tSum - T_UP), 0, 1);
       // On the long ridge the cloud thins through the deck and is gone when he breaks out; the wind drops
       // by steps (gale, strong, breeze, still) rather than smoothly.
@@ -1517,7 +1520,13 @@ export function makeClimb() {
           if (env.mapStill) env.mapStill(Math.round(JUNCTION.x + 12 - vx + clamp(L.x, VIEW.x0, VIEW.x1) + 2 / z * Math.sin(u * 0.9)), Math.round(JUNCTION.y - 10 - vy + clamp(L.y, VIEW.y0, VIEW.y1) + Math.cos(u * 0.7) / z)); else fb.fill(R.navy[0]);
           if (z > 1) magnify(scr, vx, vy, Math.ceil(r), z);
           scr.iris(vx, vy, r * Math.min(smooth(1.05, VIEW.open, u), shut < 0 ? 1 : 1 - smooth(0, 0.3, shut)) - 2);
-          if (u > VIEW.open && shut < 0) last.back = viewerUI(scr, vx, Math.round(vy + r) + 7, scr.small ? 2 : 1, 2 * r);
+          if (u > VIEW.open && shut < 0) {
+            last.back = viewerUI(scr, vx, Math.round(vy + r) + 7, scr.small ? 2 : 1, 2 * r);
+            // The name of the place the middle of the view is over (round 10, H14), for a plaque whose foot sits on
+            // the foot of the round view, just above BACK: the nearest named place within 44 pixels of the map.
+            const name = env.mapName ? env.mapName(JUNCTION.x + 12 + L.x, JUNCTION.y - 10 + L.y, 44) : '';
+            if (name) last.over = { name, x: vx, y: Math.round(vy + r) + 5 };
+          }
         } else scr.iris(ex, ey, all * smooth(0.3, 0.65, shut) - 4);
       }
     }

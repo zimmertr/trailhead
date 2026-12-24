@@ -389,6 +389,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // For a scene that shows the map from afar: paints the map over the whole frame, its top left corner at this spot of the world.
   env.mapStill = (x, y) => world.still(scr, x, y, env);
   env.mapSize = [world.WW, world.WH];
+  env.mapName = (x, y, reach) => world.nameAt(x, y, reach);
 
   // The forest's and the lake's pictures are made once their code has arrived while he stands still (wake,
   // above), one scene to a turn so a click in between is not kept waiting for both. Arriving while he runs,
