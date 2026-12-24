@@ -106,6 +106,38 @@ for (const [width, height] of [[320, 568], [390, 844]] as [number, number][]) {
   })
 }
 
+// Round 10, C6: on a phone every climb names its summit above the bar, all the way up to it: the project's own name,
+// whole, and clear of the buttons, the profile and anything else on the page; at the summit it gives way to the card.
+for (const width of [320, 360, 390, 430]) {
+  test(`on a phone ${width} wide each climb names its summit above the bar`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height: 740 })
+    const problems = await open(page, '/?arrive=0')
+    type Climb = { spires: () => string[]; setRoute: (r: string) => Promise<void>; scrub: (p: number) => unknown; stops: () => { at: number }[] }
+    const names = await page.evaluate(async () => { const { W } = await import(new URL('./words.js', location.href).href) as { W: { PROJECTS: Record<string, { name: string }> } }; return Object.fromEntries(Object.entries(W.PROJECTS).map(([id, p]) => [id, p.name])) })
+    const ids = await page.evaluate(() => (window.__api as unknown as Climb).spires())
+    expect(ids).toHaveLength(6)
+    for (const id of ids) {
+      await page.goto(`${origin}/?route=spire:${id}&arrive=0`)
+      await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+      const top = await page.evaluate(() => (window.__api as unknown as Climb).stops()[0]!.at)
+      for (const part of [0.02, 0.5, 0.95]) {
+        await page.evaluate((p) => (window.__api as unknown as Climb).scrub(p), top * part)
+        await expect(page.locator('.mark.next'), `${id} at ${part}`).toHaveText(names[id]!)
+        const over = await page.locator('.mark.next').evaluate((e) => {
+          const r = e.getBoundingClientRect(), hits = ['#run', '#home', '#line', '#card', '#top', '#toast'].filter((s) => { const n = document.querySelector(s), q = n?.getBoundingClientRect(); return !!q && q.width > 0 && r.left < q.right && r.right > q.left && r.top < q.bottom - 0.5 && r.bottom > q.top + 0.5 })
+          return [...hits, ...(r.left < 0 || r.right > innerWidth ? ['off the side'] : []), ...(e.scrollWidth > e.clientWidth ? ['cut off'] : [])]
+        })
+        expect(over, `${id} at ${part}`).toEqual([])
+      }
+      await page.evaluate((p) => (window.__api as unknown as Climb).scrub(p), top)
+      await expect(page.locator('#card')).toBeVisible()
+      await expect(page.locator('.mark.next')).toHaveCount(0)
+    }
+    expect(unfonted(problems)).toEqual([])
+  })
+}
+
 // Round 8, L26: F hides the panels and offers the view as a picture; F again or Escape brings them back. A key held
 // with Command, Control or Alt stays the browser's. The canvas keeps its words for a screen reader.
 const photoOn = (page: Page) => page.evaluate(() => document.documentElement.classList.contains('photo'))
