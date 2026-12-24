@@ -301,9 +301,13 @@ export function whenIdle(f) {
 // ended the page drew nothing and answered nothing. The wait is a message the page posts to itself, never a timer:
 // the render tools hold the page's clock still while it loads (frames.mjs), and a timer would never come due there.
 // With the clock held no time is seen to pass either, so there the work stops once and then runs straight through.
+// Inside a loop it is `if (restDue()) await rest()`: an await with nothing to wait for still costs a turn of the
+// promise queue, and far more under a tool that keeps a call stack at every await, as Lighthouse does. A loop that
+// awaits at every one of the map's things doubles the start it measures.
 let rested = 0;
+export const restDue = () => performance.now() - rested >= 30;
 export function rest() {
-  if (performance.now() - rested < 30) return null;
+  if (!restDue()) return null;
   return new Promise(go => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); rested = performance.now(); go(); }; c.port2.postMessage(0); });
 }
 

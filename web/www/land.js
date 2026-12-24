@@ -2,7 +2,7 @@
 // The world is a height for every spot (u east, v away from the camera). A spot is drawn at screen
 // (u, SY - v - height), nearest first, so ground and mountains are one surface and near slopes hide
 // far ones.
-import { R, INK, BM, outline, KIND, SHADE, LIGHT, RAMP_OF, STEP_OF, veilTable, mixTable, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, pick, catmull, rest } from './core.js';
+import { R, INK, BM, outline, KIND, SHADE, LIGHT, RAMP_OF, STEP_OF, veilTable, mixTable, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, pick, catmull, rest, restDue } from './core.js';
 import { paintMonolith, monolithSky, moraineLakes, MW as PMW, MH as PMH, MCX as PMCX, TOPY as PTOPY } from './monolith.js';
 import { blobTree, seaStack, sageBush, charred } from './scenery.js';
 import { ferry, whale, sheep, squirrel, squirrelDoes } from './mapfauna.js';
@@ -1813,7 +1813,7 @@ await rest();
   const span = x => { let top = -1, bot = -1; for (let y = 0; y < SH; y++) if (open(x, y)) { if (top < 0) top = y; bot = y; } let foot = -1, peak = -1; if (top >= 0) for (let y = top - 1; y >= 0; y--) if (mb[px(x, y)] === VI) { if (foot < 0) foot = y; peak = y; } return { top, bot, foot, peak }; };
   const mid = span(lcu), squeeze = mid.foot > 0 ? (mid.foot - mid.peak) / Math.max(4, 0.75 * (mid.bot - mid.top)) : 1;
   for (let x = Math.max(0, lcu - lru - 6); x <= Math.min(NW - 1, lcu + lru + 6); x++) {
-    await rest();
+    if (restDue()) await rest();
     const { top, bot, foot } = span(x); if (top < 0) continue;
     const reach = top + (bot - top) * (0.78 + 0.14 * (vnoise(x / 7, 0, 1404) - 0.5));
     // On a baked map the water is painted already, so the colour check is the unbaked map's alone.
@@ -1831,7 +1831,7 @@ await rest();
 things.sort((a, b) => b.v - a.v);
 const live = [], HAZE = [0.1, 0.18, 0.27, 0.36].map(veilTable);
 for (const th of things) {
-  await rest();
+  if (restDue()) await rest();
   const h = hAt(th.u, th.v), fy = Math.round(SY - th.v - h);
   if (fy >= 0 && fy < SH && painted[px(Math.round(th.u), fy)]) continue;
   const blit = (bm, sx, sy) => { for (let j = 0; j < bm.h; j++) for (let i = 0; i < bm.w; i++) { const c = bm.d[j * bm.w + i], x = sx + i, y = sy + j; if (!c || x < 0 || y < 0 || x >= NW || y >= SH || zb[px(x, y)] < th.v - 3) continue; g[px(x, y)] = c; } };
@@ -2429,7 +2429,7 @@ export async function buildTerrain() {
   // mountain's picture, so they are found by their colour and told apart by the gap between them.
   await rest();
   const still = await (async () => { const OK = { lake: ['water', 'ice', 'snow', 'glac', 'far'], silt: ['tarn'], milk: ['glac', 'tarn'], tarn: ['tarn'], pond: ['water'] }, Ls = LAND.C.lakes, px = Ls.map(() => []), mor = [];
-    for (let i = 0; i < NW * SH; i++) { const c = LAND.g[i], x = i % NW; if (!x) await rest();
+    for (let i = 0; i < NW * SH; i++) { const c = LAND.g[i], x = i % NW; if (!x && restDue()) await rest();
       if (LAND.painted[i]) { if (RAMP_OF[c] === 'tarn') mor.push(i); continue; }
       const v = LAND.depth[i]; if (v >= VD) continue; const vi = Math.round(v); let b = -1, bd = 1.3;
       for (let n = 0; n < Ls.length; n++) { const du = (x - Ls[n][0]) / Ls[n][2], dv = (vi - Ls[n][1]) / Ls[n][3]; if (du > -bd && du < bd && dv > -bd && dv < bd) { const d = Math.hypot(du, dv); if (d < bd) { bd = d; b = n; } } }

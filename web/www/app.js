@@ -739,13 +739,11 @@ try {
   // ?break=forest (any scene), ?break=load:forest, ?break=renderer or ?break=mount: see what happens when it goes wrong.
   const breakAt = new URLSearchParams(location.search).get('break');
   if (breakAt === 'mount') throw new Error('Broken on purpose: the start');
-  // A visit that opens at the Trailhead shows the sign before the first frame, so the map's first frame is
-  // already framed round it and the camera has nothing to catch up on (T1). The page's tick keeps it right after.
-  fork.hidden = !!(new URLSearchParams(location.search).get('route') || slugNow());
+  const atStart = !(new URLSearchParams(location.search).get('route') || slugNow());
   // A visit that opens at the Trailhead opens on him running in from the foot of the map (round 8, J13).
   // arrive=0 in the address has him stood at the junction from the first frame, for screenshots.
   api = await mount(canvasOf('c'), {
-    theme: 'light', breakAt, arrive: fork.hidden === false && !/[?&](arrive=0|p=|stop=|sheet=)/.test(location.search),
+    theme: 'light', breakAt, arrive: atStart && !/[?&](arrive=0|p=|stop=|sheet=)/.test(location.search),
     onEvent(e) {
       if (e.type === 'broken') washedOut(e);
       else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; waitLine = UI.wait[e.id.slice(5)] || UI.wait.go; say(waitLine, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } if (isSign(e.id)) hideCard(); else showCard(e.id); } }
@@ -761,6 +759,12 @@ try {
       else if (e.type === 'act') { if (e.id === 'kiosk') openKiosk(true); else if (e.id === 'sample') showSample(); else if (e.id === 'register') openBook(); else if (e.id === 'home') { audio.sfx('select'); home(); } else if (e.id.startsWith('spire:')) climb(e.id.slice(6)); else if (e.id.startsWith('dest:')) send(e.id.slice(5)); }
     }
   });
+  // A visit that opens at the Trailhead shows the sign before the first frame, so the map's first frame is
+  // already framed round it and the camera has nothing to catch up on (T1). The page's tick keeps it right after.
+  // Not before mount(): the map is made in steps with the browser painting between them (round 10, B9), and a sign
+  // shown then drops in behind the "Drawing the world" line, where nobody sees it, and its words are counted as the
+  // page's largest paint when they come out from behind it.
+  fork.hidden = !atStart;
   $('intro').textContent = INTRO; $('b-page').textContent = UI.plain.top;
   const lengths = api.info().lengths;
   for (const d of DESTINATIONS) $('signs').append(el('li', {}, el('button', { class: 'plank choice', 'data-route': d.route, onclick: e => { e.currentTarget.blur(); travel(d.route); } }, el('i', { class: 'arrow ' + d.dir }), el('span', {}, el('span', { text: d.sign }), el('span', { class: 'where', text: d.about })), el('small', { text: UI.map.plank[d.route](lengths[d.route]) }))));
