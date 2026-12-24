@@ -87,7 +87,7 @@ Plain ES modules with no dependencies:
 - A browser test that imports one of the page's own modules inside `page.evaluate` passes the path in as an argument: the type check cannot resolve a literal `/land.js`.
 - `make typecheck` and the browser suite both run `npm ci` in the clone, so they are run one after the other, never at once.
 - Lighthouse measures the stylesheet as nginx serves it: gzipped at level 1, plus about 744 B of headers. Comments cost nothing: `web/build.mjs` takes them out of the stylesheets it writes for the image, so a reason can be written where the rule is.
-- New things are placed by rule (forest, height, water, trails), never at written positions, so they move with the land.
+- New things are placed by rule (forest, height, water, trails), never at written positions, so they move with the land. A placement that throws dice has its own, from `diceOf(name)` in `habitat()`, thrown at the spot itself, so a change to one part of the land cannot move what is placed in another.
 - Every new timed event gets a start button in the debug menu, and every placed animal appears in its spawn menu.
 - Finds are TJ's to choose, and an existing feature stays unless TJ asks for it to go.
 - A budget (the script sent, the stylesheet, the document, the frame time) is never widened to fit a change: the change is made to fit it.

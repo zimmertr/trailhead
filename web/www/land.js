@@ -1943,6 +1943,11 @@ function habitat() {
   // Points over the whole world in an order the dice choose, so what is found first is never one corner.
   const GRID = []; for (let v = 3; v < VD - 3; v += 5) for (let u = 3; u < NW - 3; u += 5) GRID.push([u + rnd() * 5, v + rnd() * 5]);
   for (let i = GRID.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0, t = GRID[i]; GRID[i] = GRID[j]; GRID[j] = t; }
+  // A placement that throws dice has dice of its own, seeded by its name and thrown at the spot itself, so a
+  // spot's number never changes (round 10, A3). The herd and the whale once drew in turn from the grid's dice: the
+  // herd took one number for every spot it could stand on, so a lake grown in the parkland gave the whale, out at
+  // sea, different numbers and another home.
+  const diceOf = name => { let s = 0; for (const c of name) s = Math.imul(s, 31) + c.charCodeAt(0) | 0; return (u, v) => hash(Math.round(u * 8), Math.round(v * 8), s); };
   const taken = [], apartFrom = (list, u, v, d) => list.every(([a, b]) => Math.hypot(a - u, (b - v) * 1.4) >= d);
   // The first n spots that keep a rule, apart from each other and from whatever was placed before.
   const find = (n, rule, apart = 40, from = GRID) => { const out = []; for (const [u, v] of from) { if (out.length >= n) break; if (apartFrom(out, u, v, apart) && apartFrom(taken, u, v, 34) && rule(u, v)) out.push([u, v]); } taken.push(...out); return out; };
@@ -2009,7 +2014,7 @@ function habitat() {
   // 4, so among the roomy parkland flats they take the one nearest its western half.
   const B = C.bottom.slice(Math.floor(C.bottom.length / 3)), toB = (u, v) => Math.min(...B.map(p => Math.hypot(u - p[0], v - p[1])));
   const elkOK = (u, v) => S.parkAmt(u, v) > 0.5 && S.forestAmt(u, v) < 0.15 && fromT(u, v) > 120 && trailFar(u, v) > 16 && firm(u, v, 0.5) && shows(u, v, 12) && roomy(u, v);
-  const herd = best(elkOK, (u, v) => S.parkAmt(u, v) + 0.3 * rnd() - toB(u, v) / 60);
+  const herdDice = diceOf('herd'), herd = best(elkOK, (u, v) => S.parkAmt(u, v) + 0.3 * herdDice(u, v) - toB(u, v) / 60);
   // Marmots sun on rocks: parkland or moraine with a steep bit of ground right beside them.
   const rocky = (u, v) => [[-6, 0], [6, 0], [0, 5], [0, -5]].some(([a, b]) => S.slope(u + a, v + b) > 0.9);
   // Two of them sun on boulders in the parkland between Reflection Lake and Mount Monolith (T43): flower
@@ -2071,7 +2076,7 @@ function habitat() {
     if (top) taken.push(top); return top; })();
   // In the sea: jellyfish in open water beyond the surf (T26), the whale farther out, the ferry's course past both.
   const clearSea = new Set(R.sea), sea = (lo, hi) => (u, v) => { const c = S.coast(u, v); return c > lo && c < hi && S.toY(u, v) < SH - 50 && shows(u, v, 4) && clearSea.has(S.g[S.toY(u, v) * NW + Math.round(u)]) && clearSea.has(S.g[(S.toY(u, v) - 6) * NW + Math.round(u)]); };
-  const jelly = find(8, sea(50, 110), 26), whale = best(sea(90, 150), (u, v) => -Math.abs(S.coast(u, v) - 115) + 6 * rnd());
+  const whaleDice = diceOf('whale'), jelly = find(8, sea(50, 110), 26), whale = best(sea(90, 150), (u, v) => -Math.abs(S.coast(u, v) - 115) + 6 * whaleDice(u, v));
   // The timed events of E5k. Tumbleweeds start on the Palouse with 150 of firm ground east of them, the
   // way the wind rolls them; dust devils spin up on bare dry flats, in the north and the middle of the dry
   // corner (T13): its east and south edges lie under the menus, the timeline and the sign. The corner is
