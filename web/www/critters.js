@@ -973,13 +973,25 @@ export function makeCritters(W, opts = {}) {
   }
 
   // ---- marmots: sunning on a rock, up on their haunches when he is near or now and then ----
-  const mar = { sun: marmot('sun'), up: marmot('up'), dig: [marmot('dig'), marmot('dig', 1)], wrestle: [marmot('box'), marmot('box', 1)] };
+  // Dropped flat (round 10, E7), after a picture (design/art/R10-E7): a low mound, highest over its shoulders, with its
+  // head sunk in front of it and its chin on the rock, and no longer than it is when it suns itself. It is the drawing of
+  // it sunning with each column pressed down to a height of its own (FLAT: the rows each column keeps, tail first) and set
+  // on the ground, so both wear the same coat. It is made here and not with the others in fauna.js, which the baked map
+  // is stamped with.
+  const FLAT = '233444455555543332';
+  const flatOf = s => { const b = new BM(s.w, s.h); b.ox = s.ox; b.oy = s.oy;
+    for (let x = 0; x < s.w; x++) { let top = 0, bot = s.h - 1; while (top < s.h && !s.d[top * s.w + x]) top++; while (bot > top && !s.d[bot * s.w + x]) bot--;
+      const n = bot - top, m = Math.min(n + 1, +FLAT[x]); for (let k = 0; k < m; k++) b.set(x, s.h - 1 - k, s.d[(bot - (m > 1 ? Math.round(k * n / (m - 1)) : 0)) * s.w + x]); }
+    return b; };
+  const mar = { sun: marmot('sun'), flat: flatOf(marmot('sun')), up: marmot('up'), dig: [marmot('dig'), marmot('dig', 1)], wrestle: [marmot('box'), marmot('box', 1)] };
   // Each has a few rocks' worth of ground round its own (E5i, TJ: no animal just stands still): now and then
   // it scurries a little way to sun somewhere else, and it still sits up when he comes by.
   // Round 5 (T43, T29): the two in the parkland below Mount Monolith lie on a boulder each (perch: how high its
   // top stands) and keep to it. Every 26 s, and when he comes near, a marmot sits up and whistles, then drops
   // down again; the whistle sounds if the marmot is on screen. None sets foot on ice or snow.
-  const MAR = { cycle: 26, up: 2.6 }, sounds = [];
+  // One that whistles at him ducks (round 10, E7): it sees him within DUCK.near pixels, sits up for DUCK.up seconds,
+  // drops flat for DUCK.flat, and sits up again to see, for DUCK.back at least.
+  const MAR = { cycle: 26, up: 2.6 }, DUCK = { near: 64, up: 1.1, flat: 1.4, back: 2 }, sounds = [];
   const marmotAt = ([x, y0, perch = 0], n) => { const y = y0 + (perch ? 1 : 0); items.push({ critter: 'marmot', col: 'land', f: mar, bm: mar.sun, x, y, n, flip: !!(n & 1), hx: x, hy: y, h0: [x, y], fx: x, fy: y, tx: x, ty: y, r: perch ? 0 : 16, perch, perch0: perch, lift: perch, st: 'sun', until: 4 + rand() * 10 }); };
   spots.marmots.forEach((m, n) => marmotAt(m, n));
   const offIce = (x, y) => { const k = RAMP_OF[g[Math.round(y) * NW + Math.round(x)]]; return k !== 'glac' && k !== 'snow' && k !== 'farsnow'; };
@@ -1008,19 +1020,26 @@ export function makeCritters(W, opts = {}) {
   function scurry(a, dt, t, here) {
     // Clicked, it whistles and dives into its burrow, and comes back up a few seconds later (note 10).
     a.gone = (a.dive != null && t > a.dive + 1.2 && t < a.dive + 4.6) || (a.abed != null && t >= a.abed);
-    const up = (here && Math.hypot(here.x - a.x, here.y - a.y) < 64) || frac(t / MAR.cycle + a.n * 0.37) < MAR.up / MAR.cycle || (a.call != null && t - a.call < MAR.up);
+    // The picture for the trail map and the page of text is drawn without him and with the clock still (still() in
+    // world.js). A marmot with him beside it does not forget him over that, and whistle again as the picture is made.
+    const near = here ? Math.hypot(here.x - a.x, here.y - a.y) < DUCK.near : !dt && !!a.sawHim;
+    const up = near || (a.alarm != null && t - a.alarm < DUCK.up + DUCK.flat + DUCK.back) || frac(t / MAR.cycle + a.n * 0.37) < MAR.up / MAR.cycle || (a.call != null && t - a.call < MAR.up);
+    // He has just come near (came): it whistles at him, also when it was sitting up already, and that whistle is the
+    // one it ducks after.
+    const came = near && !a.sawHim; a.sawHim = near;
     // It turns round only between acts: turned in the middle of a wrestle, it and its partner would jump to
     // the other side, onto ground nobody checked (round 8 review).
-    if (up && !a.wasUp) a.rose = t; else if (!up && a.wasUp && a.st !== 'act' && rand() < 0.5) a.flip = !a.flip;
+    if ((up && !a.wasUp) || came) { a.rose = t; if (came && a.st !== 'act' && !a.gone) { a.alarm = t; if (a.st === 'run') { a.st = 'sun'; a.hop = 0; a.until = t + 6; } } } else if (!up && a.wasUp && a.st !== 'act' && rand() < 0.5) a.flip = !a.flip;
     a.wasUp = up;
     if (a.st === 'act') { marActing(a, t); return; }
-    if (a.perch) { a.bm = up ? mar.up : mar.sun; if (!up && t >= a.until) { a.until = t + 8 + rand() * 14; if (rand() < 0.4) marBegin(a, rand() < 0.5 ? 'wrestle' : 'dig', t); } return; }
+    const since = a.alarm == null ? 0 : t - a.alarm, sits = since > DUCK.up && since < DUCK.up + DUCK.flat ? mar.flat : up ? mar.up : mar.sun;
+    if (a.perch) { a.bm = sits; if (!up && t >= a.until) { a.until = t + 8 + rand() * 14; if (rand() < 0.4) marBegin(a, rand() < 0.5 ? 'wrestle' : 'dig', t); } return; }
     if (a.st === 'run') {
       const dx = a.tx - a.fx, dy = a.ty - a.fy, d = Math.hypot(dx, dy);
       if (d < 0.8) { a.st = 'sun'; a.until = t + 6 + rand() * 12; a.hop = 0; }
       else { const s = Math.min(d, 18 * dt); if (!step(a, a.fx + dx / d * s, a.fy + dy / d * s)) { a.st = 'sun'; a.until = t + 4 + rand() * 8; a.hop = 0; } else { if (Math.abs(dx) > 0.5) a.flip = dx < 0; a.hop = Math.floor(t * 8) & 1; a.bm = mar.sun; return; } }
     }
-    a.bm = up ? mar.up : mar.sun;
+    a.bm = sits;
     if (up || t < a.until) return;
     if (rand() < 0.3 && marBegin(a, rand() < 0.5 ? 'wrestle' : 'dig', t)) return;
     for (let k = 0; k < 6; k++) { const an = rand() * TAU, rr = a.r * (0.3 + 0.7 * rand()), tx = a.hx + Math.cos(an) * rr, ty = a.hy + Math.sin(an) * rr * 0.6; if (col.canBe('land', tx, ty, 0) && offIce(tx, ty) && way((x, y) => col.canBe('land', x, y, 0) && offIce(x, y), a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'run'; return; } }

@@ -626,6 +626,68 @@ test('a sow on the trail as he comes walks off it before she stands up to look',
   expect(problems).toEqual([])
 })
 
+// Round 10, E7: a marmot that whistles at him drops flat for a moment and sits up again.
+type Alarm = { __sfx: string[]; __api: { trigger: (n: string) => boolean }; __crit: { items: { critter: string; dart?: boolean; fx: number; fy: number; st: string; bm: { w: number; h: number; oy: number; d: ArrayLike<number> } }[]; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __info: { fx: number; fy: number; o: { x: number; y: number } } }
+const whistler = async (page: Page) => {
+  const problems = await stopped(page, '/?homes=0&seed=1&arrive=0&time=100')
+  // Off by him first, so that the marmot has not seen him, then near him.
+  await page.clock.runFor(200)
+  const put = () => page.evaluate(() => {
+    const w = window as unknown as Alarm, i = w.__info, X = Math.round(i.fx + i.o.x), Y = Math.round(i.fy + i.o.y + 14), it = w.__crit.items
+    const on = (x: number, y: number) => w.__crit.collide.canBe('land', x, y, 0)
+    // The marmot goes on the first ground 45 from him.
+    for (let k = 0; k < 48; k++) {
+      const an = (k / 48) * 2 * Math.PI, at = (r: number) => [Math.round(X + Math.cos(an) * r), Math.round(Y + Math.sin(an) * r)] as const
+      if (!on(...at(45))) continue
+      const m = it.find((a) => a.critter === 'marmot')!
+      const set = (a: object, [x, y]: readonly [number, number], more: object) => Object.assign(a, { fx: x, fy: y, x, y, tx: x, ty: y, hx: x, hy: y }, more)
+      set(m, at(45), { st: 'sun', until: 1e9, perch: 0, lift: 0 })
+      return { m: it.indexOf(m), X, Y }
+    }
+    return null
+  })
+  return { problems, put }
+}
+// Whether it was sunning when he came near or sitting up already (every marmot sits up and whistles by itself now and
+// then, and at the start button), the whistle at him is one more, and it ducks after that one.
+for (const already of [false, true]) test(already ? 'a marmot sitting up already when he comes near whistles at him and drops flat all the same' : 'a marmot that whistles at him drops flat for a moment and sits up again', async ({ page }) => {
+  const { problems, put } = await whistler(page)
+  // Every marmot sits up for the first seconds of a visit: that is waited out, or it is sent up again with the button.
+  if (already) expect(await page.evaluate(() => (window as unknown as Alarm).__api.trigger('marmot')), 'the marmots\' start button').toBe(true)
+  await page.clock.runFor(already ? 300 : 3000)
+  // The whistles heard so far. Another marmot in the view may whistle too, so it is counted as at least one more.
+  const whistles = () => page.evaluate(() => (window as unknown as Alarm).__sfx.filter((n) => n === 'whistle').length)
+  // How tall a marmot is drawn, in pixels.
+  const tallOf = (n: number) => page.evaluate((k) => { const b = (window as unknown as Alarm).__crit.items[k]?.bm; if (!b) return 0; let top = b.h; for (let j = 0; j < b.d.length; j++) if (b.d[j]) { top = Math.floor(j / b.w); break } return b.oy + 1 - top }, n)
+  const was = await tallOf(await page.evaluate(() => (window as unknown as Alarm).__crit.items.findIndex((a) => a.critter === 'marmot')))
+  const before = await whistles(), at = await put()
+  expect(at, 'ground for the marmot near him').not.toBeNull()
+  // Every tenth of a second from when he is near it.
+  const tall: number[] = []
+  for (let k = 0; k < 45; k++) {
+    await page.clock.runFor(100)
+    tall.push(await tallOf(at!.m))
+    if (k !== 5) continue
+    expect((await whistles()) - before, 'whistles since he came near').toBeGreaterThanOrEqual(1)
+    // One of them is heard from where the marmot is in the view: across it, -1 to 1 from the middle.
+    const from = await page.evaluate(({ n, m }) => { const w = window as unknown as Alarm, i = w.__info; return { side: (2 * ((w.__crit.items[m]?.fx ?? 0) - i.o.x)) / i.VW - 1, heard: w.__sfxAt.filter((_, j) => w.__sfx[j] === 'whistle').slice(n).map((s) => s?.[0] ?? null) } }, { n: before, m: at!.m })
+    expect(from.heard.some((x) => x != null && Math.abs(x - from.side) < 0.02), `a whistle from ${from.side} across, of ${JSON.stringify(from.heard)}`).toBe(true)
+  }
+  const up = Math.max(...tall), flat = Math.min(...tall), i = tall.indexOf(flat)
+  expect(was === up, 'it was sitting up before he came').toBe(already)
+  expect(up, 'sitting up').toBeGreaterThan(11)
+  expect(flat, 'dropped flat').toBeLessThan(6)
+  expect(i, 'it whistles first, sitting up').toBeGreaterThan(5)
+  expect(tall.slice(0, i).every((h) => h === up)).toBe(true)
+  expect(tall.filter((h) => h === flat).length, 'tenths of a second it lies flat').toBeGreaterThan(9)
+  expect(tall.slice(-10).every((h) => h === up), 'it sits up again').toBe(true)
+  // The picture of the map for the trail map's sheet is drawn without him. It has not lost sight of him over that, so it
+  // stays up and does not drop flat a second time.
+  await page.evaluate(() => { (window as unknown as Alarm).__api.mapImage(0, 0, 60, 40) })
+  for (let k = 0; k < 20; k++) { await page.clock.runFor(100); expect(await tallOf(at!.m), 'sitting up after the map\'s picture was drawn').toBe(up) }
+  expect(problems).toEqual([])
+})
+
 // Round 10, E5: now and then the herd crosses the bottom trail in single file ahead of him, and he stops to let them
 // pass. The route's one progress number stands still meanwhile and goes on from there, no card opens, and Stop, Start,
 // Space and the timeline do what they always do. More than one elk goes, each steps onto the trail at the same spot a
