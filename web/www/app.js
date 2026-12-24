@@ -9,7 +9,7 @@ import { OX, OY, BAKE } from './land.js';
 import { DEBUG } from './core.js';
 import { TRICKS } from './cats.js';
 import { plainPage } from './page.js';
-import { ADDRESSES, slugOf } from './addresses.js';
+import { ADDRESSES, pageTitle, slugOf } from './addresses.js';
 import { dice } from './dice.js';
 
 const $ = id => document.getElementById(id);
@@ -284,13 +284,17 @@ const addressOf = slug => ROOT !== null ? ROOT + slug + location.search : slug ?
 // had no other. The address itself cannot say: when the page of text is come to by its address, by a link or by
 // Forward, that is already the page's own.
 let at = slugNow() === 'page' ? null : slugNow();
-function setAddress(slug) { if (slug !== 'page') at = slug; try { if (slugNow() !== slug) history.pushState(null, '', addressOf(slug)); } catch { /* sandboxed frames may refuse */ } }
+// The tab's title follows the address on the site, whose documents each have their own (round 10, B2). Elsewhere it is
+// the artifact's, which names the round.
+const nameTab = slug => { if (ROOT !== null) document.title = pageTitle(slug); };
+function setAddress(slug) { if (slug !== 'page') at = slug; try { if (slugNow() !== slug) history.pushState(null, '', addressOf(slug)); } catch { /* sandboxed frames may refuse */ } nameTab(slug); }
 async function navigate(slug) {
   if (worldDown) return;
   const to = ADDRESSES.get(slug);
   // A place come to by another form of its address shows the one form, put in its place so that Back does not stop at
   // both. An address that goes nowhere is left as it was asked for.
   if (to || !slug) try { const one = new URL(addressOf(slug), location.href).href; if (slugNow() === slug && location.href !== one) history.replaceState(null, '', one); } catch { /* sandboxed */ }
+  nameTab(slug);
   // Back in history from the page to where it was opened: the world is as he left it.
   if (!plain.hidden && plainWas !== null && slug === plainWas) return closePlain();
   closeSheet(); closePlain();

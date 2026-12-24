@@ -5,6 +5,7 @@
 // steps: wait=<ms>;key=<code>;tap=<x,y>;tapme=<dx,dy>;click=<selector>;scrub=<0..1>;film=<frames>x<ms>
 //   wait runs the page's clock on by that much; tapme clicks that many scene pixels from his middle; scrub puts him at that point of the route by pressing
 //   on the timeline; film takes that many frames, the clock running on by <ms> before each.
+//   shot=<name.png> saves the clip as it is now to out/<name.png> at its own size, where film lays its frames on a sheet.
 //   time runs that many frames of 16 ms and prints how long each took to draw, to catch a slow scene.
 // clip: 'me:<w>x<h>' follows the runner, or 'x,y,w,h', all in scene pixels. Without it the whole page is filmed.
 import { chromium } from 'playwright';
@@ -67,18 +68,21 @@ await run(700);
 
 const shots = [];
 let clock = 0;
-async function frame(label) {
-  const i = await page.evaluate(() => window.__info), S = i.S / +dpr;
-  let opt = {};
+// How a picture is taken now: the clip in the page's pixels, and every sign and card where it ends up. One drops into
+// place by a CSS animation, which runs on the browser's own clock, not the page's: a frame taken part of the way
+// through one would differ from run to run.
+function framed(i) {
+  const S = i.S / +dpr, opt = { animations: 'disabled' };
   if (clip) {
     let x, y, cw, ch;
     if (clip.startsWith('me:')) { [cw, ch] = clip.slice(3).split('x').map(Number); x = Math.max(0, Math.min(i.VW - cw, i.fx - cw / 2)); y = Math.max(0, Math.min(i.VH - ch, i.fy - ch * 0.6)); }
     else [x, y, cw, ch] = clip.split(',').map(Number);
-    opt = { clip: { x: x * S, y: y * S, width: cw * S, height: ch * S } };
+    opt.clip = { x: x * S, y: y * S, width: cw * S, height: ch * S };
   }
-  // A sign or a card drops into place by a CSS animation, which runs on the browser's own clock, not the page's: a
-  // frame taken part of the way through one would differ from run to run. So a frame shows each where it ends up.
-  opt.animations = 'disabled';
+  return opt;
+}
+async function frame(label) {
+  const i = await page.evaluate(() => window.__info), opt = framed(i);
   // Playwright's screenshot waits for the fonts, so with fonts held back the frame comes from Chrome itself.
   const png = cdp ? (await cdp.send('Page.captureScreenshot', { format: 'png', ...(opt.clip ? { clip: { ...opt.clip, scale: 1 } } : {}) })).data : (await page.screenshot(opt)).toString('base64');
   shots.push({ label, png, p: i.p, S: i.S, o: i.o });
@@ -96,6 +100,7 @@ for (const st of steps.split(';').filter(Boolean)) {
   else if (k === 'scrub') { const r = await page.evaluate(() => { const b = document.getElementById('line').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }); await page.mouse.click(r[0] + r[2] * +v, r[1] + r[3] / 2); await run(400); }
   else if (k === 'film') { const [n, ms] = v.split('x').map(Number); for (let f = 0; f < n; f++) { await run(ms); clock += ms; await frame((clock / 1000).toFixed(2) + ' s'); } }
   else if (k === 'eval') await page.evaluate(v);
+  else if (k === 'shot') await page.screenshot({ ...framed(await page.evaluate(() => window.__info)), path: '/out/' + v });
   else if (k === 'time') { const t0 = Date.now(); for (let f = 0; f < +v; f++) await page.clock.runFor(16); console.log('time: ' + ((Date.now() - t0) / +v).toFixed(1) + ' ms a frame over ' + v + ' frames'); }
 }
 console.log('frames: ' + shots.length + ', p from ' + (shots[0] ? shots[0].p.toFixed(4) : '-') + ' to ' + (shots.length ? shots[shots.length - 1].p.toFixed(4) : '-'));

@@ -77,11 +77,15 @@ test('Back and Forward go between the places he was sent to', async ({ page }) =
   await page.goForward()
   await expect(title(page)).toHaveText('Bluebird Forecast', { timeout: 20_000 })
   expect(await address(page)).toBe('/sideproject-spires/bluebird')
+  // The tab's title goes with him (round 10, B2), since each address's document has its own.
+  await expect(page).toHaveTitle('Bluebird Forecast | TJ Zimmerman')
   await page.goBack()
+  await expect(page).toHaveTitle('Who TJ is | TJ Zimmerman')
   await page.goBack()
   await expect(page.locator('#card')).toBeHidden()
   await expect.poll(() => route(page), { timeout: 20_000 }).toBe('lake')
   expect(await address(page)).toBe('/')
+  await expect(page).toHaveTitle('TJ Zimmerman')
   expect(problems).toEqual([])
 })
 

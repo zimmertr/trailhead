@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-22, when TJ picked the idea for round 10. The form it took is from 2026-12-23, when it was built.
 - Decider: TJ picked Real Addresses, with one nginx rule for every known path, every old `#name` kept, and the artifact still able to open every place. How the list reaches nginx and how the page finds its files were settled while building it.
-- Issues and PRs: round 10 (`docs/ROUND10.md`, items B1 to B3)
+- Issues and PRs: round 10, items B1 to B3
 - Cited in code as: record 0013
 - Guide: [`CLAUDE.md`](../../CLAUDE.md), Rules, An address is a path
 
@@ -15,6 +15,7 @@ Until round 10 a place's address was a `#name` (`/#reflection-lake/who`). A serv
 
 - Every place, milestone and summit, and the panels that open by name (`register`, `kiosk`, `map`, `keys`, `page`), has a path: its slug under `/`. `web/www/addresses.js` is the one table, made from the slugs in `content/game/`. The game opens addresses with it, and `web/build.mjs` reads the same table.
 - The build writes a document for each address into `dist/pages/`, and nginx serves the one an address names: `try_files $uri $uri/ /pages$uri.html =404`. The files are nginx's list of the addresses there are. They are `internal`, so each document answers at one address.
+- Each document has the address's own title, sentence and picture in its head (`web/previews.mjs`), for a link preview and a search engine, over the same page as every other. The game keeps the tab's title in step as he moves.
 - Any other path is a 404 whose body is the game, which reads the address and shows the off-route page. The address stays as it was asked for.
 - The build names the page's own files from the root (`/style.css`). In `web/www/` they stay beside the page. Modules, the bake and `version.json` are found from the module that asks for them.
 - The build says that the server knows the paths with `<meta name="trailhead:paths" content="/">`. With it the game writes paths. Without it the game writes `#name`, as before.
@@ -34,4 +35,4 @@ Until round 10 a place's address was a `#name` (`/#reflection-lake/who`). A serv
 
 ## Consequences
 
-The documents hold the same page and differ only in their heads, so the image is larger by about 13 KB for each address. A new card gets its address, its document and its place in nginx's list from its slug alone. A slug that changes breaks the links that carry the old one: add the old name to `OLD_SLUGS` in `app.js`, which covers `#name`s, and give the path a redirect in `nginx.conf`. The browser suite and the smoke test hold the rest.
+The documents hold the same page and differ only in their heads, so the image is larger by about 13 KB for each address, and by its picture. A new card gets its address, its document and its place in nginx's list from its slug alone. Its picture is made with `tools/pixel/previews.sh` and committed, and the build stops until it is there. A slug that changes breaks the links that carry the old one: add the old name to `OLD_SLUGS` in `app.js`, which covers `#name`s, and give the path a redirect in `nginx.conf`. The browser suite and the smoke test hold the rest.

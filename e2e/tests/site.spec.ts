@@ -31,6 +31,35 @@ test("the link preview names a picture of 1200 by 630 that is served, and the pa
   expect(body.length).toBeLessThan(300_000)
 })
 
+// Every address names itself (round 10, B2): a crawler that asks for a place gets that place's title, sentence and
+// picture, with the game and the page of text under them as at /. The words are the cards' own.
+const PLACES = [
+  { path: '/reflection-lake/who', title: 'Who TJ is', starts: 'TJ Zimmerman is a principal platform engineer', alt: 'Reflection Lake', picture: '/previews/reflection-lake/who.png' },
+  { path: '/proficiency-peak', title: 'Proficiency Peak', starts: 'Climb Proficiency Peak', alt: 'Proficiency Peak', picture: '/previews/proficiency-peak.png' },
+  { path: '/sideproject-spires/bluebird', title: 'Bluebird Forecast', starts: 'The weather window finder.', alt: 'On the summit: a weather station', picture: '/previews/sideproject-spires/bluebird.png' },
+  { path: '/page', title: 'Read as a page', starts: 'TJ Zimmerman is a principal platform engineer', alt: /mountain world/, picture: '/preview.png' },
+]
+for (const { path, title, starts, alt, picture } of PLACES) {
+  test(`the link preview of ${path} is that address's own`, async ({ request }) => {
+    const html = await (await request.get(origin + path)).text()
+    expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe(`${title} | TJ Zimmerman`)
+    expect(meta(html, 'og:title')).toBe(title)
+    expect(meta(html, 'og:site_name')).toBe('TJ Zimmerman')
+    expect(meta(html, 'og:description')).toMatch(new RegExp(`^${starts}`))
+    expect(meta(html, 'description')).toBe(meta(html, 'og:description'))
+    for (const key of ['og:image:alt', 'twitter:image:alt']) if (typeof alt === 'string') expect(meta(html, key)).toBe(alt); else expect(meta(html, key)).toMatch(alt)
+    const url = new URL(meta(html, 'og:url') ?? '')
+    expect(url.pathname).toBe(path)
+    expect(/<link rel="canonical" href="([^"]*)">/.exec(html)?.[1]).toBe(url.href)
+    expect(meta(html, 'og:image')).toBe(url.origin + picture)
+    const png = await request.get(origin + picture)
+    expect([png.status(), png.headers()['content-type']]).toEqual([200, 'image/png'])
+    // Under its own head it is the page every address has.
+    const home = await (await request.get(`${origin}/`)).text()
+    expect(html.slice(html.indexOf('</head>'))).toBe(home.slice(home.indexOf('</head>')))
+  })
+}
+
 test('the stylesheets are served without their comments', async ({ request }) => {
   // web/build.mjs takes them out, so a comment in web/www/style.css costs the stylesheet's budget nothing (round 10, A1).
   for (const name of ['style.css', 'noscript.css']) {
