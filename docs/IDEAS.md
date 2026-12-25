@@ -191,7 +191,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Gray Jay on His Hand** (pixel MVP). The gray jay could land on his hand.
 - **Beard That Sways** (round 5, F1). The old man's beard on the forest's middle ground moving a pixel or two with the wind, as the near limbs' moss curtains could too.
 - **Drip From the Beard** (round 5, F1). After the shower event, a drop falling now and then from the tips of the hanging lichen.
-- **The Fall's Roar** (round 5, F2). A waterfall sound in the forest scene that grows as he nears the rock band, over the forest's own ambience.
 - **A Dipper on the Pool** (round 5, F2). An American dipper bobbing on a stone in the fall's pool and diving in, as they do below every Cascade waterfall.
 - **Walking Down the Legs** (round 5, F2). If the loop is ever walked the other way, the same legs taken downhill, with him leaning back.
 - **Wet Rock Glints** (round 5, F2). A few pixels of the rock beside the fall catching the light now and then, where the spray keeps it wet.
@@ -202,7 +201,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Drips After the Rain** (round 6, D2). When the drizzle stops and the fog lingers, drops could fall from the moss on the limbs onto the trail, as they do on the map's rainforest crowns.
 - **The Slug Moves On** (round 6, D3). Between visits the slug could have crawled a few pixels further along, with its slime trail longer by as much, so a return trip shows it went somewhere.
 - **A Second Slug After Rain** (round 6, D3). Under the marine layer more slugs could come out onto the trail, as they do on wet days, and go again as it dries.
-- **A Beam on the Runner** (round 6, D4). When he runs through a shaft, he could light up a step for the moment he is in it, so the light reads as in the air between you and him.
 - **Morning Mist in the Shafts** (round 6, D4). Right after sunrise the shafts could be thicker and the dust denser, thinning as the day goes on.
 
 ## The Lakeside
@@ -462,6 +460,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **The Roar From Its Side** (round 10, I9). The fall's sound could lean to the ear the fall is on. Only effects have a side today, and the background sounds, the weather's among them, sit in the middle.
 - **The Creek Trail Carries On Under the Climb** (round 10, I3). On Fallback Falls's picture the creek trail stops where the climb leaves it. Its tread could run on east along the foot of the slope, so that the climb reads as a branch off it.
 - **The Same Giant at Sign 2** (round 10, I3). Cache Creek and Fallback Falls show the same pool with different giants around it. The nearest one could be the same tree in both, so that the window closing between them does not move the forest.
 - **Beds for the Other Herds** (round 10, E10). Two of the herd's four homes have no shade or bed ground in reach, so a herd there walks home after drinking. Looser rules, or a few more trees near them, would give it somewhere to sleep.
