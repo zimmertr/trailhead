@@ -99,7 +99,19 @@ test('the alpenglow comes back before sunrise, and a page opened at Dusk does no
   expect(problems).toEqual([])
 })
 
-test('every start button with a place on the map moves the view there and keeps it on the map', async ({ page }) => {
+// Until round 10 the light had to turn more than two seconds after the page opened, and once the page opened quicker
+// (B9) a visitor could turn it sooner than that and see no glow.
+test('the alpenglow comes when the light is turned as soon as the page is up', async ({ page }) => {
+  // speed=0 holds the scenes' clock where the page opened, so the light turns no time after it however slow the machine is.
+  const problems = await open(page, '/?arrive=0&speed=0')
+  await page.evaluate(() => (window as unknown as { __api: { setTheme: (t: string) => void } }).__api.setTheme('dark'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __api: { clock: () => { mix: number } } }).__api.clock().mix), { timeout: 15_000 }).toBeGreaterThan(0.6)
+  await page.evaluate(() => (window as unknown as { __api: { setSpeed: (k: number) => void } }).__api.setSpeed(1))
+  await expect.poll(() => page.evaluate(() => { const w = window as unknown as { __api: { now: () => number }; __life: { alpenglow: (t: number) => number } }; return w.__life.alpenglow(w.__api.now()) }), { timeout: 15_000 }).toBeGreaterThan(0.2)
+  expect(problems).toEqual([])
+})
+
+test('every start button with a place on the map moves the view there and keeps it on the map',async ({ page }) => {
   const problems = await open(page, '/')
   for (const name of ['tumble', 'devil', 'avalanche', 'serac', 'lens']) {
     await page.evaluate((n) => window.__api.showEvent(n), name)

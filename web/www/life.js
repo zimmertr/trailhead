@@ -90,7 +90,7 @@ export function makeLife(W, STILL) {
       if (!b.floe && b.w >= 5) for (let dx = turn > 0.5 ? 2 : 1; dx < b.w - (turn < -0.5 ? 3 : 2); dx++) scr.set(x + dx, y - 1, R.white[1]);
     }
   }
-  let mix = 0, drawnAt = -9, born = null;
+  let mix = 0, drawnAt = -9;
   // The sky the map is under (world.js's weather, or null with the Clouds layer off) and the part of the day (round 10,
   // F1). Wet rock lets go: rained() is from the end of the drizzle until the ground has dried. Ice gives way at the end
   // of a day's sun: the marine layer never reaches either glacier, so a warm afternoon is one by the hour alone.
@@ -447,9 +447,9 @@ export function makeLife(W, STILL) {
   }
 
   // The light at t: as it crosses to Dusk with the map (or a scene that shows the glow, round 8, L8) on screen,
-  // the alpenglow starts. A map that comes back on screen at Dusk, or a page that opens at Dusk (dusk=1 turns the
-  // light in its first frames), has not seen the light turn.
-  function turn(t, m) { const was = mix; mix = m || 0; if (born == null) born = t; if (was <= 0.5 && mix > 0.5 && t - drawnAt < 1 && t - born > 2) start('alpenglow', t); drawnAt = t; }
+  // the alpenglow starts. A map that comes back on screen at Dusk, or a page that opens at Dusk (its
+  // first frame is dark already), has not seen the light turn.
+  function turn(t, m) { const was = mix; mix = m || 0; if (was <= 0.5 && mix > 0.5 && t - drawnAt < 1) start('alpenglow', t); drawnAt = t; }
 
   return {
     turn,

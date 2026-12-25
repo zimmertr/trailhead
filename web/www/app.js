@@ -742,8 +742,9 @@ try {
   const atStart = !(new URLSearchParams(location.search).get('route') || slugNow());
   // A visit that opens at the Trailhead opens on him running in from the foot of the map (round 8, J13).
   // arrive=0 in the address has him stood at the junction from the first frame, for screenshots.
+  // Every visit starts on AUTO, in the afternoon (T76, round 8 L1); dusk=1 opens at Dusk and holds it, for screenshots.
   api = await mount(canvasOf('c'), {
-    theme: 'light', breakAt, arrive: atStart && !/[?&](arrive=0|p=|stop=|sheet=)/.test(location.search),
+    theme: new URLSearchParams(location.search).get('dusk') ? 'dark' : 'light', breakAt, arrive: atStart && !/[?&](arrive=0|p=|stop=|sheet=)/.test(location.search),
     onEvent(e) {
       if (e.type === 'broken') washedOut(e);
       else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; waitLine = UI.wait[e.id.slice(5)] || UI.wait.go; say(waitLine, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } if (isSign(e.id)) hideCard(); else showCard(e.id); } }
@@ -789,8 +790,6 @@ try {
   // ?start=avalanche,osprey starts those timed events (the debug menu's names) once the opening is done,
   // for screenshots; the clocks' own switches (sea=, tide=, serac=, lens=, rain=, bear=) still set where a clock begins.
   if (q.get('start')) setTimeout(() => { for (const id of q.get('start').split(',')) api.trigger(id.trim()); }, 900);
-  // Every visit starts on AUTO, in the afternoon (T76, round 8 L1); dusk=1 holds Dusk, for screenshots.
-  if (q.get('dusk')) api.setTheme('dark');
   syncTop();
   if (q.get('sheet')) openSheet(q.get('sheet'));
   // ?debug=roam,taps,-trees opens the panel with those outlines on and those layers off.
