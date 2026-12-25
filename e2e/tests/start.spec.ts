@@ -71,6 +71,26 @@ test('the sign drops in as the map comes up, and the largest paint stays the lin
   expect(problems).toEqual([])
 })
 
+// Nothing on the page listens until the map is up, so what comes before is kept and answered then (playEarly in
+// core.js). The ground's file is held back here for as long as the visitor takes to do something.
+test('a key and a click made before the map is up are answered once it is', async ({ page }) => {
+  await open(page, '/')
+  const plank = (await page.locator('#signs [data-route="stack"]').boundingBox())!
+  let asked = () => {}, release = () => {}
+  const wanted = new Promise<void>((go) => { asked = go }), held = new Promise<void>((go) => { release = go })
+  await page.route((url) => plainName(url.pathname) === '/ground.png', async (route) => { asked(); await held; await route.continue() })
+  await page.reload({ waitUntil: 'commit' })
+  await wanted
+  await page.keyboard.press('t')
+  await page.mouse.click(plank.x + plank.width / 2, plank.y + plank.height / 2)
+  expect(await page.evaluate(() => window.__ready), 'the map is not up yet').toBeUndefined()
+  release()
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await expect.poll(async () => (await info(page))?.route, 'the click on the sign\'s plank').toBe('stack')
+  const mode = await page.evaluate(() => (window.__api as unknown as { clock: () => { mode: string } }).clock().mode)
+  expect(mode, 'the T key moved the light on from AUTO').not.toBe('auto')
+})
+
 // Without them in the bake the page finds them again as it opens, which is slow, not wrong: nothing else would say so.
 test('the baked ground carries every sign\'s place and every animal\'s home', async ({ page, request }) => {
   const problems = await open(page, '/')

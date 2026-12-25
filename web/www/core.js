@@ -310,6 +310,16 @@ export function rest() {
   if (!restDue()) return null;
   return new Promise(go => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); rested = performance.now(); go(); }; c.port2.postMessage(0); });
 }
+// A key or a click that comes while the map is being made is kept here, because nothing on the page answers one until
+// app.js has the map. Made in one piece, the map held the browser up, and it handed over what had come in the meantime
+// once app.js was listening; at a stop it hands it over to a page that is not. playEarly() (app.js's last line) sends
+// each on again, in order, a click to whatever is now under it. This module runs before land.js, so it hears them all.
+const EARLY = ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup'], early = [], keep = e => { early.push(e); };
+for (const type of EARLY) addEventListener(type, keep, true);
+export function playEarly() {
+  for (const type of EARLY) removeEventListener(type, keep, true);
+  for (const e of early) ((e.type.startsWith('key') ? document.activeElement : document.elementFromPoint(e.clientX, e.clientY)) || document.body).dispatchEvent(new e.constructor(e.type, e));
+}
 
 class Screen {
   // With a size given it is a still picture of that many pixels, not the window.
