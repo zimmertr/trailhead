@@ -311,6 +311,12 @@ UI:
     dots:
       summit: The summit
       base-camp: Base camp
+    # Lettered on the trail map itself: the forest, naming its trails, and the lakeshore (round 10, I12). Drafts for TJ.
+    forest: Legacy Grove trails
+    shore: Cold Start Cove
+    # Over the list of the forest's trails, and beside each he has run this visit (round 10, I6). Drafts for TJ.
+    trails: Trails in the forest
+    ran: run
     # Under each destination's name on the trail map.
     lake: '{km} km loop, on foot'
     stack: '{km} km in, five pitches up'

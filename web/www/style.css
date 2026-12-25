@@ -327,6 +327,17 @@ button.name:hover, .name.done { background: var(--moss); }
 .key li::before { content: ""; flex: none; width: calc(var(--u) * 2); height: calc(var(--u) * 2); background: var(--blaze); box-shadow: 0 0 0 var(--u) var(--ink); transform: translateY(calc(var(--u) * -1)); margin-left: var(--u); }
 .key button { min-height: 24px; border-bottom: var(--px) solid transparent; }
 .key button:is(:hover, :focus-visible) { border-bottom-color: var(--blaze); }
+/* The forest's trails under the map: a trail's line as the map draws it, dashed until he has run it (round 10, I6). */
+.key .trails { margin-top: calc(var(--px) * 3); }
+.key ul.trails { margin-top: 0; }
+.trails li::before { width: calc(var(--u) * 8); background: repeating-linear-gradient(90deg, #e2c28a 0 calc(var(--u) * 2), var(--ink) calc(var(--u) * 2) calc(var(--u) * 3)); }
+.trails .ran::before { background: #c43a2c; box-shadow: 0 0 0 var(--u) var(--paper), 0 0 0 calc(var(--u) * 1.5) var(--dim); }
+.trails li small { margin: 0; }
+/* A place's name lettered on the map (round 10, I12): no plate, so it is not taken for a dot's name, which can be pressed. */
+.place, #trail { position: absolute; transform: translateX(-50%); font-family: var(--small); font-size: 15px; line-height: 1.1; white-space: nowrap; text-align: center; color: var(--paper); text-shadow: 1px 0 var(--ink), -1px 0 var(--ink), 0 1px var(--ink), 0 -1px var(--ink), 1px 1px var(--ink), -1px 1px var(--ink), 1px -1px var(--ink), -1px -1px var(--ink); pointer-events: none; }
+/* The trail he is on, lettered the same way in the ground of the route bar, under its own stretch (syncTrail(), round 10, I6). */
+#trail { bottom: 0; }
+.place.wood { transform: none; width: 7em; white-space: normal; text-align: left; }
 .side { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
 .side h3 { margin-top: calc(var(--px) * 2); }
 .side .plank { width: 100%; }

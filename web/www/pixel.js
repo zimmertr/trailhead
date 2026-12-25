@@ -4,10 +4,10 @@
 // in its own file and only has to draw itself for a given place along its stretch of the route.
 /** @import { Api, ClockMode, GameEvent, Leg, Scene } from '../types.ts' */
 
-import { clamp, lerp, Screen, DEBUG, LITE, R, RAMP_OF, SAW,COVER, covered, whenIdle } from './core.js';
+import { clamp, lerp, Screen, DEBUG, INK, LITE, R, RAMP_OF, SAW,COVER, covered, whenIdle } from './core.js';
 import { makeWorld } from './world.js';
 import { BAKE } from './land.js';
-import { trailsOn } from './kiosk.js';
+import { linesOn, trailsOn } from './kiosk.js';
 const BRUSH5 = []; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) < 4) BRUSH5.push([dx, dy]);
 
 // Scenes beyond the world map are built the first time a route needs them.
@@ -69,6 +69,19 @@ const REJOIN = 0.7;
 const loopLegs = () => [['forest', { trail: 'loop' }], ['forest', { trail: 'in', from: REJOIN }]];
 // A trail as legs for a route's list: each with its trail's name, and the last with how the trail ends.
 const trailLegs = name => { const raw = name === 'loop' ? loopLegs() : [['forest', { trail: name }]], T = TRAILS[name]; return raw.map(([s, arg], i) => [s, arg, { trail: name, ...(i === raw.length - 1 && T.sign ? { ends: T } : {}) }]); };
+
+// The forest as the trail map sheet draws it (item I6), north up: where each sign stands, in the map's own pixels, and
+// a row for each trail of TRAILS, from where he sets out on it to where it ends. A row is spots joined by a curve: a
+// sign by its number, 'in' and 'lake' for the two ends of the stretch of the loop the forest stands for, or [x, y]. A
+// new trail is one row here, and a new sign one spot; a browser test holds the rows to TRAILS.
+const SIGN_AT = { 1: [358, 746], 2: [284, 695] };
+const WAYS = {
+  in: ['in', [462, 736], [425, 750], [390, 753], 1],
+  happy: [1, [352, 722], [372, 702], [418, 700], [446, 684], [432, 664], [396, 656], [394, 636], [428, 624], [466, 625], [502, 642], [536, 660], 'lake'],
+  creek: [1, [336, 730], [322, 710], [304, 704], 2],
+  falls: [2, [266, 662], [261, 624], [282, 591], [317, 575], [355, 581], [393, 595], [429, 610], [466, 625], [502, 642], [536, 660], 'lake'],
+  loop: [2, [262, 704], [247, 728], [264, 760], [294, 784], [330, 792], [366, 794], [394, 782], [400, 752]]
+};
 
 // The colours that are rock and snow underfoot, by their ramps in core.js; everything else is dirt (env.foot).
 const UNDER = { rock: 'rock', granite: 'rock', basalt: 'rock', mauve: 'rock', gold: 'rock', snow: 'snow', farsnow: 'snow', ice: 'snow', glac: 'snow', serac: 'snow' };
@@ -300,6 +313,18 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // map, and where the last one walked took him (its far end; the lake loop's is where it comes out by the
   // lake). Kept in memory only: a new visit starts with none, and nothing of it goes into the browser's storage.
   const walked = {};
+  // A trail of the forest on the map (WAYS), as points about a pixel and a half apart from its start to its end.
+  const lines = {};
+  const lineOf = name => lines[name] || (lines[name] = (() => {
+    const L = world.paths.lake, ends = { ...SIGN_AT, in: L.at(world.lakeIn), lake: L.at(world.lakeMid) }, out = [];
+    const spots = WAYS[name].map(s => { const e = Array.isArray(s) ? s : ends[s]; return Array.isArray(e) ? e : [e.x, e.y]; }), spot = i => spots[clamp(i, 0, spots.length - 1)];
+    for (let i = 0; i < spots.length - 1; i++) {
+      const [a, b, c, d] = [spot(i - 1), spot(i), spot(i + 1), spot(i + 2)], n = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 1.5);
+      for (let k = 0; k < n; k++) { const t = k / n; out.push([0, 1].map(j => b[j] + 0.5 * t * (c[j] - a[j] + t * (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j] + t * (3 * (b[j] - c[j]) + d[j] - a[j]))))); }
+    }
+    return [...out, spot(spots.length - 1)];
+  })());
+  const network = () => Object.keys(TRAILS).filter(name => WAYS[name]).map(name => ({ name, ran: ran.has(name), line: lineOf(name) }));
   const walk = k => { const P = world.paths[k], pts = []; for (let d = 0; d <= P.len; d += 2) { const a = P.at(d / P.len); pts.push([a.x, a.y]); } const f = P.at(k === 'lake' ? world.lakeOut : 1); walked[k] = pts; walked.at = [f.x, f.y]; };
 
   /** @returns {Leg[]} */
@@ -815,6 +840,15 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       leave(); running = true; emit({ type: 'way' }); emit({ type: 'sfx', name: 'select' });
       return true;
     },
+    // stretch: where the trail he is on lies along the bar, all its legs together, from the sign before it to the one
+    // that ends it; null off the forest's trails. network: every trail as the trail map draws it (WAYS), and whether he
+    // has run it this visit.
+    stretch() {
+      const name = drawn && drawn.trail, i = legs.indexOf(drawn); if (!name || i < 0) return null;
+      let a = i, b = i; while (a && legs[a - 1].trail === name && !legs[a - 1].ends) a--; while (!legs[b].ends && legs[b + 1] && legs[b + 1].trail === name) b++;
+      return { trail: name, from: legs[a].t0, to: legs[b].t1 };
+    },
+    network,
     trail: () => (drawn && drawn.trail) || null,
     taken: () => [...ran],
     // For the tools and the tests: puts him u of the way along a trail, by the fewest signs from the Trail In.
@@ -1003,11 +1037,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
               let t = 0, T = 0; for (let m = j + 1; m < k; m++) { if (m < i) t += legs[m].dur; else if (m === i) t += st.at * legs[m].dur; T += legs[m].dur; }
               // On the lake loop each scene has its own part of the hidden trail: the forest as far as the lake's
               // outlet, the lakeshore from there on. A stop sits along its own scene's part, by time (round 5, F5).
-              const part = r === 'lake' && l.n === 'forest' ? [before.arg.to, world.lakeMid] : r === 'lake' && l.n === 'lakeside' ? [world.lakeMid, after.arg.from] : null;
-              // The forest is several trails, and they share its part: a stop sits where its time falls among them all.
-              let u = st.at, all = 0, gone = 0; for (let m = j + 1; m < k; m++) if (legs[m].n === l.n) { if (m < i) gone += legs[m].dur; all += legs[m].dur; }
-              u = (gone + u * l.dur) / all;
-              const a = P.at(part ? lerp(part[0], part[1], u) : lerp(before.arg.to, after.arg.from, t / T)); pt = [a.x, a.y];
+              // In the forest it sits on its own trail, as the sheet draws it (round 10, I6).
+              if (WAYS[l.arg.trail]) { const line = lineOf(l.arg.trail); pt = line[Math.round(st.at * (line.length - 1))]; }
+              else { const a = P.at(l.n === 'lakeside' ? lerp(world.lakeMid, after.arg.from, st.at) : lerp(before.arg.to, after.arg.from, t / T)); pt = [a.x, a.y]; }
             } else if (r === 'stack') {
               // Stops on the climb, spaced evenly from the foot of the ridge to the summit in their order, stepping
               // left and right of the line as a route zigzags up, so their dots stand clear of each other.
@@ -1030,7 +1062,13 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       const seen = [...SAW]; world.still(still, x, y, env); SAW.clear(); for (const k of seen) SAW.add(k);
       // This visit's walked trails on it, as the register's map has them (round 9, C3): five pixels wide at the map's
       // size, round at the corners, since the sheet shows the map at about half size on a phone and three were lost.
-      trailsOn((px, py, c) => still.set(px, py, c), (wx, wy) => [Math.round(wx - x), Math.round(wy - y)], w, h, walked, BRUSH5, 7);
+      // The forest is its network of trails (round 10, I6) in place of the one stretch the loop has there: each dashed in
+      // the trail's own dirt until he has run it this visit, then inked with the rest of the lake's trail.
+      const set = (px, py, c) => still.set(px, py, c), to = (wx, wy) => [Math.round(wx - x), Math.round(wy - y)], net = network(), L = world.paths.lake;
+      const dashes = net.filter(n => !n.ran).flatMap(n => n.line.filter((_, i) => i % 15 < 9));
+      linesOn(set, to, w, h, [[dashes, R.dirt[4]]], BRUSH5, INK);
+      const open = (walked.lake || []).filter((_, i) => { const q = i * 2 / L.len; return q <= world.lakeIn || q >= world.lakeMid; });
+      trailsOn(set, to, w, h, { ...walked, lake: [...open, ...net.filter(n => n.ran).flatMap(n => n.line)] }, BRUSH5, 7);
       still.present(env.t, mix);
       return cv;
     },

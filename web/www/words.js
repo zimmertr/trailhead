@@ -1025,6 +1025,10 @@ export const W = {
     "summit": "The summit",
     "base-camp": "Base camp"
    },
+   "forest": "Legacy Grove trails",
+   "shore": "Cold Start Cove",
+   "trails": "Trails in the forest",
+   "ran": "run",
    "lake": "{km} km loop, on foot",
    "stack": "{km} km in, five pitches up",
    "spires": "{km} km to base camp, six summits",

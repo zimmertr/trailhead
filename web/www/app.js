@@ -288,6 +288,19 @@ function nextMark(p) {
   const r = m.getBoundingClientRect(), L = line.getBoundingClientRect();
   m.style.translate = (r.left < L.left ? L.left - r.left : r.right > L.right ? L.right - r.right : 0) + 'px 0';
 }
+// The trail of the forest he is on is named in the bar itself, in the ground under its own stretch (round 10, I6), so
+// it shares no row with the stops' names above the bar. It is kept whole within the bar, and measured only when the
+// trail, its stretch or the window changes.
+let trailKey = '';
+function syncTrail() {
+  const s = api.stretch(), t = $('trail'), key = s ? [s.trail, s.from, s.to, line.clientWidth].join() : '';
+  if (key === trailKey) return; trailKey = key; t.hidden = !s; if (!s) return;
+  t.textContent = NAMES.forest.trails[s.trail]; t.style.fontSize = '';
+  // The longest names are wider than the bar of the narrowest phones, and are lettered smaller there.
+  const w = line.clientWidth; let half = t.offsetWidth / 2 + 3;
+  if (half * 2 > w) { t.style.fontSize = Math.floor(15 * (w - 6) / t.offsetWidth) + 'px'; half = t.offsetWidth / 2 + 3; }
+  t.style.left = Math.max(half, Math.min(w - half, (s.from + s.to) / 2 * w)) + 'px';
+}
 function drawProfile(p) {
   const c = canvasOf('prof'), k = api.scale(), w = Math.max(40, Math.round(line.clientWidth / k)), h = Math.max(8, Math.round(line.clientHeight / k));
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
@@ -300,6 +313,8 @@ function drawProfile(p) {
     g.fillStyle = passed ? '#f4d048' : '#f8ebb8'; g.fillRect(x, y, 1, 1);
   }
   for (const s of [{ at: 0 }, ...api.stops().filter(q => !noCard(q.id)), { at: 1 }]) { const x = Math.round(s.at * (w - 1)), y = yOf(x), on = s.at <= p + 0.001; g.fillStyle = '#d2a472'; g.fillRect(x, y - 5, 1, 5); g.fillStyle = on ? '#e05824' : '#f7f1dc'; g.fillRect(x + (s.at === 1 ? -3 : 1), y - 5, 3, 2); }
+  // A sign of the forest is a small signboard, where one trail ends and the next begins.
+  for (const s of api.stops().filter(q => isSign(q.id))) { const x = Math.round(s.at * (w - 1)), y = yOf(x); g.fillStyle = '#94645a'; g.fillRect(x, y - 5, 1, 5); g.fillStyle = '#d2a472'; g.fillRect(x - 2, y - 5, 5, 2); }
   const mx = Math.round(p * (w - 1)), my = yOf(mx);
   g.fillStyle = '#1a1424'; g.fillRect(mx - 2, my - 5, 5, 6); g.fillStyle = '#f4d048'; g.fillRect(mx - 1, my - 4, 3, 4); g.fillStyle = '#e05824'; g.fillRect(mx - 1, my - 4, 3, 1);
 }
@@ -537,12 +552,17 @@ function openDebug(on) {
 // dots placed from the routes themselves (`api.mapDots()`), so they follow the map when it changes.
 function trailMap() {
   const MAP = api.mapFrame(), box = el('div', { class: 'mapbox', style: `aspect-ratio:${MAP.w}/${MAP.h}` }), cv = api.mapImage(MAP.x + OX, MAP.y + OY, MAP.w, MAP.h); box.append(cv);
+  // The forest and the lakeshore lettered on the land, in the open woods over the trails and over the water (round 10,
+  // I12). Not for a screen reader: the legend beside the map says both names, and the list below names the trails.
+  for (const [text, x, y, cls] of /** @type {[string, number, number, string][]} */ ([[UI.map.forest, 222, 505, 'place wood'], [UI.map.shore, 692, 602, 'place']])) box.append(el('span', { class: cls, 'aria-hidden': 'true', style: `left:${(x - MAP.x) / MAP.w * 100}%;bottom:${100 - (y - MAP.y) / MAP.h * 100}%`, text }));
   api.mapDots().then(dots => { for (const { id, x, y, big } of dots.filter(d => d.id === '' || UI.map.dots[d.id] || CARDS[d.id] || PROJECTS[d.id])) { const name = id === '' ? UI.map.title : UI.map.dots[id] || (CARDS[id] ? CARDS[id].title : PROJECTS[id].name); box.append(el('button', { class: 'dot' + (big ? ' big' : ''), style: `left:${(x - MAP.x) / MAP.w * 100}%;top:${(y - MAP.y) / MAP.h * 100}%`, 'aria-label': name, onclick: () => navigate(slugOf(id)) }, el('span', { text: name }))); } });
   // Under the map, the same places as words: every milestone is a link.
   const lengths = api.info().lengths, list = ids => el('ul', {}, ...ids.map(id => el('li', {}, el('button', { text: CARDS[id] ? CARDS[id].title : PROJECTS[id].name, onclick: () => navigate(slugOf(id)) }))));
   const { lake, stack, spires } = /** @type {Record<string, [string, (km: number) => string]>} */ (/** @type {unknown} */ (UI.map));
   const key = el('div', { class: 'key' },
-    el('div', {}, el('h3', { text: lake[0] }), el('small', { text: lake[1](lengths.loop) }), list(['who', 'mountains', 'note'])),
+    el('div', {}, el('h3', { text: lake[0] }), el('small', { text: lake[1](lengths.loop) }), list(['who', 'mountains', 'note']),
+      // The forest's trails, each with its line as the map draws it: dashed, or inked once he has run it (round 10, I6).
+      el('small', { class: 'trails', text: UI.map.trails }), el('ul', { class: 'trails' }, ...api.network().map(({ name, ran }) => el('li', { class: ran ? 'ran' : '' }, el('span', { text: NAMES.forest.trails[name] }), ran ? el('small', { text: UI.map.ran }) : null)))),
     el('div', {}, el('h3', { text: stack[0] }), el('small', { text: stack[1](lengths.stack) }), list(['platform-engineering', 'site-reliability-engineering', 'software-engineering', 'summit'])),
     el('div', {}, el('h3', { text: spires[0] }), el('small', { text: spires[1](lengths.spires) }), list(SPIRE_ORDER)));
   const done = api.done(), all = done.lake && done.stack && done.spires;
@@ -984,7 +1004,7 @@ addEventListener('resize', () => { nameBox = null; });
   drawProfile(p);
   $('thumb').setAttribute('aria-valuenow', String(Math.round(p * 100)));
   allIn(document, '.mark').forEach(d => d.classList.toggle('passed', +d.dataset.at <= p + 0.001));
-  nextMark(p);
+  nextMark(p); syncTrail();
   $('run').textContent = UI.run[running ? 1 : 0];
   syncArms();
   skyIcon();

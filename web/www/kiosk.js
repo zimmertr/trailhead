@@ -293,15 +293,21 @@ function walkedOn(set, ix, iy, iw, mh, walked) {
 // pictures), so it stands out on the dark forest and the grey rock as well as on the snow: every trail's edge
 // first, then the trails over them, so where two cross neither cuts the other.
 export function trailsOn(set, to, w, h, walked, brush, dot) {
-  const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h, lines = new Map();
-  for (const k of ['stack', 'spires', 'lake']) { const pts = walked[k]; if (!pts) continue;
-    for (const p of pts) { const [x, y] = to(p[0], p[1]); for (const [dx, dy] of brush) if (on(x + dx, y + dy)) lines.set((y + dy) * w + x + dx, TRAIL_C[k]); } }
-  for (const p of lines.keys()) { const x = p % w, y = (p - x) / w;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (on(x + dx, y + dy) && !lines.has(p + dy * w + dx)) set(x + dx, y + dy, R.white[1]); }
-  for (const [p, c] of lines) { const x = p % w; set(x, (p - x) / w, c); }
+  const on = linesOn(set, to, w, h, ['stack', 'spires', 'lake'].map(k => [walked[k] || [], TRAIL_C[k]]), brush, R.white[1]);
   if (!walked.at) return;
   const [hx, hy] = to(walked.at[0], walked.at[1]);
   for (let dy = -dot; dy <= dot; dy++) for (let dx = -dot; dx <= dot; dx++) { const r = Math.abs(dx) + Math.abs(dy); if (r <= dot && on(hx + dx, hy + dy)) set(hx + dx, hy + dy, r === dot ? INK : r === dot - 1 ? R.white[1] : R.red[1]); }
+}
+
+// The lines themselves: each is its points and its colour, and edge is the colour round them all. Answers whether a
+// pixel is on the picture.
+export function linesOn(set, to, w, h, paths, brush, edge) {
+  const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h, lines = new Map();
+  for (const [pts, c] of paths) for (const p of pts) { const [x, y] = to(p[0], p[1]); for (const [dx, dy] of brush) if (on(x + dx, y + dy)) lines.set((y + dy) * w + x + dx, c); }
+  for (const p of lines.keys()) { const x = p % w, y = (p - x) / w;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (on(x + dx, y + dy) && !lines.has(p + dy * w + dx)) set(x + dx, y + dy, edge); }
+  for (const [p, c] of lines) { const x = p % w; set(x, (p - x) / w, c); }
+  return on;
 }
 
 // The trail conditions, pinned beside the map: a white card with a red pin, a red heading and lines of

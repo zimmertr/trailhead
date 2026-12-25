@@ -97,9 +97,9 @@ A walk up the glacier to base camp, where the visitor picks a summit; held inste
 
 ## 4. Across the site
 
-- **Timeline.** Along the bottom: a mark for each stop, a thumb for him, Start and Stop at the left and the way home at the right. Click to jump, drag to scrub. A finger can swipe along any of the bar, its buttons included.
+- **Timeline.** Along the bottom: a mark for each stop, a thumb for him, Start and Stop at the left and the way home at the right. Click to jump, drag to scrub. A finger can swipe along any of the bar, its buttons included. In the forest the trail he is on is named in the bar, under its own stretch, a small signboard stands where one trail ends, and a trail he picks adds its stretch to the bar.
 - **Stops and cards.** He stops, the card opens, and one press sends him on. The square in its corner closes it, and so does a swipe up once it has no more to scroll.
-- **Trail map.** A map of the same world: every stop is a dot that takes him there, beside the profile links and the settings.
+- **Trail map.** A map of the same world: every stop is a dot that takes him there, beside the profile links and the settings. The forest is drawn as its network of trails, dashed until he has run them this visit and then inked, and they are listed under the map. The forest and the lakeshore are named on it.
 - **Click to walk.** A click or tap on a trail walks him there.
 - **Addresses.** Every place and stop has its own path, such as `/sideproject-spires/bluebird`, and so do the page of text (`/page`), the trail register (`/register`), the trail conditions (`/kiosk`), the trail map (`/map`) and the keys (`/keys`). The `#name` form of each, the only one until round 10, still opens it. [Record 0013](architectural-decision-records/0013-addresses-are-paths-and-the-build-writes-a-document-for-each.md).
 - **The page of text.** Every card's words and links on one page, with a picture of the map. Its way back returns to where he was, or to the Trailhead when the visit started on it. The web image writes it into the HTML as well, so a visitor without script, a search engine and a link preview read it.

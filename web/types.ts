@@ -159,6 +159,8 @@ export interface Api {
   choose(side: string): boolean
   trail(): string | null
   taken(): string[]
+  stretch(): { trail: string; from: number; to: number } | null
+  network(): { name: string; ran: boolean; line: number[][] }[]
   toTrail(name: string, u?: number): Promise<boolean>
   jump(f: number): void | Promise<void>
   grab(code: string, down: boolean): boolean
