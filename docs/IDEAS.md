@@ -133,13 +133,11 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Elk Shake Off the Rain** (round 5, E4). An animal standing under the drizzle could shake itself once the deck lifts.
 - **An Osprey Nest on a Snag** (round 5, E5). A big stick nest on a dead tree's top in the forest west of the lake would give the osprey somewhere to come from and go to, and a second bird could sit on it.
 - **A Missed Dive** (round 5, E5). One plunge in three could come up empty: the osprey shakes, circles once more and tries again.
-- **A Cub Falls Off** (round 5, E9). One climb in ten, the cub could slip the last two pixels, land on its rump and shake itself.
 - **Berries** (round 5, E9). The huckleberry bush in the clearing could be where the sow feeds: she strips it, and the berries are back the next morning.
 - **The Sow Calls the Cubs Down** (round 5, E9). When she moves off, she could stop, look back and huff (one soft sound) until the cub on the trunk is down.
 - **The Forest-Edge Family Fishes** (round 5, E9). They stand by the creeks' meeting: the sow could wade in to her ankles and swipe at the water while the cubs watch from the bank.
 - **Bear Tracks** (round 5, E9). Where the sow has walked, faint prints could stay in the grass for a minute.
 - **Velvet and Shed** (round 5, E10). A second bull drawing with the antlers in velvet, or none at all, picked by the season if the map ever has seasons.
-- **Sheep on the Skyline** (round 5, E10). One sheep could stand at the very lip of the bench at Dusk, dark against the sky.
 - **A Ewe and a Lamb** (round 5, E10). The band is four rams. A ewe with a lamb at her heels would use the same follow rule as the calf.
 - **The Old Sheep Ground** (round 5, E10). The head of the coulee is empty since the sheep moved. A coyote trotting through at Dusk would suit it. Held for TJ.
 - **Calf Nurses** (round 5, E10). Wrong for a bull and calf, which TJ chose for the antlers: if a cow ever joins them the calf could nurse.
@@ -153,19 +151,14 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Bear in the Berries** (round 8, B3). Now that the huckleberry carries berries, the black bear could have a home in the larch basin in autumn, head down in a clump, and the conditions board could report the berries as ripe.
 - **The Nest Grows** (round 8, D2). The osprey now carries sticks. The nest on its snag could grow by a few pixels with every stick of a visit.
 - **A Wallow for the Bull** (round 8, D2). Bull elk roll in mud in the rut. A dark wet patch by the stream could be one more thing he does, and he could walk off a shade darker for a while.
-- **Rows for the Rest** (round 8, H1). The table of hours has rows for the elk, goats, sheep, moose, bears and marmots. The squirrels could cache more in the evening, the eagle roost at Dusk, the osprey fish most in the morning, the whales feed on the tide. One row each.
-- **More Kinds of Place** (round 8, H1). An hour can send an animal to water. Other kinds would be one line each: shade at midday (under the nearest trees), the ridge for the goats in the morning sun, a bed ground the herd returns to every night.
-- **The Hours in the Side Scenes** (round 8, H1). The lakeside's marmot, the larches' pika and the approach's goats live the same at every hour. Their scenes could read the same part of the day.
 - **The Cubs Copy More** (round 8, H2). They dig when she digs and try her trunk. They could also stand up when she stands up to look, and sniff where she has been grazing.
 - **Kids and Calves Copy Too** (round 8, H2). A kid could butt the air when the nanny butts, and the moose calf could put its head in the water when the bull dips. The same idea, one line in each young animal's row.
 - **What the Sow Dug** (round 8, H2). The hole could stay as a patch of turned earth for a few minutes, and a cub could come back to it.
 - **A Kid on the Ledge** (round 8, H3). A nanny and kid on a ledge would need the kid to keep behind her along the ledge and not beside her. A follower that keeps to a list of spots would do it.
 - **Ledges for Others** (round 8, H3). The same list-of-spots country would put a marmot on a wall's ledge, a raven on a tower's, or a pika on a talus block.
-- **The Bull Answers Back** (round 8, H4). The far bull answers once. The herd's bull could bugle again at the answer, a little longer, and the two could trade two or three calls as the light goes.
 - **Other Voices From Off the Map** (round 8, H4). A loon from a lake that is not drawn, a second owl answering the rainforest's, coyotes from the dry side at Dusk. Each is one faint sound and a head turned.
 - **The Elk Browse the Bank** (round 8, H8). An elk at the water could nip a marigold, which would be gone until the next day.
 - **Ducks Elsewhere** (round 8, J4). The same mallards on the Peak's tarn or the burn's pond, by the same rule: the longest row of open water.
-- **A Herd That Spreads Out to Drink** (round 8, I6). At the water each animal now keeps its own spot. They could also face the water and lower their heads in turn, one always looking up.
 - **Ducklings Hide in the Reeds** (round 8, L14). On a rainy visit the brood tucks in at the shore by the hen instead of trailing her.
 
 ## Weather, Light and Timed Events
@@ -379,7 +372,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Summit Register on Proficiency Peak** (round 4). A small tin box under the top boulder that he signs, as a thing to find, with earlier names as a place for credits or thanks (the trail register at the Trailhead is built; this would be its summit twin).
 - **The Eyes in the Fog as a Thing to Find** (round 4). Tapping a pair of eyes at Dusk before they blink out could count as a find, with a short line in the voice of the rainforest. The owl could hoot (a soft `audio.js` call) when tapped.
 - **A Cairn on the Moraine Crest** (round 4, L11). Tapping it adds a stone, the way every party does on the way to camp (J6).
-- **The Ferry's Horn** (round 4, L11). Tapping the ferry when it is in view sounds its horn, for the Seattle commute.
 - **A Shooting Star at Dusk** (round 4, L11). Tapping one before it fades counts, and shows the one place TJ would go to watch them.
 - **A Field Checklist Find** (round 5, E9). "A sow and two cubs" could be a find, ticked by clicking the family. Held for TJ: finds are his to choose.
 - **A Clue That Changes Once Found** (round 5, H11). After the find, the card's last line says what happened ("You left a stone. 4 on the pile.") where it gave the clue.
@@ -475,6 +467,9 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **Beds for the Other Herds** (round 10, E10). Two of the herd's four homes have no shade or bed ground in reach, so a herd there walks home after drinking. Looser rules, or a few more trees near them, would give it somewhere to sleep.
+- **The Horn Lifts the Sandpipers** (round 10, E16). The ferry's own horn sends the sandpipers up as it passes the flats. A visitor's tap on the ferry could do the same when it is near them.
+- **Goats on the Walk to Camp** (round 10, E11). The walk to camp has marmots and no goats, though an idea took it that it had. A pair on the moraine could lie down at midday as the larch basin's do.
 - **Crampons Off at Camp** (round 10, H9). He sits down beside Kayti and unstraps his crampons, and they lie by the axes and the rope. Today they are simply gone when camp opens.
 - **Drizzle in the High Scenes** (round 10, F4). The larch basin, the wall and the walk to camp darken with the marine layer's drizzle and never show a drop of it. A light rain drawn in each while it falls, and wet rock at camp too, would say why the stone went dark.
 - **The Far Range's Glow Ends Raggedly** (round 10, F6). In the larch basin the far range's evening glow stops along a straight level line. Its foot could break up as the near summits' does.
