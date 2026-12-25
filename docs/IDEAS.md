@@ -114,7 +114,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Larches on the Slabs' Edges** (art pass, A05). The basin's larches could grow along the slabs' cracks and the tarns' shores, as in the picture, instead of anywhere on the bench, so the groves follow the rock.
 - **Trees Along the Hollows** (art pass, A07). The Palouse's few trees could stand in its hollows in short dark lines, as in the picture, rather than wherever the dry side's placement puts them, so they draw the swells' folds.
 - **Tufted Trees on the Map's Nearest Ranks** (art pass, D01). The tallest map conifers in the front ranks (35 to 42 pixels) could take the tufted layers too, where the plates start to show; the smaller ranks would keep them.
-- **Aspen Groves That Flicker** (art pass, D03). Quaking aspen leaves shimmer in the lightest wind. The aspens' clusters could swap their lit and mid leaves now and then when the breeze is up, a pixel at a time, so a grove flickers gold while the pines beside it only sway.
 - **Wind Running Over the Grass** (art pass, D04). The meadow's sunlit patches could drift slowly with the breeze, a lighter band passing over the turf the way wind combs a real meadow, drawn as a few pixels of the grass's top green over the bake.
 - **Bushes Drawn at Twice the Size** (art pass, D08). The leaf clusters that lifted the trees could not fit a 14 by 10 bush. Bushes drawn at 20 by 14 near the viewer, as the huckleberry already scales with distance, would have room for them.
 - **Sage That Leans in the Gust** (art pass, D11). When a tumbleweed rolls, the sage bushes along its roll could lean east for a moment with the same gust, a wave running ahead of the weed, so the wind that moves it shows on the flats.
@@ -194,14 +193,11 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **The Sheep Notice** (round 5, E8). When a dust devil passes within 40 px, the bighorn could lift their heads and step a few paces away.
 - **A Dust Devil Picks Up a Tumbleweed** (round 5, E8). If a tumbleweed rolls into one, it could be carried round the column twice and thrown clear.
 - **Cloud Sea From the Map** (round 5, H9). On the days the map's weather is low cloud, the spires on the map stand out of it too.
-- **Couloir Light at Sunset** (art pass, A02). The crests' snow couloirs could catch the sunset a step pinker than the rock round them, so the range's gullies glow for the minute of sunset.
 - **The Shade Line Moves With the Sun** (art pass, A03). Mount Monolith's west half is lit and its east third in shade. At Dusk the shade line could swing west as the sun goes down, so the last pink light sits only on the summit and the west shoulder.
 - **A Bared Icefall Shows Its Blue** (art pass, A03). The picture's big blue icefall shows only after an avalanche. When one bares, the blue could catch the light for a moment before the snow creeps back, so the visitor notices what slid.
-- **Alpenglow on the Fin** (art pass, A04). Proficiency Peak's warm granite could be the last thing lit at Dusk, its planes glowing a step pinker than the grey crest behind, as granite does at sunset.
 - **Cloud Shadows That Match the Clouds** (art pass, D10). The scenes' clouds now have a clear shape. Where a scene shows ground under open sky (the approach, the larches), each cloud could drop a slow shadow of its own outline on the slopes below, a step darker, drifting with it.
 - **A Sunbreak as the Marine Layer Burns Off** (round 8, E2; what is left of Events That Answer the Weather after round 10, F1). The calm, the rockfall and the calving now lean on the sky and the hour. The fourth, a sunbreak as the marine layer burns off, was not built: round 8 took the sunbreak out on TJ's word (J5, 25 November), so bringing it back is his call.
 - **A Tree That Stays Down** (round 8, E2). The fir that falls is drawn for the event and is gone afterwards. One of the forest's own trees could go over and lie as a log until the page is reloaded, with a gap in the canopy.
-- **Wet Rock in Every Scene** (round 8, H6). The wall, the larches and the approach show the drizzle too. Their granite could darken and dry from the top down as the lakeside's boulders do, from one shared helper.
 - **Drizzle Past the Deck's Edge** (round 8, H6). The map's lake shows rings while no streak of rain falls over it. A few thin streaks could carry past the deck's edge as far as the lake.
 
 ## The Rainforest
@@ -309,7 +305,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Rope Team on the Ice** (art pass, C02). The walk up the glacier could pass the boot track of a party ahead, and the crevasse fields give a reason for it to weave: the track could bend round the field nearest the trail instead of running straight.
 - **The Tent's Door Lit at Dusk** (art pass, D09). The picture's tents glow brightest at the open door. The tent glow could turn the door's pixels to the brightest lamp step instead of leaving them dark, so the doorway is the warmest spot at camp.
 - **Flowers That Nod as He Passes** (art pass, E02). The flower spikes on the slope are painted into the strip. The few nearest the trail could be drawn as things instead, so the paintbrush and lupine bend aside for a moment where his legs brush them.
-- **Fresh Snow on the Tent** (round 8, H15). After a squall at camp the tent and the boulders could keep a dusting that melts over a minute, as the lakeside boulders dry after rain.
 
 ## The Spires Climbs
 
@@ -322,7 +317,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Trail-Running Strava Segment** (round 5 planning). On hevy-garmin-sync's run, a tiny "segment" banner shows his time against a ghost of his best.
 - **The Forecast Phone Is the Real App** (round 5, H2). The pop-up shows the app's real hour-by-hour strip for the next day at the Spires, fetched from Bluebird Forecast itself when the site is live.
 - **Tap the Phone to Play the Forecast** (round 5, H2). Tapping the play button on his phone runs the slider forward early, and the weather clears early with it.
-- **Wet Rock That Dries** (round 5, H2). The slabs are a shade darker while it rains and dry in patches from the top down as he climbs.
 - **A Rainbow as the Lid Breaks** (round 5, H2). For a few seconds after the rain stops, a faint arc stands over the far peaks.
 - **Other Shelterers Under the Boulder** (round 5, H2). A pika or a marmot is already sitting out the rain under the prow and shuffles over for him.
 - **The Bluebird Lands on His Hat** (round 5, H3). On a second click it skips the station and perches on his beanie, and he looks up.
@@ -493,6 +487,8 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **Drizzle in the High Scenes** (round 10, F4). The larch basin, the wall and the walk to camp darken with the marine layer's drizzle and never show a drop of it. A light rain drawn in each while it falls, and wet rock at camp too, would say why the stone went dark.
+- **The Far Range's Glow Ends Raggedly** (round 10, F6). In the larch basin the far range's evening glow stops along a straight level line. Its foot could break up as the near summits' does.
 - **Rings on the Lakes Too** (round 10, K0). A drop on the sea now opens as a small flat oval, while the lakes keep two dots drawing apart. The lakes could take the oval as well, a smaller one than the sea's.
 - **Wind on the Walk to Camp** (round 10, G5). The walk to camp shows the squall's flakes in silence. It could take the same rising wind as camp and the climbs, quieter.
 - **Rain Heard Under the Trees** (round 10, G4). The rainforest lies under the shower and is silent of it. Its own background sound could carry rain on the canopy while the front is over it.
