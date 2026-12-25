@@ -257,34 +257,41 @@ function cloudShade(fb, VW, VH, ox, oy, cx, cy, rx, ry, seed, a) {
   return n;
 }
 
-const RING_W = 7, RING_H = 4;
+// The rings a drop leaves, on a lake and on the sea. w, h: the patch of water each drop has to itself. life: how many
+// seconds it is seen. thin: how much of the last, widest ring is missing. at: the pixels of its three steps, as dx, dy.
+// The lakes are small, so theirs are two dots drawing apart. The sea is wide and full of swells, where such dots read
+// as specks, so a drop there opens as a flat oval, drawn after a picture (round 10, K0; R10-checked/eringssea-s1.png):
+// fewer drops, each larger and seen longer.
+const LAKE_RING = { w: 7, h: 4, life: 0.5, thin: 0.4, at: [[[0, 0]], [[-1, 0], [1, 0]], [[-2, 0], [2, 0]]] };
+const SEA_RING = { w: 15, h: 9, life: 0.9, thin: 0.15, at: [[[0, 0]], [[-1, -1], [0, -1], [1, -1], [-2, 0], [2, 0], [-1, 1], [0, 1], [1, 1]],
+  [[-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2], [-4, -1], [-3, -1], [3, -1], [4, -1], [-5, 0], [5, 0], [-4, 1], [-3, 1], [3, 1], [4, 1], [-2, 2], [-1, 2], [0, 2], [1, 2], [2, 2]]] };
 // What the rain did to the water in the last frame, for the checks: the rings' pixels it drew on the lakes and on the
 // sea, and whether a fish may jump.
 const WET = { rings: 0, sea: 0, fish: true };
-// Rain rings on water in the box x0 to x1, y0 to y1: each drop lands in its own patch of it (RING_W by RING_H), a white
-// dot that opens to a pale pair two apart, then four apart, thinner and dimmer, and is gone in half a second. k: how
-// hard it rains. edge(y): the column the rain reaches in a row. wet(x, y, v, i): whether water lies there, v being the
-// colour drawn there now and i its place in fb. tint(r, v): the ring's colour over v, r pixels from where the drop fell. Answers how many
-// pixels it drew.
-function rainRings(fb, VW, VH, ox, oy, x0, x1, y0, y1, t, k, edge, wet, tint) {
-  let n = 0;
-  for (let gy = Math.floor(Math.max(y0, oy) / RING_H); gy * RING_H <= Math.min(y1, oy + VH - 1); gy++) { const far = edge(gy * RING_H); for (let gx = Math.floor(Math.max(x0, ox) / RING_W); gx * RING_W <= Math.min(x1, ox + VW - 1, far); gx++) {
-    const id = gy * 311 + gx, age = t / 0.5 + hash(id, 1, 6150), c = Math.floor(age); if (hash(id, c, 6151) > k * 0.55) continue;
-    const q = age - c, x = gx * RING_W + Math.floor(hash(id, c, 6152) * RING_W), y = gy * RING_H + Math.floor(hash(id, c, 6153) * RING_H), r = q < 0.3 ? 0 : q < 0.65 ? 1 : 2; if (x + 2 >= far) continue;
-    for (let dx = -r; dx <= r; dx += 2 * r || 1) { const X = x + dx, sx = X - ox, sy = y - oy;
-      if (X < x0 || X > x1 || y < y0 || y > y1 || sx < 0 || sy < 0 || sx >= VW || sy >= VH) continue;
-      const i = sy * VW + sx, v = fb[i]; if (!wet(X, y, v, i) || (r === 2 && hash(X, c, 6154) < 0.4)) continue;
+// Rain rings on water in the box x0 to x1, y0 to y1: each drop lands in its own patch of it, a dot that opens in two
+// steps, thinner and dimmer at the last, and is gone (ring: LAKE_RING or SEA_RING). k: how hard it rains. edge(y): the
+// column the rain reaches in a row. wet(x, y, v, i): whether water lies there, v being the colour drawn there now and i
+// its place in fb. tint(r, v): the ring's colour over v at step r, 0 to 2. Answers how many pixels it drew.
+function rainRings(fb, VW, VH, ox, oy, x0, x1, y0, y1, t, k, edge, ring, wet, tint) {
+  const { w, h, life, thin, at } = ring; let n = 0;
+  for (let gy = Math.floor(Math.max(y0, oy) / h); gy * h <= Math.min(y1, oy + VH - 1); gy++) { const far = edge(gy * h); for (let gx = Math.floor(Math.max(x0, ox) / w); gx * w <= Math.min(x1, ox + VW - 1, far); gx++) {
+    const id = gy * 311 + gx, age = t / life + hash(id, 1, 6150), c = Math.floor(age); if (hash(id, c, 6151) > k * 0.55) continue;
+    const q = age - c, x = gx * w + Math.floor(hash(id, c, 6152) * w), y = gy * h + Math.floor(hash(id, c, 6153) * h), r = q < 0.3 ? 0 : q < 0.65 ? 1 : 2; if (x + 2 >= far) continue;
+    for (const [dx, dy] of at[r]) { const X = x + dx, Y = y + dy, sx = X - ox, sy = Y - oy;
+      if (X < x0 || X > x1 || Y < y0 || Y > y1 || sx < 0 || sy < 0 || sx >= VW || sy >= VH) continue;
+      const i = sy * VW + sx, v = fb[i]; if (!wet(X, Y, v, i) || (r === 2 && hash(X + 97 * dy, c, 6154) < thin)) continue;
       fb[i] = tint(r, v); n++; } } }
   return n;
 }
-// Rain on the sea (round 10, F5), under the drizzle the marine layer brings: the lakes' rings, on the water between the
-// swells. That is told by the colour there, so nothing that swims, floats or breaks in the sea takes one: its four
-// darker steps, and in the pale shallows the fifth, which is also a swell's own colour, only where it lies two rows
-// deep both ways, as a swell never does. The open sea is far wider than a lake, so it takes two rings where a lake
-// takes three, and none of them opens from white on dark water: that many read as snow.
+// Rain on the sea (round 10, F5), under the drizzle the marine layer brings, on the water between the swells. That is
+// told by the colour there, so nothing that swims, floats or breaks in the sea takes one: its four darker steps, and in
+// the pale shallows the fifth, which is also a swell's own colour, only where it lies two rows deep both ways, as a
+// swell never does (a ring's own pale pixels, just drawn, count as that water). None opens from white on dark water:
+// that many read as snow.
 const DARK_SEA = new Uint8Array(256); for (let s = 0; s < 4; s++) DARK_SEA[R.sea[s]] = 1;
-const seaRings = (fb, VW, VH, ox, oy, S, t, k, edge) => rainRings(fb, VW, VH, ox, oy, 0, S.w - 1, S.y0, S.y0 + S.h - 1, t, k * 0.67, edge,
-  (x, y, v, i) => DARK_SEA[v] || (v === R.sea[4] && fb[i - 2 * VW] === v && fb[i + 2 * VW] === v),
+const shoal = c => c === R.sea[4] || c === R.sea[5];
+const seaRings = (fb, VW, VH, ox, oy, S, t, k, edge) => rainRings(fb, VW, VH, ox, oy, 0, S.w - 1, S.y0, S.y0 + S.h - 1, t, k * 0.8, edge, SEA_RING,
+  (x, y, v, i) => DARK_SEA[v] || (v === R.sea[4] && shoal(fb[i - 2 * VW]) && shoal(fb[i + 2 * VW])),
   (r, v) => v === R.sea[4] ? (r ? R.sea[5] : R.white[1]) : r < 2 ? R.sea[4] : LIGHT[LIGHT[v]]);
 // Still water moves too (round 8, C6, TJ), drawn over the ground each frame after pictures of a calm alpine
 // lake in a breeze: short level ripples that drift east and come and go, a few glints in patches where the
@@ -315,7 +322,7 @@ function stillWater(fb, VW, VH, ox, oy, L, t, glint, fish, calmL, calm, rain) {
       if (h < 0.065 && (xs & 3) < 2 + (h * 1000 & 1) && frac(h * 211 + t * 0.3) < 0.55) fb[i] = lake ? (wet ? W[3] : W[2]) : LIGHT[c];
       else if (glint > 0 && hash(x, y, 6120 + beat) < (x < edge ? dull : glint) * 0.012 && vnoise(x / 13, y / 4, 6121 + n) > 0.62) fb[i] = WHITE;
     }
-    if (rk > 0.05) WET.rings += rainRings(fb, VW, VH, ox, oy, l.x0, l.x1, l.y0, l.y1, t, rk, () => edge, (X, y) => l.m[(y - l.y0) * w + X - l.x0],
+    if (rk > 0.05) WET.rings += rainRings(fb, VW, VH, ox, oy, l.x0, l.x1, l.y0, l.y1, t, rk, () => edge, LAKE_RING, (X, y) => l.m[(y - l.y0) * w + X - l.x0],
       (r, v) => !r ? WHITE : lake ? (r === 1 ? W[4] : RAMP_OF[v] === 'water' ? W[3] : W[2]) : r === 1 ? LIGHT[LIGHT[v]] : LIGHT[v]);
     if (rk > 0.3) WET.fish = false;
     if (!fish || !l.spots.length || rk > 0.3) continue;
