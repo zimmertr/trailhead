@@ -4,7 +4,7 @@
 import { TAU, clamp, lerp, smooth, frac, hash, vnoise, bayer, rng, R, INK, SHADE, KIND, RAMP_OF, BM, outline, litBack, thick, pick, veilTable, DEBUG, saw, COVER, whenIdle } from './core.js';
 import { makeElk, makeMoose, makeSmallSign } from './sprites.js';
 import { ell, goat, marmot, speck, bluebird } from './fauna.js';
-import { NW, NH } from './land.js';
+import { NW, NH, LAND } from './land.js';
 import { makeCollide } from './collide.js';
 import { callMarks, CALL as CALL_LEN } from './calls.js';
 import { inClear, hearAt, makeClock } from './events.js';
@@ -151,18 +151,19 @@ function riverOnFlat(SEA, g, EBB, csAt) {
 // row, or no entry for a part, lives as it always does. A new animal joins by adding its row. Nothing else.
 //   more:  which of its acts (ACTS, or its own list in OWN) come up more often then, each with how many times as often.
 //   often: how many times as often it does an act at all, in place of grazing on.
-//   at:    where it keeps then: a kind of place from PLACES, found for each animal the first time it is wanted.
+//   at:    where it keeps then: a kind of place from PLACES, found for each animal the first time it is wanted. A list
+//          of them is kept to in turn: the group moves on once all of it has been at one for as long as the place says.
 //   roam:  how far it strays, as a factor of its usual range.
 //   gone:  it has gone to ground and is not seen (for an animal with somewhere to go: a burrow).
 //   rest:  it keeps to its perch and does not set out. What a click or a start button asks of it, it still does.
 // The whale does not live by the sun but by the tide (round 10, E9), so its row may have an entry for the tide: flood,
 // while the water comes in.
 export const HOURS = {
-  elk: { midday: { more: { bed: 5 }, often: 1.6 }, evening: { more: { bugle: 5, thrash: 2 }, often: 1.5 }, dusk: { at: 'water', more: { bugle: 2 } } },
-  goat: { midday: { more: { bed: 4 }, often: 1.4 } },
+  elk: { midday: { at: 'shade', more: { bed: 5 }, often: 1.6 }, evening: { more: { bugle: 5, thrash: 2 }, often: 1.5 }, dusk: { at: ['water', 'bedground'], more: { bugle: 2 } } },
+  goat: { morning: { at: 'ridge' }, midday: { more: { bed: 4 }, often: 1.4 } },
   sheep: { midday: { more: { bed: 4 }, often: 1.4 }, evening: { more: { butt: 3 } } },
   moose: { midday: { more: { bed: 4 }, often: 1.4 }, evening: { more: { dip: 3 } }, dusk: { more: { dip: 3 } } },
-  bear: { midday: { more: { bed: 6 }, often: 1.8, roam: 0.6 }, evening: { more: { dig: 2, rub: 2 }, roam: 1.5 }, dusk: { more: { upright: 2 }, roam: 1.8 } },
+  bear: { midday: { at: 'shade', more: { bed: 6 }, often: 1.8, roam: 0.6 }, evening: { more: { dig: 2, rub: 2 }, roam: 1.5 }, dusk: { more: { upright: 2 }, roam: 1.8 } },
   marmot: { dusk: { gone: true } },
   squirrel: { evening: { more: { bury: 5 }, often: 1.6 } },
   eagle: { dusk: { rest: true } },
@@ -577,14 +578,32 @@ export function makeCritters(W, opts = {}) {
   // a few spots of the cell are tried. The spot, or null.
   const SPOTS = [[0, 0], [-3, 0], [3, 0], [0, -2], [0, 2], [-2, -3], [2, 3]];
   const okIn = (a, x, y) => { for (const [dx, dy] of SPOTS) if (a.ok(x + dx, y + dy)) return [x + dx, y + dy]; return null; };
-  // What makes a cell each kind of place, for the animal that would stand there: the spot in it, or null.
-  const PLACES = { water: (a, x, y) => nearWater(x, y) ? okIn(a, x, y) : null };
+  // How high the ground drawn at a spot of the map stands, and how much lower it lies du across and dv deep of there.
+  const depthAt = (x, y) => LAND.depth[Math.round(y) * NW + Math.round(x)], drop = (x, v, du, dv) => LAND.hAt(x, v) - LAND.hAt(clamp(x + du, 0, NW - 1), Math.max(0, v + dv));
+  const RING = Array.from({ length: 12 }, (_, k) => [Math.cos(k / 12 * TAU), Math.sin(k / 12 * TAU)]);
+  // What makes a cell each kind of place, for the animal that would stand there (spot): the spot in it, or null.
+  //   more, often: how the place leans on what it does while it is there, in place of the hour's own (HOURS).
+  //   about: how far from its own place beside the first of them each of the others may take its ground (24).
+  //   stay: how long the group keeps to it, in seconds from when the last of them has come, where the hour names another after it.
+  const PLACES = {
+    water: { spot: (a, x, y) => nearWater(x, y) ? okIn(a, x, y) : null, stay: 24 },
+    // In front of a tree's foot, in its shade (round 10, E10).
+    shade: { spot: (a, x, y) => TRUNKS.some(T => Math.abs(T.x - x) < 13 && y - T.y > 2 && y - T.y < 13) ? okIn(a, x, y) : null, about: 48 },
+    // The brink of high ground: nothing within 12 of it stands more than 6 higher, and it falls away by more than 8
+    // there on some side, so the morning's sun is on it.
+    ridge: { spot: (a, x, y) => { const v = depthAt(x, y), falls = RING.map(([p, q]) => drop(x, v, 12 * p, 12 * q)); return falls.every(d => d > -6) && falls.some(d => d > 8) ? okIn(a, x, y) : null; }, about: 40 },
+    // Where the herd sleeps: open grass with three trees or more at its back, 20 or more from a trail and clear of the water.
+    bedground: { spot: (a, x, y) => !W.nearTrail(x, y, 20) && !RING.some(([p, q]) => wetG(x + 24 * p, y + 14 * q)) && TRUNKS.filter(T => Math.abs(T.x - x) < 36 && y - T.y > 0 && y - T.y < 34).length > 2 ? okIn(a, x, y) : null, about: 48, more: { bed: 9 }, often: 3 }
+  };
+  const placesIn = h => h.at ? [].concat(h.at) : [], NOWHERE = {};
+  // The hour's row for an animal where it is: at a place that leans on what it does, that goes before the hour's own.
+  const leanAt = a => { const h = hourOf(a), P = a.away && !a.homing ? PLACES[a.away.at] : NOWHERE; return P.more ? P : h; };
   // A herd keeps its shape: the place is found for the first of a kind that lives together (the nearest on
   // foot from where it lives), and each of the others takes ground of its own about it, as it has at home,
   // and finds its own way there. One that has no way there keeps to its home.
   // Where it lives by day, whether or not the hour has moved its home.
   const dayHome = a => a.away ? a.away.home : [a.hx, a.hy];
-  const leadOf = a => { const [x, y] = dayHome(a); return items.find(b => b.critter === a.critter && !b.mum && b.ok && Math.hypot(dayHome(b)[0] - x, dayHome(b)[1] - y) < 90) || a; };
+  const leadOf = a => { const [x, y] = dayHome(a); return items.find(b => b.critter === a.critter && goesTo(b) && Math.hypot(dayHome(b)[0] - x, dayHome(b)[1] - y) < 90) || a; };
   const placeOf = (a, name) => { if (!a.places) a.places = {}; if (name in a.places) return a.places[name];
     const L = leadOf(a), [hx, hy] = dayHome(a), [lx, ly] = dayHome(L); let route = null;
     // Every place found for another animal is kept clear by most of the two widths across (round 8, I6: a herd
@@ -594,37 +613,47 @@ export function makeCritters(W, opts = {}) {
     const aw = a.bm ? a.bm.w : 10, taken = items.filter(b => b !== a && b.places && b.places[name]).map(b => [...b.places[name].to, ((b.bm ? b.bm.w : 10) + aw) * 0.35]),
       homes = items.filter(b => b.walker && !b.mum && leadOf(b) !== L).map(b => [...dayHome(b), (b.r0 != null ? b.r0 : b.r) + 12]),
       clear = s => s && taken.every(([qx, qy, gap]) => Math.abs(qx - s[0]) >= gap || Math.abs(qy - s[1]) >= 4) && homes.every(([qx, qy, r]) => Math.hypot(qx - s[0], (qy - s[1]) / 0.6) > r) ? s : null;
-    if (L === a) route = routeFind(hx, hy, (x, y) => Math.hypot(x - hx, y - hy) > 24 ? clear(PLACES[name](a, x, y)) : null);
+    if (L === a) route = routeFind(hx, hy, (x, y) => Math.hypot(x - hx, y - hy) > 24 ? clear(PLACES[name].spot(a, x, y)) : null);
     else { const P = placeOf(L, name); if (P) { const sx = P.to[0] + hx - lx, sy = P.to[1] + hy - ly;
-      route = routeFind(hx, hy, (x, y) => Math.hypot(x - sx, y - sy) < 24 ? clear(okIn(a, x, y)) : null); } }
+      route = routeFind(hx, hy, (x, y) => Math.hypot(x - sx, y - sy) < (PLACES[name].about || 24) ? clear(okIn(a, x, y)) : null); } }
     return (a.places[name] = route ? { to: route[route.length - 1], route } : null); };
   // The places for the hour are worked out ahead (round 8, K2: each is a search of up to about 3,400 cells, and every
   // herd's were made in the frame the part of the day changed). That is done while the browser is idle once the map
   // is made, and again after the debug panel makes or moves a group, one animal at a time in the order the change of
   // hour goes through them, so each finds the place it would have found then. The change of hour reads them, and
   // works out itself only what the idle time has not reached (a page opened at that hour, in its first frame).
+  // Which animals the hour can send to a place: the young follow their mother, and one whose country is a list of
+  // spots (the ledge's goat) keeps to it.
+  const goesTo = a => a.walker && a.ok && !a.mum && !a.spots;
   let placing = false;
   const placeAhead = () => { if (placing) return; placing = true;
     whenIdle(dl => { placing = false; let done = 0;
-      for (const a of items) { const H = HOURS[a.critter]; if (!H || !a.ok || !a.walker || a.mum) continue;
-        for (const h of Object.values(H)) if (h.at && !(a.places && h.at in a.places)) { if (done++ && dl.timeRemaining() < 3) { placeAhead(); return; } placeOf(a, h.at); } } }); };
+      for (const a of items) { const H = HOURS[a.critter]; if (!H || !goesTo(a)) continue;
+        for (const h of Object.values(H)) for (const at of placesIn(h)) if (!(a.places && at in a.places)) { if (done++ && dl.timeRemaining() < 3) { placeAhead(); return; } placeOf(a, at); } } }); };
   placeAhead();
   // A mother the hour puts at its place at once (a page opened at that hour) takes her young with her, each to
   // ground of its own beside her where it stood beside her at home (round 8, K2); after that they follow her as always.
   const youngWith = a => { const [hx, hy] = a.away.home;
     for (const b of items) if (b.mum === a) { const [x, y] = settleBy(a, b.ok || a.ok, a.hx + clamp(b.fx - hx, -18, 18), a.hy + clamp(b.fy - hy, -10, 10)); b.fx = b.tx = b.x = x; b.fy = b.ty = b.y = y; b.path = null; b.homing = false; } };
+  // Its home moves to a kind of place and it sets off along the way that was found, or, with no place named or none found, back
+  // to its own home. Every way starts at its own home, so from one place to another it goes back along the first way as
+  // far as the two run together, and on along the second. One that is over the bottom trail (round 10, E5) goes back by the
+  // way it came first. The place it goes to, or null.
+  const moveTo = (a, name, t, first) => { const P = name ? placeOf(a, name) : null, was = a.away; if (!P && !was) return null; if (P && was && was.at === name) return P;
+    const over = a.over && a.path ? a.path : [], home = was ? was.home : [a.hx, a.hy], from = was ? was.route : [], to = P ? P.route : []; let same = 0; while (same < from.length && same < to.length && from[same][0] === to[same][0] && from[same][1] === to[same][1]) same++;
+    a.path = over.concat(from.slice(Math.max(0, same - 1)).reverse().slice(1), P ? to.slice(Math.max(1, same)) : [home]);
+    a.away = P ? { at: name, home, route: P.route } : null; [a.hx, a.hy] = P ? P.to : home; a.homing = true; a.tries = 0; a.came = null; if (!first) hourTakes(a, t); return P; };
+  // Where the hour names more than one place, the group moves on to the next once all of them have been at this one for as
+  // long as it says (stay), counted from when the last of them came (came, kept on the first of the group).
+  const moveOn = t => { for (const a of items) { const names = placesIn(hourOf(a)); if (names.length < 2 || !a.away || leadOf(a) !== a) continue; const next = names[names.indexOf(a.away.at) + 1]; if (!next) continue;
+    const all = items.filter(b => b.critter === a.critter && goesTo(b) && leadOf(b) === a); if (all.some(b => b.homing || b.file || b.over)) { a.came = null; continue; }
+    if (a.came == null) a.came = t; else if (t - a.came > PLACES[a.away.at].stay) for (const b of all) moveTo(b, next, t, false); } };
   // The part of the day has changed (or the page has just opened, first): each animal takes up what its row says.
   const byHour = (a, t, first) => { const h = hourOf(a);
     if (h.roam) { if (a.r0 == null) a.r0 = a.r; a.r = a.r0 * h.roam; } else if (a.r0 != null) { a.r = a.r0; a.r0 = null; }
-    const P = h.at && a.ok && a.walker && !a.mum ? placeOf(a, h.at) : null;
-    // Its home moves there and it sets off along the way that was found, or back along it when the hour is over.
-    // One that is over the bottom trail when the hour turns (round 10, E5) goes back by the way it came first.
-    const back = a.over && a.path ? a.path : [], moves = !!P !== !!a.away;
-    if (P && !a.away) { a.away = { home: [a.hx, a.hy], route: P.route }; [a.hx, a.hy] = P.to; a.path = back.concat(P.route.slice(1)); a.homing = true; a.tries = 0; }
-    else if (!P && a.away) { [a.hx, a.hy] = a.away.home; a.path = back.concat([...a.away.route].reverse().slice(1), [a.away.home]); a.away = null; a.homing = true; a.tries = 0; }
-    if (moves && !first) hourTakes(a, t);
+    const P = goesTo(a) && moveTo(a, placesIn(h)[0], t, first);
     // The page opened at this hour, so it is there already. After that it walks.
-    if (first && P && a.walker) { a.fx = a.tx = a.hx; a.fy = a.ty = a.hy; a.x = Math.round(a.hx); a.y = Math.round(a.hy); a.homing = false; a.path = null; youngWith(a); }
+    if (first && P) { a.fx = a.tx = a.hx; a.fy = a.ty = a.hy; a.x = Math.round(a.hx); a.y = Math.round(a.hy); a.homing = false; a.path = null; youngWith(a); }
     // They do not all go down at once.
     a.abed = h.gone ? t + (first ? 0 : 2 + 9 * hash(a.hx, a.hy, 6601)) : null; };
   const act = (a, name, t) => { const A = ACTS[name]; a.st = 'act'; a.act = name; a.t0 = t; a.until = t + A.dur[0] + rand() * (A.dur[1] - A.dur[0]); a.goal = null; a.push = 0; a.bm = a.f[name][0]; if (A.sound) a.say = A.sound; };
@@ -915,7 +944,7 @@ export function makeCritters(W, opts = {}) {
     if (!lag && crowded(a)) return;
     // Now and then one of its acts, in place of grazing on or wandering off.
     // Which one leans on the hour (H1): an act its row names for this part of the day comes up that many times as often.
-    const hr = hourOf(a);
+    const hr = leanAt(a);
     if (!lag && a.does && rand() < leanP(hr)) { const { own, wt } = leanActs(a, hr), k = byWeight(wt, rand()); if (own.length && begin(a, own[k], t)) return; }
     const roll = lag ? 0 : rand();
     if (roll < (a.roam || 0.25)) {
@@ -2212,7 +2241,7 @@ export function makeCritters(W, opts = {}) {
     // chooses, by the hour it is now (HOURS: more and often), and how far it strays (its range, which roam
     // widens or narrows). Worked out only when asked; null for an animal with no acts of its own. i may be the name
     // of a kind that chooses in its own way (OWN; round 10, E9), and tide true for the whale's choice as the water comes in.
-    weights(i, tide) { const a = OWN[i] ? null : items[i]; if (!OWN[i] && (!a || !a.does)) return null; const h = a ? hourOf(a) : hourRow(i, tide ? 'flood' : part), own = a ? leanActs(a, h).own : OWN[i][0], wt = leanOn(own, h), sum = wt.reduce((s, v) => s + v, 0), p = Math.min(1, a ? leanP(h) : leanP(h, OWN[i][1])), acts = {};
+    weights(i, tide) { const a = OWN[i] ? null : items[i]; if (!OWN[i] && (!a || !a.does)) return null; const h = a ? leanAt(a) : hourRow(i, tide ? 'flood' : part), own = a ? leanActs(a, h).own : OWN[i][0], wt = leanOn(own, h), sum = wt.reduce((s, v) => s + v, 0), p = Math.min(1, a ? leanP(h) : leanP(h, OWN[i][1])), acts = {};
       own.forEach((n, k) => { acts[n] = p * wt[k] / sum; }); return { hour: part, acts, range: a ? a.r : 0 }; },
     // Sounds the animals made while they were drawn this frame, each with the spot of the view it came from; the map
     // plays them and empties the list.
@@ -2222,7 +2251,7 @@ export function makeCritters(W, opts = {}) {
     update(dt, t, here, hour, ahead = null) {
       nowT = t; looks = LOOKS; road = ahead; if (eagleItem) eagleSits(t); if (bbItem) bbStep(t); for (const a of items) if (a.spots) { if (here) watchBelow(a, t, here); else a.watch = false; }
       if (hour && hour !== part) { const first = part === null; part = hour; for (const a of items) byHour(a, t, first); herdAhead(); }
-      crossing(t, here);
+      moveOn(t); crossing(t, here);
       for (const a of items) {
         if (a.sow) watchHim(a, t, here);
         if (a.walker) walk(a, dt, t);

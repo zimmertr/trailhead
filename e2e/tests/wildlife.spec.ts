@@ -285,6 +285,36 @@ test('the squirrels, the osprey, the whale and the eagle live by the hour too', 
   expect(problems).toEqual([])
 })
 
+// Round 10, E10: more kinds of place. A nanny and her kid stand on high ground in the morning, the herd and the bears
+// lie in the shade of the trees at midday, and at Dusk the herd drinks first and then goes to its bed ground, all of
+// it together, and sleeps there. The table holds each: an animal goes where its row says, or stays at home.
+test('goats stand on a ridge in the morning, elk and bears lie in the shade at midday, and the herd beds down after it has drunk', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Beast = { critter: string; walker?: boolean; sow?: boolean; mum?: unknown; spots?: unknown; x: number; y: number; hx: number; hy: number; st: string; act?: string; homing?: boolean; away?: { at: string; home: number[] } | null }
+  type Places = { __crit: { items: Beast[]; weights: (i: number) => { hour: string; acts: Record<string, number> } }; __api: { setClock: (c: { mode?: string; t?: number }) => void } }
+  const problems = await open(page, '/?homes=0&arrive=0&time=2&bear=0&speed=4')
+  const at = (kind: string) => page.evaluate((k) => (window as unknown as Places).__crit.items.flatMap((a, i) => (a.critter === k && a.walker && !a.mum && !a.spots ? [{ i, at: a.away?.at ?? 'home', there: !a.homing && Math.hypot(a.x - a.hx, a.y - a.hy) < 60 }] : [])), kind)
+  const hour = async (t: number, name: string) => {
+    await page.evaluate((s) => (window as unknown as Places).__api.setClock({ t: s }), t)
+    // The hour the animals have been told, a frame after the clock's.
+    await expect.poll(() => page.evaluate(() => (window as unknown as Places).__crit.weights(0).hour), { timeout: 10_000 }).toBe(name)
+  }
+  await hour(2, 'morning')
+  expect((await at('goat')).map((a) => a.at)).toContain('ridge')
+  await hour(100, 'midday')
+  expect((await at('goat')).map((a) => a.at)).not.toContain('ridge')
+  expect((await at('elk')).filter((a) => a.at === 'shade').length).toBeGreaterThan(2)
+  expect((await at('bear')).map((a) => a.at)).toEqual(['shade'])
+  // Dusk, held: to the water, and once they have all been there a while, on to the bed ground, none before the others.
+  await page.evaluate(() => (window as unknown as Places).__api.setClock({ mode: 'dusk' }))
+  await expect.poll(async () => (await at('elk')).every((a) => a.at === 'water' && a.there), { timeout: 40_000, intervals: [100] }).toBe(true)
+  await expect.poll(async () => (await at('elk')).filter((a) => a.at === 'bedground' && a.there).length, { timeout: 40_000 }).toBeGreaterThan(2)
+  expect((await at('elk')).filter((a) => a.at === 'water'), 'none is left at the water').toEqual([])
+  const [bull] = await at('elk')
+  expect(await page.evaluate((i) => (window as unknown as Places).__crit.weights(i).acts.bed, bull?.i ?? 0), 'it sleeps there').toBeGreaterThan(0.5)
+  expect(problems).toEqual([])
+})
+
 // After round 8: CI's soak found two elk bedded down on top of each other a minute apart. A walk can end short of
 // where it was going (a bugle stops the herd to listen, a step it may not take, a click), and one that ended on top of
 // another stayed there: its acts and its grazing begin in place. Now it steps aside before it does anything in place.
