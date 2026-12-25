@@ -493,6 +493,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **Rings on the Lakes Too** (round 10, K0). A drop on the sea now opens as a small flat oval, while the lakes keep two dots drawing apart. The lakes could take the oval as well, a smaller one than the sea's.
 - **Wind on the Walk to Camp** (round 10, G5). The walk to camp shows the squall's flakes in silence. It could take the same rising wind as camp and the climbs, quieter.
 - **Rain Heard Under the Trees** (round 10, G4). The rainforest lies under the shower and is silent of it. Its own background sound could carry rain on the canopy while the front is over it.
 - **Steps That Fade as the Map Zooms Out** (round 10, G3). His footsteps are as loud with the whole map in view as close up. They could thin with the zoom.
