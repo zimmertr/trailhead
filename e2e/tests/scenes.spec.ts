@@ -922,6 +922,73 @@ for (const calm of [false, true]) {
   })
 }
 
+// Round 10, H9: on the walk to camp he stops where the moraine meets the ice and kneels to put his crampons on, for
+// about a second of the walk, and from there his steps crunch. Kneeling, the top of his helmet is lower by a few
+// pixels, which is what is read: the route is stepped through until he is found kneeling, and then the two ends of
+// the stop are found a thousandth of the route at a time. Walked on from its far end to camp, every step is G3's crunch
+// (window.__steps) and nothing sounds beside it; put back before the stop and walked, none is, since which boots he
+// has on comes from where he is on the timeline and not from what he did last.
+test('he kneels for about a second at the ice\'s edge to put his crampons on, and crunches from there', async ({ page }) => {
+  test.setTimeout(120_000)
+  type Ice = { __sfx: string[]; __steps: string[]; __api: { scrub: (p: number) => void; scene: () => string; start: () => void; routeTime: (r: string) => Promise<number>; setTheme: (t: string) => void } }
+  const problems = await open(page, '/?route=spires&p=0.5&seed=3&arrive=0')
+  await page.evaluate(() => (window as unknown as Ice).__api.setTheme('light'))
+  const at = async (p: number) => {
+    await page.evaluate((q) => (window as unknown as Ice).__api.scrub(q), p)
+    await expect.poll(async () => Math.abs(((await info(page))?.p ?? -1) - p), { timeout: 15_000 }).toBeLessThan(0.0005)
+    await atRest(page)
+  }
+  // How far the top of his helmet is above his feet, in the scene's pixels; 0 off the walk to camp.
+  const tall = async (p: number) => {
+    await at(p)
+    return page.evaluate(async () => {
+      if ((window as unknown as Ice).__api.scene() !== 'approach') return 0
+      const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][] }
+      const green = core.R.kit!.map((k) => core.DAY[k]!.join()), v = window.__info as unknown as { fx: number; fy: number }
+      const w = 24, h = 44, copy = document.createElement('canvas'); copy.width = w; copy.height = h
+      const g = copy.getContext('2d', { willReadFrequently: true })!
+      g.drawImage(document.querySelector('#c') as HTMLCanvasElement, Math.round(v.fx) - 12, Math.round(v.fy) - 30, w, h, 0, 0, w, h)
+      const d = g.getImageData(0, 0, w, h).data
+      for (let o = 0; o < d.length; o += 4) if (green.includes(`${d[o]},${d[o + 1]},${d[o + 2]}`)) return h - Math.floor(o / 4 / w)
+      return 0
+    })
+  }
+  const STEP = 0.012
+  let stood = 0, mid = 0
+  for (let p = 0.5; p < 0.99 && !mid; p += STEP) { const t = await tall(p); if (t && !stood) stood = t; if (stood && t && t <= stood - 3) mid = p }
+  expect(stood, 'he is found on the walk to camp').toBeGreaterThan(0)
+  expect(mid, 'he is found kneeling').toBeGreaterThan(0)
+  // Each end lies between a spot where he kneels and one where he stands: halved until they are a thousandth apart.
+  const edge = async (kneels: number, stands: number) => { while (Math.abs(stands - kneels) > 0.001) { const p = (kneels + stands) / 2, t = await tall(p); if (t && t <= stood - 3) kneels = p; else stands = p } return kneels }
+  const from = await edge(mid, mid - STEP), to = await edge(mid, mid + 0.08)
+  const secs = (to - from + 0.001) * await page.evaluate(() => (window as unknown as Ice).__api.routeTime('spires'))
+  expect(secs, 'how long he kneels').toBeGreaterThan(0.8)
+  expect(secs).toBeLessThan(1.6)
+  // Walked on from p for so many seconds, or to the scene's end: his steps, and any other sound of the scene's with them.
+  const walk = async (p: number, s: number) => {
+    await at(p)
+    return page.evaluate((most) => new Promise<{ steps: string[]; crunch: string[] }>((done) => {
+      const w = window as unknown as Ice, t0 = performance.now(); let steps: string[] = []
+      w.__steps.length = 0; w.__sfx.length = 0; w.__api.start()
+      const look = () => {
+        if (w.__api.scene() === 'approach') steps = w.__steps.slice()
+        if (w.__api.scene() !== 'approach' || performance.now() - t0 > most * 1000) done({ steps, crunch: w.__sfx.filter((n) => /crunch|step/.test(n)) })
+        else requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    }), s)
+  }
+  // Two steps at least on a busy machine, and every one of them a crunch, the last ones on the island's gravel too.
+  const iced = await walk(to + 0.002, 20)
+  expect(iced.steps.length, 'steps on the ice').toBeGreaterThan(1)
+  expect(new Set(iced.steps), 'steps from the ice\'s edge to camp').toEqual(new Set(['stepSnow']))
+  expect(iced.crunch, 'a second sound for a step').toEqual([])
+  const back = await walk(from - 0.05, 1.5)
+  expect(back.steps.length, 'steps on the moraine, put back there').toBeGreaterThan(1)
+  expect(back.steps, 'steps on the moraine, put back there').not.toContain('stepSnow')
+  expect(problems).toEqual([])
+})
+
 // Round 9, G8: as the drizzle ends with the sun out, a faint rainbow stands over the lakeside's far shore for a
 // few seconds, in the map's rainbow's colours. A few of those colours are in the view at any time (his kit, the
 // flowers), so the upper half is counted as the deck rolls in and again as the drizzle ends. rain= moves the

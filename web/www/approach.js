@@ -11,22 +11,30 @@ import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } fro
 import { paintSpires, dome, litTent, stove, steam, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
 import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
-import { makeRunner, SIDE_STRIDE, cycle } from './tj.js';
+import { KITS, sideFig, makeRunner, SIDE_STRIDE, cycle } from './tj.js';
 import { marmot, shyPika, haystack, hayCount, hayGrow } from './fauna.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
 import { veil, cloudSea, flurry, spindrift, shadow, alpenglow, wetness, stone, wetStone, wetFace, soak, dusted, dust } from './weather.js';
 
-// SW: the near strip's width; he walks LEN of it, from X0, in DUR seconds: LEN1 of flower slope (part
+// SW: the near strip's width; he walks LEN of it, from X0, in WALK seconds on the move: LEN1 of flower slope (part
 // one), then LEN2 along the moraine's crest beside the glacier (part two), which starts at XM, then
 // LEN3 up the glacier itself (part three), which he steps onto at XG. SW0: the strip's width before
 // part three was added. What was scattered over the first two parts is still scattered over SW0, so
 // nothing there has moved.
-const LEN1 = 800, LEN2 = 560, LEN3 = 440, SW0 = 2100, SW = 2560, X0 = 320, LEN = LEN1 + LEN2 + LEN3, DUR = 21, XM = X0 + LEN1, XG = XM + LEN2;
+const LEN1 = 800, LEN2 = 560, LEN3 = 440, SW0 = 2100, SW = 2560, X0 = 320, LEN = LEN1 + LEN2 + LEN3, WALK = 21, XM = X0 + LEN1, XG = XM + LEN2;
 // How much of the ground is past the flower slope: 0 on it, 1 from the moraine on, changing over a few paces.
 const mor = x => smooth(XM - 50, XM + 40, x);
 // How much of the ground under the trail is the glacier's ice: 0 on the moraine, 1 a few paces past XG.
 const ice = x => smooth(XG - 30, XG + 30, x);
+// Where the moraine meets the ice he stops and puts his crampons on (round 10, H9). EDGE: the first column of the
+// trail with any ice under it, found from `ice` so it moves with the glacier. He is there FIT seconds, which the
+// scene is longer by, so his pace is what it was. xAt: where he is at q of the scene; fitAt: how far through the
+// stop, 0 until he reaches it and 1 once he has them on. Both come from q alone, so dragged back down the
+// timeline he has them off again on the moraine.
+const EDGE = (() => { let x = X0; while (ice(x) <= 0) x++; return x; })(), FIT = 1.2, DUR = WALK + FIT, T_EDGE = (EDGE - X0) / LEN * WALK;
+const xAt = q => { const tau = q * DUR; return X0 + LEN / WALK * (tau < T_EDGE ? tau : Math.max(T_EDGE, tau - FIT)); };
+const fitAt = q => clamp((q * DUR - T_EDGE) / FIT, 0, 1);
 // The moraine does not stop where he leaves it: it bends away toward the camera along the glacier's
 // edge. edge(r): the column where the ice begins, r rows in front of the trail.
 const edge = r => XG + Math.min(r * 1.5, 170 + r * 0.35) + 30 * (vnoise(r / 25, 8, 787) - 0.5);
@@ -78,7 +86,7 @@ const META = {
   name: 'approach',
   dur: () => DUR,
   stops: () => [],
-  elev: (arg, q) => -g(X0 + q * LEN) * 1.5
+  elev: (arg, q) => -g(xAt(q)) * 1.5
 };
 export const makeApproach = () => shell(META, buildApproach, ['enter', 'focus', 'pick', 'act', 'draw', 'labels']);
 
@@ -483,12 +491,16 @@ function buildApproach() {
   // For the checks: where each tower's name would hang now, in the scene's pixels, and which is named.
   window.__towers = () => ({ at: SP ? TW.map(towerTag) : [], named: named && now - named.t < 2.2 ? named.g.id : null });
   const list = [];
-  const xOf = q => X0 + q * LEN;
+  // At the ice's edge he kneels and straps his crampons on, the near boot and then the far one (round 10, H9, after
+  // the pictures in design/art/R10-H9), and from there on he walks in them. `fitting`: hands at the near boot, its
+  // crampon on, and then the other knee down with the hands at the far boot.
+  const runIce = makeRunner('crampons'), kneel = { crouch: 5, lean: 3, look: 'down' }, half = { ...KITS.alpine, spikes: 1 };
+  const fitting = [sideFig('alpine', { ...kneel, feet: [[6, 8.5], [-5, 8.5]], hands: [[3, 5.5], [4, 5]] }), sideFig(half, { ...kneel, feet: [[6, 8.5], [-5, 8.5]], hands: [[4, 4.5], [3, 5.5]] }), sideFig(half, { ...kneel, feet: [[-5, 8.5], [6, 8.5]], hands: [[3, 5.5], [4, 5]] })];
 
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
-    enter(scr, arg, q) { cam = xOf(q); st.y = null; for (const p of P) p.shy.reset(); hay.passed = false; hay.was = null; hayMake(hayCount('moraine')); },
+    enter(scr, arg, q) { cam = xAt(q); st.y = null; for (const p of P) p.shy.reset(); hay.passed = false; hay.was = null; hayMake(hayCount('moraine')); },
     focus: () => focus,
     // The tower tapped last, named for as long as a tapped name stays up elsewhere.
     labels: () => named && named.g && SP && now - named.t < 2.2 ? [towerTag(named.g)] : [],
@@ -506,7 +518,7 @@ function buildApproach() {
     draw(scr, env, arg, q) {
       zoo.start();
       const { VW, VH, fb } = scr, { t, tq } = env, dir = arg.dir < 0 ? -1 : 1; now = t;
-      const mx = xOf(q), d = q * LEN;
+      const mx = xAt(q), d = mx - X0, fit = fitAt(q), shod = fit >= 1 ? runIce : run;
       // He hops the stream: a small jump as he crosses it.
       // And the meltwater at the ice's edge: a smaller one.
       const sj = (mx - STREAM) / 9, sr = (mx - RUNNEL) / 7, hop = Math.abs(sj) < 1 ? Math.round(5 * (1 - sj * sj)) : Math.abs(sr) < 1 ? Math.round(3 * (1 - sr * sr)) : 0, my = g(mx) - hop;
@@ -613,8 +625,10 @@ function buildApproach() {
         if (th.me) {
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
           scr.shadow(Math.round(sx), Math.round(base + g(mx)), 5 - Math.min(2, hop), 1);
-          if (env.moving && !hop) env.foot(d / SIDE_STRIDE, (dx, dy) => main.get(mx + dx, my + dy));
-          scr.put(env.moving ? (hop ? run.side[3] : cycle(run.side, d / SIDE_STRIDE)) : run.sideIdle[0], sx, base + my, false);
+          // In his crampons every step crunches, whatever gravel or moraine shows through the ice under him.
+          if (env.moving && !hop) env.foot(d / SIDE_STRIDE, fit >= 1 ? 'snow' : (dx, dy) => main.get(mx + dx, my + dy));
+          // Under reduced motion he kneels in one pose for the whole of the stop.
+          scr.put(fit > 0 && fit < 1 ? fitting[env.calm ? 1 : Math.min(2, Math.floor(fit * 3.2))] : env.moving ? (hop ? shod.side[3] : cycle(shod.side, d / SIDE_STRIDE)) : shod.sideIdle[0], sx, base + my, false);
         } else if (th.kayti) kayti.draw(scr, Math.round(sx), Math.round(sy), t, t - waved < 1.6);
         else if (th.gear) gear(scr, axe, rope, Math.round(sx), Math.round(sy + 0.5));
         else if (th.tree) {
