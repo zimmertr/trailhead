@@ -817,14 +817,14 @@ export function makeWorld() {
     const [kind, id] = key.split(':'), cat = kind === 'cat' && kit.items().find(it => it.cat.id === id);
     ANS.key = key; ANS.lit = 0; ANS.whole = key === 'register'; ANS.pool = key === 'pool';
     ANS.on = key === 'register' ? [KIOSK_TH, regBox] : kind === 'sign' ? [SIGN_TH[+id]] : key === 'lookout' ? [LOOK_TH] : kind === 'animal' ? [crit.items[+id]]
-      : key === 'whale' ? [crit.items.find(a => a.critter === 'whale')] : cat ? [cat.cat] : kind === 'duck' ? ['life'] : kind === 'orca' || kind === 'jelly' ? ['sea'] : kind === 'air' || kind === 'flock' ? ['over'] : [];
+      : key === 'whale' ? [crit.items.find(a => a.critter === 'whale')] : cat ? [cat.cat] : kind === 'duck' ? ['life'] : kind === 'orca' || kind === 'jelly' ? ['sea'] : kind === 'air' || kind === 'flock' ? ['over'] : key === 'ferry' ? ['ferry'] : [];
   }
   // The window the marks are kept in for this frame, round where pick put the thing's name.
   function prep(ox, oy, fixed) {
     ANS.rec = !fixed && ANS.on.length > 0; ANS.any = false; if (!ANS.rec) return;
     ANS.x0 = Math.round(ANS.at[0]) - ox - (AW >> 1); ANS.y0 = Math.round(ANS.at[1]) - oy - 16; ANS.m.fill(0);
   }
-  let recOf = null, rec = null;
+  let recOf = null, rec = null, tooted = -9;
   const via = (what, scr) => { if (!ANS.rec || !ANS.on.includes(what)) return scr; if (recOf !== scr) { recOf = scr; rec = recorder(scr, ANS); } return rec; };
   // Faint, then full, and out again as it came; then nothing is drawn through the recorder. It keeps the page's
   // own time, not the scenes' clock, so it answers the pointer with the debug panel's clock paused too.
@@ -1173,7 +1173,10 @@ export function makeWorld() {
       return ev.trigger(name, t) || crit.trigger(name, t) || life.trigger(name, t);
     },
     can: name => ev.can(name) && life.can(name) && crit.can(name),
-    act(id, env, x, y) { if (id === 'pool') { env.found('tidepool'); return false; } if (id.startsWith('dest:')) { const k = W.DEST.indexOf(id.slice(5)); if (lifted[k] > 0.5) return false; tapped = k; tapUntil = env.t + 3; return true; } if (/^(animal|orca|jelly|flock|air):|^whale$/.test(id)) { const snd = crit.click(id, pokeAt[0], pokeAt[1], env.t); if (snd) env.sfx(snd, 1, x, y); return true; } if (id.startsWith('duck:')) { env.sfx(life.click(env.t), 1, x, y); return true; } return id.startsWith('cat:') ? kit.click(id.slice(4), env, x, y) : false; },
+    act(id, env, x, y) { if (id === 'pool') { env.found('tidepool'); return false; }
+      // The ferry's horn (round 10, E16): each blast is heard out before the next, however fast it is tapped.
+      if (id === 'ferry') { if (env.t < tooted || env.t - tooted > 1.7) { tooted = env.t; env.sfx('horn', 1, x, y); } env.found('ferry'); return true; }
+ if (id.startsWith('dest:')) { const k = W.DEST.indexOf(id.slice(5)); if (lifted[k] > 0.5) return false; tapped = k; tapUntil = env.t + 3; return true; } if (/^(animal|orca|jelly|flock|air):|^whale$/.test(id)) { const snd = crit.click(id, pokeAt[0], pokeAt[1], env.t); if (snd) env.sfx(snd, 1, x, y); return true; } if (id.startsWith('duck:')) { env.sfx(life.click(env.t), 1, x, y); return true; } return id.startsWith('cat:') ? kit.click(id.slice(4), env, x, y) : false; },
     draw(scr, env, legOn, qOn) {
       const { VW, VH, fb } = scr, { t, tq, dt } = env; nowT = t;
       // The way in (J13): while he comes up the trail from the foot of the map, that trail is the stretch
@@ -1318,7 +1321,7 @@ export function makeWorld() {
           { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++, n++) if (W.vAt(x + ox, y + OY) < vMe - 3) fb[y * VW + x] = saved[n]; }
           focus = { x: Math.round(th.x - ox), y: Math.round(th.y - oy) - 14 };
         } else if (th.ferryHull) {
-          crit.drawHull(scr, ox, oy, t);
+          crit.drawHull(scr, ox, oy, t, via('ferry', scr).mark);
         } else if (th.cat) {
           kit.drawOne(via(th.cat, scr), th.cat, ox, oy, t);
         } else if (th.critter) {
@@ -1460,6 +1463,7 @@ function recorder(scr, A) {
   const r = Object.create(scr), m = A.m;
   const mark = (x, y) => { const i = x - A.x0, j = y - A.y0; if (i >= 0 && j >= 0 && i < AW && j < AW && x >= 0 && y >= 0 && x < scr.VW && y < scr.VH) { m[j * AW + i] = 1; A.any = true; } };
   const bits = (bm, sx, sy, flip) => { sx = Math.round(sx); sy = Math.round(sy); const { w, h, d } = bm; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (d[j * w + (flip ? w - 1 - i : i)]) mark(sx + i, sy + j); };
+  r.mark = mark;   // for what writes its pixels itself (the ferry's hull)
   r.set = (x, y, c) => { mark(x, y); scr.set(x, y, c); };
   r.blit = (bm, sx, sy) => { bits(bm, sx, sy, false); scr.blit(bm, sx, sy); };
   r.blitFlip = (bm, sx, sy) => { bits(bm, sx, sy, true); scr.blitFlip(bm, sx, sy); };

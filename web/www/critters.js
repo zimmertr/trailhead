@@ -2157,12 +2157,14 @@ export function makeCritters(W, opts = {}) {
   // In the fog bank the whole boat pales by one step, read at its middle, so no edge of the bank cuts
   // across it; in the bank's solid part it is lost in the white. The bank then leaves its pixels alone.
   let hullMask = null, hullMarked = [];
-  function drawHull(scr, ox, oy, t) {
+  // lit: told each pixel of it, for the outline while the pointer is on it. Lost in the bank, it is not there to click.
+  function drawHull(scr, ox, oy, t, lit) {
     const { VW, VH, fb } = scr, h = hullAt(t, ox, oy, VW, VH); if (!h) return;
     let veil = null;
     if (DEBUG.mist) { const xs = bankXs(h.y, t, ox); if (xs) { const x = h.cx - ox; if (x < xs[3]) return; veil = x < xs[2] ? SEAVEIL[2] : x < xs[1] ? SEAVEIL[1] : x < xs[0] ? SEAVEIL[0] : null; } }
+    seen.ferry = [h.x0 - ox + (ferryBM.w >> 1), h.y - oy];
     if (!hullMask || hullMask.length !== VW * VH) hullMask = new Uint8Array(VW * VH);
-    for (let j = 0; j < ferryBM.h; j++) for (let i = 0; i < ferryBM.w; i++) { const c = ferryBM.d[j * ferryBM.w + i]; if (!c) continue; const wx = h.x0 + i, wy = h.y0 + j, x = wx - ox, y = wy - oy; if (wx < 0 || wy >= NH || x < 0 || y < 0 || x >= VW || y >= VH) continue; const k = y * VW + x; fb[k] = veil ? veil[c] : c; hullMask[k] = 1; hullMarked.push(k); }
+    for (let j = 0; j < ferryBM.h; j++) for (let i = 0; i < ferryBM.w; i++) { const c = ferryBM.d[j * ferryBM.w + i]; if (!c) continue; const wx = h.x0 + i, wy = h.y0 + j, x = wx - ox, y = wy - oy; if (wx < 0 || wy >= NH || x < 0 || y < 0 || x >= VW || y >= VH) continue; const k = y * VW + x; fb[k] = veil ? veil[c] : c; if (lit) lit(x, y); hullMask[k] = 1; hullMarked.push(k); }
   }
 
   // ---- mist -------------------------------------------------------------------------------------
@@ -2259,7 +2261,7 @@ export function makeCritters(W, opts = {}) {
   // as the cats are. Each reaction is a state the animal already has, started now or sped up, with a
   // sound, and for the bull elk his breath as he bugles.
   // Where each animal of the sea and the air was drawn this frame, in view pixels, for a click to find it.
-  const seen = { orca: [], jelly: [], flock: [], whale: null, eagle: null, osprey: null }, orcaAsk = [], orcaTurn = [], orcaSlapped = [], jellyKick = [];
+  const seen = { orca: [], jelly: [], flock: [], whale: null, eagle: null, osprey: null, ferry: null }, orcaAsk = [], orcaTurn = [], orcaSlapped = [], jellyKick = [];
   // Where the view was when the whale, the pod and the osprey were last drawn, so that what seen holds of them can
   // be put back on the map for the ring that follows them (round 9, C4); tNow is the page's time at the last frame.
   // whaleUp: something of the whale shows this frame (a breach, a blow, a slap, a flipper or its flukes).
@@ -2410,6 +2412,9 @@ export function makeCritters(W, opts = {}) {
       // The calf answers as its mother: a click on it is a click on her, and it keeps to its own rhythm beside her.
       if (near(calfSeen, 6, 8, 3)) return { label: NAMES.map.orca, wx: calfSeen[0] + ox, wy: calfSeen[1] + oy - 9, act: 'orca:' + MUM };
       for (const [i, p] of seen.jelly.entries()) if (near(p, 4, 2, 7)) return { label: NAMES.map.jelly, wx: p[0] + ox, wy: p[1] + oy - 3, act: 'jelly:' + i };
+      // The ferry (round 10, E16): a click sounds its horn, and is a find.
+      // It lies corner to corner in its picture, so the click must be within 3 pixels of the boat and not only in its box.
+      if (near(seen.ferry, ferryBM.w / 2, ferryBM.h, 1) && [-3, 0, 3].some(dy => [-3, 0, 3].some(dx => { const x = Math.round(sx - seen.ferry[0]) + (ferryBM.w >> 1) + dx, y = Math.round(sy - seen.ferry[1]) + ferryBM.h - 1 + dy; return x >= 0 && x < ferryBM.w && y >= 0 && y < ferryBM.h && ferryBM.d[y * ferryBM.w + x]; }))) return { label: NAMES.map.ferry, wx: seen.ferry[0] + ox, wy: seen.ferry[1] + oy - ferryBM.h - 1, act: 'ferry' };
       if (near(seen.whale, 22, 18, 4)) return { label: NAMES.map.whale, wx: seen.whale[0] + ox, wy: seen.whale[1] + oy - 18, act: 'whale' };
       for (const k of ['eagle', 'osprey']) if (near(seen[k], 12, 6, 6)) return { label: NAMES.map[k], wx: seen[k][0] + ox, wy: seen[k][1] + oy - 8, act: 'air:' + k };
       for (const [i, F] of seen.flock.entries()) if (F && F.some(p => near(p, 5, 4, 4))) { const p = F.find(q => near(q, 5, 4, 4)); return { label: NAMES.map[FLOCKS[i].gull ? 'gull' : 'raven'], wx: p[0] + ox, wy: p[1] + oy - 6, act: 'flock:' + i }; }
@@ -2441,7 +2446,7 @@ export function makeCritters(W, opts = {}) {
     // For the checks: every tide pool, by the stack it lies beside.
     pools: () => pools.map(P => ({ stack: [P.s.x, P.s.y, P.s.half, P.s.cs], pools: P.pools.map(p => [p.x, p.y, p.rx, p.ry, p.life]) })),
     // The water: swells roll in toward the beach, the wash runs up the sand and back, jellyfish pulse.
-    ferryHull(t, ox, oy, VW, VH) { return hullAt(t, ox, oy, VW, VH); },
+    ferryHull(t, ox, oy, VW, VH) { seen.ferry = null; return hullAt(t, ox, oy, VW, VH); },
     // For the checks (round 5, T15): the ferry and each orca at time t, with the least room the shared rule
     // gives it there (under 0 it is aground or on a stack). lost: an orca on the map with no clear water found.
     seaMovers(t) {

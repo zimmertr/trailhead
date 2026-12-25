@@ -125,6 +125,8 @@ NAMES:
     jelly: Moon jelly
     raven: Ravens
     gull: Gulls
+    # A tap on it sounds its horn (round 10, E16). A draft for TJ.
+    ferry: Ferry
 # The music, in the order web/www/audio.js holds the tunes.
 TRACK_NAMES:
   - Wildflower Meadow

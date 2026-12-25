@@ -144,6 +144,30 @@ test('the finds of the pika and the tide pool', async ({ page }) => {
   expect(unfonted(problems)).toEqual([])
 })
 
+// The ferry on the sea (round 10, E16): its button sends the view along with it, a click on it sounds its horn, and that
+// is the find. A second click sounds it again and finds nothing more.
+test('the find of the ferry, whose horn sounds at a click', async ({ page }) => {
+  const problems = await open(page, '/?homes=0&arrive=0')
+  await page.locator('#fork-x').click()
+  const ms = await page.evaluate(() => (window.__api as unknown as { showEvent: (id: string) => number }).showEvent('ferry'))
+  await page.waitForTimeout(ms)
+  const horns = () => page.evaluate(() => (window as unknown as { __sfx: string[] }).__sfx.filter((n) => n === 'horn').length)
+  // It also sounds by itself as it passes the flats, so the click is told by the horn that comes with the find.
+  expect(await kept(page)).not.toContain('ferry')
+  await clickFor(page, 'ferry', 'ferry')
+  const once = await horns()
+  expect(once).toBeGreaterThan(0)
+  await toasted(page, 'ferry', 1)
+  await page.waitForTimeout(2000)
+  const spot = await spotOf(page, 'ferry')
+  if (!spot) throw new Error('the ferry is not in view')
+  await page.mouse.click(spot[0], spot[1])
+  await expect.poll(horns, { timeout: 3_000 }).toBeGreaterThan(once)
+  expect((await kept(page)).filter((k) => k === 'ferry')).toHaveLength(1)
+  await checklist(page)
+  expect(problems).toEqual([])
+})
+
 // The six summits each have something on top that answers a click once he stands there with its card up: the
 // binoculars, the bird and the rest. The cairn on Kubernetes-Manifests takes one stone a visit: its count, kept
 // in the browser, goes up by one at the first click and not at the second, and by one again on the next visit.
