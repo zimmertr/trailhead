@@ -2,7 +2,7 @@
 // stand on the bank behind the trail, a dark stream mirrors them in front of it, and the light
 // comes down through the canopy in slanting shafts. He runs right to left, the way the map sends him
 // in: west, away from the Trailhead.
-import { covered, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, INK, LIGHT, SHADE, pick, BM, outline, disc, windAt, veilTable, saw } from './core.js';
+import { covered, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, INK, LIGHT, SHADE, pick, BM, outline, disc, windAt, veilTable, saw, whenIdle } from './core.js';
 import { Strip, drawStrip, blitTall, baseline, shell, puffs, census } from './side.js';
 import { makeMaple, makeSpruce, makeFir, makeConifer, makeBoulder } from './sprites.js';
 import { elk, sasquatch, jay, slug, owl } from './fauna.js';
@@ -1104,10 +1104,14 @@ function buildForest() {
   // what is left of a place's things and drops for a view VW wide, sorted out again only when that changes.
   const fit = (P, VW) => { if (P.fitW === VW) return P; P.fitW = VW; const a = P.open - Math.max(150, VW * 0.36), b = P.open + Math.max(205, VW * 0.4), clear = x => !(x > a && x < b);
     P.show = P.front.filter(th => clear(th.giant)); P.drops = P.drips.filter(d => clear(d[4])); return P; };
-  // placeOf: a place, finished now if it is not. makeAhead: up to ms more of work on it.
+  // placeOf: a place, finished now if it is not. makeAhead: up to 4 ms more of work on it when the browser is next idle,
+  // and at least one step, asked for again by each frame he stands at the sign.
   const half = {}, work = name => half[name] || (half[name] = MAKE[name]());
   const placeOf = name => PLACE[name] || (PLACE[name] = sortOut(atOnce(work(name))));
-  const makeAhead = (name, ms) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { const { done, value } = work(name).next(); if (done) { PLACE[name] = sortOut(value); return; } } };
+  let asked = false;
+  const makeAhead = name => { if (asked) return; asked = true;
+    whenIdle(dl => { asked = false; if (PLACE[name]) return; const t0 = performance.now();
+      do { const { done, value } = work(name).next(); if (done) { PLACE[name] = sortOut(value); return; } } while (dl.timeRemaining() > 1 && performance.now() - t0 < 4); }); };
 
   const run = makeRunner('trail');
   const sit =[0, 1].map(f => sideFig('trail', { feet: [[6, 3], [5, 4]], crouch: 5, lean: 0, hands: f ? [[4, -2], [2, 3]] : [[3, 3], [2, 3]] }));
@@ -1183,9 +1187,9 @@ function buildForest() {
       zoo.start();
       const T = trailOf(arg), P = fit(placeOf(T.on), VW), { bench, show: front } = P, held = env.moving && holding;
       now = { arg, q }; holding = false;
-      // Stood at a sign, the places its arms lead to are made, 4 ms of them in a frame, so the window opens on a picture
+      // Stood at a sign, the places its arms lead to are made while the browser is idle, so the window opens on a picture
       // that is ready.
-      if (q >= 1 && !env.moving && T.ahead) { const next = T.ahead.find(n => !PLACE[n]); if (next) makeAhead(next, 4); }
+      if (q >= 1 && !env.moving && T.ahead) { const next = T.ahead.find(n => !PLACE[n]); if (next) makeAhead(next); }
       // Where he is, and which way he faces: out over the gorge while he is held at the viewpoint. An arm chosen, he runs
       // off along it as the window closes (env.leave, pixel.js), the way its place says (leave).
       const here = place(arg, q); let [mx, my, face] = here;
