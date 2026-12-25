@@ -319,8 +319,8 @@ test('each key on the Keys sheet does what it says', async ({ page }) => {
   await expect(page.locator('#music')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('#music')).toBeHidden()
-  // On a route.
-  await page.goto(`${origin}/?route=lake&arrive=0`)
+  // On a route. The Peak's, which has no sign: at one of the lake's, left and right pick a trail (forest.spec.ts).
+  await page.goto(`${origin}/?route=stack&arrive=0`)
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
   for (const [go, halt] of [['KeyW', 'KeyS'], ['ArrowUp', 'ArrowDown']] as [string, string][]) {
     await page.keyboard.press(go)

@@ -341,8 +341,8 @@ test('base camp: its menu climbs a summit, the glissade lands back at camp marke
 })
 
 // Walks him on to the end of the route he is on, as a visitor does (round 8, K5): each card's button sends him
-// on, and where a scene holds him with no card, Space does, as its line says. Answers what he met on the way, in
-// order: a card by its title and a hold by its line. over says when the walk has ended.
+// on, where a scene holds him with no card, Space does, as its line says, and at a sign of the forest an arm does. Answers what he met on the way, in
+// order: a card by its title, a hold by its line and a sign as 'sign'. over says when the walk has ended.
 async function walkOn(page: Page, words: Said, over: () => Promise<boolean>): Promise<string[]> {
   const met: string[] = [], lines = Object.values(words.wait)
   for (let n = 0; n < 40; n++) {
@@ -351,10 +351,13 @@ async function walkOn(page: Page, words: Said, over: () => Promise<boolean>): Pr
       if (window.__api.running()) return ''
       const card = document.getElementById('card'), go = document.getElementById('card-go'), toast = document.getElementById('toast')
       if (card && !card.hidden && go && !go.hidden) return 'card'
+      if (!document.getElementById('arms')!.hidden) return 'sign'
       return toast && !toast.hidden && holds.includes(toast.textContent ?? '') ? 'hold' : ''
     }, lines)) || ((await over()) ? (now = 'over') : ''), { timeout: 30_000 }).not.toBe('')
     if (now === 'over') return met
-    if (now === 'card') { met.push(await page.locator('#card-title').innerText()); await page.locator('#card-go').click() }
+    // A sign of the forest (record 0014): its right arm, which at every sign of the forest's floor names the lake.
+    if (now === 'sign') { met.push('sign'); await page.locator('#arms button[data-side="right"]').click() }
+    else if (now === 'card') { met.push(await page.locator('#card-title').innerText()); await page.locator('#card-go').click() }
     else {
       met.push(await page.locator('#toast').innerText())
       // Space on a button presses the button, so the focus the last click left is let go first, as a visitor's next click would.
@@ -364,9 +367,9 @@ async function walkOn(page: Page, words: Said, over: () => Promise<boolean>): Pr
   }
   throw new Error(`the walk did not end: ${JSON.stringify(met)}`)
 }
-// What each of the route's stops shows him, in order: a card's title, or the line of a scene that holds him.
+// What each of the route's stops shows him, in order: a card's title, the line of a scene that holds him, or a sign.
 const shows = async (page: Page, words: Said) => (await page.evaluate(() => (window.__api as unknown as { stops: () => { id: string }[] }).stops()))
-  .map(({ id }) => (id.startsWith('wait:') ? words.wait[id.slice(5)] : words.cards[id] ?? words.projects[id]) ?? id)
+  .map(({ id }) => (id.startsWith('sign:') ? 'sign' : id.startsWith('wait:') ? words.wait[id.slice(5)] : words.cards[id] ?? words.projects[id]) ?? id)
 const doneKept = async (page: Page) => Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('trailhead.done') ?? '{}')) as object).sort()
 // The board's cell for a place: what it says beside the place's name.
 const boardSays = (page: Page, name: string) => page.locator('#sheet .board div').filter({ has: page.getByText(name, { exact: true }) }).locator('dd')

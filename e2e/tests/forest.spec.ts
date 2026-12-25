@@ -349,9 +349,8 @@ for (const trail of ['in', 'creek', 'happy', 'falls', 'loop']) {
   })
 }
 
-// His footsteps (round 10, G3) on every trail: dirt, half way along it. Half way up Fallback Falls the ground under him
-// is the lake's bench and not the forest's floor, and a scene that read the wrong one would say nothing.
-test('he is heard to run on dirt on every trail of the forest', async ({ page }) => {
+// His footsteps (round 10, G3) are heard on every trail: on dirt, but for a stone set in the trail that he steps on.
+test('he is heard to run on every trail of the forest', async ({ page }) => {
   test.setTimeout(90_000)
   const problems = await open(page, '/?route=lake&arrive=0')
   for (const trail of ['in', 'creek', 'happy', 'falls', 'loop']) {
@@ -367,7 +366,8 @@ test('he is heard to run on dirt on every trail of the forest', async ({ page })
       return w.__steps.slice()
     })
     expect(steps.length, `steps on ${trail}`).toBeGreaterThanOrEqual(2)
-    expect(new Set(steps), trail).toEqual(new Set(['stepDirt']))
+    expect(steps.filter((s) => s === 'stepDirt').length, `${trail}: ${steps.join(', ')}`).toBeGreaterThan(steps.length / 2)
+    expect(steps, trail).not.toContain('stepSnow')
   }
   expect(unfonted(problems)).toEqual([])
 })
