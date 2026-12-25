@@ -203,11 +203,12 @@ function slabPass(fb, VW, VH, ox, oy, A, a) {
 }
 // A round cloud of powder, lit from above: white on top, blue-grey snow shade under, with no outline so
 // that puffs laid over each other merge into one billowing cloud. Used for the avalanche's cloud and the
-// plume off the summit.
+// plume off the summit. heavy: the base of the squall's cloud, dark under (round 10, K0, after a picture,
+// R10-checked/qlens-s1.png): a pale one was lost against the pale sky behind it and the snow under it.
 function puffAt(fb, VW, VH, ox, oy, cx, cy, r, al, sq, heavy) {
   for (let dy = -Math.ceil(r); dy <= r * 0.7; dy++) { const y = Math.round(cy + dy) - oy; if (y < 0 || y >= VH) continue;
     for (let dx = -Math.ceil(r * sq); dx <= r * sq; dx++) { const x = Math.round(cx + dx) - ox; if (x < 0 || x >= VW) continue; const d2 = (dx * dx / (sq * sq) + dy * dy) / (r * r); if (d2 > 1 || bayer(x + ox, y + oy) >= al * (1.3 - d2)) continue;
-      const f = (dy + r) / (1.7 * r) + 0.25 * (bayer(x + ox + 1, y + oy) - 0.5); fb[y * VW + x] = heavy ? (f < 0.26 ? R.snow[4] : f < 0.46 ? R.snow[3] : f < 0.72 ? R.snow[2] : R.snow[1]) : f < 0.36 ? R.snow[4] : f < 0.62 ? R.snow[3] : R.snow[2]; } }
+      const f = (dy + r) / (1.7 * r) + 0.25 * (bayer(x + ox + 1, y + oy) - 0.5); fb[y * VW + x] = heavy ? (f < 0.26 ? R.snow[4] : f < 0.42 ? R.snow[2] : f < 0.72 ? R.snow[1] : R.snow[0]) : f < 0.36 ? R.snow[4] : f < 0.62 ? R.snow[3] : R.snow[2]; } }
 }
 // The summit squall's curtain of falling snow (round 5, T20): a haze of pale snow colours laid through a
 // dither over the mountain under the cloud, thickest under the middle of the cloud and thinning to the sides
