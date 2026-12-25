@@ -400,8 +400,10 @@ export function makeCritters(W, opts = {}) {
   const CUB = { v: 13, near: 28, far: 34, up: 1.3, high: 6 };
   const TRUNKS = W.things.filter(th => th.tree && !th.tree.low && th.tree.h >= 18).map(th => ({ x: th.x, y: th.y, w: th.tree.w, h: th.tree.h }));
   // The nearest trunk a cub may climb: close to it and to her (the start button reaches twice as far), with no other tree standing in front of its foot.
+  // The foot is ground it may stand on, since it is set there to climb (until round 10 a trunk at a creek's edge or
+  // against a rock could be chosen, and it stood in the water or the rock while it was up).
   const clearFoot = T => !TRUNKS.some(Q => Q !== T && Q.y > T.y && Q.y - T.y < Math.min(Q.h, 30) && Math.abs(Q.x - T.x) < Q.w / 2 + 2);
-  const trunkFor = (a, reach = 22) => { let top = null, bd = reach; for (const T of TRUNKS) { const d = Math.hypot(T.x - a.fx, (T.y - a.fy) / 0.6); if (d >= bd || Math.hypot(T.x - a.mum.fx, (T.y - a.mum.fy) / 0.6) > reach + 8 || !clearFoot(T)) continue; top = T; bd = d; } return top; };
+  const trunkFor = (a, reach = 22) => { let top = null, bd = reach; for (const T of TRUNKS) { const d = Math.hypot(T.x - a.fx, (T.y - a.fy) / 0.6); if (d >= bd || Math.hypot(T.x - a.mum.fx, (T.y - a.mum.fy) / 0.6) > reach + 8 || !clearFoot(T) || !land(T.x, T.y + 1)) continue; top = T; bd = d; } return top; };
   const cubOf = (sow, n, twin) => { const [ax, ay] = besideHer({ mum: sow, n, sib: twin }, 22, 3 + n), x = Math.round(sow.x + ax), y = Math.round(sow.y + ay); return { critter: 'bear', col: 'land', cub: true, mum: sow, n, f: cubF, bm: cubF.look, x, y, fx: x, fy: y, hx: x, hy: y, tx: x, ty: y, st: 'idle', pose: 'look', until: 1 + rand() * 4, flip: rand() < 0.5, hop: 0, lift: 0 }; };
   // A family needs room: she is put on the nearest ground to her spot, up to 90 away, that has a clear place for a cub on each side of her.
   // Her two sides are looked along twice to the pixel, as every line was until round 10: asked of every pixel (way),

@@ -601,6 +601,32 @@ test('a kid, a calf and a cub left behind each find a way back to the mother', a
   expect(problems).toEqual([])
 })
 
+// Round 10, E15: a cub asked to climb takes a trunk whose foot is ground it may stand on, since that is where it is set.
+// The sow and her cubs are put beside every trunk of the map that has its foot in water or in a rock, and asked each time.
+test('a cub climbs no trunk whose foot is in the water or a rock', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Cub = { cub?: boolean; sow?: boolean; mum?: Cub; st: string; goal: string | null; trunk?: { x: number; y: number } }
+  type Wood = { __crit: { items: Cub[]; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __api: { trigger: (id: string) => boolean } }
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=200')
+  const got = await page.evaluate(async (path) => {
+    const w = window as unknown as Wood, { LAND } = (await import(path)) as { LAND: { things: { x: number; y: number; tree?: { low?: boolean; h: number } }[] } }
+    const land = (x: number, y: number) => w.__crit.collide.canBe('land', x, y, 0), sow = w.__crit.items.find((a) => a.sow) as Cub, cubs = w.__crit.items.filter((a) => a.mum === sow)
+    const bad: string[] = []
+    let tried = 0
+    for (const T of LAND.things) {
+      if (!T.tree || T.tree.low || T.tree.h < 18 || land(T.x, T.y + 1)) continue
+      tried++
+      for (const a of [sow, ...cubs]) Object.assign(a, { fx: T.x + 3, fy: T.y + 2, x: T.x + 3, y: T.y + 2, st: a.cub ? 'idle' : 'look', goal: null })
+      if (!w.__api.trigger('cubclimb')) continue
+      for (const c of cubs) if (c.goal === 'trunk' && c.trunk && !land(c.trunk.x, c.trunk.y + 1)) bad.push(`${c.trunk.x}, ${c.trunk.y}`)
+    }
+    return { tried, bad }
+  }, new URL('/land.js', page.url()).href)
+  expect(got.tried, 'trunks with no ground at the foot').toBeGreaterThan(0)
+  expect(got.bad, 'trunks chosen that a cub may not stand at').toEqual([])
+  expect(problems).toEqual([])
+})
+
 // Round 9, D6: now and then the osprey comes to Reflection Lake and takes the trout that has just jumped. A click
 // on it steps through its kinds of visit, and the fourth is the trout's: it hangs high a moment, then, where a
 // fishing visit would still be hovering, it is down at the water a little way on, where it takes the trout.
