@@ -398,7 +398,10 @@ export function makeAudio() {
   const SKY = {
     rain: [['highpass', 4500, 0.5, 0.05], ['bandpass', 1400, 0.8, 0.035]],
     shower: [['bandpass', 2900, 0.6, 0.075], ['bandpass', 750, 0.5, 0.045]],
-    squall: [['bandpass', 640, 2.2, 0.3], ['bandpass', 1900, 0.7, 0.06]]
+    squall: [['bandpass', 640, 2.2, 0.3], ['bandpass', 1900, 0.7, 0.06]],
+    // Not weather, but it comes and goes in the same way: the forest's fall as he nears it (round 10, I9). A low, steady
+    // roar with the water's rush over it, both well under the forest's own hiss of leaves in pitch.
+    fall: [['lowpass', 260, 0.6, 0.55], ['bandpass', 950, 0.5, 0.165]]
   };
   const sky = Object.fromEntries(Object.keys(SKY).map(n => [n, { g: null, k: 0 }]));
 

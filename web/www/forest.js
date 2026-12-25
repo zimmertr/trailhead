@@ -46,7 +46,7 @@ const shaftAt = (c, t) => { const k = Math.floor(c / 118); if (hash(k, 5, 83) < 
 // outcrops.
 // FALL: the fall's column. LEDGE: the ledge half way down it. CW: how wide the forest floor's bench is, whose east end
 // falls away into the forest. BENCH, RIM: the top of the bench at x, without and with that east end.
-const FALL = X0 - 654, CW = 700, LEDGE = -56;
+const FALL = X0 - 654, CW = 700, LEDGE = -56, ROAR = [340, 50];
 // The bench carries on east of the fall at one height on Fallback Falls's picture. Happy Path and Fallback Falls both
 // top out on it, so both come to the lake at the lake's own level.
 const BENCH = x => -114 - Math.round(2 * Math.sin(x / 23) + 1.5 * Math.sin(x / 9));
@@ -564,6 +564,21 @@ function shafts(scr, camX, base, t, T, W, warm, gone, tr = null) {
       fb[row + x] = (warm > by ? W : T)[k][fb[row + x]];
     }
   }
+}
+// He runs through a shaft (round 10, I10), after a picture of him lit by one: each pixel of him that is inside it goes a
+// step lighter in its own ramp, with a pale gold edge along the top of his cap and shoulder, where the light falls. So it
+// slides over him as he passes. The shafts, laid over everything, would wash those colours out again: so each pixel is
+// noted (SUNNED: its place in the view and its colour, in one number), and the scene puts back the ones that still show
+// once the shafts are drawn. bm, sx, sy, flip: as he was put on the screen.
+const litBy = (camX, base, t, x, y) => shaftAt(x + camX - 0.6 * (y - base), t) > 1, SUNNED = [];
+function sunOn(scr, camX, base, t, bm, sx, sy, flip) {
+  const { w, h, d } = bm, x0 = sx - (flip ? w - 1 - bm.ox : bm.ox), y0 = sy - bm.oy, at = (i, j) => j < 0 ? 0 : d[j * w + (flip ? w - 1 - i : i)];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const c = at(i, j), x = x0 + i, y = y0 + j; if (!c || x < 0 || y < 0 || x >= scr.VW || y >= scr.VH || !litBy(camX, base, t, x, y)) continue;
+    const v = c === INK ? c : at(i, j - 1) === INK && !at(i, j - 2) ? R.sun[2] : LIGHT[c]; scr.set(x, y, v); SUNNED.push((y * scr.VW + x) * 256 + v); }
+}
+// The patch of sun he runs through, on the ground at his feet.
+function sunPatch(scr, camX, base, t, sx, sy) {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = dy ? -5 : -9; dx <= (dy ? 5 : 9); dx++) if (litBy(camX, base, t, sx + dx, sy + dy)) scr.set(sx + dx, sy + dy, LIGHT[LIGHT[scr.get(sx + dx, sy + dy)]]);
 }
 // A table that turns each colour by amount toward one colour of the palette, matched in the Day palette only:
 // the shafts are gone by Dusk, and matched in both they came out lavender at sunset instead of gold.
@@ -1091,6 +1106,12 @@ function buildForest() {
       // The fog of the place itself (Infinite Loop's hollow) lies between the far layers, so each is paler than the
       // one in front of it; the marine layer's comes over all three at once, as before.
       const sky = env.sky, own = P.fog(mx), fogK = Math.max(own, sky ? Math.max(sky.deck, sky.fog * 0.8) : 0), rainK = sky ? sky.rain : 0;
+      // light: how much daylight is left. gone: how far the shafts have thinned out, at Dusk or in fog. sunny: whether
+      // they are still strong enough to light him as he passes through one, and it is not raining.
+      const light = 1 - smooth(0.55, 0.9, env.mix), gone = Math.max(fogK, 1 - light), sunny = gone < 0.5 && rainK < 0.1;
+      // The fall is heard as he nears it (round 10, I9), on the trails that lead to it and from it: not at all from
+      // ROAR[0] pixels off, which is as far as sign 1, and whole within ROAR[1].
+      env.roar = P.crag ? smooth(ROAR[0], ROAR[1], Math.abs(mx - FALL)) : 0;
       drawStrip(scr, farA, camX * 0.14 + P.far[0], base - 2, true, R.mist[4]);
       fogVeil(scr, own * 0.9, FOGV);
       drawStrip(scr, farB, camX * 0.34 + P.far[1], base - 2, true, R.mist[3]);
@@ -1159,7 +1180,9 @@ function buildForest() {
           if (env.moving && !hop) env.foot(ran / SIDE_STRIDE, (dx, dy) => P.main.get(mx + dx, my + dy) || (P.crag ? P.crag.S.get(mx + dx, my + dy) : 0));
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14; focus.face = face;
           scr.shadow(Math.round(sx), Math.round(base + my), 5, 1);
-          scr.put(bm, sx, base + my - hop + (snack ? 2 : 0), face < 0);
+          const fy = base + my - hop + (snack ? 2 : 0); if (sunny) sunPatch(scr, camX, base, t, Math.round(sx), Math.round(base + my));
+          scr.put(bm, sx, fy, face < 0);
+          if (sunny) sunOn(scr, camX, base, t, bm, Math.round(sx), Math.round(fy), face < 0);
           jayAt = null;
           if (snack) { const u = clamp((env.still - 63) / 1.2, 0, 1), fl = t - poked.jay < 1.2 ? Math.sin(Math.PI * (t - poked.jay) / 1.2) : 0, jx = Math.round(sx - 16 - (1 - u) * 60), jy = Math.round(base + my - (1 - u) * 50 - 8 * fl);
             scr.put(u < 1 || fl > 0 ? (Math.floor(t * 9) & 1 ? gray.up : gray.down) : gray.sit, jx, jy, false); zoo.note('jay', jx + camX, jy - base, gray.sit, { col: 'flyer' }); if (u >= 1) jayAt = [jx, jy]; }
@@ -1184,8 +1207,10 @@ function buildForest() {
       fogVeil(scr, fogK * 0.35, FOGV);
       // Shafts of light (issue #36), warm at sunset and gone at Dusk or under the marine layer; then what drifts
       // in them, the drops off the moss, and the fireflies and moths once the light has gone.
-      const light = 1 - smooth(0.55, 0.9, env.mix), warm = smooth(0.15, 0.55, env.mix) * light;
-      shafts(scr, camX, base, t, BEAM, WARM, warm, Math.max(fogK, 1 - light), P.tr);
+      const warm = smooth(0.15, 0.55, env.mix) * light;
+      const on = SUNNED.filter(v => fb[v >> 8] === (v & 255)); SUNNED.length = 0; DREW.beam += on.length;
+      shafts(scr, camX, base, t, BEAM, WARM, warm, gone, P.tr);
+      for (const v of on) fb[v >> 8] = v & 255;
       airborne(scr, camX, base, t, light * (1 - Math.max(fogK, rainK)), P.drips, env.mix);
       for (let k = 0; k < 46; k++) {
         const wx = Math.floor(camX / 300) * 300 + hash(k, 1, 104) * 600 + 10 * Math.sin(t * 0.3 + k), r = -20 - hash(k, 2, 104) * 190 + 8 * Math.sin(t * 0.21 + k * 2);

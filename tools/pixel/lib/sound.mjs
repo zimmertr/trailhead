@@ -30,8 +30,8 @@
 export const PAGE = { path: '/__sound.html', body: '<!doctype html><title>sound</title>' };
 // The places whose beds are measured.
 export const AMB = ['world', 'forest', 'lakeside', 'wall', 'larches', 'approach', 'camp'];
-// The weather's beds (audio.js, SKY), each with a place it is heard in.
-export const SKY = { rain: 'lakeside', shower: 'world', squall: 'camp' };
+// The weather's beds and the forest's fall (audio.js, SKY), each with a place it is heard in.
+export const SKY = { rain: 'lakeside', shower: 'world', squall: 'camp', fall: 'forest' };
 
 // The effects measured by where they happen, and the places: none given, the middle, and the middle of three edges.
 const PLACED = ['bugle', 'splash', 'clack', 'horn'], WHERE = { none: null, middle: [0, 0], left: [-1, 0], right: [1, 0], bottom: [0, 1] };

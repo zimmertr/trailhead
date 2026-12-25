@@ -997,6 +997,8 @@ addEventListener('resize', () => { nameBox = null; });
   audio.weather('shower', api.scene() === 'world' ? api.showerNow() : 0);
   // At camp and on the climbs the wind rises before the squall's first flakes (round 10, G5).
   audio.weather('squall', api.windNow());
+  // The forest's fall roars as he nears it (round 10, I9).
+  audio.weather('fall', api.roarNow());
   if (skyLine && !debug.hidden) { const s = UI.debug.skyLine(api.skyNow()); if (skyLine.textContent !== s) skyLine.textContent = s; }
   if (!debug.hidden) syncEvents();
   if (!atFork || forkShut) hide(fork); else fork.hidden = false;

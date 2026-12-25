@@ -32,9 +32,9 @@ const tables = () => T || (T = {
 // counts the headlamp's pixels: rain, the streaks; fog, the rows veiled or misted and the cloud sea's columns; snow,
 // the flakes and the rows of a snowy veil; banner, the spindrift's streaks; shade, the rows a cloud's shadow crossed;
 // wet, the pixels of wet stone, and crown, those of them in the upper half of their rock (round 10, F4); dust, the
-// pixels of a squall's dusting (F8).
+// pixels of a squall's dusting (F8); beam, the pixels of him lit by a shaft of sun in the forest (I10).
 // Numbers only: pixel.js sets them back to 0 as each frame starts, and the forest adds its own rain and fog.
-export const DREW = { rain: 0, fog: 0, snow: 0, banner: 0, shade: 0, wet: 0, crown: 0, dust: 0 };
+export const DREW = { rain: 0, fog: 0, snow: 0, banner: 0, shade: 0, wet: 0, crown: 0, dust: 0, beam: 0 };
 if (typeof window !== 'undefined') window.__weather = DREW;
 
 // Rain: steep streaks leaning a little east, as the forest's.

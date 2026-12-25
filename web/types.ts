@@ -132,6 +132,7 @@ export interface Api {
   rainNow(): number
   showerNow(): number
   windNow(): number
+  roarNow(): number
   jumpTo(name: string): Promise<boolean>
   setRoute(r: string): Promise<void>
   go(dest: string): Promise<'start' | 'turn' | 'on' | 'home' | null>
@@ -227,7 +228,7 @@ declare global {
     __rain: () => number
     __beds: () => Record<string, number>
     __sky?: object
-    __weather?: { rain: number; fog: number; snow: number; banner: number; shade: number; wet: number; crown: number; dust: number }
+    __weather?: { rain: number; fog: number; snow: number; banner: number; shade: number; wet: number; crown: number; dust: number; beam: number }
     __cats?: { force(cat: string, trick: string, t: number, o: { dur: number }): void }
   }
   // Firefox's, not in the compiler's own list yet.

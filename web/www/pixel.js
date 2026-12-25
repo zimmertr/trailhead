@@ -591,9 +591,10 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // second instead of flowing; what lives on them keeps env.t.
     env.t = t; env.wt = calm.matches ? Math.floor(t * 4) / 4 : t; env.tq = Math.floor(t * 10) / 10; env.dt = sdt; env.mix = mix; env.hour = hourNow(); if (drawn.s !== 'world') world.tick(t); env.sky = DEBUG.clouds ? world.sky(t) : null; if (env.sky && window.__sky) Object.assign(env.sky, window.__sky);
     // What the weather helpers drew counts from nothing in every frame (weather.js sets it up, for the browser suite).
-    { const wx = window.__weather; if (wx) wx.rain = wx.fog = wx.snow = wx.banner = wx.shade = wx.wet = wx.crown = wx.dust = 0; }
+    { const wx = window.__weather; if (wx) wx.rain = wx.fog = wx.snow = wx.banner = wx.shade = wx.wet = wx.crown = wx.dust = wx.beam = 0; }
     // The squall's wind, as loud as the scene on screen says it blows there (camp and the climbs do, round 10, G5).
-    env.squallWind = 0;
+    // And the fall's roar, as near as he is to it on the forest's trails (round 10, I9).
+    env.squallWind = env.roar = 0;
     env.walkMark = route === 'walk' && p < 1 ? walkMark : null;
     env.running = running; env.moving = running || scrubbing > 0; env.shown = shown ? shown.id : null;
     // He has chosen an arm and the window is closing on him: which arm, and how far shut it is.
@@ -793,6 +794,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     rainNow: () => env.sky ? env.sky.rain || 0 : 0,
     showerNow: () => world.shower(),
     windNow: () => env.squallWind || 0,
+    roarNow: () => env.roar || 0,
     async jumpTo(name) {
       const r = Object.keys(ROUTES).find(k => !/back|home/.test(k) && ROUTES[k]().some(([n]) => n === name)); if (!r) return false;
       await api.setRoute(r); const w = wake(); if (w) await w; if (route !== r) return false;

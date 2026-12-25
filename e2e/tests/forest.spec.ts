@@ -2,7 +2,7 @@
 // else takes him past one, every way through reaches the lake heading east, scrubbing back stops at the last sign, and
 // the route's number never goes back or jumps.
 import { type Page, expect, test } from '@playwright/test'
-import { axe, found, jump, open, toTrail, unfonted } from './support.ts'
+import { atRest, axe, found, jump, open, toTrail, unfonted } from './support.ts'
 
 type Arm = { trail: string; km: number; lake: boolean }
 type Sign = { n: number; left: Arm; right: Arm }
@@ -409,4 +409,76 @@ test('with reduced motion the lake is reached by the keys through both signs', a
   expect((await state(page)).scene).toBe('lakeside')
   expect(unfonted(problems)).toEqual([])
   await page.close()
+})
+
+// Round 10, I9 and I10: the fall is heard by how near he is to it, and he is lit while he runs through a shaft of sun.
+// speed=0 stops the scenes' clock, so the shafts, which brighten and dim by it, stand still.
+type Near = { __beds: () => Record<string, number>; __weather: { beam: number }; __sky?: Record<string, number> | undefined; __api: { setTheme: (t: string) => void; scrub: (p: number) => Promise<void> } }
+const standAt = async (page: Page, trail: string, u: number) => {
+  await toTrail(page, trail, u)
+  await expect.poll(async () => { const now = await state(page); return { scene: now.scene, trail: now.trail } }, { timeout: 15_000 }).toEqual({ scene: 'forest', trail })
+  await atRest(page)
+}
+// How many pixels of him a shaft lights at these points of the route, each read a few frames after he is put there.
+const litAt = (page: Page, at: number[]) => page.evaluate(async (list) => {
+  const w = window as unknown as Near, lit: number[] = []
+  for (const p of list) { await w.__api.scrub(p); for (let k = 0; k < 3; k++) await new Promise((r) => requestAnimationFrame(r)); lit.push(w.__weather.beam) }
+  return lit
+}, at)
+// The same from one end of a trail to the other in steps, and the point where he is lit most. Moved along one trail he
+// is drawn there at once, without the window that closes when he is put on another.
+const along = async (page: Page, trail: string, steps = 30) => {
+  await standAt(page, trail, 0.97)
+  const end = (await state(page)).p
+  await standAt(page, trail, 0.03)
+  const from = (await state(page)).p, at = Array.from({ length: steps + 1 }, (_, k) => from + (end - from) * k / steps)
+  const lit = await litAt(page, at), best = Math.max(...lit)
+  return { lit, best, at: at[lit.indexOf(best)]! }
+}
+const setTheme = (page: Page, theme: string) => page.evaluate((t) => (window as unknown as Near).__api.setTheme(t), theme)
+test('the fall roars louder the nearer he is to it, on the trails that reach it and no other', async ({ page }) => {
+  const problems = await open(page, '/?route=lake&arrive=0&speed=0')
+  const roar = async (trail: string, u: number) => { await standAt(page, trail, u); return page.evaluate(() => (window as unknown as Near).__beds().fall ?? -1) }
+  expect(await roar('in', 0.95), 'before sign 1').toBe(0)
+  const near = [await roar('creek', 0.1), await roar('creek', 0.4), await roar('creek', 0.7), await roar('creek', 1)]
+  for (let k = 1; k < near.length; k++) expect(near[k], near.join(', ')).toBeGreaterThan(near[k - 1]!)
+  expect(near[3], 'at the pool').toBeGreaterThan(0.9)
+  const off = [await roar('falls', 0.05), await roar('falls', 0.2), await roar('falls', 0.35), await roar('falls', 0.6)]
+  for (let k = 1; k < off.length; k++) expect(off[k], off.join(', ')).toBeLessThan(off[k - 1]!)
+  expect(off[0]).toBeGreaterThan(0.9)
+  expect(off[3], 'high above it').toBe(0)
+  expect(await roar('happy', 0.1)).toBe(0)
+  expect(await roar('loop', 0.1)).toBe(0)
+  // From the pool home to the map, it is gone.
+  expect(await roar('creek', 1)).toBeGreaterThan(0.9)
+  await page.evaluate(() => (window as unknown as { __api: { setRoute: (r: string) => Promise<void> } }).__api.setRoute('stack'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Near).__beds().fall), { timeout: 15_000 }).toBe(0)
+  expect(unfonted(problems)).toEqual([])
+})
+test('he is lit where a shaft of sun crosses the trail and not between, on every trail but the fog hollow', async ({ page }) => {
+  const problems = await open(page, '/?route=lake&arrive=0&speed=0&debug=-clouds')
+  for (const trail of ['in', 'creek', 'happy', 'falls']) {
+    const { lit, best } = await along(page, trail)
+    expect(best, `${trail}: pixels of him lit in a shaft`).toBeGreaterThan(120)
+    expect(lit.filter((n) => !n).length, `${trail}: places between the shafts`).toBeGreaterThan(3)
+  }
+  expect((await along(page, 'loop')).best, 'in the hollow\'s own fog').toBe(0)
+  expect(unfonted(problems)).toEqual([])
+})
+test('no shaft lights him under the marine layer, in the rain or at Dusk', async ({ page }) => {
+  const problems = await open(page, '/?route=lake&arrive=0&speed=0')
+  const sky = (s: Record<string, number>) => page.evaluate((v) => { (window as unknown as Near).__sky = { deck: 0, fog: 0, rain: 0, ...v } }, s)
+  await sky({})
+  const { at } = await along(page, 'in'), lit = async () => (await litAt(page, [at]))[0]
+  expect(await lit()).toBeGreaterThan(120)
+  await sky({ deck: 1 })
+  expect(await lit(), 'under the marine layer').toBe(0)
+  await sky({ rain: 1 })
+  expect(await lit(), 'in the rain').toBe(0)
+  await sky({})
+  await setTheme(page, 'dark')
+  await expect.poll(lit, { timeout: 10_000, message: 'at Dusk' }).toBe(0)
+  await setTheme(page, 'light')
+  await expect.poll(lit, { timeout: 10_000, message: 'by Day' }).toBeGreaterThan(120)
+  expect(unfonted(problems)).toEqual([])
 })
