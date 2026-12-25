@@ -982,6 +982,22 @@ export async function makeWorld() {
   const spot = (leg, u) => { const a = paths[leg.path].at(u); return leg.path === 'beach' ? { ...a, x: a.x - (SHORE.out[Math.round(u * paths.beach.len)] || 0) * (wade || 0) } : a; };
   // On the beach the view leans out to sea (sea: how much), so the water fills it and not the forest behind him.
   const where = (leg, q) => { if (leg.walkTo) q = Math.min(1, q / leg.walkTo); const a = spot(leg, lerp(leg.from, leg.to, q)), s = leg.to < leg.from ? -1 : 1; return { x: a.x, y: a.y, dx: a.dx * s, dy: a.dy * s, P: paths[leg.path], sea: leg.path === 'beach' ? smooth(0, 0.3, q) * smooth(1, 0.88, q) : 0 }; };
+  // His footprints on the bared sand (round 10, I5): one every PACE pixels, left and right in turn, on sand the tide has
+  // left and nowhere else. A print fades over KEEP seconds and goes at once when the water comes back over it. They are
+  // laid only as he runs from one step to the next: put down somewhere else (a drag, a key, a place opened by its name),
+  // he leaves none on the way, and those of a run he is no longer on go too.
+  const PACE = 6, KEEP = 45, tracks = []; let paced = null; window.__tracks = tracks;
+  function footprints(scr, leg, q, env, t, ox, oy) {
+    if (leg.path !== 'beach') paced = null;
+    else { const len = paths.beach.len, n = Math.floor(q * len / PACE), ran = env.running && paced != null && n >= paced && n - paced < 10;
+      if (!env.running && (paced == null || env.moving)) tracks.length = 0;
+      for (let k = ran ? paced + 1 : n + 1; k <= n; k++) { const a = spot(leg, k * PACE / len), b = spot(leg, Math.min(1, (k + 1) * PACE / len)), l = Math.hypot(b.x - a.x, b.y - a.y) || 1, dx = (b.x - a.x) / l, dy = (b.y - a.y) / l, s = k & 1 ? 1.5 : -1.5, x = a.x - dy * s, y = a.y + dx * s, c = W.coast(x, y);
+        if (c > -3 && c < crit.ebbAt(t) - 3) tracks.push({ x, y, dx, dy, c, t }); }
+      paced = n; }
+    for (let i = tracks.length - 1; i >= 0; i--) { const m = tracks[i], age = (t - m.t) / KEEP; if (age > 1 || crit.ebbAt(t) < m.c + 3) { tracks.splice(i, 1); continue; }
+      for (const f of [0, 1]) { const x = Math.round(m.x + m.dx * f) - ox, y = Math.round(m.y + m.dy * f) - oy; if (x < 0 || y < 0 || x >= scr.VW || y >= scr.VH || bayer(x + ox, y + oy) < 3 * age - 2) continue;
+        scr.fb[y * scr.VW + x] = R.ash[age < 0.25 ? 0 : age < 0.5 ? 1 : 2]; } }
+  }
   // The trail still ahead of him on this leg, for the animals that let him by (round 10, E4): asked for a spot of the map,
   // it answers how far along the trail he is from the place nearest it, in pixels, or null where the trail ahead does not
   // come within 9 of it. Its points are worked out only when something asks: in most frames nothing is near a trail.
@@ -1326,6 +1342,7 @@ export async function makeWorld() {
       seracFall(scr, ox, oy, t, env);
       avalancheFx(scr, ox, oy, t);
       for (const k in prints) if (env.done[k]) for (const [x, y] of prints[k]) { const sx = x - ox, sy = y - oy; if (sx >= 0 && sy >= 0 && sx < VW && sy < VH && KIND[fb[sy * VW + sx]] >= 3 && KIND[fb[sy * VW + sx]] !== 4) { const i = sy * VW + sx; fb[i] = KIND[fb[i]] === 3 ? R.dirt[0] : SHADE[fb[i]]; } }
+      if (!env.hideMe) footprints(scr, leg, q, env, t, ox, oy);
       { const over = env.ptr && !env.fixed ? destUnder(env.ptr[0] + ox, env.ptr[1] + oy) : 0, want = over || (t < tapUntil ? tapped : 0);
         for (let k = 1; k < 4; k++) { lifted[k] += ((k === want ? 1 : 0) - lifted[k]) * Math.min(1, dt * 9); const d = Math.round(2 * lifted[k]); if (d > 0) liftDest(scr, k, d, ox, oy); } }
 
