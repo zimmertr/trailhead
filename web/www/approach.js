@@ -13,6 +13,7 @@ import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
 import { KITS, sideFig, makeRunner, SIDE_STRIDE, cycle } from './tj.js';
 import { marmot, shyPika, haystack, hayCount, hayGrow } from './fauna.js';
+import { hourRow } from './critters.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
 import { veil, cloudSea, flurry, spindrift, shadow, alpenglow, wetness, stone, wetStone, wetFace, soak, dusted, dust } from './weather.js';
@@ -595,10 +596,13 @@ function buildApproach() {
       for (const th of things) if (th.x > camX - 40 && th.x < camX + VW + 40) list.push(th);
       // The marmots sun themselves and sit up to whistle as he comes near (or when clicked).
       for (let k = 0; k < M.length; k++) {
-        const m = M[k], near = Math.abs(mx - m.x) < 60; if (m.x - camX > 8 && m.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (m.x - camX) : m.x - camX, base + m.y)) saw('marmot');
+        // Gone to ground when the row in HOURS says so (Dusk; round 10, E11), once he is not beside it. A tap still brings it up.
+        const m = M[k], near = Math.abs(mx - m.x) < 60, up = t - m.seen < 1.6; m.abed = !!hourRow('marmot', env.hour).gone && (m.abed || !near);
+        if (m.abed && !up) continue;
+        if (m.x - camX > 8 && m.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (m.x - camX) : m.x - camX, base + m.y)) saw('marmot');
         if (near && env.running && t - m.seen > 6) { m.seen = t; env.sfx('whistle', 1, onScr(m.x), base + m.y); }
         // Clicked, it whistles and dives behind its rock, and is back up a few seconds later (round 6, note 10).
-        if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) { list.push({ bm: near || t - m.seen < 1.6 ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x, call: [t - m.seen, CALL.whistle] }); zoo.note('marmot', m.x + 1, m.y - m.top + 3, marm.sun, { col: 'perch' }); }
+        if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) { list.push({ bm: near || up ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x, call: [t - m.seen, CALL.whistle] }); zoo.note('marmot', m.x + 1, m.y - m.top + 3, marm.sun, { col: 'perch' }); }
       }
       // The first pika's haystack takes its stem as he passes, and rustles for a moment after a click.
       if (!hay.passed && hay.was != null && (hay.was - hay.p.x) * (mx - hay.p.x) <= 0) { hay.passed = true; hayMake(hayGrow('moraine')); }

@@ -1,7 +1,7 @@
 // What the animals do (round 8, K1): life by the hour, the mallards, the cubs and the sow, the
 // goat on the ledge, and the bull's answer and the orca's follower.
 import { type Page, expect, test } from '@playwright/test'
-import { open, origin } from './support.ts'
+import { info, open, origin, spotOf } from './support.ts'
 
 // Round 8, H1: life by the hour. What an animal does leans on the part of the day, by one table in the
 // animals' own system: at Dusk the elk go down to the water and the marmots go to ground, and with the
@@ -312,6 +312,69 @@ test('goats stand on a ridge in the morning, elk and bears lie in the shade at m
   expect((await at('elk')).filter((a) => a.at === 'water'), 'none is left at the water').toEqual([])
   const [bull] = await at('elk')
   expect(await page.evaluate((i) => (window as unknown as Places).__crit.weights(i).acts.bed, bull?.i ?? 0), 'it sleeps there').toBeGreaterThan(0.5)
+  expect(problems).toEqual([])
+})
+
+// Round 10, E11: the animals of the side scenes read the same table. At midday the larch basin's goats lie down for a
+// part of the time, and its pika goes for flowers less often than in the evening. At Dusk the marmots of the lakeside and
+// of the walk to camp are down their burrows, and a tap on the lakeside's rock still brings its marmot up.
+test('the animals of the side scenes live by the hour as the map\'s do', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Note = { k: string; st: string; x: number }
+  type Scene = { __animals: () => Note[]; __api: { jumpTo: (n: string) => Promise<boolean>; setClock: (c: { mode?: string; t?: number }) => void; clock: () => { hour: string }; hitAt: (act: string) => number[] | null } }
+  const problems = await open(page, '/?arrive=0&time=100&speed=2')
+  const into = async (scene: string) => {
+    expect(await page.evaluate((n) => (window as unknown as Scene).__api.jumpTo(n), scene)).toBe(true)
+    await expect.poll(async () => (await info(page))?.scene, { timeout: 15_000 }).toBe(scene)
+    await page.evaluate(() => (window as unknown as Scene).__animals())
+  }
+  const hour = async (c: { mode?: string; t?: number }, name: string) => {
+    await page.evaluate((v) => (window as unknown as Scene).__api.setClock(v), c)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Scene).__api.clock().hour), { timeout: 10_000 }).toBe(name)
+    await page.waitForTimeout(300)
+  }
+  const marmots = () => page.evaluate(() => (window as unknown as Scene).__animals().filter((a) => a.k === 'marmot').length)
+  // Over 12 seconds: how many looks found a goat lying down, and how often the pika set off across to its other rock.
+  const watch = () => page.evaluate(async () => {
+    const w = window as unknown as Scene
+    let lying = 0, trips = 0, was: number | null = null, at = 0
+    for (let k = 0; k < 120; k++) {
+      const all = w.__animals(), pika = all.find((a) => a.k === 'pika')
+      if (all.some((a) => a.k === 'goat' && a.st === 'bed')) lying++
+      if (pika) { if (was != null && was - at < 11 && pika.x - at >= 11) trips++; at = Math.min(at || pika.x, pika.x); was = pika.x }
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    return { lying, trips }
+  })
+  await into('larches')
+  await hour({ t: 100 }, 'midday')
+  const midday = await watch()
+  await hour({ t: 200 }, 'evening')
+  const evening = await watch()
+  expect(midday.lying).toBeGreaterThan(0)
+  expect(evening.lying).toBe(0)
+  expect(evening.trips).toBeGreaterThan(midday.trips)
+  await into('lakeside')
+  expect(await marmots()).toBe(1)
+  await hour({ mode: 'dusk' }, 'dusk')
+  await expect.poll(marmots, { timeout: 5_000 }).toBe(0)
+  // Still there to be found: a tap on its rock brings it up.
+  const from = (await info(page))?.p ?? 0
+  let spot = await spotOf(page, 'marmot')
+  for (let k = 1; k < 40 && !spot; k++) {
+    await page.evaluate((f) => (window.__api as unknown as { scrub: (f: number) => void }).scrub(f), from + k * 0.004)
+    await page.waitForTimeout(150)
+    spot = await spotOf(page, 'marmot')
+  }
+  expect(spot, 'its rock in the view').not.toBeNull()
+  expect(await marmots()).toBe(0)
+  await page.mouse.click(spot![0], spot![1])
+  await expect.poll(marmots, { timeout: 2_000, intervals: [50] }).toBe(1)
+  await expect.poll(marmots, { timeout: 5_000 }).toBe(0)
+  await into('approach')
+  await expect.poll(marmots, { timeout: 5_000 }).toBe(0)
+  await hour({ mode: 'day', t: 200 }, 'evening')
+  await expect.poll(marmots, { timeout: 5_000 }).toBe(2)
   expect(problems).toEqual([])
 })
 

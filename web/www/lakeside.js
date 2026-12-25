@@ -6,6 +6,7 @@ import { Strip, drawStrip, blitTall, baseline, shell, census } from './side.js';
 import { makeTrunk, makeLimb, swordFern } from './forest.js';
 import { makeConifer, makeFir, makeSpruce, makeBoulder, makeCloud, makeSmallSign, makeBush, makeMaple } from './sprites.js';
 import { marmot, speck } from './fauna.js';
+import { hourRow } from './critters.js';
 import { callMarks, CALL } from './calls.js';
 import { makeRunner, sideFig, cheerFig, swimFig, SIDE_STRIDE, cycle } from './tj.js';
 import { NAMES } from './content.js';
@@ -399,7 +400,7 @@ function buildLakeside() {
   const st = {}, focus = { x: 0, y: 0 }, mistV = [veilTable(0.45), veilTable(0.75)];
   // swim is how far into the swim he is, in seconds (0 on the trail); dir is +1 on the way out and
   // while he stays on the island, -1 on the way back; swimT is how long the swimming part takes.
-  let cam = 0, last = { t: 0, camX: 0, base: 0, isle: [0, 0], me: [0, 0], peak: [0, 0] }, swim = 0, dir = 0, swimT = 3, arrived = 0, whistled = false;
+  let cam = 0, last = { t: 0, camX: 0, base: 0, isle: [0, 0], me: [0, 0], peak: [0, 0] }, swim = 0, dir = 0, swimT = 3, arrived = 0, whistled = false, abed = false;
   // Clicks on the animals (round 6, note 10): the marmot whistles and dives behind its rock; the loon dives and
   // comes up farther along with a wail; her chick paddles hard to catch her up. loonAt: where each was drawn.
   let named = -99, dived = -99, loonDive = -99, loonOff = 0, loonUp = true, chickGo = -99; const loonAt = [null, null];
@@ -599,10 +600,13 @@ function buildLakeside() {
       list.length = 0;
       for (const th of things) { const w = th.tree ? 30 : th.bm.w; if (th.x + w > camX && th.x - w < camX + VW) list.push(th); }
       // The marmot suns itself on its rock and sits up to whistle when he comes by.
-      const alert = Math.abs(d - D_MARMOT) < 46 || t - whistled < 1.6;
-      if (Math.abs(d - D_MARMOT) < 46 && !whistled && env.running) { whistled = t; env.sfx('whistle', 1, xMarmot - camX, base + shore(xMarmot) - rockTop); }
+      // Its row in HOURS says when it has gone to ground (Dusk; round 10, E11). It goes once he is not beside it, and a
+      // tap on its rock still brings it up for a whistle, so it can be found by lamplight too.
+      const by = Math.abs(d - D_MARMOT) < 46, up = t - whistled < 1.6; abed = !!hourRow('marmot', env.hour).gone && (abed || !by);
+      const alert = by || up;
+      if (by && !abed && !whistled && env.running) { whistled = t; env.sfx('whistle', 1, xMarmot - camX, base + shore(xMarmot) - rockTop); }
       if (Math.abs(d - D_MARMOT) > 120 && t - whistled > 2) whistled = false;
-      if (!(t - dived > 1.2 && t - dived < 4.6)) { list.push({ bm: alert ? marm.up : marm.sun, x: xMarmot + 1, y: shore(xMarmot) + 5 - rockTop + 3, z: shore(xMarmot) + 5.5, flip: d > D_MARMOT, call: [whistled === false ? -1 : t - whistled, CALL.whistle] }); zoo.note('marmot', xMarmot + 1, shore(xMarmot) + 5 - rockTop + 3, marm.sun, { col: 'perch' }); }
+      if (!(t - dived > 1.2 && t - dived < 4.6) && (!abed || up)) { list.push({ bm: alert ? marm.up : marm.sun, x: xMarmot + 1, y: shore(xMarmot) + 5 - rockTop + 3, z: shore(xMarmot) + 5.5, flip: d > D_MARMOT, call: [whistled === false ? -1 : t - whistled, CALL.whistle] }); zoo.note('marmot', xMarmot + 1, shore(xMarmot) + 5 - rockTop + 3, marm.sun, { col: 'perch' }); }
       list.push({ me: true, x: mx, y: (at ? at.y : my) + 0.5 });
       list.sort((a, b) => (a.z || a.y) - (b.z || b.y));
       const snack = !env.running && env.still > 60 && swim === 0;

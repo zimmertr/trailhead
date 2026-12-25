@@ -168,11 +168,17 @@ export const HOURS = {
   squirrel: { evening: { more: { bury: 5 }, often: 1.6 } },
   eagle: { dusk: { rest: true } },
   osprey: { morning: { more: { fish: 4, eat: 4 } } },
-  whale: { flood: { more: { fluke: 6 } } }
+  whale: { flood: { more: { fluke: 6 } } },
+  // Lives only in the side scenes. It keeps out of the midday heat, and is slow again after dark.
+  pika: { midday: { often: 0.35 }, dusk: { often: 0.5 } }
 };
 const NO_HOUR = {};
-// A kind's row for a part of the day (or of the tide), empty where it lives as it always does.
+// A kind's row for a part of the day (or of the tide), empty where it lives as it always does. The side scenes ask it for
+// their own animals, with env.hour (round 10, E11).
 export const hourRow = (kind, part) => (part && HOURS[kind] && HOURS[kind][part]) || NO_HOUR;
+// Whether an animal of a side scene is lying down at t, in an hour whose row has it bed down more: some of each 18 seconds'
+// turns, the more the more its row says. n tells two of a kind apart.
+export const bedded = (kind, part, t, n) => { const w = (hourRow(kind, part).more || NO_HOUR).bed || 0; return w > 0 && hash(Math.floor(t / 18 + n * 0.37), n, 7401) < w / (w + 1.5); };
 // Which of a list comes up at u (0 to 1), each as likely as its weight.
 const byWeight = (wt, u) => { let p = u * wt.reduce((s, v) => s + v, 0), k = 0; while (k < wt.length - 1 && p >= wt[k]) p -= wt[k++]; return k; };
 // opts.bear: true or false puts the bear there or not, whatever the dice say (the block-in page asks for it).

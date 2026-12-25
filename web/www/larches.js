@@ -8,6 +8,7 @@ import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } fro
 import { makeConifer, makeBoulder, makeCloud, makeHuckleberry, huckClumps, swaying } from './sprites.js';
 import { makeRunner, sideFig, SIDE_STRIDE, cycle } from './tj.js';
 import { goat, pika, shyPika, haystack, hayCount, hayGrow } from './fauna.js';
+import { hourRow, bedded } from './critters.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES, WORK } from './content.js';
 import { PROFICIENCY } from './land.js';
@@ -388,7 +389,7 @@ function buildLarches() {
   // are, so the pair stood on the heather at its fallback, `was` (round 8, K3: the soak's ground check). Of
   // the places that fit, the one nearest `was` is taken, so they stay as near where the scene has always
   // shown them as the slab allows.
-  const G = { stand: goat('stand'), look: goat('look'), graze: goat('graze'), kid: goat('stand', true), hop: goat('stand', true, 1) };
+  const G = { stand: goat('stand'), look: goat('look'), graze: goat('graze'), kid: goat('stand', true), hop: goat('stand', true, 1), lie: goat('lie'), kidLie: goat('lie', true) };
   const hooves = (x, y, a, b) => { for (let k = a; k <= b; k++) for (let d = 0; d <= 2; d++) if (!slabAt(x + k, y + d - g(x + k))) return false; return true; };
   const was = { x: X0 + LEN * 0.45, y: g(X0 + LEN * 0.45) + 24 };
   let nanny = was, best = Infinity;
@@ -516,27 +517,33 @@ function buildLarches() {
       for (const th of things) if (th.x > camX - 40 && th.x < camX + VW + 40) list.push(th);
       // The nanny grazes and lifts her head as he comes by; the kid hops now and then; the billy watches.
       const pn = t - poked.nanny, pkid = t - poked.kid, pb = t - poked.billy;
-      const near = Math.abs(mx - nanny.x) < 70 || pn < 2.4, spring = pkid < 2.1 ? Math.abs(Math.sin(pkid * Math.PI / 0.7)) : 0, hop = spring > 0.2 || frac(t / 2.7) < 0.12;
+      // In the hour their row in HOURS has goats bed down (midday; round 10, E11) each lies down for a part of it: the nanny
+      // and the kid until one is clicked, the billy until he comes by.
+      const nLies = pn >= 2.4 && bedded('goat', env.hour, t, 0), kLies = pkid >= 2.1 && bedded('goat', env.hour, t, 1), bLies = pb >= 3 && Math.abs(mx - billy.x) >= 160 && bedded('goat', env.hour, t, 2);
+      const near = Math.abs(mx - nanny.x) < 70 || pn < 2.4, spring = pkid < 2.1 ? Math.abs(Math.sin(pkid * Math.PI / 0.7)) : 0, hop = !kLies && (spring > 0.2 || frac(t / 2.7) < 0.12);
       // The conditions board counts a goat or the pika as seen once one is in the view (round 8, F2).
       // The panels are asked where it is drawn: the frame is mirrored on a leg walked the other way (round 8 review).
       const onScr = x => dir < 0 ? VW - 1 - (x - camX) : x - camX;
       if ([nanny, kidAt, billy].some(g => g.x - camX > 8 && g.x - camX < VW - 8 && !covered(onScr(g.x), base + g.y))) saw('goat');
-      list.push({ bm: near ? G.look : G.graze, x: nanny.x, y: nanny.y, flip: pn < 2.4 ? false : near && mx < nanny.x });
-      list.push({ bm: hop ? G.hop : G.kid, x: kidAt.x, y: kidAt.y - (spring > 0 ? Math.round(7 * spring) : hop ? 2 : 0), z: kidAt.y, flip: pkid < 2.1 ? (Math.floor(pkid / 0.7) & 1) === 1 : false });
-      { const n = zoo.note('goat', nanny.x, nanny.y, G.stand, { st: near ? 'look' : 'graze', ground: slabAt(nanny.x, nanny.y - g(nanny.x)) }); zoo.note('goat', kidAt.x, kidAt.y, G.kid, { mum: n, ground: slabAt(kidAt.x, kidAt.y - g(kidAt.x)) }); }
+      list.push({ bm: nLies ? G.lie : near ? G.look : G.graze, x: nanny.x, y: nanny.y, flip: pn < 2.4 ? false : near && mx < nanny.x });
+      list.push({ bm: hop ? G.hop : kLies ? G.kidLie : G.kid, x: kidAt.x, y: kidAt.y - (spring > 0 ? Math.round(7 * spring) : hop ? 2 : 0), z: kidAt.y, flip: pkid < 2.1 ? (Math.floor(pkid / 0.7) & 1) === 1 : false });
+      { const n = zoo.note('goat', nanny.x, nanny.y, G.stand, { st: nLies ? 'bed' : near ? 'look' : 'graze', ground: slabAt(nanny.x, nanny.y - g(nanny.x)) }); zoo.note('goat', kidAt.x, kidAt.y, G.kid, { mum: n, ground: slabAt(kidAt.x, kidAt.y - g(kidAt.x)) }); }
       // The billy bounds 18 along the verge and back over three seconds, hopping as he goes.
       billyOff = pb < 3 ? Math.round(18 * Math.sin(Math.PI * pb / 3)) : 0;
-      list.push({ bm: pb < 3 ? G.hop : Math.abs(mx - billy.x) < 160 ? G.look : G.stand, x: billy.x + billyOff, y: billy.y - (pb < 3 ? Math.round(3 * Math.abs(Math.sin(pb * 7))) : 0), z: billy.y, flip: pb < 3 ? pb > 1.5 : mx < billy.x });
-      zoo.note('goat', billy.x + billyOff, billy.y, G.stand, { st: pb < 3 ? 'walk' : '' });
+      list.push({ bm: bLies ? G.lie : pb < 3 ? G.hop : Math.abs(mx - billy.x) < 160 ? G.look : G.stand, x: billy.x + billyOff, y: billy.y - (pb < 3 ? Math.round(3 * Math.abs(Math.sin(pb * 7))) : 0), z: billy.y, flip: pb < 3 ? pb > 1.5 : mx < billy.x });
+      zoo.note('goat', billy.x + billyOff, billy.y, G.stand, { st: pb < 3 ? 'walk' : bLies ? 'bed' : '' });
       // The pika. At ease it goes about its haystack: a hop over, a pause with a mouthful of flowers, a hop back.
       // As he comes up it calls and bolts, from wherever it is, and comes back to its rock when he is well away.
       { const a = shy.step(t, Math.abs(mx - px - 11)); if (a && px - camX > 8 && px - camX < VW - 8 && !covered(onScr(px), base + py)) saw('pika');
         if (shy.called) { env.sfx('eep', 1, onScr(px), base + py); pkCall = t; }
         if (a && a.sit) {
-          if (!pk0.easy) pk0.t0 = t;
-          const u = frac((t - pk0.t0) / 6 + 0.6), h = u < 0.1 ? u / 0.1 : u < 0.5 ? 1 : u < 0.6 ? 1 - (u - 0.5) / 0.1 : 0;
+          // One trip takes 6 seconds, and it starts the next at once or after a rest, by how often its row in HOURS has it
+          // go in this part of the day (round 10, E11).
+          if (!pk0.easy) pk0.t0 = t - 3.6;
+          if (t - pk0.t0 >= 6 / (hourRow('pika', env.hour).often || 1)) pk0.t0 = t;
+          const u = Math.min(0.999, (t - pk0.t0) / 6), h = u < 0.1 ? u / 0.1 : u < 0.5 ? 1 : u < 0.6 ? 1 - (u - 0.5) / 0.1 : 0;
           pk0.sat.x = Math.round(px + h * 22); pk0.sat.y = home.y - Math.round(Math.sin(h * Math.PI) * 6) + Math.round(lerp(0, 2, h));
-          list.push({ bm: pk[u >= 0.5 ? 1 : 0], x: pk0.sat.x, y: pk0.sat.y, z: py + 0.5, flip: u > 0.5 && u < 0.62 });
+          list.push({ bm: pk[u >= 0.5 && u < 0.999 ? 1 : 0], x: pk0.sat.x, y: pk0.sat.y, z: py + 0.5, flip: u > 0.5 && u < 0.62 });
           zoo.note('pika', pk0.sat.x, pk0.sat.y, pk[0], { col: 'perch' });
         } else if (a) {
           if (a.back || a.peek) { pk0.sat.x = home.x; pk0.sat.y = home.y; }
