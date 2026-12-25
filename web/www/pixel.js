@@ -86,15 +86,18 @@ const LEGS = { loop: loopLegs, logs: () => [['forest', { trail: 'logs' }], back(
 const trailLegs = key => { const trail = trailName(key), raw = LEGS[key] ? LEGS[key]() : [trail === key ? ['forest', { trail }] : back(trail)], T = TRAILS[key]; return raw.map(([s, arg], i) => [s, arg, { trail, way: key, ...(i === raw.length - 1 && T.sign ? { ends: T } : {}) }]); };
 
 // The forest as the trail map sheet draws it (item I6), north up: where each sign stands, in the map's own pixels, and
-// a row for each trail of TRAILS, from where he sets out on it to where it ends. A row is spots joined by a curve: a
+// a row for each trail of TRAILS (once, for both ways along it), from where he sets out on it to where it ends. A row is spots joined by a curve: a
 // sign by its number, 'in' and 'lake' for the two ends of the stretch of the loop the forest stands for, or [x, y]. A
 // new trail is one row here, and a new sign one spot; a browser test holds the rows to TRAILS.
-const SIGN_AT = { 1: [358, 746], 2: [284, 695] };
+const SIGN_AT = { 1: [358, 746], 2: [284, 695], 3: [398, 648], 4: [276, 596] };
 const WAYS = {
   in: ['in', [462, 736], [425, 750], [390, 753], 1],
-  happy: [1, [352, 722], [372, 702], [418, 700], [446, 684], [432, 664], [396, 656], [394, 636], [428, 624], [466, 625], [502, 642], [536, 660], 'lake'],
+  happy: [1, [352, 722], [372, 702], [418, 700], [446, 684], [432, 664], 3],
+  rim: [3, [404, 630], [430, 621], [466, 625], [502, 642], [536, 660], 'lake'],
   creek: [1, [336, 730], [322, 710], [304, 704], 2],
-  falls: [2, [266, 662], [261, 624], [282, 591], [317, 575], [355, 581], [393, 595], [429, 610], [466, 625], [502, 642], [536, 660], 'lake'],
+  falls: [2, [266, 662], [261, 624], 4],
+  branches: [3, [376, 616], [355, 590], [317, 577], 4],
+  logs: [4, [252, 588], [236, 570]],
   loop: [2, [262, 704], [247, 728], [264, 760], [294, 784], [330, 792], [366, 794], [394, 782], [400, 752]]
 };
 
