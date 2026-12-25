@@ -549,12 +549,17 @@ function farLayer(S, seed, o) {
 // grow thicker toward the end, and the band of water taller as the trees fall away. The lakeward
 // side only: behind him at the meadow end there is no lake.
 // The marine layer in the forest (round 6, note 13). A veil of fog over the whole view, k from 0 (none) to 1
-// (the thickest of the veils V), dithered between its steps.
+// (the thickest of the veils V), dithered between its steps. The dither comes round every four pixels, so a row's step
+// is worked out four times and not at each pixel: the fog hollow lays five of these veils a frame, and on a slow phone
+// they took half of it.
 function fogVeil(scr, k, V) {
   if (k <= 0.01) return;
   const { VW, VH, fb } = scr, L = k * V.length;
   DREW.fog += VH;
-  for (let y = 0; y < VH; y++) { const row = y * VW; for (let x = 0; x < VW; x++) { const l = Math.min(V.length, Math.floor(L + bayer(x, y))); if (l > 0) fb[row + x] = V[l - 1][fb[row + x]]; } }
+  for (let y = 0; y < VH; y++) for (let x = 0; x < 4; x++) {
+    const l = Math.min(V.length, Math.floor(L + bayer(x, y))); if (l <= 0) continue;
+    const T = V[l - 1], end = (y + 1) * VW; for (let i = y * VW + x; i < end; i += 4) fb[i] = T[fb[i]];
+  }
 }
 // The rain under the canopy: streaks falling steep and fast, leaning a little east, each one a colour of its
 // own over what it crosses (pale over dark, grey over pale: S), and rings opening where drops hit the stream.
