@@ -295,6 +295,25 @@ function makeTrunk(seed, w, H) {
   return b;
 }
 
+// A giant for ground that slopes: a copy whose foot follows the ground down (tr) on its lower side and has no outline
+// along its underside, so its roots run into the moss. On level ground the flat foot sits in the ferns; on a slope it showed as
+// a straight dark line. x: where it stands. The trunk above its last ROOT rows is as it was.
+const ROOT = 64;
+function footOn(bm, x, tr) {
+  const b = new BM(bm.w, bm.h + 28), { w, d } = bm, H = bm.oy; b.ox = bm.ox; b.oy = H; b.d.set(d.subarray(0, w * (H - ROOT)));
+  for (let i = 0; i < w; i++) {
+    const o = clamp(tr(x + i - bm.ox) - tr(x), 0, 28); let j = H - ROOT, low = -1;
+    for (let y = j; y < b.h; y++) { while (j < bm.h && j + o * smooth(ROOT, 6, H - j) < y) j++; if (j >= bm.h) break; const c = d[j * w + i]; if (c) { b.d[y * w + i] = c; low = y; } }
+    if (low < 0) continue;
+    // The outline under it goes, and up to two rows more, unevenly. The tip of a root is too thin for that: there the
+    // line along its top turns to dark moss.
+    while (low > H - ROOT && b.d[low * w + i] === INK) b.d[low-- * w + i] = 0;
+    let n = 0; while (n < 5 && b.d[(low - n) * w + i] && b.d[(low - n) * w + i] !== INK) n++;
+    if (n < 5) { if (n && b.d[(low - n) * w + i]) b.d[(low - n) * w + i] = R.moss[1]; } else for (let k = Math.floor(hash(x + i, 1, 4320) * 3); k > 0; k--) b.d[low-- * w + i] = 0;
+  }
+  return b;
+}
+
 // A limb reaching out from a trunk, moss piled along its top and hanging from it in curtains.
 function makeLimb(seed, len, dir) {
   const rand = rng(seed), b = new BM(len + 6, 46); b.ox = dir > 0 ? 2 : len + 3; b.oy = 16;
@@ -525,15 +544,21 @@ function rainfall(scr, camX, base, t, k, S, rings = true) {
 // and strong between, the edge on every other pixel, the glow round it faintly on one pixel in four. They fade
 // out through a dither as the light goes at Dusk or the marine layer closes over (gone). The shafts' strength at
 // each slanted column is worked out once a frame (lut), not at every pixel.
-const lut = { a: new Uint8Array(0) };
-function shafts(scr, camX, base, t, T, W, warm, gone) {
-  const { VW, VH, fb } = scr, off = Math.floor(camX - 0.6 * 16) - 2, n = VW + Math.ceil(0.6 * VH) + 24;
+// By the stream they end at its bank. On a place with no stream (tr: its trail's line) the ground falls away in front
+// of the trail, so there they die out down the hillside: whole to FALLOFF[0] rows below the trail at each column, and
+// gone FALLOFF[1] rows further.
+const lut = { a: new Uint8Array(0), d: new Int16Array(0) }, FALLOFF = [10, 80];
+function shafts(scr, camX, base, t, T, W, warm, gone, tr = null) {
+  const { VW, VH, fb } = scr, end = tr ? VH - base : 16, off = Math.floor(camX - 0.6 * end) - 2, n = VW + Math.ceil(0.6 * VH) + 24;
   if (lut.a.length < n) lut.a = new Uint8Array(n);
   const L = lut.a; for (let i = 0; i < n; i++) L[i] = shaftAt(off + i, t);
+  if (tr) { if (lut.d.length < VW) lut.d = new Int16Array(VW); for (let x = 0; x < VW; x++) lut.d[x] = tr(camX + x) + FALLOFF[0]; }
+  const D = tr && lut.d, out = gone;
   for (let y = 0; y < VH; y++) {
-    const r = y - base; if (r > 16) break;
+    const r = y - base; if (r > end) break;
     const row = y * VW, sh = camX - 0.6 * r - off;
     for (let x = 0; x < VW; x++) { const m = L[Math.floor(sh + x)]; if (!m) continue;
+      if (D) gone = Math.max(out, (r - D[x]) / FALLOFF[1]);
       const by = bayer(x, y); if (gone > 0 && by < gone) continue;
       const odd = ((x + y) & 1) === 1, k = m === 3 ? (odd ? 2 : 1) : m === 2 ? (odd ? 1 : -1) : by < 0.25 ? 0 : -1; if (k < 0) continue;
       fb[row + x] = (warm > by ? W : T)[k][fb[row + x]];
@@ -875,7 +900,7 @@ function buildForest() {
   // the other three is made the first time it is wanted, which is while he stands at the sign before it or, opened by
   // its name, behind the closed window. A place has its ground (main), its stream (water) and bench (crag) if it has
   // them, what stands on it in two lists (bench: drawn with the bench; front: the rest), the drops off its limbs,
-  // where the far layers start (far), how far the far trees have thinned at x and whether the lake shows there, how
+  // its trail's line where it has no stream (tr, for shafts()), where the far layers start (far), how far the far trees have thinned at x and whether the lake shows there, how
   // much fog lies on it and how much closes over everything when he is at mx, the owl's perch, and how much of Mount
   // Monolith has come up when he is at mx, y (up) with the view's left edge where it stands still (monoX).
   const sortOut = P => { P.bench = P.things.filter(th => th.bench).sort((a, b) => (a.z || a.y) - (b.z || b.y)); P.front = P.things.filter(th => !th.bench); return P; };
@@ -890,6 +915,7 @@ function buildForest() {
     for (let x = o.x0 + pr() * 40; x < o.x1; x += o.gap + pr() * o.gap * 0.8) {
       const t0 = giantsBM[(pr() * giantsBM.length) | 0], by = -8 - (pr() * 20 | 0), xx = Math.round(x), t = { bm: t0.bm, x: xx, y: Math.min(tr(xx), tr(Math.round(xx + t0.w * 0.9))) + by, tall: true, w: t0.w }, gone = pr() < o.thin(xx) * 0.9, ups = [96 + pr() * 300, 96 + pr() * 300], which = [pr(), pr()], ph = [pr(), pr()];
       if (gone || !on(t.x, t.y)) continue;
+      t.bm = footOn(t0.bm, xx, tr);
       stand.push(t); out.push(t);
       for (let k = 0; k < 2; k++) { const bm = limbsBM[(which[k] * limbsBM.length) | 0], dir = bm.ox === 2 ? 1 : -1; out.push({ bm, x: t.x + dir * (t.w / 2 - 2), y: t.y - ups[k], z: t.y + 0.1, sway: 0.5 }); const dx = Math.round(t.x + dir * (t.w / 2 + (bm.w - 6) * 0.6)); dr.push([dx, t.y - ups[k] + 10, tr(dx) - 4, ph[k]]); }
     }
@@ -928,7 +954,7 @@ function buildForest() {
       dress(S, happyY, 5101, 0, SW);
       const { out, dr } = plant(S, happyY, 5102, { x0: 24, x1: SW - 20, gap: 66, thin, trees: 44, ferns: 720, logs: [[HAPPY0 + 170, 1, -13], [HAPPY0 + 500, 0, -14]] });
       for (let x = HAPPY_TOP - 70, n = 0; x < SW; x += hash(n, 1, 5103) < 0.45 ? 9 + hash(n, 2, 5103) * 8 : 30 + hash(n, 2, 5103) * 44, n++) { const xx = Math.round(x); out.push({ tree: hash(n, 3, 5103) < 0.2 ? spruces[n & 3] : firs[n % 5], x: xx, y: happyY(xx) - 4, z: -310 - hash(n, 4, 5103) }); }
-      return { W: SW, main: S, water: null, crag: null, things: out, drips: dr, far: [470, 40, 830], thin, lake: x => x > HAPPY_TOP - 90, fog: none, close: none, perch: null, up: (mx, my) => clamp((g(HAPPY0) - my) / 114, 0, 1), mono: (camX, VW) => thin(camX + VW) > 0, monoX: VW => HAPPY0 + TRAIL.happy.len - VW * 0.5 };
+      return { W: SW, main: S, tr: happyY, water: null, crag: null, things: out, drips: dr, far: [470, 40, 830], thin, lake: x => x > HAPPY_TOP - 90, fog: none, close: none, perch: null, up: (mx, my) => clamp((g(HAPPY0) - my) / 114, 0, 1), mono: (camX, VW) => thin(camX + VW) > 0, monoX: VW => HAPPY0 + TRAIL.happy.len - VW * 0.5 };
     },
     // Fallback Falls, after two pictures of a fall with a trail climbing away beside it: the fall, its pool and the
     // footbridge are the forest floor's own, and east of them the lake's bench carries on, with the trail rising
@@ -961,7 +987,7 @@ function buildForest() {
       dress(S, fogY, 5201, 0, SW);
       const { out, dr, stand } = plant(S, fogY, 5202, { x0: 24, x1: SW - 20, gap: 92, thin: none, trees: 34, ferns: 640, logs: [[FOG0 - 130, 0, -12], [FOG0 - 410, 1, -14]] });
       const owlAt = FOG0 - FOG_LEN * 0.45, tree = stand.reduce((a, t) => !a || Math.abs(t.x - owlAt) < Math.abs(a.x - owlAt) ? t : a, null);
-      return { W: SW, main: S, water: null, crag: null, things: out, drips: dr, far: [15, 520, 610], thin: none, lake: none, fog: mx => 0.6 + 0.4 * smooth(end + 220, end, mx), close: mx => smooth(end + 150, end + 6, mx), perch: tree && perchOn(tree, out), up: none, mono: none, monoX: none };
+      return { W: SW, main: S, tr: fogY, water: null, crag: null, things: out, drips: dr, far: [15, 520, 610], thin: none, lake: none, fog: mx => 0.6 + 0.4 * smooth(end + 220, end, mx), close: mx => smooth(end + 150, end + 6, mx), perch: tree && perchOn(tree, out), up: none, mono: none, monoX: none };
     }
   };
   // placeOf: a place, finished now if it is not. makeAhead: up to ms more of work on it.
@@ -1159,7 +1185,7 @@ function buildForest() {
       // Shafts of light (issue #36), warm at sunset and gone at Dusk or under the marine layer; then what drifts
       // in them, the drops off the moss, and the fireflies and moths once the light has gone.
       const light = 1 - smooth(0.55, 0.9, env.mix), warm = smooth(0.15, 0.55, env.mix) * light;
-      shafts(scr, camX, base, t, BEAM, WARM, warm, Math.max(fogK, 1 - light));
+      shafts(scr, camX, base, t, BEAM, WARM, warm, Math.max(fogK, 1 - light), P.tr);
       airborne(scr, camX, base, t, light * (1 - Math.max(fogK, rainK)), P.drips, env.mix);
       for (let k = 0; k < 46; k++) {
         const wx = Math.floor(camX / 300) * 300 + hash(k, 1, 104) * 600 + 10 * Math.sin(t * 0.3 + k), r = -20 - hash(k, 2, 104) * 190 + 8 * Math.sin(t * 0.21 + k * 2);
