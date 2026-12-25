@@ -258,6 +258,33 @@ test('the hour leans on what an animal does and how far it strays', async ({ pag
   expect(problems).toEqual([])
 })
 
+// Round 10, E9: the rows of HOURS for the animals that are not walkers. The squirrels bury more in the evening, the
+// osprey fishes most in the morning, the whale lifts its flukes most while the tide comes in, and the eagle roosts at
+// Dusk: no flight sets out until its start button asks for one.
+test('the squirrels, the osprey, the whale and the eagle live by the hour too', async ({ page }) => {
+  type Weights = { hour: string; acts: Record<string, number> }
+  type Birds = { __crit: { weights: (i: string, tide?: boolean) => Weights; birds: (t: number) => { eagle: { roosts: boolean; up: boolean; s: number } } }; __api: { now: () => number; trigger: (id: string) => boolean; setClock: (c: { t: number }) => void } }
+  const problems = await open(page, '/?homes=0&arrive=0&time=2')
+  const at = async (t: number, hour: string) => {
+    await page.evaluate((s) => (window as unknown as Birds).__api.setClock({ t: s }), t)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Birds).__crit.weights('squirrel').hour), { timeout: 10_000 }).toBe(hour)
+    return page.evaluate(() => { const c = (window as unknown as Birds).__crit; return { squirrel: c.weights('squirrel').acts, osprey: c.weights('osprey').acts, slack: c.weights('whale').acts, flood: c.weights('whale', true).acts } })
+  }
+  const morning = await at(2, 'morning'), midday = await at(120, 'midday'), evening = await at(230, 'evening')
+  expect(evening.squirrel.bury).toBeGreaterThan((midday.squirrel.bury ?? 1) * 2)
+  expect(morning.osprey.stick).toBeLessThan((midday.osprey.stick ?? 0) / 2)
+  expect(midday.flood.fluke).toBeGreaterThan((midday.slack.fluke ?? 1) * 2)
+  // The eagle: whatever it was at, it is on its perch asleep before long, and stays there past the time of its next flight.
+  const eagle = () => page.evaluate(() => { const w = window as unknown as Birds; return w.__crit.birds(w.__api.now()).eagle })
+  await at(312, 'dusk')
+  await expect.poll(async () => (await eagle()).roosts, { timeout: 30_000 }).toBe(true)
+  // Asked, it flies.
+  expect(await page.evaluate(() => (window as unknown as Birds).__api.trigger('eagle'))).toBe(true)
+  await expect.poll(async () => (await eagle()).up, { timeout: 5_000 }).toBe(true)
+  await expect.poll(async () => { const e = await eagle(); return !e.up }, { timeout: 30_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
 // After round 8: CI's soak found two elk bedded down on top of each other a minute apart. A walk can end short of
 // where it was going (a bugle stops the herd to listen, a step it may not take, a click), and one that ended on top of
 // another stayed there: its acts and its grazing begin in place. Now it steps aside before it does anything in place.

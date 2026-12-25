@@ -145,6 +145,35 @@ function riverOnFlat(SEA, g, EBB, csAt) {
   }
   return CHAN;
 }
+// ---- life by the hour (round 8, H1, TJ) -----------------------------------------------------
+// What each kind does differently as the day goes by: one row for a kind, one entry for each part of the
+// day it lives differently in (morning, midday, evening, dusk; pixel.js says which it is). A kind with no
+// row, or no entry for a part, lives as it always does. A new animal joins by adding its row. Nothing else.
+//   more:  which of its acts (ACTS, or its own list in OWN) come up more often then, each with how many times as often.
+//   often: how many times as often it does an act at all, in place of grazing on.
+//   at:    where it keeps then: a kind of place from PLACES, found for each animal the first time it is wanted.
+//   roam:  how far it strays, as a factor of its usual range.
+//   gone:  it has gone to ground and is not seen (for an animal with somewhere to go: a burrow).
+//   rest:  it keeps to its perch and does not set out. What a click or a start button asks of it, it still does.
+// The whale does not live by the sun but by the tide (round 10, E9), so its row may have an entry for the tide: flood,
+// while the water comes in.
+export const HOURS = {
+  elk: { midday: { more: { bed: 5 }, often: 1.6 }, evening: { more: { bugle: 5, thrash: 2 }, often: 1.5 }, dusk: { at: 'water', more: { bugle: 2 } } },
+  goat: { midday: { more: { bed: 4 }, often: 1.4 } },
+  sheep: { midday: { more: { bed: 4 }, often: 1.4 }, evening: { more: { butt: 3 } } },
+  moose: { midday: { more: { bed: 4 }, often: 1.4 }, evening: { more: { dip: 3 } }, dusk: { more: { dip: 3 } } },
+  bear: { midday: { more: { bed: 6 }, often: 1.8, roam: 0.6 }, evening: { more: { dig: 2, rub: 2 }, roam: 1.5 }, dusk: { more: { upright: 2 }, roam: 1.8 } },
+  marmot: { dusk: { gone: true } },
+  squirrel: { evening: { more: { bury: 5 }, often: 1.6 } },
+  eagle: { dusk: { rest: true } },
+  osprey: { morning: { more: { fish: 4, eat: 4 } } },
+  whale: { flood: { more: { fluke: 6 } } }
+};
+const NO_HOUR = {};
+// A kind's row for a part of the day (or of the tide), empty where it lives as it always does.
+export const hourRow = (kind, part) => (part && HOURS[kind] && HOURS[kind][part]) || NO_HOUR;
+// Which of a list comes up at u (0 to 1), each as likely as its weight.
+const byWeight = (wt, u) => { let p = u * wt.reduce((s, v) => s + v, 0), k = 0; while (k < wt.length - 1 && p >= wt[k]) p -= wt[k++]; return k; };
 // opts.bear: true or false puts the bear there or not, whatever the dice say (the block-in page asks for it).
 // opts.homes: 0 keeps every animal on its first home, a number above 0 seeds the draw of homes (see HOMES).
 export function makeCritters(W, opts = {}) {
@@ -187,6 +216,8 @@ export function makeCritters(W, opts = {}) {
   const TIDE = 100, byCs = [...stacks].sort((a, b) => a.cs - b.cs), POOLED = byCs.slice(0, 2), EBB = POOLED.length > 1 ? POOLED[1].cs + 14 : 40;
   let tideAhead = typeof location !== 'undefined' ? +(/[?&]tide=([\d.]+)/.exec(location.search) || [])[1] || 0 : 0;
   const ebbAt = t => { const s = ((t + tideAhead) % TIDE + TIDE) % TIDE; return EBB * smooth(8, 44, s) * smooth(96, 60, s); };
+  // Whether the water is coming in.
+  const flooding = t => { const s = ((t + tideAhead) % TIDE + TIDE) % TIDE; return s > 60 && s < 96; };
   // Where each kind of mover may be (collide.js): the stacks and the tide above, the land's own rules.
   const col = makeCollide(W, { ebbAt, stacks });
   // A lane for something that sails or swims along the coast (round 5, T15): how far out it must keep at each
@@ -471,28 +502,16 @@ export function makeCritters(W, opts = {}) {
     upright: { fps: 0, dur: [2.5, 4.5], sound: 'huff' }, rub: { fps: 2.5, dur: [4, 7] }, dig: { fps: 4, dur: [3, 6], bits: [R.dirt[1], R.dirt[2], R.bark[1]] },
     butt: { fps: 0, dur: [4.6, 7], pair: 2.3 }, shake: { fps: 7, dur: [1.7, 2.3], sound: 'snort' }, dip: { fps: 0.45, dur: [8.8, 8.8] },
   };
-  // ---- life by the hour (round 8, H1, TJ) ---------------------------------------------------
-  // What each kind does differently as the day goes by: one row for a kind, one entry for each part of the
-  // day it lives differently in (morning, midday, evening, dusk; pixel.js says which it is). A kind with no
-  // row, or no entry for a part, lives as it always does. A new animal joins by adding its row. Nothing else.
-  //   more:  which of its acts (ACTS) come up more often then, each with how many times as often.
-  //   often: how many times as often it does an act at all, in place of grazing on.
-  //   at:    where it keeps then: a kind of place from PLACES, found for each animal the first time it is wanted.
-  //   roam:  how far it strays, as a factor of its usual range.
-  //   gone:  it has gone to ground and is not seen (for an animal with somewhere to go: a burrow).
-  const HOURS = {
-    elk: { midday: { more: { bed: 5 }, often: 1.6 }, evening: { more: { bugle: 5, thrash: 2 }, often: 1.5 }, dusk: { at: 'water', more: { bugle: 2 } } },
-    goat: { midday: { more: { bed: 4 }, often: 1.4 } },
-    sheep: { midday: { more: { bed: 4 }, often: 1.4 }, evening: { more: { butt: 3 } } },
-    moose: { midday: { more: { bed: 4 }, often: 1.4 }, evening: { more: { dip: 3 } }, dusk: { more: { dip: 3 } } },
-    bear: { midday: { more: { bed: 6 }, often: 1.8, roam: 0.6 }, evening: { more: { dig: 2, rub: 2 }, roam: 1.5 }, dusk: { more: { upright: 2 }, roam: 1.8 } },
-    marmot: { dusk: { gone: true } }
-  };
-  let part = null; const NO_HOUR = {};
-  const hourOf = a => { const H = HOURS[a.critter]; return (part && H && H[part]) || NO_HOUR; };
+  // ---- life by the hour: the table is HOURS, at the top of this file ------------------------
+  let part = null;
+  const hourOf = a => hourRow(a.critter, part);
   // How the hour leans on an animal's next choice: the chance it takes up one of its acts at all (often), and its
   // acts with how many times as likely each is (more). The choice and the browser suite's weights() both use these.
-  const leanP = hr => 0.3 * (hr.often || 1), leanActs = (a, hr) => { const own = a.does.filter(n => ACTS[n]); return { own, wt: own.map(n => (hr.more && hr.more[n]) || 1) }; };
+  const leanP = (hr, p = 0.3) => p * (hr.often || 1), leanOn = (own, hr) => own.map(n => (hr.more && hr.more[n]) || 1), leanActs = (a, hr) => { const own = a.does.filter(n => ACTS[n]); return { own, wt: leanOn(own, hr) }; };
+  // The animals whose choices are not a walker's (round 10, E9): what each chooses among, and the chance that it
+  // chooses at all when its time comes. The squirrel's acts, the kind of visit the osprey makes, and what the whale
+  // does at the surface besides blowing.
+  const OWN = { squirrel: [['eat', 'scold', 'climb', 'bury'], 0.4], osprey: [['fish', 'eat', 'stick'], 1], whale: [['slap', 'pec', 'fluke'], 1] };
   const wetG = (x, y) => x > 1 && y > 1 && x < NW - 2 && y < NH - 2 && WET.includes(RAMP_OF[g[Math.round(y) * NW + Math.round(x)]]);
   // A way on foot from a spot to the nearest place that will do (goal), round whatever stands between: over
   // the animals' own grid of 8-pixel cells, from the middle of one to the middle of the next where a straight
@@ -897,7 +916,7 @@ export function makeCritters(W, opts = {}) {
     // Now and then one of its acts, in place of grazing on or wandering off.
     // Which one leans on the hour (H1): an act its row names for this part of the day comes up that many times as often.
     const hr = hourOf(a);
-    if (!lag && a.does && rand() < leanP(hr)) { const { own, wt } = leanActs(a, hr); let pick = rand() * wt.reduce((s, v) => s + v, 0), k = 0; while (k < own.length - 1 && pick >= wt[k]) pick -= wt[k++]; if (own.length && begin(a, own[k], t)) return; }
+    if (!lag && a.does && rand() < leanP(hr)) { const { own, wt } = leanActs(a, hr), k = byWeight(wt, rand()); if (own.length && begin(a, own[k], t)) return; }
     const roll = lag ? 0 : rand();
     if (roll < (a.roam || 0.25)) {
       // A kid keeps near its mother, or near where she is walking to; everyone else keeps near home.
@@ -960,7 +979,7 @@ export function makeCritters(W, opts = {}) {
     // He scares them: they bolt the other way when he comes close.
     const near = here && Math.hypot(here.x - a.fx, here.y - a.fy) < 20;
     if (!near && t < a.until) return;
-    if (!near && a.until && rand() < 0.4 && sqBegin(a, ['eat', 'scold', 'climb', 'bury'][Math.floor(rand() * 4)], t)) return;
+    if (!near && a.until) { const [own, p] = OWN.squirrel, hr = hourOf(a); if (rand() < leanP(hr, p) && sqBegin(a, own[byWeight(leanOn(own, hr), rand())], t)) return; }
     if (near ? bolts(a, here) : dartTo(a, a.hx, a.hy, () => rand() * TAU, () => 6 + rand() * 22)) return;
     a.until = t + 3;
   }
@@ -1109,7 +1128,7 @@ export function makeCritters(W, opts = {}) {
     const T = t + whaleAhead + T0, n = Math.floor(T / SLOT), u = T - n * SLOT - starts(n);
     // ub: seconds into the breach, or long before one in a slot that has none, so that nothing of it is drawn.
     const ub = breaches(n) ? u : -99;
-    if (a.slot !== n) { a.slot = n; [a.x, a.y] = n ? pickOpen(n, 'breach', [ox, oy, scr.VW, scr.VH]) : spots.whale; a.blows = [null, null, null]; a.up = null; }
+    if (a.slot !== n) { a.slot = n; [a.x, a.y] = n ? pickOpen(n, 'breach', [ox, oy, scr.VW, scr.VH]) : spots.whale; a.blows = [null, null, null]; a.kinds = []; a.up = null; }
     // a.up: where it last came up for a blow, a slap, a flipper or its flukes, each at a spot of its own (round 9, C4).
     // A click, the board's ring and an asked act find it there; its own place, a.x, stays put for the rest of the map.
     const wx = a.x - ox, wy = a.y - oy, [ux, uy] = a.up || [a.x, a.y];
@@ -1187,8 +1206,11 @@ export function makeCritters(W, opts = {}) {
         const uf = v - 0.9; if (uf > 0 && uf < 1.75) sunk(scr, flukes[Math.round(3 * smooth(0.5, 1.5, uf))], bx - 6, by, Math.round(uf < 0.6 ? 25 * (1 - ease(uf / 0.6)) : uf < 0.95 ? 0 : 25 * ease((uf - 0.95) / 0.8)), t);
         if (uf >= 1.75 && uf < 2.4) foam(-12, 4);
       } };
+    // Which of the three leans on the tide (round 10, E9): it lifts its flukes and dives most while the water comes in,
+    // which is when it feeds. Settled as each begins, so that a turn of the tide never changes one half way through.
     for (const [b, at] of breaches(n) ? [[0, 17], [1, 31]] : [[2, 3], [0, 17], [1, 31]]) {
-      const kind = b ? ['slap', 'pec', 'fluke'][Math.floor(hash(n, 5 + b * 2, 63) * 3)] : 'blow', v = u - at; if (v <= 0 || v >= WHALE_DOES[kind]) { if (v > 0) a.blows[b] = null; continue; }
+      const v = u - at; if (v <= 0) continue;
+      const kind = b ? a.kinds[b] || (a.kinds[b] = OWN.whale[0][byWeight(leanOn(OWN.whale[0], hourRow('whale', flooding(t) ? 'flood' : null)), hash(n, 5 + b * 2, 63))]) : 'blow'; if (v >= WHALE_DOES[kind]) { a.blows[b] = null; continue; }
       // No room is settled once, as it begins, so that it never pops up half way through when a card closes.
       const P = a.blows[b] ?? (a.blows[b] = pickOpen(n * 3 + b + 1, kind, [ox, oy, scr.VW, scr.VH])); if (!P) continue; minor(kind, v, P[0], P[1], n * 10 + b * 4); if (inClear(scr, P[0] - ox, P[1] - oy)) saw('whale');
       a.up = [P[0] + 10, P[1]]; whaleUp = true;
@@ -1370,7 +1392,9 @@ export function makeCritters(W, opts = {}) {
   const PREEN2 = ['........', '........', '........', '..www...', '.kwwww..', 'kKKwyKk.', 'kKKKyKk.', 'kKKKKKk.', '.kKKKk..', '.wwKk...', '.gw.yy..'];
   const CALL = ['...y.y..', '..wwy...', '.wwew...', '.gwww...', '.kKKKk..', 'kKKbKKk.', 'kKKKbKk.', 'kKKKKKk.', '.kKKKk..', '.wwKk...', '.gw.yy..'];
   const MANTLE = ['k...........k.', 'kK.........Kk.', '.kKk.....kKk..', '.kKKk...kKKk..', '..kKKkKkKKk...', '...kKKKKKww...', '...kKKbKwwwy..', '....kKKKgey...', '....kKKKk.....', '....wwKk......', '....gw.yy.....'];
-  const EAGLE_BM = { sit: perched(SIT), fed: perched(SIT, true), bow: perched(BOW, true), none: new BM(1, 1), preen: [perched(PREEN), perched(PREEN2)], call: perched(CALL), mantle: [perched(MANTLE, false, 3), perched(MANTLE, true, 3)] };
+  // Asleep at Dusk (round 10, E9): sunk down, its head drawn into its shoulders and its bill tucked in its breast.
+  const ROOST = ['........', '........', '..www...', '.gwwwwk.', 'kgwttgKk', 'kKgwgyKk', 'kKKbKKKk', 'kKKKbKKk', '.kKKKKk.', '.wwKkk..', '.gw.yy..'];
+  const EAGLE_BM = { roost: perched(ROOST), sit: perched(SIT), fed: perched(SIT, true), bow: perched(BOW, true), none: new BM(1, 1), preen: [perched(PREEN), perched(PREEN2)], call: perched(CALL), mantle: [perched(MANTLE, false, 3), perched(MANTLE, true, 3)] };
   // Its five things: it soars and stoops in each flight, as before; on its perch it preens and calls now and
   // then, and when it comes back with a fish it mantles over it before it eats. A click steps it through
   // preening, calling, mantling and flying. How many seconds each of the three on the perch lasts:
@@ -1413,8 +1437,13 @@ export function makeCritters(W, opts = {}) {
   const eagleItem = TOPS.length ? { critter: 'eagle', col: 'flyer', f: EAGLE_BM, bm: EAGLE_BM.sit, x: 0, y: 0, hop: 0, lift: 0, flip: false } : null;
   if (eagleItem) items.push(eagleItem);
   let nowT = 0;
+  // While its row says it rests (Dusk; round 10, E9) it roosts, and no flight sets out but one that was asked for
+  // (eagAsk). Settled as each flight's time comes (eagSet), so one that is up when the light goes flies on to its perch.
+  let eagAsk = -1, eagSet = [-1, true];
+  const eagleOut = (E, t) => { const [n, s] = slotOf(EAG, t, eagAhead); if (s >= 0 && eagSet[0] !== n) eagSet = [n, n === eagAsk || !hourRow('eagle', part).rest]; return [n, s, eagSet[0] === n && !eagSet[1] ? null : E.flight(n)]; };
+  const eagleNow = t => { eagAhead += startNow(EAG, t + eagAhead); eagAsk = Math.floor((t + eagAhead) / EAG.slot); };
   function eagleSits(t) {
-    const E = eagle(); if (!E) return; const a = eagleItem, [n, s] = slotOf(EAG, t, eagAhead), c = E.flight(n), fed = c ? s - c.len : -1;
+    const E = eagle(); if (!E) return; const a = eagleItem, [n, s, c] = eagleOut(E, t), fed = c ? s - c.len : -1;
     a.x = E.p.x; a.y = E.p.s.y + 1; a.hop = a.lift = E.p.s.y + 1 - E.p.y;
     if (c && s >= 0 && fed < 0) { a.bm = EAGLE_BM.none; return; }
     a.flip = fed >= 0 && fed < 10 ? hash(n, 6, 581) < 0.5 : hash(Math.floor(t / 4.3), 2, 582) < 0.5;
@@ -1422,13 +1451,14 @@ export function makeCritters(W, opts = {}) {
     if (fed >= 0 && fed < 10) return;
     // Idle on the perch: asked by a click, or on its own for a few seconds in every 17.
     const k = Math.floor(t / 17), own = hash(k, 3, 583) < 0.55 ? (hash(k, 4, 583) < 0.7 ? 'preen' : 'call') : null, A = a.ask && t - a.ask[1] < EAGLE_DOES[a.ask[0]] ? a.ask : own && t - k * 17 < EAGLE_DOES[own] ? [own, k * 17] : null;
+    if (hourOf(a).rest && A !== a.ask) { a.bm = EAGLE_BM.roost; a.flip = false; return; }
     if (!A) return; const v = t - A[1];
     if (A[0] === 'call' && a.cried !== A[1]) { a.cried = A[1]; a.say = 'cry'; }
     a.bm = A[0] === 'preen' ? EAGLE_BM.preen[Math.floor(v * 3) & 1] : A[0] === 'call' ? EAGLE_BM.call : EAGLE_BM.mantle[0];
   }
   function eagleFlies(scr, ox, oy, t) {
     seen.eagle = null;
-    const E = eagle(); if (!E) return; const [n, s] = slotOf(EAG, t, eagAhead), c = E.flight(n); if (!c || s < 0 || s >= c.len) return;
+    const E = eagle(); if (!E) return; const [, s, c] = eagleOut(E, t); if (!c || s < 0 || s >= c.len) return;
     const sf = s - c.mark.fish; if (sf >= 0 && sf < 1) splash(scr, Math.round(c.F[0]) - ox, Math.round(c.F[1]) - oy, sf, 5);
     const up = s < c.mark.round ? 4.5 * Math.sin(s * TAU * 3.2)                                   // lifting off
       : s < c.mark.leave ? (frac(s / 2.6 + 0.3) < 0.22 ? 3.5 * Math.sin(s * TAU * 3) : 1)          // circling, mostly on set wings
@@ -1508,7 +1538,9 @@ export function makeCritters(W, opts = {}) {
   // visit at once (ospWant: the slot it was asked for, and the kind).
   // Since round 9 (D6) two fishing visits in five are a trout's (troutTake, below), and a click steps on to that too.
   const OSP_KINDS = ['fish', 'eat', 'stick', 'trout'], OSP_EATS = 9; let ospWant = [-1, 'fish'], ospTurn = -1;
-  const ospKind = n => { if (ospWant[0] === n) return ospWant[1]; const k = OSP_KINDS[Math.floor(hash(n, 9, OSP.seed) * 3)]; return k === 'fish' && hash(n, 12, OSP.seed) < 0.4 ? 'trout' : k; };
+  // The hour leans on it (round 10, E9): it fishes most in the morning. A visit's kind is settled as it sets out (ospSet).
+  let ospSet = [-1, 'fish'];
+  const ospKind = n => { if (ospWant[0] === n) return ospWant[1]; if (ospSet[0] === n) return ospSet[1]; const own = OWN.osprey[0], k = own[byWeight(leanOn(own, hourRow('osprey', part)), hash(n, 9, OSP.seed))]; return k === 'fish' && hash(n, 12, OSP.seed) < 0.4 ? 'trout' : k; };
   // The trout's visit (round 9, D6, after a picture): it comes in over the water as on any visit and hangs a moment
   // (hang); a trout jumps just ahead of it, and it stoops on it down a slant, wings half folded, and at the last
   // throws them up high over its back with its feet forward, as the picture has it, and takes the trout in the air
@@ -1546,7 +1578,7 @@ export function makeCritters(W, opts = {}) {
   const ospNow = (kind, t) => { ospWant = [Math.floor((t + ospAhead) / OSP.slot) + 1, kind]; ospAhead += startNow(OSP, t + ospAhead); };
   function ospreyFlies(scr, ox, oy, t) {
     seen.osprey = null; seenO.osprey = [ox, oy];
-    const O = OSPREY; if (!O) return; const [n, s] = slotOf(OSP, t, ospAhead); if (s < 0) return;
+    const O = OSPREY; if (!O) return; const [n, s] = slotOf(OSP, t, ospAhead); if (s < 0) return; if (ospSet[0] !== n) ospSet = [n, ospKind(n)];
     const K = BIRD.osprey, dx = Math.round(O.dive[0]) - ox, dy = Math.round(O.dive[1]) - oy, a = s - O.inn.len, kind = ospKind(n) === 'eat' && !O.perch ? 'fish' : ospKind(n), stick = kind === 'stick' ? 'stick' : null;
     // In from the forest and round over the lake, mostly on set wings.
     if (a < 0) { const [x, y] = O.inn.at(s); aloft(scr, ox, oy, O.inn, s, K, frac(s / 2.3) < 0.3 ? 4 * Math.sin(s * TAU * 3.4) : 0, O.sc(x, y), stick); return; }
@@ -2143,7 +2175,7 @@ export function makeCritters(W, opts = {}) {
       return name === 'slap' ? null : 'blow'; }
     const a = items[+n]; if (!a) return null;
     if (a.critter === 'eagle') { if (a.bm === EAGLE_BM.none) return null; a.turn = ((a.turn == null ? -1 : a.turn) + 1) % 4; const name = EAGLE_TURN[a.turn];
-      if (name === 'fly') { a.ask = null; eagAhead += startNow(EAG, t + eagAhead); return 'cry'; }
+      if (name === 'fly') { a.ask = null; eagleNow(t); return 'cry'; }
       a.ask = [name, t]; a.cried = name === 'call' ? t : a.cried; return name === 'call' ? 'cry' : null; }
     // The bluebird on its sign steps to the next of its five; its song sounds as it opens its bill (bbStep).
     if (a.critter === 'bluebird') { if (a.st !== 'sit') return null; a.turn = ((a.turn == null ? -1 : a.turn) + 1) % 5; a.ask = [BB_TURN[a.turn], t]; a.t0 = t + BB_DOES[BB_TURN[a.turn]]; return null; }
@@ -2178,9 +2210,10 @@ export function makeCritters(W, opts = {}) {
     items,
     // For the browser suite (round 8, K5): the chance that item i takes up each of its acts the next time it
     // chooses, by the hour it is now (HOURS: more and often), and how far it strays (its range, which roam
-    // widens or narrows). Worked out only when asked; null for an animal with no acts of its own.
-    weights(i) { const a = items[i]; if (!a || !a.does) return null; const h = hourOf(a), { own, wt } = leanActs(a, h), sum = wt.reduce((s, v) => s + v, 0), p = Math.min(1, leanP(h)), acts = {};
-      own.forEach((n, k) => { acts[n] = p * wt[k] / sum; }); return { hour: part, acts, range: a.r }; },
+    // widens or narrows). Worked out only when asked; null for an animal with no acts of its own. i may be the name
+    // of a kind that chooses in its own way (OWN; round 10, E9), and tide true for the whale's choice as the water comes in.
+    weights(i, tide) { const a = OWN[i] ? null : items[i]; if (!OWN[i] && (!a || !a.does)) return null; const h = a ? hourOf(a) : hourRow(i, tide ? 'flood' : part), own = a ? leanActs(a, h).own : OWN[i][0], wt = leanOn(own, h), sum = wt.reduce((s, v) => s + v, 0), p = Math.min(1, a ? leanP(h) : leanP(h, OWN[i][1])), acts = {};
+      own.forEach((n, k) => { acts[n] = p * wt[k] / sum; }); return { hour: part, acts, range: a ? a.r : 0 }; },
     // Sounds the animals made while they were drawn this frame, each with the spot of the view it came from; the map
     // plays them and empties the list.
     sounds,
@@ -2265,7 +2298,7 @@ export function makeCritters(W, opts = {}) {
     doAct(i, name, t) { const a = items[i]; if (!a || !a.walker || !a.does.includes(name) || !begin(a, name, t)) return false; a.asked = t; return true; },
     tideAt: t => ebbAt(t) / EBB,
     // For the checks: where the two fishing birds live and how far into its flight each is (under 0: not yet).
-    birds: t => { const E = eagle(), c = E && E.flight(slotOf(EAG, t, eagAhead)[0]); return { eagle: E && { perch: [E.p.x, E.p.y, E.p.tall], over: E.C, fish: E.fish, tops: TOPS.map(p => [p.x, p.y, p.tall]), s: slotOf(EAG, t, eagAhead)[1], len: c && c.len, mark: c && c.mark },
+    birds: t => { const E = eagle(), c = E && E.flight(slotOf(EAG, t, eagAhead)[0]); return { eagle: E && { roosts: eagleItem.bm === EAGLE_BM.roost, up: eagleItem.bm === EAGLE_BM.none, perch: [E.p.x, E.p.y, E.p.tall], over: E.C, fish: E.fish, tops: TOPS.map(p => [p.x, p.y, p.tall]), s: slotOf(EAG, t, eagAhead)[1], len: c && c.len, mark: c && c.mark },
       osprey: OSPREY && { dive: OSPREY.dive, lake: OSPREY.lake, home: OSPREY.home, s: slotOf(OSP, t, ospAhead)[1], inn: OSPREY.inn.len, out: OSPREY.out.len, kind: ospKind(slotOf(OSP, t, ospAhead)[0]), take: TCATCH } }; },
     findPool: t => FIND && ebbAt(t) - FIND.P.s.cs >= 9 ? FIND.p : null,
     // For the checks: every tide pool, by the stack it lies beside.
@@ -2471,9 +2504,9 @@ export function makeCritters(W, opts = {}) {
         // The spot is settled here, so that yes means it comes up, and the whale's own place goes with it, since the
         // map draws the whale only while that place is near the view.
         if (name === 'blow') { const P = pickOpen(n * 3 + 1, 'blow', viewNow); if (P === false) return false;
-          if (P) Object.assign(items.find(a => a.critter === 'whale'), { slot: n, x: P[0] + 10, y: P[1], up: null, blows: [P, null, null] }); }
+          if (P) Object.assign(items.find(a => a.critter === 'whale'), { slot: n, x: P[0] + 10, y: P[1], up: null, blows: [P, null, null], kinds: [] }); }
         whaleAhead = n * SLOT + starts(n) + (name === 'blow' ? 17 : 0) - t - T0; return true; }
-      if (name === 'eagle') { eagAhead += startNow(EAG, t + eagAhead); return true; }
+      if (name === 'eagle') { eagleNow(t); return true; }
       // The herd sets off for the bottom trail now, unless it has no way there or is on its way already.
       if (name === 'herd') { while (seekOne()); if (file || !herdBy()) return false; fileClock.start('herd', t); return true; }
       if (name === 'marmot') { let n = 0; for (const a of items) if (a.critter === 'marmot') { a.call = t; n++; } return n > 0; }
