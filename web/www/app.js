@@ -796,7 +796,8 @@ try {
   // ?debug=roam,taps,-trees opens the panel with those outlines on and those layers off.
   // ?debug=collide:boat shows that kind's no-go areas.
   if (q.get('debug') != null) { for (const k of q.get('debug').split(',')) { const off = k.startsWith('-'), key = off ? k.slice(1) : k; if (key.startsWith('collide:')) DEBUG.collide = key.slice(8); else if (key in DEBUG) DEBUG[key] = !off; } document.body.classList.toggle('no-labels', !DEBUG.labels); openDebug(true); }
-  if (slugNow() && !q.get('route')) await navigate(slugNow());
+  // Back to the Trailhead's own address while the map was being made left the tab with the title of the page it opened as.
+  if (!q.get('route')) { if (slugNow()) await navigate(slugNow()); else nameTab(''); }
   audio.ambience('world'); audio.onchange = syncTop;
   // Where a browser lets a page make sound unasked (Firefox says so), the music starts with the page.
   try { if (navigator.getAutoplayPolicy && navigator.getAutoplayPolicy('audiocontext') === 'allowed') audio.start(); } catch { /* not every browser can say */ }

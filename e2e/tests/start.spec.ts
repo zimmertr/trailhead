@@ -71,21 +71,39 @@ test('the sign drops in as the map comes up, and the largest paint stays the lin
   expect(problems).toEqual([])
 })
 
-// Nothing on the page listens until the map is up, so what comes before is kept and answered then (playEarly in
-// core.js). The ground's file is held back here until the visitor has done something.
-test('a key and a click made before the map is up are answered once it is', async ({ page }) => {
-  await open(page, '/')
-  const plank = (await page.locator('#signs [data-route="stack"]').boundingBox())!
+// Loads the page again with the ground's file held back until the visitor has done something, then lets the map be made.
+async function beforeTheMap(page: Page, act: () => Promise<void>) {
   let asked = () => {}, release = () => {}
   const wanted = new Promise<void>((go) => { asked = go }), held = new Promise<void>((go) => { release = go })
   await page.route((url) => plainName(url.pathname) === '/ground.png', async (route) => { asked(); await held; await route.continue() })
   await page.reload({ waitUntil: 'commit' })
   await wanted
-  await page.keyboard.press('t')
-  await page.mouse.click(plank.x + plank.width / 2, plank.y + plank.height / 2)
+  await act()
   expect(await page.evaluate(() => window.__ready), 'the map is not up yet').toBeUndefined()
   release()
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+}
+
+test('Back before the map is up opens the address it goes to, with its title', async ({ page }) => {
+  await open(page, '/')
+  const title = await page.title()
+  await page.keyboard.press('p')
+  await expect(page).toHaveURL(/\/page$/)
+  await beforeTheMap(page, () => page.evaluate(() => history.back()))
+  await expect(page).toHaveURL(`${origin}/`)
+  await expect(page).toHaveTitle(title)
+  await expect(page.locator('#plain')).toBeHidden()
+  await expect(page.locator('#fork')).toBeVisible()
+})
+
+// Nothing on the page listens until the map is up, so what comes before is kept and answered then (playEarly in core.js).
+test('a key and a click made before the map is up are answered once it is', async ({ page }) => {
+  await open(page, '/')
+  const plank = (await page.locator('#signs [data-route="stack"]').boundingBox())!
+  await beforeTheMap(page, async () => {
+    await page.keyboard.press('t')
+    await page.mouse.click(plank.x + plank.width / 2, plank.y + plank.height / 2)
+  })
   await expect.poll(async () => (await info(page))?.route, 'the click on the sign\'s plank').toBe('stack')
   const mode = await page.evaluate(() => (window.__api as unknown as { clock: () => { mode: string } }).clock().mode)
   expect(mode, 'the T key moved the light on from AUTO').not.toBe('auto')
@@ -98,7 +116,7 @@ test('a window made larger while the map is made is filled by it', async ({ page
   await page.setViewportSize({ width: 700, height: 600 })
   await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
   await page.goto(`${origin}/`, { waitUntil: 'commit' })
-  await page.waitForFunction(() => (document.querySelector('#c') as HTMLCanvasElement | null)?.width !== 300 && document.querySelector('#c'), null, { timeout: 60_000 })
+  await page.waitForFunction(() => (document.querySelector<HTMLCanvasElement>('#c')?.width ?? 300) !== 300, null, { timeout: 60_000 })
   await page.setViewportSize({ width: 1300, height: 800 })
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 })
   const wide = await page.locator('#c').evaluate((e) => e.getBoundingClientRect().width)
