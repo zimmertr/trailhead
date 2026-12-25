@@ -671,18 +671,27 @@ function slime(scr, sx, base, camX, t) {
     fb[q] = SHADE[fb[q]];
     fb[q + VW] = glint ? R.white[1] : (wx % 3 ? LIGHT[LIGHT[fb[q + VW]]] : R.white[0]); }
 }
-// Where the open light shows between the far trees: at x, y of the view it does where this is under k * 0.9 (k: how
-// far they have thinned there).
-const gapAt = (camX, x, y) => 0.3 * bayer(x, y) + 0.7 * vnoise((camX * 0.6 + x) / 12, y / 90, 320);
+// Where the open light shows between the far trees: at x, y of the view it does where
+//   0.3 * bayer(x, y) + 0.7 * vnoise((camX * 0.6 + x) / 12, y / 90, 320)
+// is under k * 0.9 (k: how far they have thinned there). The noise is worked out down a column here, its corners once
+// for each 90 rows: asked for at every pixel it took a slow phone a third of the forest's frame. EASE[y] is how far
+// row y is between the corners above and below it.
+let EASE = new Float64Array(0);
 // M: Mount Monolith over the far shore in the same gaps (monolith() below), or null.
 // P: the place, which says how far its far trees have thinned at a column and whether the lake shows there.
 function lakeLight(scr, camX, base, t, M, P) {
   const { VW, VH, fb } = scr, T = R.tarn;
+  if (EASE.length < VH) EASE = Float64Array.from({ length: VH }, (_, y) => { const f = y / 90 - Math.floor(y / 90); return f * f * (3 - 2 * f); });
   for (let x = 0; x < VW; x++) {
     const wx = camX + x, k = P.thin(wx); if (k <= 0) continue;
+    const nx = (camX * 0.6 + x) / 12, ni = Math.floor(nx), nf = nx - ni, u = nf * nf * (3 - 2 * nf);
+    let cell = -1, n0 = 0, n1 = 0, n2 = 0, n3 = 0;
     const lake = P.lake(wx), top = base - 131 - Math.round(4 * k), bot = base - 110, mx = M ? x - M.x0 : -1, mono = mx >= 0 && mx < MPW, sf = mono ? shoreFir(wx) : 0, fir = top - Math.floor(sf), west = sf % 1 > 0;
     for (let y = 0, y1 = Math.min(VH, base + 14); y < y1; y++) {
-      const b = gapAt(camX, x, y);
+      const grain = 0.3 * bayer(x, y); if (grain >= k * 0.9) continue;
+      const at = Math.floor(y / 90), v = EASE[y];
+      if (at !== cell) { cell = at; n0 = hash(ni, at, 320); n1 = hash(ni + 1, at, 320); n2 = hash(ni, at + 1, 320); n3 = hash(ni + 1, at + 1, 320); }
+      const b = grain + 0.7 * (n0 + (n1 - n0) * u + (n2 - n0) * v + (n0 - n1 - n2 + n3) * u * v);
       if (b >= k * 0.9) continue;
       let c = b < (k - 0.45) * 1.2 ? R.sky[4] : R.mist[5];
       if (mono && y >= M.top && y < top) { const j = y - M.top; c = y >= fir ? (west && y < fir + 3 ? R.mist[2] : R.mist[1]) : (j < MPH && M.d[j * MPW + mx]) || c; }

@@ -1,7 +1,7 @@
 // Sideproject Spires, the climbs: six short routes seen from the side, one per project, each
 // with its own crux on the way up and its own thing on the summit to click. All six end the same
 // way: he sits down and glissades back to camp.
-import { clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, BM, outline, disc, thick } from './core.js';
+import { clamp, lerp, smooth, frac, sq, rng, hash, vnoise, noiseRow, fbm, bayer, R, INK, pick, BM, outline, disc, thick } from './core.js';
 import { Strip, drawStrip, baseline, census } from './side.js';
 import { dice } from './dice.js';
 import { makeTent, makeFlag, clump, makeCloud } from './sprites.js';
@@ -569,12 +569,16 @@ function makeSerac(seed, w, h, tip) {
 // The noise is worked out on every second row and the rows between are the mean of the two either side (round 8,
 // I5: the finest shapes are four rows tall, and asked for at every row the storm missed frames on a slow phone).
 const drift = { n: new Uint8Array(0), m: new Uint8Array(0), w: 0 };
+let ROW_A = new Float64Array(0), ROW_B = ROW_A, ROW_M = ROW_A;
 function blow(scr, t, banks) {
   const w = (scr.VW >> 1) + 1, h = scr.VH, N = drift.n, M = drift.m; if (N.length !== w * h) { drift.n = new Uint8Array(w * h); drift.m = new Uint8Array(w * h); return blow(scr, t, banks); } drift.w = w;
-  for (let y = 0; y < h; y += 2) for (let i = 0; i < w; i++) {
-    const x = i * 2;
-    N[y * w + i] = 255 * (banks ? 0.6 * vnoise((x + t * 25) / 46, y / 13, 256) + 0.4 * vnoise((x + t * 40) / 23, y / 7, 253) : 0.62 * vnoise((x + t * 96) / 64, y / 7, 257) + 0.38 * vnoise((x + t * 170) / 30, y / 4, 258));
-    M[y * w + i] = 255 * vnoise((x + t * 60) / (banks ? 110 : 120), y / (banks ? 17 : 13), 259);
+  if (ROW_A.length < w) { ROW_A = new Float64Array(w); ROW_B = new Float64Array(w); ROW_M = new Float64Array(w); }
+  const ka = banks ? 0.6 : 0.62, kb = banks ? 0.4 : 0.38;
+  for (let y = 0; y < h; y += 2) {
+    if (banks) { noiseRow(ROW_A, w, 2, t * 25, 46, y / 13, 256); noiseRow(ROW_B, w, 2, t * 40, 23, y / 7, 253); }
+    else { noiseRow(ROW_A, w, 2, t * 96, 64, y / 7, 257); noiseRow(ROW_B, w, 2, t * 170, 30, y / 4, 258); }
+    noiseRow(ROW_M, w, 2, t * 60, banks ? 110 : 120, y / (banks ? 17 : 13), 259);
+    for (let i = 0, r = y * w; i < w; i++, r++) { N[r] = 255 * (ka * ROW_A[i] + kb * ROW_B[i]); M[r] = 255 * ROW_M[i]; }
   }
   for (let y = 1; y < h; y += 2) { const a = (y - 1) * w, b = y + 1 < h ? a + 2 * w : a, r = y * w; for (let i = 0; i < w; i++) { N[r + i] = (N[a + i] + N[b + i]) >> 1; M[r + i] = (M[a + i] + M[b + i]) >> 1; } }
 }

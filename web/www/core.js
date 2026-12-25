@@ -25,6 +25,17 @@ function vnoise(x, y, s = 0) {
   const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
+// The same noise along a row, for a view's worth of it in every frame: out[i] is vnoise((i * step + shift) / div, y, s)
+// to the last bit. A cell's four corners are worked out once where asking pixel by pixel worked them out at each.
+function noiseRow(out, n, step, shift, div, y, s) {
+  const yi = Math.floor(y), yf = y - yi, v = yf * yf * (3 - 2 * yf);
+  let was = NaN, a = 0, b = 0, c = 0, d = 0;
+  for (let i = 0; i < n; i++) {
+    const x = (i * step + shift) / div, xi = Math.floor(x), xf = x - xi, u = xf * xf * (3 - 2 * xf);
+    if (xi !== was) { was = xi; a = hash(xi, yi, s); b = hash(xi + 1, yi, s); c = hash(xi, yi + 1, s); d = hash(xi + 1, yi + 1, s); }
+    out[i] = a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+}
 function fbm(x, y, s = 0, o = 4) {
   let t = 0, amp = 0.5, f = 1, n = 0;
   for (let i = 0; i < o; i++) { t += amp * vnoise(x * f, y * f, s + i * 17); n += amp; f *= 2; amp *= 0.5; }
@@ -475,7 +486,7 @@ const SAW = new Set(), saw = id => { SAW.add(id); };
 const COVER = [], covered = (x, y) => { for (const r of COVER) if (x >= r[0] && y >= r[1] && x < r[2] && y < r[3]) return true; return false; };
 
 export {
-  SAW, saw, COVER, covered, DEBUG, LITE, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, glowLeft, glowCut, warmSky, SKYW,
+  SAW, saw, COVER, covered, DEBUG, LITE, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, noiseRow, fbm, bayer, glowLeft, glowCut, warmSky, SKYW,
   DAY, DUSK, R, RAMP_OF, STEP_OF, INK, N, SHADE, LIGHT, KIND, BLACK, pick, ramp,
   BM, outline, litBack, disc, thick, catmull, makePath, windAt, breeze, gustOver, askGust, Screen
 };

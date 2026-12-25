@@ -1419,3 +1419,18 @@ test('on some visits a bank of cloud lies still under the knife-edge, and takes 
   expect(problems).toEqual([])
   await page.close()
 })
+
+// Round 10: the storm's cloud on a climb takes its noise a row at a time (noiseRow in core.js), which must be
+// the same noise vnoise gives pixel by pixel.
+test('noise worked out a row at a time is the noise asked for pixel by pixel', async ({ page }) => {
+  await open(page, '/')
+  expect(await page.evaluate(async () => {
+    type Core = { vnoise: (x: number, y: number, s: number) => number; noiseRow: (out: Float64Array, n: number, step: number, shift: number, div: number, y: number, s: number) => void }
+    const { vnoise, noiseRow } = (await import(new URL('./core.js', location.origin).href)) as Core, out = new Float64Array(400), off: number[][] = []
+    for (const [step, shift, div, y, s] of [[2, 0, 46, 0, 256], [2, 1234.567, 23, 17.3, 253], [2, -80.25, 30, 99.75, 258], [1, 5e4 + 0.1, 12, 3, 320]] as const) {
+      noiseRow(out, 400, step, shift, div, y, s)
+      out.forEach((v, i) => { if (v !== vnoise((i * step + shift) / div, y, s)) off.push([step, shift, i]) })
+    }
+    return off
+  })).toEqual([])
+})
