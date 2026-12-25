@@ -214,8 +214,9 @@ test('a Space pressed the moment the junction sign or a card hides goes to the g
   await page.keyboard.press('Enter')
   expect.soft(await gap(page), 'the card, as he leaves').toEqual({ took: true, on: 'body' })
   await soft.poll(running, { timeout: 10_000 }).toBe(false)
-  // At the next one the card's close button shuts it while he stands there: Space sets him off.
-  await page.keyboard.press('ArrowRight')
+  // At the next card its close button shuts it while he stands there: Space sets him off. It is past a sign of the
+  // forest, where the arrow keys pick a trail (record 0014), so it is opened by its address.
+  await jump(page, 'reflection-lake/in-the-mountains')
   await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
   await expect.poll(running, { timeout: 10_000 }).toBe(false)
   await page.locator('#card-x').focus()
