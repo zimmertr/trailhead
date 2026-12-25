@@ -400,6 +400,8 @@ for (const route of ['lake', 'stack'] as const) {
     expect(stops.length, 'the route has its stops').toBeGreaterThan(2)
     if (route === 'stack') expect(stops).toContain(words.wait.belay)
     const met = await walkOn(page, words, async () => (await doneKept(page)).includes(route) && JSON.stringify(await where(page)) === JSON.stringify({ route: 'lake', p: 0, scene: 'world' }))
+    // Sign 3 joins the route once Happy Path is taken at sign 1 (record 0014), so it is not among the stops he sets off with.
+    if (route === 'lake') stops.splice(stops.indexOf('sign'), 0, 'sign')
     expect(met).toEqual(stops)
     expect(await doneKept(page)).toEqual([route])
     expect(await flags(page), 'the flag sound').toBe(1)
