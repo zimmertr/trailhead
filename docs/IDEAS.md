@@ -126,7 +126,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 - **A Bear That Waves** (pixel MVP). The bear could wave.
 - **An Otter in the River** (round 4). An otter could float on its back in the river below the waterfall.
-- **Elk on the Move** (round 5, D1). Now and then the herd crosses the bottom trail in single file in front of TJ, and he stops on the trail to let them pass before walking on.
 - **A Kingfisher on the Lake's Outflow** (round 5, D3). With the heron gone, a belted kingfisher could perch on a snag over the stream below the fall and rattle off downstream when TJ passes, a smaller, quicker riverside moment.
 - **Bees and Butterflies Where the Flowers Are Thickest** (round 5, D8). A few butterflies and bumblebees could work the thickest drifts, placed by the same field, and lift off as TJ walks through.
 - **Goats on the Island** (round 5, D14). A goat could wander onto the island for the salt while nobody is home, as the camp scene's goats keep to their knoll.
@@ -134,7 +133,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Elk Shake Off the Rain** (round 5, E4). An animal standing under the drizzle could shake itself once the deck lifts.
 - **An Osprey Nest on a Snag** (round 5, E5). A big stick nest on a dead tree's top in the forest west of the lake would give the osprey somewhere to come from and go to, and a second bird could sit on it.
 - **A Missed Dive** (round 5, E5). One plunge in three could come up empty: the osprey shakes, circles once more and tries again.
-- **The Sow Stands Up When He Passes** (round 5 planning; round 5, E9). As TJ walks the Spires trail past the clearing, the sow could rear up to look, and the cubs could bolt up the nearest trunk until he has gone.
 - **A Cub Falls Off** (round 5, E9). One climb in ten, the cub could slip the last two pixels, land on its rump and shake itself.
 - **Berries** (round 5, E9). The huckleberry bush in the clearing could be where the sow feeds: she strips it, and the berries are back the next morning.
 - **The Sow Calls the Cubs Down** (round 5, E9). When she moves off, she could stop, look back and huff (one soft sound) until the cub on the trunk is down.
@@ -143,16 +141,13 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Velvet and Shed** (round 5, E10). A second bull drawing with the antlers in velvet, or none at all, picked by the season if the map ever has seasons.
 - **Sheep on the Skyline** (round 5, E10). One sheep could stand at the very lip of the bench at Dusk, dark against the sky.
 - **A Ewe and a Lamb** (round 5, E10). The band is four rams. A ewe with a lamb at her heels would use the same follow rule as the calf.
-- **Animals Step Aside for TJ** (round 5, E10). Walkers may now cross the trail on their way: if TJ is coming, the animal could wait at the edge until he has passed.
 - **The Old Sheep Ground** (round 5, E10). The head of the coulee is empty since the sheep moved. A coyote trotting through at Dusk would suit it. Held for TJ.
 - **Calf Nurses** (round 5, E10). Wrong for a bull and calf, which TJ chose for the antlers: if a cow ever joins them the calf could nurse.
 - **Marmots Answer Each Other** (round 5, E11). When one whistles, the other across the stream could sit up and answer a second later.
-- **The Whistle Sends the Squirrels Running** (round 5, E11). A marmot's alarm when TJ comes near could make any squirrel within 80 px bolt.
 - **A Marmot Flattens for the Eagle** (round 5, E11). If the eagle's shadow ever crosses the parkland, the marmots could drop flat and stay down until it has gone.
 - **A Burrow** (round 5, E11). A dark hole beside each boulder that the marmot dives into when TJ comes within 20 px, and peers out of.
 - **Pika Calls From the Talus** (round 5, E11). The same list of animal sounds could carry a pika's "eep" from the larch talus on the map.
 - **Woodpeckers in the Burn** (art pass, A13; round 8, C2). Black-backed woodpeckers come to burned forest for the beetles. One could work one of the dead trees, drumming as he passes, and fly to the next when clicked.
-- **A Marmot That Ducks** (art pass, A17). When the runner passes close, the marmot sitting up could whistle and drop flat for a moment, as they do when a hiker comes near, before it sits up again.
 - **A Banana Slug on the Cabbage** (round 6, C3). A tiny yellow slug could cross a skunk cabbage leaf now and then, as the forest scene's slug does at its own pace.
 - **Ravens Play With Anything** (round 6, C6). A raven could drop a twig in the updraft and catch it again, as real ravens do, now and then without a click.
 - **A Bear in the Berries** (round 8, B3). Now that the huckleberry carries berries, the black bear could have a home in the larch basin in autumn, head down in a clump, and the conditions board could report the berries as ripe.
