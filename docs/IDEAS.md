@@ -17,12 +17,10 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Sasquatch in the Register** (pixel MVP). Sasquatch could turn up in the register.
 - **Seen the Avalanche** (round 4). A visitor who watched Mount Monolith's avalanche could find it noted in the trail register, as climbers note what they saw on the mountain that day.
 - **A Pencil That Wears Down** (round 4). The register's pencil on its string could get a little shorter each time someone signs, and a new one tied on when it is a stub.
-- **The Map Behind Glass, Up Close** (round 4). A tap on the little map in the register box could open the trail map sheet, the way a visitor leans in to read it.
 - **Something Left in the Box** (round 4). Real register boxes collect a lost glove or a sticker; one small object in the corner of the box could change with the season or the time of day.
 - **Turn the Page** (round 4). With more entries than one page holds, a corner of the right-hand page could lift, and a tap turns back to older pages.
 - **The Pencil Writes** (round 4). While a visitor types on the left-hand page, the pencil could lift off the page and follow the last letter.
 - **The Register Knows the Time** (round 5 planning). Entries signed at Dusk on the Auto clock are written by headlamp, with a small lamp drawn on the page.
-- **A Flag on the Register** (round 5, B2). Once a visitor has finished all three and can sign, the register's lid stands open a crack or a small red flag goes up on its post, like a mailbox, so they know without opening it.
 - **The Pencil on the Page, From the Box** (art pass, B01). Once the visitor may sign, the kiosk view could show the pencil lying on the open book, as the page view does, so the box says the page is theirs before the click.
 - **Handwriting That Follows the Curl** (round 6, H1). The register's pages now dip into the spine at the top; the lines and the handwriting could bow with them near the gutter, as the picture's book does.
 - **A Roof Over Both** (round 8, F1). The two could be drawn as one small kiosk: the board under the roof and the register's box on the same posts, as trailheads often build them. A redraw, so pictures first, and TJ's call.
@@ -257,7 +255,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Berries to Pick** (round 5, I2). A few shrubs carry blue berries, and he stops for a handful when one is clicked.
 - **A Second Pika Answers** (round 5, I3). When this one calls, another calls back from the talus further up, heard and not seen.
 - **Gearing Up Seen** (round 5, I5). The leader racks cams onto his harness one at a time while the others walk over, and each one is on the rack he climbs with.
-- **A Kit Change at the Packs** (round 5, I5). TJ arrives in his trail clothes and cap, and swaps the cap for his helmet at the packs, so his kit does not change between scenes.
 - **Rope Flaked Out** (round 5, I5). The woman flakes the rope into a pile at the foot of the climb before anyone ties in, and the pile shrinks as the leader climbs.
 - **Rope Stacked at the Belay** (round 5, I6). The rope taken in piles up in coils over the belayer's tether, and the pile runs out again as the next one climbs.
 - **The Trailed Rope Snags** (round 5, I6). Once on the crest the orange rope catches behind a horn, and the woman flicks it free before TJ can follow.
@@ -289,12 +286,10 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Step Onto the Ice** (round 4). On the moraine a tap on the glacier could have him peer over the edge into a crevasse, the blue going down and down, and a stone he kicks clatter in after a long second.
 - **A Steeper Flower Slope** (round 4). On the traverse the near slope could show its steepness with the meadow's drifts and the firs leaning into the view, flowers shrinking up toward the trail and a stone now and then bouncing down past the camera.
 - **Kayti's Painting Grows** (round 5 planning; round 5, G2). Her watercolour at base camp gains a little more of the Spires each time a summit is done, with a small flag on each tower he has climbed, and a click shows it full size. Done all six, and it's finished and signed.
-- **Crampons at the Ice's Edge** (round 5, G1). He stops for a second where the moraine meets the ice, puts crampons on, and his steps crunch from there to camp.
 - **A Rope Team Up the Glacier** (round 5, G1). Three tiny figures on a rope far up the ice under the towers, moving a few pixels a second.
 - **The Moulin** (round 5, G1). The meltwater channel ends in a blue hole in the ice with a low roar as he passes.
 - **The Walk Turns to Face the Towers** (round 5, G1). In place of the cut to camp, the walk's last second swings the view round to camp's picture: the walls slide apart and the ice tilts up.
 - **The Glacier Table** (round 5, G1). One of the stones on the ice sits up on a pedestal of ice it has shaded from the sun.
-- **The Pot Boils** (round 5, G2). The stove's smoke turns to puffs of steam and the lid rattles now and then, with a small sound.
 - **Snow That Melts With the Season** (round 5, G3). The patches a little smaller each time the visitor comes back, gone by the tenth visit, with flowers where they lay.
 - **Footprints Kept in the Snow** (round 5, G3). His own prints stay in a patch after he has crossed it, until he leaves the scene.
 - **Pika Answer Each Other** (round 5, G4). When one calls, the next one along the moraine answers a second later, further off and quieter.
@@ -332,7 +327,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Trail Kit for Every Fair-Weather Scene** (round 5, H5). The kit he wears could follow the weather: shorts on dry ground, the alpine kit on snow, changed at camp.
 - **A Raven Under the Knife-Edge** (round 5, H6). A raven soars past below the crest, small against the haze, so the depth has something to measure it.
 - **A Coin for the Binoculars** (round 5, H7). They are coin-operated: he drops a coin in with a clink before the view opens, and a small timer dial runs down without ever closing it.
-- **Zoom in the Binoculars** (round 5, H7). The plus and minus keys (or a pinch) bring the cats twice as close.
 - **Other Things to Find Through Them** (round 5, H7). Panned to its edge, the view shows something that is only there through the binoculars: the bear at the berries, or the elk in the meadow.
 - **The Cats Look Back** (round 5, H7). After a few seconds in the view one cat turns and looks straight up the lens.
 - **Clip Only at the Walls** (round 5, H8). On the easy ground he walks with a hand on the cable and the lanyards slide along it. He stops to move them only at the foot and the top of each wall.
@@ -346,7 +340,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Rock Rolls in the Talus** (round 6, E1). Now and then a block he hops onto could rock under his foot with a clack, as loose talus does.
 - **Pika in the Talus** (round 6, E1). A pika could call from between the blocks as he crosses, and dart into a gap; held for TJ, since a pika is already a find at the lake.
 - **A Rep Count** (round 6, E2). The set on the bench could count its reps in tiny pixels over his head before the sync notice, in place of the watch's old lap count.
-- **Places in the Binoculars** (round 6, E3). Panned over a named place, the binoculars could show its name under the round view, as the map does on hover.
 - **A Coin Clink** (round 6, E3). The coin-operated binoculars could clink as he drops the coin in, and tick down with a little timer while they are open.
 - **Rust on the Staples** (round 6, E4). A few of yggdrasil's staples could be rusty orange and one could wobble and creak when he steps on it.
 - **A Back View on the Ladders** (round 6, E4). The icefall's ladder could be climbed with his back to us, as on the ice, if the ladder were drawn face-on and wide enough for him.
@@ -487,6 +480,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **Crampons Off at Camp** (round 10, H9). He sits down beside Kayti and unstraps his crampons, and they lie by the axes and the rope. Today they are simply gone when camp opens.
 - **Drizzle in the High Scenes** (round 10, F4). The larch basin, the wall and the walk to camp darken with the marine layer's drizzle and never show a drop of it. A light rain drawn in each while it falls, and wet rock at camp too, would say why the stone went dark.
 - **The Far Range's Glow Ends Raggedly** (round 10, F6). In the larch basin the far range's evening glow stops along a straight level line. Its foot could break up as the near summits' does.
 - **Rings on the Lakes Too** (round 10, K0). A drop on the sea now opens as a small flat oval, while the lakes keep two dots drawing apart. The lakes could take the oval as well, a smaller one than the sea's.
