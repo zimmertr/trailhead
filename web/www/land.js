@@ -500,6 +500,23 @@ if (!B) for (let i = 0; i < hg.length; i++) hg[i] = Math.round(hg[i] * 32) / 32;
 const FALLS = B && B.falls ? B.falls : (() => { const [lu, lv] = LIP, [du, dv] = LIPD, top = hAt(lu - du, lv - dv); let k = 0; while (k < 14 && hAt(lu + du * (k + 1), lv + dv * (k + 1)) < hAt(lu + du * k, lv + dv * k) - 0.4) k++; const eu = Math.round(lu + du * k), ev = Math.round(lv + dv * k), bot = hAt(eu, ev);
   return top - bot < 3 ? [] : [{ x: Math.round(lu + du * k / 2), y0: Math.round(SY - lv - top), y1: Math.round(SY - ev - bot), v: ev }]; })();
 function stamp(mask, pts, r0, r1) { pts.forEach(([pu, pv], n) => { const rr = lerp(r0, r1, n / (pts.length - 1)), R2 = Math.ceil(rr + 1); for (let dv = -R2; dv <= R2; dv++) for (let du = -R2; du <= R2; du++) { const d = Math.hypot(du, dv), u = Math.round(pu + du), v = Math.round(pv + dv), k = d <= rr ? 2 : d <= rr + 1 ? 1 : 0; if (k && u >= 0 && v >= 0 && u < NW && v < VD && mask[at(u, v)] < k) mask[at(u, v)] = k; } }); }
+// Where driftwood gathers (round 8, H7): on a real beach the sea leaves its logs in jams at the creek
+// mouths, where a creek's own wood meets the tide's, and against the headlands, which catch what the swell
+// carries alongshore; the sand between is clean. JAMS is those spots as [u, v], found from the land: a
+// mouth is where a creek's water crosses the dry sand above the high-water line, and a headland is where
+// the shore stands farthest out from its own line (the lowest of the coast's wander): the two that stand
+// out most, each 110 or more from any other spot. The beach trail looks for the clean sand between two of them.
+const JAMS = (() => {
+  const out = [], far = (u, v, d) => out.every(([a, b]) => Math.hypot(a - u, (b - v) * 1.5) > d), wet = [], dry = [];
+  // The band lies within 18 below and 64 above the shore's own line (the coast wanders 20 either way), so
+  // only those rows are asked. The spots are then put in rows, as a walk over the whole map would find them.
+  for (let u = 4; u < 700; u += 2) { const line = SHV.V[u - SHV.lo] & ~1; for (let v = Math.max(2, line - 18); v < Math.min(VD - 2, line + 64); v += 2) { const c = coast(u, v); if (c > -10 || c < -16) continue; if (water[at(u, v)]) wet.push([u, v]); else dry.push([u, v, fbm(u / 80, v / 80, 80, 3)]); } }
+  wet.sort((a, b) => a[1] - b[1] || a[0] - b[0]); dry.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  for (const [u, v] of wet) if (far(u, v, 40)) { const near = wet.filter(([a, b]) => Math.hypot(a - u, b - v) < 20); out.push([near.reduce((t, q) => t + q[0], 0) / near.length, near.reduce((t, q) => t + q[1], 0) / near.length, 'mouth']); }
+  dry.sort((a, b) => a[2] - b[2]);
+  let heads = 0; for (const [u, v, n] of dry) { if (n > 0.38 || heads >= 2) break; if (far(u, v, 110)) { out.push([u, v, 'head']); heads++; } }
+  return out;
+})();
 // The way from the Trailhead to each trail's own country (E5h; TJ chose to lay all three out again when
 // the Trailhead moved): the easiest way over the land, worked out on a grid of 4 by 4. Steep ground costs
 // far more than flat, running water more again (it is crossed at a footbridge), and ground another trail
@@ -579,7 +596,21 @@ await rest();
   // The way in (TJ: "so that TJ comes from somewhere"): from off the bottom of the map up to the Trailhead,
   // bending as a worn path does. He runs in along it when the page opens.
   await rest();
-  C.trails[3] = join(route([TU - 20, 0], [TU - 6, 62], true), route([TU - 6, 62], [TU + 16, 116], true), route([TU + 16, 116], C.T, true)); C.lead[3] = 0; }
+  C.trails[3] = join(route([TU - 20, 0], [TU - 6, 62], true), route([TU - 6, 62], [TU + 16, 116], true), route([TU + 16, 116], C.T, true)); C.lead[3] = 0;
+  // The beach trail (round 10, I4), the far point of Infinite Loop. It leaves the lake loop inside the forest, comes out
+  // on the sand past the mouth of the creek the loop crosses at its west end, follows the clean sand to short of the next
+  // driftwood down the coast, and goes back in under the trees to the loop. On the sand it keeps 9 above the high-water
+  // line, where no wave reaches; how far out he runs at low water is world.js's (SHORE).
+  await rest();
+  { const [wu, wv] = loop0[westEnd], strand = (v, c) => { let u = 0; while (coast(u, v) >= c) u++; return [u, v]; };
+    const mouth = JAMS.filter(j => j[2] === 'mouth').sort((a, b) => Math.hypot(a[0] - wu, a[1] - wv) - Math.hypot(b[0] - wu, b[1] - wv))[0], next = JAMS.filter(j => j[1] < mouth[1]).sort((a, b) => b[1] - a[1])[0];
+    const v0 = Math.round(mouth[1]) - 38, v1 = Math.round(next[1]) + 36, sand = []; for (let v = v0 - 10; v > v1 + 6; v -= 10) sand.push(strand(v, -9));
+    // It crosses no water: the ground within 8 of a stream is closed to it, in the country round here. (The creek is narrow
+    // enough for a step of the grid to jump it unseen.)
+    for (let k = 0; k < N; k++) if (Math.abs((k % GW) * G - wu) < 160) for (let d = 0; ok[k] && d < 25; d++) if (water[at(clamp((k % GW) * G + (d % 5) * 4 - 8, 0, NW - 1), clamp(((k / GW) | 0) * G + ((d / 5) | 0) * 4 - 8, 0, VD - 1))]) ok[k] = 0;
+    // Where it meets the loop: the nearest of the loop on this side of the creek.
+    const from = ([u, v]) => catmull(loop0).filter(p => p[1] < v0 + 8).reduce((b, p) => Math.hypot(p[0] - u, p[1] - v) < Math.hypot(b[0] - u, b[1] - v) ? p : b), on = strand(v0, -20), off = strand(v1, -20);
+    C.trails[4] = join(route(from(on), on, true), [on, ...sand, off], route(off, from(off), true)); C.lead[4] = 0; } }
 // The Spires trail's tread ends on the moraine, where it meets the ice (C.camp, where the tents stood until
 // round 5). Beyond it the way goes on as a boot track: straight across the tongue to base camp on its
 // island (C.island), and from there up the ice (D13), as in round 3: it switches back and forth up the fall
@@ -590,7 +621,10 @@ const TRACK_UP = [], trailPts = [], track = new Uint8Array(NW * VD), trackF = ne
 await rest();
 C.trails.forEach((t, k) => {
   const ci = k === 1 ? t.findIndex(p => p[0] === C.camp[0] && p[1] === C.camp[1]) : -1;
-  const all = catmull(ci > 0 ? t.slice(0, ci + 1) : t); stamp(trail, all, 1.9, 1.9); trailPts.push(...all);
+  const all = catmull(ci > 0 ? t.slice(0, ci + 1) : t); stamp(trail, all, 1.9, 1.9);
+  // The placements that throw dice ask only about the older trails, so the beach trail moves nothing they placed. What
+  // stands on it is taken out at the end (onBeach).
+  if (k < 4) trailPts.push(...all);
   if (ci <= 0) return;
   const up = catmull(t.slice(ci)), L = up.reduce((s, p, n) => n ? s + Math.hypot(p[0] - up[n - 1][0], p[1] - up[n - 1][1]) : 0, 0); let len = 0;
   const far = p => Math.hypot(p[0] - C.island[0], p[1] - C.island[1]), isl = up.reduce((m, p, n) => far(p) < far(up[m]) ? n : m, 0); let fI = 0;
@@ -847,7 +881,9 @@ function colour(u, v, hh, x, y) {
   const L = clamp(0.5 + 0.17 * clamp(du, -2.5, 2.5) + 0.06 * clamp(dv, -2.5, 2.5), 0, 1);
   const cs = coast(u, v);
   if (cs > 0) return cs < 3 + 2 * vnoise(u / 9, v / 9, 85) ? R.sea[5] : pick('sea', 0.75 - smooth(0, 150, cs) * 0.6 + 0.12 * (vnoise(u / 14, v / 3, 86) - 0.5), x, y);
-  if (cs > -24 - 8 * vnoise(u / 20, v / 20, 87)) return water[i] ? (water[i] === 1 ? R.sand[0] : hash(x, y, 4733) < 0.07 ? R.glint[(x + y) & 3] : R.water[(x + 2 * y) % 5 < 2 ? 4 : 3]) : R.sand[cs > -4 ? 0 : hash(u, v, 88) < 0.25 ? 1 : 2];
+  if (cs > -24 - 8 * vnoise(u / 20, v / 20, 87)) return water[i] ? (water[i] === 1 ? R.sand[0] : hash(x, y, 4733) < 0.07 ? R.glint[(x + y) & 3] : R.water[(x + 2 * y) % 5 < 2 ? 4 : 3])
+    // A trail that comes out on the sand gives out over a few paces: its dirt scatters, then the sand is clean.
+    : trail[i] && hash(x, y, 4734) < smooth(-14, -26, cs) ? R.dirt[trail[i] === 2 ? 3 : 1] : R.sand[cs > -4 ? 0 : hash(u, v, 88) < 0.25 ? 1 : 2];
   const lk = lakeAt(u, v);
   if (lk === 'lake' && isle(u, v) < 1) return pick('grass', 0.55 + 0.3 * n1, x, y);
   if (lk === 'tarn' || lk === 'milk') { const dep = lakeIn(u, v); if (dep < 0.13) return lk === 'tarn' ? R.tarn[5] : R.glac[4]; if (dep < 0.28 && lk === 'tarn') return R.tarn[4]; }
@@ -1058,23 +1094,7 @@ for (const r of routes) {
   for (let n = end; n >= 0 && coast(P[n][0], P[n][1]) > -32; n--) MOUTHS.push([P[n][0], P[n][1], 0.3 + 0.7 * smooth(-14, -30, coast(P[n][0], P[n][1]))]);
 }
 const mouthFog = (u, v, cs) => { let f = 1; for (const [a, b, least] of MOUTHS) { const e = lerp(least, 1, smooth(4, 15, Math.hypot(a - u, b - v))); if (e < f) f = e; } return lerp(f, 1, smooth(-3, 5, cs)); };
-// Where driftwood gathers (round 8, H7): on a real beach the sea leaves its logs in jams at the creek
-// mouths, where a creek's own wood meets the tide's, and against the headlands, which catch what the swell
-// carries alongshore; the sand between is clean. JAMS is those spots as [u, v], found from the land: a
-// mouth is where a creek's water crosses the dry sand above the high-water line, and a headland is where
-// the shore stands farthest out from its own line (the lowest of the coast's wander): the two that stand
-// out most, each 110 or more from any other spot. jamAt answers how much driftwood a spot gets: all of it within 30 of a jam, none past 80.
-const JAMS = (() => {
-  const out = [], far = (u, v, d) => out.every(([a, b]) => Math.hypot(a - u, (b - v) * 1.5) > d), wet = [], dry = [];
-  // The band lies within 18 below and 64 above the shore's own line (the coast wanders 20 either way), so
-  // only those rows are asked. The spots are then put in rows, as a walk over the whole map would find them.
-  for (let u = 4; u < 700; u += 2) { const line = SHV.V[u - SHV.lo] & ~1; for (let v = Math.max(2, line - 18); v < Math.min(VD - 2, line + 64); v += 2) { const c = coast(u, v); if (c > -10 || c < -16) continue; if (water[at(u, v)]) wet.push([u, v]); else dry.push([u, v, fbm(u / 80, v / 80, 80, 3)]); } }
-  wet.sort((a, b) => a[1] - b[1] || a[0] - b[0]); dry.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-  for (const [u, v] of wet) if (far(u, v, 40)) { const near = wet.filter(([a, b]) => Math.hypot(a - u, b - v) < 20); out.push([near.reduce((t, q) => t + q[0], 0) / near.length, near.reduce((t, q) => t + q[1], 0) / near.length, 'mouth']); }
-  dry.sort((a, b) => a[2] - b[2]);
-  let heads = 0; for (const [u, v, n] of dry) { if (n > 0.38 || heads >= 2) break; if (far(u, v, 110)) { out.push([u, v, 'head']); heads++; } }
-  return out;
-})();
+// How much driftwood a spot gets: all of it within 30 of a jam (JAMS, above), none past 80.
 const jamAt = (u, v) => { let k = 0; for (const [a, b] of JAMS) k = Math.max(k, smooth(80, 30, Math.hypot(a - u, (b - v) * 1.5))); return k; };
 if (B) { g.set(B.g); mb.set(B.mb); zb.set(B.zb); painted.set(B.painted); bare.set(B.bare); fogField.set(B.fog); } else {
 for (let y = 0; y < SH; y++) for (let x = 0; x < NW; x++) g[px(x, y)] = skyAt(x, y);
@@ -1870,6 +1890,11 @@ await rest();
     if (seen < n * 0.12) continue;
     live.push({ tree: t, x: Math.round(u), y: fy, v, clip: true }); mark(u, v);
   } }
+// The beach trail is cleared as the other trails are, 8 from anything tall and 5 from what is low, but here, after every
+// roll of the dice, so that nothing beside it moves. The trees over its last paces stay: he goes in behind them, and
+// they hide the lake loop's own trail there.
+{ const end = C.trails[4].at(-1), line = catmull(C.trails[4]).filter((p, n) => n % 3 === 0 && Math.hypot(p[0] - end[0], p[1] - end[1]) > 36), east = Math.max(...line.map(p => p[0])) + 8, onBeach = (u, v, r) => u < east && line.some(p => Math.abs(p[0] - u) < r && Math.abs(p[1] - v) < r);
+  for (let k = live.length - 1; k >= 0; k--) { const th = live[k]; if (onBeach(th.x, th.v, th.fern || (th.tree && th.tree.low) ? 5 : 8)) live.splice(k, 1); } }
 
 if (!B) for (const th of live) {
   if (!th.tree && !th.isTree) continue;
@@ -2270,7 +2295,7 @@ export async function buildTerrain() {
   // ends at base camp on its island; what lies beyond is the boot track up the ice.
   // The lake loop runs from the Trailhead round to the Trailhead (T6), so it needs no way home added.
   const camp = C.trails[1].findIndex(p => p[0] === C.island[0] && p[1] === C.island[1]) + 1;
-  const lines = { lake: line(C.trails[0]), stack: line(C.trails[2]), spires: line(C.trails[1].slice(0, camp)), south: line(C.trails[3]) };
+  const lines = { lake: line(C.trails[0]), stack: line(C.trails[2]), spires: line(C.trails[1].slice(0, camp)), south: line(C.trails[3]), beach: line(C.trails[4]) };
   await rest();
   const H = habitat(), lake = C.lakes[0], peak = LAND.peak, sp = LAND.spires, shore = sxy(lake[0] + lake[2] + 8, lake[1] + 2);
   await rest();
@@ -2439,7 +2464,7 @@ export async function buildTerrain() {
     return out.filter(l => l.px.length > 20); })();
   await rest();
   // jams: where the beach's driftwood gathers (H7), in the picture, each with its kind and how many logs it holds.
-  return { g: LAND.g, bare: LAND.bare, jams: LAND.jams.map(([u, v, k, n]) => [...sxy(u, v), k, n]), fog: LAND.fogField, hillLight, deck, homesFound: H.homesFound, whiteWater: falls, still, avalanche: LAND.monoCover, trackUp: LAND.trackUp.map(([u, v]) => [Math.round(u), Math.round(LAND.toY(u, v)), v]), vAt, depth: LAND.depth, dest: LAND.dest, destBox: LAND.destBox, DEST: LAND.DEST, things: LAND.things, falls: LAND.falls, spots, lines, trails: { lake: flat(lines.lake), stack: flat(lines.stack), spires: flat(lines.spires), south: flat(lines.south) }, trackPix: [], forestAmt, coast, open, nearTrail, sea: SEA, mist: BAKED ? unpackMist(BAKED.mist) : mistBox(H), flocks: H.flocks, make: { ferry, whale, sheep, squirrel, squirrelDoes } };
+  return { g: LAND.g, bare: LAND.bare, jams: LAND.jams.map(([u, v, k, n]) => [...sxy(u, v), k, n]), fog: LAND.fogField, hillLight, deck, homesFound: H.homesFound, whiteWater: falls, still, avalanche: LAND.monoCover, trackUp: LAND.trackUp.map(([u, v]) => [Math.round(u), Math.round(LAND.toY(u, v)), v]), vAt, depth: LAND.depth, dest: LAND.dest, destBox: LAND.destBox, DEST: LAND.DEST, things: LAND.things, falls: LAND.falls, spots, lines, trails: { lake: flat(lines.lake), stack: flat(lines.stack), spires: flat(lines.spires), south: flat(lines.south), beach: flat(lines.beach) }, trackPix: [], forestAmt, coast, open, nearTrail, sea: SEA, mist: BAKED ? unpackMist(BAKED.mist) : mistBox(H), flocks: H.flocks, make: { ferry, whale, sheep, squirrel, squirrelDoes } };
 }
 
 // Where the drifting mist may go (critters.js draws it). The mist comes out of the standing fog in the

@@ -353,7 +353,7 @@ function stillWater(fb, VW, VH, ox, oy, L, t, glint, fish, calmL, calm, rain) {
 // map is whole, so it may lean only on what was made before it was asked for.
 export async function makeWorld() {
   const W = await buildTerrain(), { g: ground, spots, forestAmt } = W;
-  const paths = {}; for (const k of ['lake', 'stack', 'spires', 'south']) paths[k] = makePath({ pts: W.trails[k], stops: [] });
+  const paths = {}; for (const k of ['lake', 'stack', 'spires', 'south', 'beach']) paths[k] = makePath({ pts: W.trails[k], stops: [] });
   // The few steps from the junction to the register's east side, where he stands to fold its front down (L2).
   { const [rx, ry] = W.spots.register; paths.register = makePath({ pts: [[T.x, T.y], [(T.x + rx + 9) / 2, (T.y + ry + 1) / 2 + 1], [rx + 9, ry + 1]], stops: [] });
     // Its points with their depth, as the trails carry, so ground nearer than him still stands in front.
@@ -960,12 +960,33 @@ export async function makeWorld() {
   // such as closing the sign, still ease. sized, seenKey: what the camera last settled for; born: its first frame.
   let past = 0, low = -1, nowT = 0, sized = '', seenKey = null, born = null;
   // walkTo: a leg that is walked over that part of its time and then stood still (the register, L2).
-  const where = (leg, q) => { if (leg.walkTo) q = Math.min(1, q / leg.walkTo); const P = paths[leg.path], a = P.at(lerp(leg.from, leg.to, q)), s = leg.to < leg.from ? -1 : 1; return { x: a.x, y: a.y, dx: a.dx * s, dy: a.dy * s, P }; };
+  // The beach (round 10, I4). Its trail keeps to the dry sand, and as the tide goes out he runs it farther out, over the
+  // flat it bares and back up to where he stops. So where he is follows from the route's number and the tide, and the
+  // water never reaches him: he keeps SAFE short of its line, more than a wave runs up. stop: where he stops, a share of
+  // the trail. out: how far west of the trail he runs at each pixel along it at the lowest water, at most to LOW from the
+  // high-water line, short of the stacks and the pools.
+  const DRY = -9, LOW = 14, SAFE = 8, SHORE = (() => { const P = paths.beach, n = Math.floor(P.len), sand = [], far = [];
+    for (let d = 0; d <= n; d++) { const a = P.at(d / P.len); if (W.coast(a.x, a.y) > -19) sand.push(d); let w = 0; while (w < 40 && W.coast(a.x - w, a.y) < LOW) w++; far.push(w); }
+    const on = sand[0], stop = Math.round(lerp(on, sand[sand.length - 1], 0.76)), mean = d => { let s = 0; for (let k = -8; k <= 8; k++) s += far[clamp(d + k, 0, n)]; return s / 17; };
+    return { stop: stop / P.len, out: far.map((_, d) => mean(d) * smooth(on, on + 34, d) * smooth(stop - 2, stop - 36, d)) }; })();
+  // wade: how far out of that he is now, 0 to 1. The falling tide lets him farther out only while he runs. Stood on the
+  // flat as the water comes in, he runs some way back up the sand each time it is SAFE from him (backTo), and stands
+  // again. back: how far he has gone so, in pixels, while he goes.
+  let wade = null, backTo = 1, back = 0;
+  const wadeStep = (env, t, dt) => { const k = clamp((crit.ebbAt(t) - SAFE - DRY) / (LOW - DRY), 0, 1), was = wade;
+    if (was == null || (env.moving && !env.running)) { wade = backTo = k; back = 0; return; }
+    if (env.running) { wade = Math.min(k, was + dt * 1.2); backTo = 1; back = 0; return; }
+    if (k < was) backTo = Math.max(0, k - 0.4);
+    wade = Math.min(was, Math.max(backTo, was - dt * 1.2)); back = wade < was ? back + 20 * (was - wade) : 0; };
+  // A point of a leg's trail, u of the way along the trail.
+  const spot = (leg, u) => { const a = paths[leg.path].at(u); return leg.path === 'beach' ? { ...a, x: a.x - (SHORE.out[Math.round(u * paths.beach.len)] || 0) * (wade || 0) } : a; };
+  // On the beach the view leans out to sea (sea: how much), so the water fills it and not the forest behind him.
+  const where = (leg, q) => { if (leg.walkTo) q = Math.min(1, q / leg.walkTo); const a = spot(leg, lerp(leg.from, leg.to, q)), s = leg.to < leg.from ? -1 : 1; return { x: a.x, y: a.y, dx: a.dx * s, dy: a.dy * s, P: paths[leg.path], sea: leg.path === 'beach' ? smooth(0, 0.3, q) * smooth(1, 0.88, q) : 0 }; };
   // The trail still ahead of him on this leg, for the animals that let him by (round 10, E4): asked for a spot of the map,
   // it answers how far along the trail he is from the place nearest it, in pixels, or null where the trail ahead does not
   // come within 9 of it. Its points are worked out only when something asks: in most frames nothing is near a trail.
   const roadOf = (leg, q) => { let pts = null; return (x, y) => {
-    if (!pts) { const P = paths[leg.path], s = leg.to < leg.from ? -1 : 1, u = lerp(leg.from, leg.to, leg.walkTo ? Math.min(1, q / leg.walkTo) : q), far = Math.min(640, Math.abs(leg.to - u) * P.len); pts = []; for (let d = 0; d <= far; d += 6) { const a = P.at(u + s * d / P.len); pts.push([a.x, a.y, d]); } }
+    if (!pts) { const P = paths[leg.path], s = leg.to < leg.from ? -1 : 1, u = lerp(leg.from, leg.to, leg.walkTo ? Math.min(1, q / leg.walkTo) : q), far = Math.min(640, Math.abs(leg.to - u) * P.len); pts = []; for (let d = 0; d <= far; d += 6) { const a = spot(leg, u + s * d / P.len); pts.push([a.x, a.y, d]); } }
     let best = null, bd = 9; for (const p of pts) { const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = p[2]; } } return best; }; };
   // Which way he faces (T37): from where the trail takes him over the next 32 pixels (and the 8 behind), not
   // the step under his feet, since a trail drawn on a diagonal steps sideways and up in turn, and the zigzag
@@ -975,7 +996,7 @@ export async function makeWorld() {
   // keeps the way he faced.
   function face(leg, q) {
     if (leg.walkTo) q = Math.min(1, q / leg.walkTo);
-    const P = paths[leg.path], s = leg.to < leg.from ? -1 : 1, u = lerp(leg.from, leg.to, q), a = P.at(clamp(u - s * 8 / P.len, 0, 1)), b = P.at(clamp(u + s * 32 / P.len, 0, 1));
+    const P = paths[leg.path], s = leg.to < leg.from ? -1 : 1, u = lerp(leg.from, leg.to, q), a = spot(leg, clamp(u - s * 8 / P.len, 0, 1)), b = spot(leg, clamp(u + s * 32 / P.len, 0, 1));
     let dx = b.x - a.x, dy = b.y - a.y; const n = Math.hypot(dx, dy);
     if (n < 3) return;
     dx /= n; dy /= n;
@@ -988,7 +1009,7 @@ export async function makeWorld() {
   const target = (scr, here, env) => {
     // env.lead: the hand-off from the opening frame to following him, eased over 2 seconds in pixel.js (F6).
     const v = vista(scr), k = !env || env.lead === undefined ? smooth(0, 60, Math.hypot(here.x - T.x, here.y - T.y)) : env.lead;
-    return [lerp(v.x, here.x, k), lerp(v.y, here.y - 24, k)];
+    return [lerp(v.x, here.x - here.sea * scr.VW * (scr.narrow ? 0.3 : 0.2), k), lerp(v.y, here.y - 24, k)];
   };
 
   // The roam areas' colours, one per kind, none of them a colour of the ground (T32).
@@ -1043,9 +1064,13 @@ export async function makeWorld() {
     // waits at the junction until he is there. And he stops short of the herd while it crosses the bottom trail
     // (round 10, E5): he is still on his way, so the button says Stop and he goes on by himself when they are over.
     hold: env => !!env.arrive || crit.holds(),
-    stops: () => [],
-    // North on the map is uphill, which is all the profile along the bottom needs.
-    elev: (leg, q) => (T.y - where(leg, q).y) * 0.8,
+    // How far a leg is, in the same kilometres, for the arm of a sign that leads over the map (round 10, I4).
+    km: leg => Math.abs(leg.to - leg.from) * paths[leg.path].len * KM,
+    // On the beach he stops for the view, with no card (app.js, isView).
+    stops: leg => leg.path === 'beach' ? [{ id: 'view:beach', at: SHORE.stop }] : [],
+    // North on the map is uphill, which is all the profile along the bottom needs. But the beach is the sea's level, the
+    // lowest there is.
+    elev: (leg, q) => leg.path === 'beach' ? -24 : (T.y - where(leg, q).y) * 0.8,
     // One frame of the map from a fixed spot, without him: the picture on the trail map.
     still(scr, x, y, env) {
       const keep = [cam.x, cam.y, last, focus, facing, flip];
@@ -1062,7 +1087,7 @@ export async function makeWorld() {
       return best;
     },
     // Back from the register's close-up (L6) the view opens on the Trailhead's own frame, not one leaning toward him.
-    enter(scr, leg, q) { regTrip = leg.path === 'register'; const [tx, ty] = target(scr, where(leg, q), regTrip ? { lead: 0 } : undefined); cam.x = tx; cam.y = ty; },
+    enter(scr, leg, q) { wade = null; regTrip = leg.path === 'register'; const [tx, ty] = target(scr, where(leg, q), regTrip ? { lead: 0 } : undefined); cam.x = tx; cam.y = ty; },
     focus: () => focus,
     resting: () => restOn,
     // The spot of the map under a point of the screen.
@@ -1196,9 +1221,12 @@ export async function makeWorld() {
       // he is drawn on. The view is the opening's all the while, since it does not follow him at home.
       const leg = env.arrive ? env.arrive.leg : legOn, q = env.arrive ? env.arrive.q : qOn;
       regTrip = leg.path === 'register';
+      if (leg.path === 'beach') wadeStep(env, t, dt);
       const here = where(leg, q); lastHere = here;
       if (env.moving || env.arrive) face(leg, q);
       if (env.home && !env.arrive) facing = 'down';
+      // Running back from the tide he heads up the sand, and at his stop he looks out to sea.
+      if (back || env.shown === 'view:beach') { facing = 'side'; flip = !back; }
 
       // Camera: the whole view from the Trailhead, then follow him.
       let [tx, ty] = target(scr, here, env);
@@ -1322,8 +1350,8 @@ export async function makeWorld() {
       for (const th of list) {
         const dl = liftAt(th.x, th.y), oy = OY + dl;
         if (th.me) {
-          const goes = (env.moving || env.arrive) && !crit.holds() && !(leg.walkTo && q > leg.walkTo), set = goes ? (facing === 'side' ? runner.side : facing === 'up' ? runner.up : runner.down) : (facing === 'side' ? runner.sideIdle : facing === 'up' ? runner.upIdle : runner.downIdle);
-          const strides = Math.abs(leg.to - leg.from) * q * here.P.len / (facing === 'side' ? SIDE_STRIDE : FRONT_STRIDE), bm = cycle(set, strides);
+          const goes = (env.moving || env.arrive || back) &&!crit.holds() && !(leg.walkTo && q > leg.walkTo), set = goes ? (facing === 'side' ? runner.side : facing === 'up' ? runner.up : runner.down) : (facing === 'side' ? runner.sideIdle : facing === 'up' ? runner.upIdle : runner.downIdle);
+          const strides = (Math.abs(leg.to - leg.from) * q * here.P.len + back) /(facing === 'side' ? SIDE_STRIDE : FRONT_STRIDE), bm = cycle(set, strides);
           if (goes) env.foot(strides, (dx, dy) => ground[(Math.round(th.y) + dy) * WW + Math.round(th.x) + dx]);
           // Ground nearer the camera than he is stands in front of him: what was there is put back over him.
           const X = Math.round(th.x - ox), Y = Math.round(th.y - oy), vMe = vOn(leg.path, th.x, th.y), x0 = Math.max(0, X - 12), x1 = Math.min(VW - 1, X + 12), y0 = Math.max(0, Y - 30), y1 = Math.min(VH - 1, Y + 3);
@@ -1438,7 +1466,7 @@ export async function makeWorld() {
         // Each trail as the line he actually follows, with a knot every twenty pixels, and a white cross
         // where the lake loop goes into the forest and where it comes back out.
         if (DEBUG.trails) {
-          for (const [k, c] of [['lake', R.red[1]], ['stack', R.yellow[1]], ['spires', R.pink[2]]]) { const P = paths[k]; for (let d = 0; d <= P.len; d++) { const a = P.at(d / P.len); dot(a.x, a.y, c); if (d % 20 === 0) { dot(a.x + 1, a.y, c); dot(a.x - 1, a.y, c); dot(a.x, a.y + 1, c); dot(a.x, a.y - 1, c); } } }
+          for (const [k, c] of [['lake', R.red[1]], ['stack', R.yellow[1]], ['spires', R.pink[2]], ['beach', R.sky[2]]]) { const P = paths[k]; for (let d = 0; d <= P.len; d++) { const a = P.at(d / P.len); dot(a.x, a.y, c); if (d % 20 === 0) { dot(a.x + 1, a.y, c); dot(a.x - 1, a.y, c); dot(a.x, a.y + 1, c); dot(a.x, a.y - 1, c); } } }
           for (const q of [lakeIn, lakeOut]) { const a = paths.lake.at(q); for (let k = -3; k <= 3; k++) { dot(a.x + k, a.y + k, R.white[1]); dot(a.x + k, a.y - k, R.white[1]); } }
         }
         // Yellow: where the middle of the view may go. Orange: where a drag starts to be pushed back.

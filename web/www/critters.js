@@ -2438,7 +2438,8 @@ export function makeCritters(W, opts = {}) {
     // One of a walker's own acts, by name, now: for the debug panel and the checks. Whether it began. It was asked for,
     // as by a click (asked), so the herd's crossing leaves the animal to it (round 10, E5).
     doAct(i, name, t) { const a = items[i]; if (!a || !a.walker || !a.does.includes(name) || !begin(a, name, t)) return false; a.asked = t; return true; },
-    tideAt: t => ebbAt(t) / EBB,
+    // How far out from the high-water line the water stands, in the units of W.coast(), and as a share of the lowest.
+    ebbAt, tideAt: t => ebbAt(t) / EBB,
     // For the checks: where the two fishing birds live and how far into its flight each is (under 0: not yet).
     birds: t => { const E = eagle(), c = E && E.flight(slotOf(EAG, t, eagAhead)[0]); return { eagle: E && { roosts: eagleItem.bm === EAGLE_BM.roost, up: eagleItem.bm === EAGLE_BM.none, perch: [E.p.x, E.p.y, E.p.tall], over: E.C, fish: E.fish, tops: TOPS.map(p => [p.x, p.y, p.tall]), s: slotOf(EAG, t, eagAhead)[1], len: c && c.len, mark: c && c.mark },
       osprey: OSPREY && { dive: OSPREY.dive, lake: OSPREY.lake, home: OSPREY.home, s: slotOf(OSP, t, ospAhead)[1], inn: OSPREY.inn.len, out: OSPREY.out.len, kind: ospKind(slotOf(OSP, t, ospAhead)[0]), take: TCATCH } }; },

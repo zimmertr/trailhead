@@ -15,7 +15,7 @@ Until round 10 a route was a fixed list of legs, known before he set off, and re
 
 **The trails.**
 
-- The forest is a set of trails, and each is a leg of the lake's route (Infinite Loop is two: the fog hollow, then the last of the Trail In). A trail is drawn by the forest's scene from one number of its own, 0 at its start and 1 at its end, exactly as record 0002 says. Nothing in a trail is simulated.
+- The forest is a set of trails, and each is a leg of the lake's route (Infinite Loop is three: the fog hollow, the beach, which is the map's to draw, then the last of the Trail In). A trail is drawn by the forest's scene from one number of its own, 0 at its start and 1 at its end, exactly as record 0002 says. Nothing in a trail is simulated.
 - `TRAILS` in `pixel.js` says how each trail ends: on the lakeshore, or at a sign, with the trail on its left arm, the trail on its right arm, and which of the two names Reflection Lake. The arms belong to the trail he arrives by, so a sign met from another side can offer other arms.
 - Left means he runs off to the left of the screen, and right to the right.
 
@@ -72,7 +72,9 @@ Until round 10 a route was a fixed list of legs, known before he set off, and re
 - Under reduced motion the window does not close between two trails. He is simply on the trail he chose.
 - Two trails painted on one strip (the Trail In and Cache Creek) follow each other with no window at all.
 - The Trail In, Happy Path and Edge Case Rim together take as long as the forest took before (14.1 s), so the lakeshore's cards keep their places on the bar when they are opened by name. Run there by the lake's arms, the first one stands at 0.72 of the bar, where with two signs it stood at 0.70, since the bar is shared out once more at sign 3.
-- The distance on an arm is worked out from the trails' own lengths. The Trail In, Happy Path and Edge Case Rim together are as long as the map says the hidden stretch of the loop is.
+- The distance on an arm is worked out from the trails' own lengths. The Trail In, Happy Path and Edge Case Rim together are as long as the map says the hidden stretch of the loop is. The beach is as long as its trail is on the map, and counts in Infinite Loop's arm.
+- On the beach he stops for the view (`view:beach`), with no card, no address and no name on the bar. It is not a sign: Space and Start carry him on, and the bar and the keys pass it both ways as they pass a card.
+- Sent to another place from the beach (a name on the map, the Trailhead button), he is put at the Trailhead and sets off from there, since the trails between are not on the map.
 
 ## Evidence
 
@@ -91,4 +93,4 @@ Until round 10 a route was a fixed list of legs, known before he set off, and re
 
 ## Consequences
 
-`e2e/tests/forest.spec.ts` holds the rules. A new trail is a row in `TRAILS`, a row in `WAYS` beside it (its line on the trail map) and a picture in `forest.js`; `e2e/tests/trailmap.spec.ts` fails for one with no line. The beach (item I4) replaces `loopLegs()` in `pixel.js`, which is where Infinite Loop's legs are listed. The page is told of a changed way with a `way` event and asks `api.trail()`, `api.taken()` and `api.sign()`, which is what the timeline and the trail map need to name and draw the trails (item I6). The cost: the bar's pace is no longer even across a route with a choice in it, and a tool that wants a trail other than the quickest way asks for it by name (`trail=` in the address).
+`e2e/tests/forest.spec.ts` holds the rules. A new trail is a row in `TRAILS`, a row in `WAYS` beside it (its line on the trail map) and a picture in `forest.js`; `e2e/tests/trailmap.spec.ts` fails for one with no line. Infinite Loop's legs are listed by `loopLegs()` in `pixel.js`, and `e2e/tests/beach.spec.ts` holds the beach. The page is told of a changed way with a `way` event and asks `api.trail()`, `api.taken()` and `api.sign()`, which is what the timeline and the trail map need to name and draw the trails (item I6). The cost: the bar's pace is no longer even across a route with a choice in it, and a tool that wants a trail other than the quickest way asks for it by name (`trail=` in the address).

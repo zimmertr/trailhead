@@ -33,7 +33,9 @@ let waiting = false, waitLine = '';
 const isWait = id => String(id).startsWith('wait:');
 // A sign of the forest is a stop too, with no card: he stands at it until an arm is chosen (record 0014).
 const isSign = id => String(id).startsWith('sign:');
-const noCard = id => isWait(id) || isSign(id);
+// So is a place he stops at for the view (the beach): Space or Start carries him on.
+const isView = id => String(id).startsWith('view:');
+const noCard = id => isWait(id) || isSign(id) || isView(id);
 // The junction sign and a card can each be closed with the square in their corner. A small tab is left to open them again.
 let forkShut = false, cardShut = false, tabText = '';
 // Set when the world cannot be drawn at all and the page of text has taken its place for good.
@@ -767,7 +769,7 @@ try {
     theme: new URLSearchParams(location.search).get('dusk') ? 'dark' : 'light', breakAt, arrive: atStart && !/[?&](arrive=0|p=|stop=|sheet=)/.test(location.search),
     onEvent(e) {
       if (e.type === 'broken') washedOut(e);
-      else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; waitLine = UI.wait[e.id.slice(5)] || UI.wait.go; say(waitLine, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } if (isSign(e.id)) hideCard(); else showCard(e.id); } }
+      else if (e.type === 'stop') { if (isWait(e.id)) { waiting = true; waitLine = UI.wait[e.id.slice(5)] || UI.wait.go; say(waitLine, 600000); } else { if (waiting) { waiting = false; toast.hidden = true; } if (noCard(e.id)) hideCard(); else showCard(e.id); } }
       else if (e.type === 'way') buildMarks();
       else if (e.type === 'leave') { hideCard(); if (waiting) { waiting = false; toast.hidden = true; } }
       else if (e.type === 'end') { if (e.route === 'walk') { /* he stays where the click sent him */ } else if (e.route === 'register') inBook(true); else if (e.route.startsWith('spire:')) toCamp().then(checkRegister); else home().then(() => { if (e.next) travel(e.next); }); }

@@ -198,6 +198,9 @@ const watchRun = (page: Page, who: string) => page.evaluate((title) => {
   frame()
 }, who)
 const seen = (page: Page) => page.evaluate(() => (window as unknown as Forest).__seen)
+// Waits until he stands at the next sign. On Infinite Loop he stops on the beach first, for the view (beach.spec.ts), and
+// Space carries him on.
+const nextSign = (page: Page) => expect.poll(async () => { const now = await state(page); if (now.trail === 'loop' && now.scene === 'world' && !now.running) await page.keyboard.press('Space'); return now.sign }, { timeout: 30_000 }).toBeGreaterThan(0)
 // Runs the lake's route from the Trailhead, taking these arms at the signs as he comes to them, to the lakeshore's first card.
 async function run(page: Page, way: string[]) {
   const T = await titles(page)
@@ -206,7 +209,7 @@ async function run(page: Page, way: string[]) {
   await expect.poll(async () => (await state(page)).card, { timeout: 30_000 }).toBe(T.who)
   await page.keyboard.press('Space')
   for (const side of way) {
-    await expect.poll(async () => (await state(page)).sign, { timeout: 30_000 }).toBeGreaterThan(0)
+    await nextSign(page)
     await page.keyboard.press(side === 'left' ? 'ArrowLeft' : 'ArrowRight')
     await expect.poll(async () => (await state(page)).sign).toBe(0)
   }
@@ -256,6 +259,7 @@ test('a sign met from another side offers other arms, and one of them always nam
   for (const [trail, n, left, right] of MET) {
     expect(await toTrail(page, trail, 0.95), trail).toBe(true)
     await page.evaluate(() => (window as unknown as Forest).__api.start())
+    await nextSign(page)
     await atSign(page, n)
     const s = (await page.evaluate(() => (window as unknown as Forest).__api.sign()))!
     expect({ left: s.left.trail, right: s.right.trail }, `sign ${n} from ${trail}`).toEqual({ left, right })

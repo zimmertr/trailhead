@@ -64,7 +64,7 @@ A run through rainforest to the lake and round it. The forest is a network of si
 | Fallback Falls | From sign 2 up east beside the fall to sign 4, at its top |
 | Long-Lived Branches | Along the high ground between sign 3 and sign 4 |
 | Log Rotation | A spur from sign 4 to a viewpoint over the fall, and back |
-| Infinite Loop | From sign 2 west through the fog hollow, and round onto the Trail In |
+| Infinite Loop | From sign 2 west through the fog hollow, out onto the sand on the map, where he stops for the view of the sea (no card), and round onto the Trail In |
 
 Happy Path, Cache Creek, Fallback Falls and Long-Lived Branches can be run either way, so a sign met from another side offers other arms.
 

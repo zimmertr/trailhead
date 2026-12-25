@@ -74,10 +74,10 @@ const TRAILS = {
   'branches-': { sign: 3, left: 'happy-', right: 'rim', to: 'right' }
 };
 const trailName = key => key.replace('-', '');
-// Infinite Loop's legs: west through the fog hollow, then back on the Trail In, past the About TJ card and short of
-// sign 1 (REJOIN of the way along it). The beach (item I4) goes between the two: this function is all it replaces.
+// Infinite Loop's legs: west through the fog hollow, out onto the sand on the map (round 10, I4), where he stops for the
+// view, then back on the Trail In, past the About TJ card and short of sign 1 (REJOIN of the way along it).
 const REJOIN = 0.7;
-const loopLegs = () => [['forest', { trail: 'loop' }], ['forest', { trail: 'in', from: REJOIN }]];
+const loopLegs = () => [['forest', { trail: 'loop' }], ['world', { path: 'beach', from: 0, to: 1 }], ['forest', { trail: 'in', from: REJOIN }]];
 // The other trails of more than one leg. Log Rotation is a spur: out to its viewpoint, where the scene holds him while he
 // looks (hold in forest.js), and back to its sign. Happy Path, run down, comes out on the Trail In just short of sign 1.
 const back = trail => ['forest', { trail, back: true }];
@@ -98,7 +98,7 @@ const WAYS = {
   falls: [2, [266, 662], [261, 624], 4],
   branches: [3, [376, 616], [355, 590], [317, 577], 4],
   logs: [4, [252, 588], [236, 570]],
-  loop: [2, [262, 704], [247, 728], [264, 760], [294, 784], [330, 792], [366, 794], [394, 782], [400, 752]]
+  loop: [2, [270, 721], [245, 729], [230, 726], [232, 744], [251, 763], [276, 795], [292, 810], [302, 793], [320, 786], [352, 790], [386, 782], [400, 752]]
 };
 
 // The colours that are rock and snow underfoot, by their ramps in core.js; everything else is dirt (env.foot).
@@ -388,9 +388,10 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // the trail map puts the forest's card.
   const quickest = r => { const raw = ROUTES[r](); for (let i = 0; i < raw.length; i++) { const e = raw[i][2] && raw[i][2].ends; if (e) raw.splice(i + 1, 0, ...trailLegs(e[e.to])); } return raw; };
   // How long a trail takes, all its legs together, and how far that is: the Trail In, Happy Path and Edge Case
-  // Rim together are as long as the map says the hidden stretch of the loop is, from where it enters the forest to the lake's outlet.
+  // Rim together are as long as the map says the hidden stretch of the loop is, from where it enters the forest to the
+  // lake's outlet. A leg over the map (the beach) is as long as it is there.
   const trailSecs = name => trailLegs(name).reduce((a, [s, arg]) => a + scenes[s].dur(arg), 0);
-  const trailKm = name => trailSecs(name) * world.forestKm / (trailSecs('in') + trailSecs('happy') + trailSecs('rim'));
+  const trailKm = name => trailLegs(name).reduce((a, [s, arg]) => a + (s === 'world' ? world.km(arg) : scenes[s].dur(arg) * world.forestKm / (trailSecs('in') + trailSecs('happy') + trailSecs('rim'))), 0);
   const lakeKm = name => trailKm(name) + (TRAILS[name].sign ? lakeKm(TRAILS[name][TRAILS[name].to]) : 0);
   await need(ROUTES.lake().map(l => l[0]));
   plan('lake');
@@ -589,6 +590,9 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
           // Back on the map from the register's close-up (L6): the map's own pixel size first, so the view
           // is placed for the size it will be drawn at and opens exactly where he left it.
           if (drawn.s === 'world' && route === 'register-back' && zC && scr.S !== zC) scr.setScale(zC);
+          // Out of the forest onto the beach after a jump into the forest from the Trailhead (round 10, I4): the hand-off
+          // from the opening frame has not run, and it would have the window open halfway back to the Trailhead.
+          if (drawn.s === 'world' && drawn.trail && leadT < 1) { leadT = leadTo = 1; zT = zC = scr.S0; }
           try { drawn.scene.enter(scr, drawn.arg, local(drawn, p)); } catch (err) { fail(drawn, err); return; }
           look.x = look.y = 0; tr = calm.matches ? null : { phase: 'in', k: 0, fast: tr.fast }; emit({ type: 'scene', name: drawn.s });
         }
@@ -897,6 +901,12 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     async go(dest) {
       if (drawn.s !== 'world' || tr || !ROUTES[dest] && dest !== 'trailhead') return null;
       const l = legAt(p), a = l.arg, u = lerp(a.from, a.to, local(l, p));
+      // On the beach the forest lies between him and every other place, and its trails are not on the map. So he is put
+      // at the Trailhead and sets off from there, and for the lake, whose route he is on, he runs on.
+      if (a.path === 'beach') {
+        if (dest === route) { next = null; leave(); running = true; return 'on'; }
+        await api.setRoute('lake'); emit({ type: 'way' }); return dest === 'trailhead' ? 'home' : 'start';
+      }
       // Stood or walking where a click sent him, on the trail the route sets off along and short of where it
       // leaves the map: the route picks up from where he stands (round 6, G2: he used to walk back to the
       // Trailhead first and set off again).
