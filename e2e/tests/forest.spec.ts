@@ -502,7 +502,15 @@ test('the fall roars louder the nearer he is to it, on the trails that reach it 
   const off = [await roar('falls', 0.05), await roar('falls', 0.2), await roar('falls', 0.35), await roar('falls', 0.6)]
   for (let k = 1; k < off.length; k++) expect(off[k], off.join(', ')).toBeLessThan(off[k - 1]!)
   expect(off[0]).toBeGreaterThan(0.9)
-  expect(off[3], 'high above it').toBe(0)
+  // Sign 4 stands at the top of the fall (item I8), so it is heard all the way up, and as loud there from either side.
+  // At Log Rotation's viewpoint it is louder, and still not as loud as at the pool. On Long-Lived Branches it fades out.
+  const top = await roar('falls', 1), view = await roar('logs', 1), high = [await roar('branches', 1), await roar('branches', 0.7), await roar('branches', 0.4), await roar('branches', 0.02)]
+  expect(top, 'at sign 4').toBeGreaterThan(0.5)
+  expect(Math.abs(high[0]! - top), `sign 4 from both sides: ${top}, ${high[0]}`).toBeLessThan(0.1)
+  expect(view, 'at the viewpoint').toBeGreaterThan(high[0]! + 0.2)
+  expect(view, 'no louder than at the pool').toBeLessThan(near[3]!)
+  for (let k = 1; k < high.length; k++) expect(high[k], high.join(', ')).toBeLessThan(high[k - 1]!)
+  expect(high[3], 'at sign 3').toBeLessThan(0.01)
   expect(await roar('happy', 0.1)).toBe(0)
   expect(await roar('loop', 0.1)).toBe(0)
   // From the pool home to the map, it is gone.
@@ -513,7 +521,7 @@ test('the fall roars louder the nearer he is to it, on the trails that reach it 
 })
 test('he is lit where a shaft of sun crosses the trail and not between, on every trail but the fog hollow', async ({ page }) => {
   const problems = await open(page, '/?route=lake&arrive=0&speed=0&debug=-clouds')
-  for (const trail of ['in', 'creek', 'happy', 'falls']) {
+  for (const trail of ['in', 'creek', 'happy', 'rim', 'falls', 'branches', 'logs']) {
     const { lit, best } = await along(page, trail)
     expect(best, `${trail}: pixels of him lit in a shaft`).toBeGreaterThan(120)
     expect(lit.filter((n) => !n).length, `${trail}: places between the shafts`).toBeGreaterThan(3)
