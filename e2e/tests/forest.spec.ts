@@ -499,7 +499,8 @@ test('the fall roars louder the nearer he is to it, on the trails that reach it 
   const near = [await roar('creek', 0.1), await roar('creek', 0.4), await roar('creek', 0.7), await roar('creek', 1)]
   for (let k = 1; k < near.length; k++) expect(near[k], near.join(', ')).toBeGreaterThan(near[k - 1]!)
   expect(near[3], 'at the pool').toBeGreaterThan(0.9)
-  const off = [await roar('falls', 0.05), await roar('falls', 0.2), await roar('falls', 0.35), await roar('falls', 0.6)]
+  // The level is given in steps of 0.05, so the points are far enough apart to be a step each.
+  const off = [await roar('falls', 0.05), await roar('falls', 0.35), await roar('falls', 0.65), await roar('falls', 0.95)]
   for (let k = 1; k < off.length; k++) expect(off[k], off.join(', ')).toBeLessThan(off[k - 1]!)
   expect(off[0]).toBeGreaterThan(0.9)
   // Sign 4 stands at the top of the fall (item I8), so it is heard all the way up, and as loud there from either side.
