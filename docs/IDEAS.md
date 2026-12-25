@@ -70,7 +70,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 - **A Trail to the Lookout** (round 5, D7). A side trail could climb Off By One Peak to the tower, as a fourth short walk with the widest view on the map and a logbook in the cab.
 - **Wands Across the Ice** (round 5, D14). The boot track from the moraine to the island could be marked with a few bamboo wands with small flags, as a real glacier crossing is, so the way reads at a glance.
-- **The Legs on the Map** (round 5, F5). The map's trail climbing beside the outflow fall in a small zig-zag, so the map shows the switchbacks the scene walks.
 - **Tumbleweeds Pile on the Fence** (round 6, C4). A short run of fence at the Palouse's edge could catch the tumbleweeds that roll into it, two or three heaped against the wire, and a gust could free one now and then.
 - **The Old Trail's Trace** (round 8, C1). Where the old trail climbed through the meadow there could be a faint, grown-over tread and a "trail closed for restoration" stake, as rerouted trails have. The words would be TJ's.
 - **A Climbers' Path to the Col** (round 8, C9). Merge Conflict Col now stands on a real saddle. A faint boot path up the meadow to it, as cols have, would lead the eye there.
@@ -200,8 +199,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Leaning on the Rail** (round 5, F5). If he stops on the lip's footbridge, he leans on the handrail and looks down the fall.
 - **Spray on the Footbridge** (round 5, F5). The planks of the lower footbridge darker and shining where the fall's spray wets them.
 - **The Giants in the Stream** (art pass, E01). The picture's creek reflects the trunks standing over it. The stream's mirror is built from the bank and what stands on it, but the giants are drawn apart as tall things; adding their lower trunks to the still picture would put long dark trunk reflections in the water under each giant.
-- **Spray on the Steps** (round 6, D1). The steps nearest the fall could glisten wet, with a drip of spray drifting across the climb when the wind turns.
-- **A Rest on the Landing** (round 6, D1). If he stands still on a landing of the climb, he could sit on its stone and look at the fall, as he sits on the forest log.
 - **Drips After the Rain** (round 6, D2). When the drizzle stops and the fog lingers, drops could fall from the moss on the limbs onto the trail, as they do on the map's rainforest crowns.
 - **The Slug Moves On** (round 6, D3). Between visits the slug could have crawled a few pixels further along, with its slime trail longer by as much, so a return trip shows it went somewhere.
 - **A Second Slug After Rain** (round 6, D3). Under the marine layer more slugs could come out onto the trail, as they do on wet days, and go again as it dries.
@@ -310,8 +307,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **A Second Line on the Wall** (round 5, H4). On a return visit he takes the wall's other side, so the climb is not the same film twice.
 - **The Watch Shows TJ's Real Last Workout** (round 5, H5). The watch's sync screen names the routine and the date of the last workout hevy-garmin-sync really moved, read from Hevy when the site is live.
 - **Sets on the Watch at the Bench** (round 5, H5). While he presses, the watch counts the reps and shows the set, as a Garmin strength workout does.
-- **Cut the Switchback** (round 5, H5). Tapping a corner makes him cut straight up to the next straight, and a marmot whistles at him for it.
-- **Other Runners on the Trail** (round 5, H5). Now and then a runner comes down the switchbacks the other way, and they pass on a straight.
+- **Other Runners on the Trail** (round 5, H5). Now and then a runner comes the other way on one of the forest's trails, and they pass each other with a nod.
 - **A Trail Kit for Every Fair-Weather Scene** (round 5, H5). The kit he wears could follow the weather: shorts on dry ground, the alpine kit on snow, changed at camp.
 - **A Raven Under the Knife-Edge** (round 5, H6). A raven soars past below the crest, small against the haze, so the depth has something to measure it.
 - **A Coin for the Binoculars** (round 5, H7). They are coin-operated: he drops a coin in with a clink before the view opens, and a small timer dial runs down without ever closing it.
@@ -467,6 +463,8 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **The Creek Trail Carries On Under the Climb** (round 10, I3). On Fallback Falls's picture the creek trail stops where the climb leaves it. Its tread could run on east along the foot of the slope, so that the climb reads as a branch off it.
+- **The Same Giant at Sign 2** (round 10, I3). Cache Creek and Fallback Falls show the same pool with different giants around it. The nearest one could be the same tree in both, so that the window closing between them does not move the forest.
 - **Beds for the Other Herds** (round 10, E10). Two of the herd's four homes have no shade or bed ground in reach, so a herd there walks home after drinking. Looser rules, or a few more trees near them, would give it somewhere to sleep.
 - **The Horn Lifts the Sandpipers** (round 10, E16). The ferry's own horn sends the sandpipers up as it passes the flats. A visitor's tap on the ferry could do the same when it is near them.
 - **Goats on the Walk to Camp** (round 10, E11). The walk to camp has marmots and no goats, though an idea took it that it had. A pair on the moraine could lie down at midday as the larch basin's do.
