@@ -68,6 +68,9 @@ NAMES:
       happy: Happy Path
       falls: Fallback Falls
       loop: Infinite Loop
+      branches: Long-Lived Branches
+      rim: Edge Case Rim
+      logs: Log Rotation
   lakeside:
     sign: Cold Start Cove
     marmot: Hoary marmot

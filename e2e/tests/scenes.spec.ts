@@ -323,9 +323,27 @@ test('Proficiency Peak is the last summit lit in the larch basin, in the map\'s 
 
 // Round 8, L9: where a trail comes out on the lake's rim Mount Monolith's snow stands over the far shore (its snow's
 // shades, which nothing else in the forest's sky has), and in the thick of the forest it does not. Since round 10 two
-// trails come out there, Happy Path and Fallback Falls.
+// trails come out there, Edge Case Rim and Fallback Falls.
 const SNOW = [[162, 180, 216], [202, 216, 238], [238, 244, 252]]
-for (const trail of ['happy', 'falls']) {
+// Round 10, I11: there the giants stand clear of the view by the window's own width, so their bark (which nothing else
+// up there has: a limb shows only its darkest) is never seen across its middle, and at the widths where one stands at
+// an edge it frames the lake. How many giants stand near is the same at every width; which of them show is not.
+const BARK = [[110, 70, 44], [146, 98, 60], [132, 86, 56], [172, 122, 78]]
+for (const [width, height, trail, edges] of [[2560, 1440, 'rim', 2], [2560, 1440, 'falls', 1], [1440, 900, 'rim', 0], [1440, 900, 'falls', 2], [390, 844, 'rim', 1], [390, 844, 'falls', 0]] as const) {
+  test(`at ${width} by ${height} no giant stands across the view at the end of the forest's ${trail} trail`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width, height })
+    const problems = await openOn(page, trail, 1)
+    // Shares of the view, which can be smaller than the canvas (core.js).
+    const [kx, ky] = await page.evaluate(() => { const c = document.querySelector('#c') as HTMLCanvasElement, [w, h] = (window as unknown as { __api: { view: () => [number, number] } }).__api.view(); return [w / c.width, h / c.height] as const })
+    const bark = (x0: number, x1: number) => count(page, BARK, [x0 * kx, 0, x1 * kx, 0.3 * ky])
+    expect(await bark(0.22, 0.8), 'bark across the middle').toBeLessThan(5)
+    const at = [await bark(0, 0.22), await bark(0.8, 1)]
+    expect(at.filter((n) => n > 100).length, `giants at the edges: ${at.join(', ')}`).toBe(edges)
+    expect(problems).toEqual([])
+  })
+}
+for (const trail of ['rim', 'falls']) {
   test(`Mount Monolith rises over the rim at the end of the forest's ${trail} trail`, async ({ page }) => {
     test.setTimeout(90_000)
     const problems = await openOn(page, trail, 0.97)

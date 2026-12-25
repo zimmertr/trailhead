@@ -45,9 +45,9 @@ const SECS = { wall: 133.6, larches: 18.5, approach: 22.2, camp: 1.4 };
 // with its length, its stops, its sounds and its ups and downs (25 heights, start to end) until he sets off,
 // scrubs or jumps there. A browser test holds every number here to the scene's own.
 // The forest's are the Trail In's, which is all of the forest the route holds before sign 1, and how long Happy Path
-// takes, for the junction sign's time and a place past the signs asked for by name (record 0014).
+// and Edge Case Rim take, for the junction sign's time and a place past the signs asked for by name (record 0014).
 const LATER = {
-  forest: { dur: { in: 4.0231, happy: 10.1091 }, stops: [{ id: 'who', at: 0.6146 }], cues: [], elev: [10.5, 10.5, 10.5, 9, 9, 7.5, 6, 4.5, 3, 3, 1.5, 1.5, 1.5, 1.5, 3, 3, 3, 3, 3, 3, 1.5, 0, -1.5, -3, -4.5] },
+  forest: { dur: { in: 4.0231, happy: 5.0609, rim: 5.0481 }, stops: [{ id: 'who', at: 0.6146 }], cues: [], elev: [10.5, 10.5, 10.5, 9, 9, 7.5, 6, 4.5, 3, 3, 1.5, 1.5, 1.5, 1.5, 3, 3, 3, 3, 3, 3, 1.5, 0, -1.5, -3, -4.5] },
   lakeside: { dur: 9.75, stops: [{ id: 'mountains', at: 0.1645 }, { id: 'note', at: 0.575 }], cues: [], elev: [3, 3, 1.5, 1.5, 0, 0, -1.5, -1.5, -3, -3, -3, -3, -3, -1.5, -1.5, -1.5, 0, 0, 1.5, 1.5, 3, 3, 3, 3, 3] }
 };
 const standIn = n => { const T = LATER[n], k = T.elev.length - 1, own = arg => !arg.trail || arg.trail === 'in';
@@ -55,20 +55,35 @@ const standIn = n => { const T = LATER[n], k = T.elev.length - 1, own = arg => !
 
 // The forest's trails (round 10, I1 to I3; record 0014). Each is a leg of the lake's route, and this says how it ends:
 // with nothing here, on the lakeshore; otherwise at a sign, with its number, the trail on each arm, and which arm names
-// Reflection Lake (to). The arms belong to the trail he arrives by, so a sign met from another side can offer others.
+// Reflection Lake (to). The arms belong to the trail he arrives by, so a sign met from another side can offer others:
+// a name with a - is that trail run from its far end (item I8). The arms are the two trails he did not come by. Sign 1
+// alone always has the same two, since its third trail, the Trail In, only leads back out of the forest.
+const SIGN1 = { sign: 1, left: 'creek', right: 'happy', to: 'right' };
 const TRAILS = {
-  in: { sign: 1, left: 'creek', right: 'happy', to: 'right' },
-  happy: {},
+  in: SIGN1,
+  happy: { sign: 3, left: 'branches', right: 'rim', to: 'right' },
+  rim: {},
   creek: { sign: 2, left: 'loop', right: 'falls', to: 'right' },
-  falls: {},
-  loop: { sign: 1, left: 'creek', right: 'happy', to: 'right' }
+  falls: { sign: 4, left: 'logs', right: 'branches-', to: 'right' },
+  loop: SIGN1,
+  branches: { sign: 4, left: 'logs', right: 'falls-', to: 'right' },
+  logs: { sign: 4, left: 'falls-', right: 'branches-', to: 'right' },
+  'happy-': SIGN1,
+  'creek-': SIGN1,
+  'falls-': { sign: 2, left: 'loop', right: 'creek-', to: 'right' },
+  'branches-': { sign: 3, left: 'happy-', right: 'rim', to: 'right' }
 };
+const trailName = key => key.replace('-', '');
 // Infinite Loop's legs: west through the fog hollow, then back on the Trail In, past the About TJ card and short of
 // sign 1 (REJOIN of the way along it). The beach (item I4) goes between the two: this function is all it replaces.
 const REJOIN = 0.7;
 const loopLegs = () => [['forest', { trail: 'loop' }], ['forest', { trail: 'in', from: REJOIN }]];
-// A trail as legs for a route's list: each with its trail's name, and the last with how the trail ends.
-const trailLegs = name => { const raw = name === 'loop' ? loopLegs() : [['forest', { trail: name }]], T = TRAILS[name]; return raw.map(([s, arg], i) => [s, arg, { trail: name, ...(i === raw.length - 1 && T.sign ? { ends: T } : {}) }]); };
+// The other trails of more than one leg. Log Rotation is a spur: out to its viewpoint, where the scene holds him while he
+// looks (hold in forest.js), and back to its sign. Happy Path, run down, comes out on the Trail In just short of sign 1.
+const back = trail => ['forest', { trail, back: true }];
+const LEGS = { loop: loopLegs, logs: () => [['forest', { trail: 'logs' }], back('logs')], 'happy-': () => [back('happy'), ['forest', { trail: 'in', from: 0.9 }]] };
+// A trail as legs for a route's list: each with its trail's name and its key in TRAILS (way), and the last with how the trail ends.
+const trailLegs = key => { const trail = trailName(key), raw = LEGS[key] ? LEGS[key]() : [trail === key ? ['forest', { trail }] : back(trail)], T = TRAILS[key]; return raw.map(([s, arg], i) => [s, arg, { trail, way: key, ...(i === raw.length - 1 && T.sign ? { ends: T } : {}) }]); };
 
 // The forest as the trail map sheet draws it (item I6), north up: where each sign stands, in the map's own pixels, and
 // a row for each trail of TRAILS, from where he sets out on it to where it ends. A row is spots joined by a curve: a
@@ -369,10 +384,10 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
   // The lake's route as it is by the arm that names the lake at every sign: what the junction's sign times, and where
   // the trail map puts the forest's card.
   const quickest = r => { const raw = ROUTES[r](); for (let i = 0; i < raw.length; i++) { const e = raw[i][2] && raw[i][2].ends; if (e) raw.splice(i + 1, 0, ...trailLegs(e[e.to])); } return raw; };
-  // How long a trail takes, all its legs together, and how far that is: the Trail In and Happy Path together are as
-  // long as the map says the hidden stretch of the loop is, from where it enters the forest to the lake's outlet.
+  // How long a trail takes, all its legs together, and how far that is: the Trail In, Happy Path and Edge Case
+  // Rim together are as long as the map says the hidden stretch of the loop is, from where it enters the forest to the lake's outlet.
   const trailSecs = name => trailLegs(name).reduce((a, [s, arg]) => a + scenes[s].dur(arg), 0);
-  const trailKm = name => trailSecs(name) * world.forestKm / (trailSecs('in') + trailSecs('happy'));
+  const trailKm = name => trailSecs(name) * world.forestKm / (trailSecs('in') + trailSecs('happy') + trailSecs('rim'));
   const lakeKm = name => trailKm(name) + (TRAILS[name].sign ? lakeKm(TRAILS[name][TRAILS[name].to]) : 0);
   await need(ROUTES.lake().map(l => l[0]));
   plan('lake');
@@ -831,7 +846,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     // run this visit.
     sign() {
       const l = atSign(); if (!l) return null;
-      const e = l.ends, arm = side => ({ trail: e[side], km: Math.round((side === e.to ? lakeKm : trailKm)(e[side]) * 10) / 10, lake: side === e.to });
+      const e = l.ends, arm = side => ({ trail: trailName(e[side]), km: Math.round((side === e.to ? lakeKm : trailKm)(e[side]) * 10) / 10, lake: side === e.to });
       return { n: e.sign, left: arm('left'), right: arm('right') };
     },
     choose(side) {
@@ -851,7 +866,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
     network,
     trail: () => (drawn && drawn.trail) || null,
     taken: () => [...ran],
-    // For the tools and the tests: puts him u of the way along a trail, by the fewest signs from the Trail In.
+    // For the tools and the tests: puts him u of the way along a trail (its first leg; name is a key of TRAILS), by the fewest signs from the Trail In.
     async toTrail(name, u = 0) {
       if (!TRAILS[name]) return false;
       await api.setRoute('lake'); await need(['forest', 'lakeside'], true); if (route !== 'lake') return false;
@@ -860,7 +875,7 @@ export async function mount(canvas, { onEvent = () => {}, theme = 'light', break
       if (!way) return false;
       for (const next of way.slice(1)) { const o = openLeg(); take(o, o.ends.left === next ? 'left' : 'right'); }
       lay(); emit({ type: 'way' });
-      const l = legs.find(x => x.trail === name); p = l.t0 + clamp(u, 0, 1) * (l.t1 - l.t0); land(); return true;
+      const l = legs.find(x => x.way === name); p = l.t0 + clamp(u, 0, 1) * (l.t1 - l.t0); land(); return true;
     },
     // To a point of the route by name, for p= in the address: the route is the one the lake's arms give.
     jump(f) {

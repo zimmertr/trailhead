@@ -77,16 +77,17 @@ test('the lake\'s scenes stand in on the timeline until he sets off, and match o
   const problems = await open(page, '/')
   type Facts = { later: boolean; dur: number; stops: { id: string; at: number }[]; cues: { name: string; at: number }[]; elev: number[] }
   type Teller = { __api: { facts: (n: string, k?: number, arg?: { trail: string }) => Facts; jumpTo: (n: string) => Promise<boolean>; setRoute: (r: string) => Promise<void> } }
-  // Of the forest, the two trails the lake's arm gives: the Trail In, and Happy Path, which the junction sign's time counts.
-  const SCENES = { forest: ['forest', { trail: 'in' }], happy: ['forest', { trail: 'happy' }], lakeside: ['lakeside', undefined] } as const
+  // Of the forest, the three trails the lake's arms give: the Trail In, and Happy Path and Edge Case Rim, which the
+  // junction sign's time counts.
+  const SCENES = { forest: ['forest', { trail: 'in' }], happy: ['forest', { trail: 'happy' }], rim: ['forest', { trail: 'rim' }], lakeside: ['lakeside', undefined] } as const
   const facts = (n: keyof typeof SCENES) => page.evaluate(([name, arg]) => (window as unknown as Teller).__api.facts(name, 25, arg), SCENES[n])
-  const before = { forest: await facts('forest'), happy: await facts('happy'), lakeside: await facts('lakeside') }
+  const before = { forest: await facts('forest'), happy: await facts('happy'), rim: await facts('rim'), lakeside: await facts('lakeside') }
   expect(before.forest.later).toBe(true)
   expect(before.lakeside.later).toBe(true)
   await page.locator('#run').click()
   await expect.poll(() => loaded.includes('/forest.js') && loaded.includes('/lakeside.js'), { timeout: 5_000 }).toBe(true)
   await expect.poll(async () => (await facts('lakeside')).later, { timeout: 10_000 }).toBe(false)
-  for (const name of ['forest', 'happy', 'lakeside'] as const) {
+  for (const name of ['forest', 'happy', 'rim', 'lakeside'] as const) {
     const now = await facts(name), was = before[name]
     expect(now.later, name).toBe(false)
     expect(now.dur, name).toBeCloseTo(was.dur, 1)
@@ -94,8 +95,8 @@ test('the lake\'s scenes stand in on the timeline until he sets off, and match o
     now.stops.forEach((x, i) => expect(x.at, `${name} ${x.id}`).toBeCloseTo(was.stops[i]!.at, 3))
     expect(now.cues.map((x) => x.name), name).toEqual(was.cues.map((x) => x.name))
     now.cues.forEach((x, i) => expect(x.at, `${name} ${x.name}`).toBeCloseTo(was.cues[i]!.at, 3))
-    // Happy Path stands in with its length alone: the bar draws no trail before it is chosen or asked for.
-    if (name !== 'happy') now.elev.forEach((h, i) => expect(Math.abs(h - was.elev[i]!), `${name} height ${i}`).toBeLessThan(0.1))
+    // Happy Path and Edge Case Rim stand in with their lengths alone: the bar draws no trail before it is chosen or asked for.
+    if (name !== 'happy' && name !== 'rim') now.elev.forEach((h, i) => expect(Math.abs(h - was.elev[i]!), `${name} height ${i}`).toBeLessThan(0.1))
   }
   expect(problems).toEqual([])
 })

@@ -44,7 +44,7 @@ test('he stops at a sign, and Space, Start, Up and W do nothing there', async ({
 })
 
 // The left and right arrow keys choose, and A and D as their twins: left is the arm he runs off to the left by.
-const KEYS: [number, string, string, string][] = [[1, 'in', 'ArrowLeft', 'creek'], [1, 'in', 'KeyA', 'creek'], [1, 'in', 'ArrowRight', 'happy'], [1, 'in', 'KeyD', 'happy'], [2, 'creek', 'ArrowLeft', 'loop'], [2, 'creek', 'KeyA', 'loop'], [2, 'creek', 'ArrowRight', 'falls'], [2, 'creek', 'KeyD', 'falls']]
+const KEYS: [number, string, string, string][] = [[1, 'in', 'ArrowLeft', 'creek'], [1, 'in', 'KeyA', 'creek'], [1, 'in', 'ArrowRight', 'happy'], [1, 'in', 'KeyD', 'happy'], [2, 'creek', 'ArrowLeft', 'loop'], [2, 'creek', 'KeyA', 'loop'], [2, 'creek', 'ArrowRight', 'falls'], [2, 'creek', 'KeyD', 'falls'], [3, 'happy', 'ArrowLeft', 'branches'], [3, 'happy', 'ArrowRight', 'rim'], [4, 'falls', 'ArrowLeft', 'logs'], [4, 'falls', 'ArrowRight', 'branches']]
 for (const [n, from, key, trail] of KEYS) {
   test(`at sign ${n}, ${key} takes him onto ${trail}`, async ({ page }) => {
     const problems = await open(page, '/?route=lake&arrive=0')
@@ -84,7 +84,7 @@ const armWords = (page: Page) => page.evaluate(async (path) => {
   const one = (side: 'left' | 'right'): Said => { const a = s[side], name = C.NAMES.forest.trails[a.trail]!, far = C.UI.sign.far(a.km, a.lake); return { name, far, said: [C.UI.sign[side], name, far].map(plain).join('\\s*') } }
   return { label: C.UI.sign.label, pick: C.UI.sign.pick, lake: C.DEST_NAMES.lake, left: one('left'), right: one('right') }
 }, '/content.js')
-const ARMS: [number, string, 'left' | 'right', string][] = [[1, 'in', 'left', 'creek'], [1, 'in', 'right', 'happy'], [2, 'creek', 'left', 'loop'], [2, 'creek', 'right', 'falls']]
+const ARMS: [number, string, 'left' | 'right', string][] = [[1, 'in', 'left', 'creek'], [1, 'in', 'right', 'happy'], [2, 'creek', 'left', 'loop'], [2, 'creek', 'right', 'falls'], [3, 'happy', 'left', 'branches'], [4, 'branches', 'right', 'falls']]
 for (const [n, from, side, trail] of ARMS) {
   test(`at sign ${n} the ${side} button takes him onto ${trail}`, async ({ page }) => {
     const problems = await open(page, '/?route=lake&arrive=0')
@@ -105,7 +105,7 @@ for (const [n, from, side, trail] of ARMS) {
 // What a screen reader is given at each sign: a named region with two buttons, the left arm first, each saying its
 // side, its trail and how far, and the line that says to pick one. One arm, and only one, names the lake. The
 // accessibility checker passes with the sign up, by Day and at Dusk.
-for (const [n, from] of [[1, 'in'], [2, 'creek']] as const) {
+for (const [n, from] of [[1, 'in'], [2, 'creek'], [3, 'happy'], [4, 'falls']] as const) {
   test(`a screen reader hears sign ${n} as two buttons, one of which names the lake`, async ({ page }) => {
     const problems = await open(page, '/?route=lake&arrive=0')
     await toTrail(page, from, 1)
@@ -213,17 +213,23 @@ async function run(page: Page, way: string[]) {
   await expect.poll(async () => (await state(page)).card, { timeout: 40_000 }).toBe(T.mountains)
 }
 
-// Every way through layout A: the lake's arm at once, by Cache Creek and Fallback Falls, and each of those after a
-// lap of Infinite Loop. On each he passes the About TJ card once, before sign 1, and leaves the forest heading east.
+// The ways through layout B: the lake's arms alone, from the Trail In and from Cache Creek, each after a lap of Infinite
+// Loop, and ways that run every trail in both of its directions and come to every sign from every side, the spur Log
+// Rotation from both the trails that lead to it. On each he passes the About TJ card once, before sign 1, and leaves the
+// forest heading east.
 const WAYS: [string[], string[]][] = [
-  [['right'], ['in', 'happy']],
-  [['left', 'right'], ['in', 'creek', 'falls']],
-  [['left', 'left', 'right'], ['in', 'creek', 'loop', 'happy']],
-  [['left', 'left', 'left', 'right'], ['in', 'creek', 'loop', 'creek', 'falls']],
+  [['right', 'right'], ['in', 'happy', 'rim']],
+  [['left', 'right', 'right', 'right'], ['in', 'creek', 'falls', 'branches', 'rim']],
+  [['left', 'left', 'right', 'right'], ['in', 'creek', 'loop', 'happy', 'rim']],
+  [['left', 'left', 'left', 'right', 'right', 'right'], ['in', 'creek', 'loop', 'creek', 'falls', 'branches', 'rim']],
+  [['right', 'left', 'left', 'right', 'right'], ['in', 'happy', 'branches', 'logs', 'branches', 'rim']],
+  [['right', 'left', 'right', 'right', 'right', 'right'], ['in', 'happy', 'branches', 'falls', 'creek', 'happy', 'rim']],
+  [['left', 'right', 'left', 'left', 'left', 'right', 'right'], ['in', 'creek', 'falls', 'logs', 'falls', 'loop', 'happy', 'rim']],
+  [['left', 'right', 'right', 'left', 'left', 'right', 'right', 'right'], ['in', 'creek', 'falls', 'branches', 'happy', 'creek', 'falls', 'branches', 'rim']],
 ]
 for (const [way, trails] of WAYS) {
   test(`taking ${way.join(', ')} he passes the About TJ card and reaches the lake heading east`, async ({ page }) => {
-    test.setTimeout(120_000)
+    test.setTimeout(180_000)
     const problems = await open(page, '/?route=lake&arrive=0&speed=8')
     await run(page, way)
     const s = await seen(page)
@@ -235,12 +241,61 @@ for (const [way, trails] of WAYS) {
   })
 }
 
-// The route's number, read in every frame of a run through both signs, a lap of the loop and sign 1 again: it never
+// The arms belong to the trail he arrives by (item I8): at a sign met from each side they are the two trails he did not
+// come by, sign 1 apart, whose third trail only leads back out of the forest. One arm, and only one, names the lake.
+// A trail of two legs is run on to its sign.
+const MET: [string, number, string, string][] = [
+  ['in', 1, 'creek', 'happy'], ['loop', 1, 'creek', 'happy'], ['happy-', 1, 'creek', 'happy'], ['creek-', 1, 'creek', 'happy'],
+  ['creek', 2, 'loop', 'falls'], ['falls-', 2, 'loop', 'creek'],
+  ['happy', 3, 'branches', 'rim'], ['branches-', 3, 'happy', 'rim'],
+  ['falls', 4, 'logs', 'branches'], ['branches', 4, 'logs', 'falls'], ['logs', 4, 'falls', 'branches'],
+]
+test('a sign met from another side offers other arms, and one of them always names the lake', async ({ page }) => {
+  test.setTimeout(120_000)
+  const problems = await open(page, '/?route=lake&arrive=0&speed=8')
+  for (const [trail, n, left, right] of MET) {
+    expect(await toTrail(page, trail, 0.95), trail).toBe(true)
+    await page.evaluate(() => (window as unknown as Forest).__api.start())
+    await atSign(page, n)
+    const s = (await page.evaluate(() => (window as unknown as Forest).__api.sign()))!
+    expect({ left: s.left.trail, right: s.right.trail }, `sign ${n} from ${trail}`).toEqual({ left, right })
+    expect([s.left, s.right].filter((a) => a.lake).length, `arms that name the lake from ${trail}`).toBe(1)
+    for (const a of [s.left, s.right]) expect(a.km, `${a.trail} from ${trail}`).toBeGreaterThan(0)
+    if (n > 1) expect([left, right]).not.toContain(trail.replace('-', ''))
+  }
+  expect(unfonted(problems)).toEqual([])
+})
+
+// Log Rotation (item I8) is a spur. At its viewpoint he stops by himself, faces the fall for a few seconds with the
+// route still under way, and then runs back to sign 4, where he must choose again. Nothing is asked of the visitor.
+test('at the end of Log Rotation he looks at the fall, then runs back to sign 4 by himself', async ({ page }) => {
+  test.setTimeout(60_000)
+  const problems = await open(page, '/?route=lake&arrive=0')
+  await toTrail(page, 'logs', 0.9)
+  const seen = await page.evaluate(() => new Promise<{ still: number; face: number; back: boolean; sign: number }>((done) => {
+    const w = window as unknown as Forest, out = { still: 0, face: 0, back: false, sign: 0 }, t0 = performance.now()
+    let at = -1, since = 0
+    w.__api.start()
+    const frame = (t: number) => {
+      const i = w.__info
+      if (i.p !== at) { at = i.p; since = t } else if (i.running && t - since > out.still) { out.still = t - since; out.face = i.face }
+      if (i.trail === 'logs' && i.face === 1) out.back = true
+      out.sign = w.__api.sign()?.n ?? 0
+      if (out.sign || t - t0 > 30_000) done(out); else requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  }))
+  expect(seen.still, 'milliseconds he stood at the viewpoint').toBeGreaterThan(2500)
+  expect({ face: seen.face, back: seen.back, sign: seen.sign }).toEqual({ face: -1, back: true, sign: 4 })
+  expect(unfonted(problems)).toEqual([])
+})
+
+// The route's number, read in every frame of a run through three signs, a lap of the loop and sign 1 again: it never
 // goes back, and never moves further in a frame than he can run in one (at eight times speed, under a fiftieth).
 test('the route\'s number never goes back or jumps as he runs and chooses', async ({ page }) => {
   test.setTimeout(120_000)
   const problems = await open(page, '/?route=lake&arrive=0&speed=8')
-  await run(page, ['left', 'left', 'right'])
+  await run(page, ['left', 'left', 'right', 'right'])
   const p = (await seen(page)).p
   expect(p.length).toBeGreaterThan(100)
   const steps = p.slice(1).map((v, i) => v - p[i]!)
@@ -336,7 +391,8 @@ test('opened by p= before the signs, he must still choose at sign 1', async ({ p
 
 // Every trail draws all the way along (the lake's route in routes.spec.ts opens only the trails the lake's arm gives).
 // A trail that throws while it draws puts him on the off-route page, and what it logs fails the test.
-for (const trail of ['in', 'creek', 'happy', 'falls', 'loop']) {
+const TRAILS = ['in', 'creek', 'happy', 'rim', 'falls', 'branches', 'logs', 'loop']
+for (const trail of TRAILS) {
   test(`the forest's ${trail} trail draws all the way along`, async ({ page }) => {
     const problems = await open(page, '/?route=lake&arrive=0')
     for (let k = 0; k < 6; k++) {
@@ -353,7 +409,7 @@ for (const trail of ['in', 'creek', 'happy', 'falls', 'loop']) {
 test('he is heard to run on every trail of the forest', async ({ page }) => {
   test.setTimeout(90_000)
   const problems = await open(page, '/?route=lake&arrive=0')
-  for (const trail of ['in', 'creek', 'happy', 'falls', 'loop']) {
+  for (const trail of TRAILS) {
     await toTrail(page, trail, trail === 'in' ? 0.7 : 0.45)
     await expect.poll(async () => { const now = await state(page); return { scene: now.scene, trail: now.trail } }, { timeout: 15_000 }).toEqual({ scene: 'forest', trail })
     await page.waitForTimeout(600)
@@ -400,12 +456,12 @@ test('under reduced motion no window closes between a sign and the trail chosen 
 })
 
 // Reduced motion: the whole way is still run by the keys.
-test('with reduced motion the lake is reached by the keys through both signs', async ({ browser }) => {
+test('with reduced motion the lake is reached by the keys through every sign', async ({ browser }) => {
   test.setTimeout(120_000)
   const page = await browser.newPage({ reducedMotion: 'reduce' })
   const problems = await open(page, '/?route=lake&arrive=0&speed=8')
-  await run(page, ['left', 'right'])
-  expect((await seen(page)).trails).toEqual(['in', 'creek', 'falls'])
+  await run(page, ['left', 'right', 'left', 'right', 'right'])
+  expect((await seen(page)).trails).toEqual(['in', 'creek', 'falls', 'logs', 'branches', 'rim'])
   expect((await state(page)).scene).toBe('lakeside')
   expect(unfonted(problems)).toEqual([])
   await page.close()

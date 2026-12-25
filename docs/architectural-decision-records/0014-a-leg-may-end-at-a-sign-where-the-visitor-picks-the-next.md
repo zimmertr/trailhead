@@ -19,10 +19,31 @@ Until round 10 a route was a fixed list of legs, known before he set off, and re
 - `TRAILS` in `pixel.js` says how each trail ends: on the lakeshore, or at a sign, with the trail on its left arm, the trail on its right arm, and which of the two names Reflection Lake. The arms belong to the trail he arrives by, so a sign met from another side can offer other arms.
 - Left means he runs off to the left of the screen, and right to the right.
 
+**A sign met from another side** (item I8, four signs and eight trails).
+
+- Happy Path, Cache Creek, Fallback Falls and Long-Lived Branches can be run either way. In `TRAILS` a name with a `-` is that trail run from its far end, with arms of its own. The two arms are the trails he did not come by:
+
+| Sign | He comes by | Left arm | Right arm, which names the lake |
+| --- | --- | --- | --- |
+| 1 | the Trail In, Infinite Loop, Happy Path or Cache Creek | Cache Creek | Happy Path |
+| 2 | Cache Creek | Infinite Loop | Fallback Falls |
+| 2 | Fallback Falls | Infinite Loop | Cache Creek |
+| 3 | Happy Path | Long-Lived Branches | Edge Case Rim |
+| 3 | Long-Lived Branches | Happy Path | Edge Case Rim |
+| 4 | Fallback Falls | Log Rotation | Long-Lived Branches |
+| 4 | Long-Lived Branches | Log Rotation | Fallback Falls |
+| 4 | Log Rotation | Fallback Falls | Long-Lived Branches |
+
+- Sign 1 is the exception. Its third trail is the Trail In, which only leads back out of the forest, so it is never an arm. Come to it by Happy Path or Cache Creek and one arm is the trail he came by.
+- Happy Path, run down, comes out on the Trail In a few steps short of sign 1, as Infinite Loop does.
+- At signs 3 and 4 on the high ground the trail from below comes up to the sign from straight down the slope, so its arm can be the left one or the right.
+- The arm that names the lake always leads there by the lake's arms alone, so following them never goes round in a circle.
+- Log Rotation is a spur, out and back. At its viewpoint he stops by himself and looks at the fall for 3.5 seconds while the route's number waits, then turns and runs back to sign 4, where he chooses again. There is no card and nothing to press. Its distance on the arm is there and back.
+
 **The route.**
 
 - The lake's route holds the legs he has chosen so far, and after them the lakeshore and the map home. Before sign 1 the forest is the Trail In alone.
-- A sign is a stop at the end of its leg, named `sign:1` or `sign:2`, with no card and no address.
+- A sign is a stop at the end of its leg, named `sign:1` to `sign:4`, with no card and no address.
 - At a sign only a choice moves him on: one of its two buttons, the left or right arrow key, or A or D. Space, the Start button, Up and W do nothing there, and neither does a held Space. Nothing chooses for him while he runs.
 - There is no Auto that moves him: Auto is the clock's and the music's. The idle tour is a look round from the Trailhead and has never moved him, and it does not start at a sign.
 
@@ -30,7 +51,7 @@ Until round 10 a route was a fixed list of legs, known before he set off, and re
 
 - The route still has one number, 0 at the Trailhead and 1 back at it, and the bar shows it.
 - When he chooses, every leg behind him keeps its place on the bar and he stays where he is on it. The chosen trail, the lakeshore and the map home share the rest of the bar in proportion to their seconds. So the number never goes back and never jumps while he runs and chooses, and the forest's part of the bar grows to the right.
-- A consequence: a second on the bar is shorter after each choice. After Cache Creek is chosen at sign 1 it is about four fifths of what it was, and after Happy Path about three fifths.
+- A consequence: a second on the bar is shorter after each choice. After Cache Creek is chosen at sign 1 it is about four fifths of what it was, and after Happy Path about three quarters.
 
 **Scrubbing and the keys.**
 
@@ -50,12 +71,12 @@ Until round 10 a route was a fixed list of legs, known before he set off, and re
 
 - Under reduced motion the window does not close between two trails. He is simply on the trail he chose.
 - Two trails painted on one strip (the Trail In and Cache Creek) follow each other with no window at all.
-- The Trail In and Happy Path together take as long as the forest took before (14.1 s), so the lakeshore's cards keep their places on the bar when the lake's arm is taken.
-- The distance on an arm is worked out from the trails' own lengths. The Trail In and Happy Path together are as long as the map says the hidden stretch of the loop is.
+- The Trail In, Happy Path and Edge Case Rim together take as long as the forest took before (14.1 s), so the lakeshore's cards keep their places on the bar when they are opened by name. Run there by the lake's arms, the first one stands at 0.72 of the bar, where with two signs it stood at 0.70, since the bar is shared out once more at sign 3.
+- The distance on an arm is worked out from the trails' own lengths. The Trail In, Happy Path and Edge Case Rim together are as long as the map says the hidden stretch of the loop is.
 
 ## Evidence
 
-- 2026-12-24. `e2e/tests/forest.spec.ts` in Chromium, each test seen to fail with its behaviour taken out: both buttons and both arrow keys at each sign; Space, Start, Up and W at a sign; the tour's time spent at sign 1; every way through layout A; a drag back over a sign; the number read every frame of a run through two signs and a lap of the loop; a card past a sign opened by its address.
+- 2026-12-24. `e2e/tests/forest.spec.ts` in Chromium, each test seen to fail with its behaviour taken out: both buttons and both arrow keys at each sign; Space, Start, Up and W at a sign; the tour's time spent at sign 1; eight ways through layout B, which run every trail both ways and come to every sign from every side; the arms of each sign from each side; the stop at Log Rotation's viewpoint and the run back; a drag back over a sign; the number read every frame of a run through two signs and a lap of the loop; a card past a sign opened by its address.
 
 ## Alternatives rejected
 
@@ -64,6 +85,8 @@ Until round 10 a route was a fixed list of legs, known before he set off, and re
 - A fixed share of the bar for the forest, divided among the trails he takes. A lap of the loop would squeeze every trail before it, so the past would move.
 - The quickest way to the lake drawn on the bar before he chooses. Then the bar does not grow when he takes the lake's arm, and it shows a way he may never take.
 - A sign that stops a place opened by its name. See "A place opened by its name" above.
+- The Trail In as an arm of sign 1. It would run him back out to the Trailhead with the lake unvisited, which the button to the Trailhead already does, and from Cache Creek both arms would lead east, so neither could be the left one.
+- A stop at Log Rotation's viewpoint that waits for Space or Start. A visitor would stand at the end of a dead end wondering what to press.
 - A choice remembered when he is put before its sign. He would either run through the sign on it, or be asked again with one arm already on the bar.
 
 ## Consequences

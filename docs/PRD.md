@@ -59,9 +59,14 @@ A run through rainforest to the lake and round it. The forest is a network of si
 | --- | --- |
 | Trail In | From the Trailhead past the first card to sign 1 |
 | Cache Creek | From sign 1 west along the stream to sign 2, at the fall that comes off the lake |
-| Happy Path | From sign 1 up east through the giants to the lake |
-| Fallback Falls | From sign 2 up east beside the fall to the lake |
+| Happy Path | From sign 1 up east through the giants to sign 3, half way to the lake |
+| Edge Case Rim | From sign 3 on east to the lake |
+| Fallback Falls | From sign 2 up east beside the fall to sign 4, at its top |
+| Long-Lived Branches | Along the high ground between sign 3 and sign 4 |
+| Log Rotation | A spur from sign 4 to a viewpoint over the fall, and back |
 | Infinite Loop | From sign 2 west through the fog hollow, and round onto the Trail In |
+
+Happy Path, Cache Creek, Fallback Falls and Long-Lived Branches can be run either way, so a sign met from another side offers other arms.
 
 The route has three stops:
 

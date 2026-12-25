@@ -133,8 +133,9 @@ export async function scrub(page: Page, p: number) {
   await expect.poll(async () => Math.abs(((await info(page))?.p ?? -1) - p), { timeout: 15_000 }).toBeLessThan(0.03)
 }
 
-// Puts him a share of the way along one of the forest's trails (in, creek, happy, falls, loop), by the arms that lead
-// there. A point of the lake's route by its number reaches only the trails the lake's arms give (record 0014).
+// Puts him a share of the way along one of the forest's trails (in, creek, happy, rim, falls, branches, logs, loop, and
+// with a - after its name one run from its far end), by the arms that lead there. A point of the lake's route by its
+// number reaches only the trails the lake's arms give (record 0014).
 export const toTrail = (page: Page, name: string, u: number) => page.evaluate(([n, q]) => window.__api.toTrail(n, q), [name, u] as const)
 
 // Round 10, C3: fingers, as the browser's own touch input, so it scrolls, cancels and clicks as it would for a visitor.

@@ -615,7 +615,10 @@ export const W = {
     "creek": "Cache Creek",
     "happy": "Happy Path",
     "falls": "Fallback Falls",
-    "loop": "Infinite Loop"
+    "loop": "Infinite Loop",
+    "branches": "Long-Lived Branches",
+    "rim": "Edge Case Rim",
+    "logs": "Log Rotation"
    }
   },
   "lakeside": {

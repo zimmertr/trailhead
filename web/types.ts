@@ -21,10 +21,11 @@ export type GameEvent =
   | { type: 'act'; id: string }
 
 // What a leg asks of its scene: the map a trail and the part of it, a climb its project, a side scene which way he runs,
-// the forest which of its trails (and from how far along it, for the one Infinite Loop comes back onto).
-export interface LegArg { path?: string; from?: number; to?: number; secs?: number; id?: string; dir?: number; trail?: string }
+// the forest which of its trails (from how far along it, for the one he comes back onto, and back when he runs it from its end).
+export interface LegArg { path?: string; from?: number; to?: number; secs?: number; id?: string; dir?: number; trail?: string; back?: boolean }
 
-// How a trail of the forest ends at a sign: the sign's number, the trail on each arm, and the arm that names the lake.
+// How a trail of the forest ends at a sign: the sign's number, the trail on each arm (a key of TRAILS in pixel.js, a
+// trail run from its far end with a - after its name), and the arm that names the lake.
 export interface Ends { sign: number; left: string; right: string; to: 'left' | 'right' }
 
 // An arm of the sign he stands at: its trail, how far it goes (to the lake, on the arm that names it), and whether it is that arm.
@@ -99,7 +100,7 @@ export interface Scene {
 // One stretch of a route: t0 and t1 are where it begins and ends on the route, 0 to 1. A leg of the forest has its
 // trail's name. The last leg of a trail that ends at a sign has ends, and took once he has chosen there. chosen: the
 // leg joined the route by a choice (record 0014).
-export interface Leg { s: string; scene: Scene; arg: LegArg; dur: number; t0: number; t1: number; trail?: string; ends?: Ends; took?: string | null; chosen?: boolean }
+export interface Leg { s: string; scene: Scene; arg: LegArg; dur: number; t0: number; t1: number; trail?: string; way?: string; ends?: Ends; took?: string | null; chosen?: boolean }
 
 export type ClockMode = 'auto' | 'day' | 'dusk'
 

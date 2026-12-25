@@ -51,11 +51,11 @@ const climbRows = async (page: Page, id: string) => {
   return flatRows(page)
 }
 
-// Round 10, I3: the forest is five trails, three of them pictures of their own, and each is held to it.
+// Round 10, I3 and I8: the forest is eight trails on five pictures, and each is held to it.
 test('on a phone every trail of the forest is painted to the bottom of the window', async ({ page }) => {
   test.setTimeout(180_000)
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const trail of ['in', 'creek', 'happy', 'falls', 'loop']) {
+  for (const trail of ['in', 'creek', 'happy', 'rim', 'falls', 'branches', 'logs', 'loop']) {
     const problems = await open(page, `/?route=lake&trail=${trail}&q=0.5`)
     await expect.poll(async () => (await info(page))?.trail, { timeout: 15_000 }).toBe(trail)
     await atRest(page)

@@ -36,9 +36,9 @@ const CASES = [
   ['the map, zoomed out, every event', 'arrive=0&' + EVENTS, () => { for (let i = 0; i < 6; i++) window.__api.zoom(-1); }],
   // A scene's case says which scene it times, and fails when another is on screen (a name the game does not know,
   // or a scene over before the frames counted).
-  // The forest is five trails, three of them pictures of their own, so each is timed (record 0014). A trail that ends
+  // The forest is eight trails on five pictures, so each is timed (record 0014). A trail that ends
   // at a sign is over before the frames count, and he stands at the sign there, with the next trail's picture built.
-  ...['in', 'creek', 'happy', 'falls', 'loop'].map(tr => ['the forest, ' + tr + ', running', 'arrive=0', new Function('return window.__api.toTrail("' + tr + '", 0.1).then(() => window.__api.start())'), 'forest']),
+  ...['in', 'creek', 'happy', 'rim', 'falls', 'branches', 'logs', 'loop'].map(tr => ['the forest, ' + tr + ', running', 'arrive=0', new Function('return window.__api.toTrail("' + tr + '", 0.1).then(() => window.__api.start())'), 'forest']),
   ...['lakeside', 'larches', 'wall', 'approach', 'camp'].map(s => ['the ' + s + ', running', 'arrive=0', new Function('return window.__api.jumpTo("' + s + '").then(() => window.__api.start())'), s]),
   ['a spire, climbing', 'arrive=0', () => window.__api.setRoute('spire:' + window.__api.spires()[0]).then(() => window.__api.start()), 'climb'],
   ['the register', 'arrive=0', () => window.__api.setRoute('register').then(() => window.__api.start())],
