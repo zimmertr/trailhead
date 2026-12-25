@@ -228,6 +228,31 @@ test('a far bull answers the bugle and the orca behind follows a spyhop', async 
   expect(problems).toEqual([])
 })
 
+// Round 10, E13: as the light goes the bull answers the far bull back, two or three calls in all, and in the morning he
+// still calls once. The start button has him call three times at any hour.
+test('the bull trades two or three calls with the far bull in the evening, and calls once in the morning', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Elk = { critter: string; does?: string[]; st: string; act?: string; bugle?: number; calls?: number; answerAt?: number | null; replyAt?: number | null }
+  type Herd = { __crit: { items: Elk[]; weights: (i: number) => { hour: string }; doAct: (i: number, name: string, t: number) => boolean }; __api: { now: () => number; setClock: (c: { t: number }) => void; trigger: (id: string) => boolean } }
+  const problems = await open(page, '/?homes=0&arrive=0&time=2')
+  // How many times he bugles before he has no more to say, counted by when each began.
+  const calls = async (start: 'act' | 'button') => {
+    const began = await page.evaluate((how) => { const w = window as unknown as Herd, i = w.__crit.items.findIndex((a) => a.critter === 'elk' && (a.does ?? []).includes('bugle')); return how === 'button' ? w.__api.trigger('bugles') : w.__crit.doAct(i, 'bugle', w.__api.now()) }, start)
+    expect(began, 'he bugles').toBe(true)
+    const at = new Set<number>()
+    await expect.poll(async () => { const s = await page.evaluate(() => { const a = (window as unknown as Herd).__crit.items.find((e) => e.critter === 'elk' && (e.does ?? []).includes('bugle')); return a ? { t: a.bugle ?? -1, more: a.answerAt != null || a.replyAt != null } : null }); if (s) at.add(s.t); return s?.more }, { timeout: 40_000, intervals: [250] }).toBe(false)
+    return at.size
+  }
+  expect(await calls('act'), 'in the morning').toBe(1)
+  expect(await calls('button'), 'the start button').toBe(3)
+  await page.evaluate(() => (window as unknown as Herd).__api.setClock({ t: 200 }))
+  await expect.poll(() => page.evaluate(() => (window as unknown as Herd).__crit.weights(0).hour), { timeout: 10_000 }).toBe('evening')
+  const evening = await calls('act')
+  expect(evening).toBeGreaterThanOrEqual(2)
+  expect(evening).toBeLessThanOrEqual(3)
+  expect(problems).toEqual([])
+})
+
 // Round 8, K5: the rest of HOURS (ENGINE.md, Animals: an entry can make some acts come up more often, more, and all
 // of them, often, and widen or narrow an animal's range, roam). __crit.weights(i) says what the animal's next choice
 // would be by the hour it is now: its chance of each act, and its range. A bull elk beds more at midday and bugles
