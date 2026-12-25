@@ -378,7 +378,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Gamepad** (pixel MVP). The whole site needs five inputs. A controller would suit it.
 - **Screen Reader Pass** (pixel MVP). The plain page covers reading. The world itself announces cards, but the events (the fall, the eggs) are silent. Short spoken lines for each would close the gap.
 - **Remember Where He Was** (pixel MVP). Coming back to the site could offer "carry on from pitch two" instead of starting at the Trailhead.
-- **Scenes Named on the Trail Map** (round 5, F5). The trail map's hidden stretch drawn as two parts with small labels, forest and lakeshore, now that each scene has its own part of it.
 - **A Smaller Hand on a Small Page** (round 8, I2). The register's pages scroll on the smallest phones because the rules stay 24 pixels apart. Rules 20 apart there would fit TJ's note without scrolling, at the cost of a smaller hand.
 - **A Screen Reader's Visit** (round 8, I3). The checker passes every sheet, but nobody has listened to the site. A pass with VoiceOver and NVDA over the junction, one route, the trail map and the page of text would say what the checker cannot: whether a card is announced when it comes up, and what the canvas says.
 - **A Photo at a Size You Pick** (round 8, L26). Photo mode saves the view at the size the window shows it. It could offer 1x, 2x and 4x, and on a phone hand the file to the share sheet.
@@ -460,6 +459,7 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **The Register's Map Knows the Forest** (round 10, I6). The map on the register's back wall could draw the forest's network of trails as the trail map sheet does. Today it inks the whole lake loop as one line.
 - **The Roar From Its Side** (round 10, I9). The fall's sound could lean to the ear the fall is on. Only effects have a side today, and the background sounds, the weather's among them, sit in the middle.
 - **The Creek Trail Carries On Under the Climb** (round 10, I3). On Fallback Falls's picture the creek trail stops where the climb leaves it. Its tread could run on east along the foot of the slope, so that the climb reads as a branch off it.
 - **The Same Giant at Sign 2** (round 10, I3). Cache Creek and Fallback Falls show the same pool with different giants around it. The nearest one could be the same tree in both, so that the window closing between them does not move the forest.
