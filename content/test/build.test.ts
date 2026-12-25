@@ -80,6 +80,30 @@ describe('the game words', () => {
     ])
   })
 
+  // Round 10, D1: a project's sample is a table, and a row a cell short would put its numbers under the wrong headings.
+  it('refuse a sample with a row that has no cell under one of its headings', () => {
+    const files = edited('sideproject-spires.yaml', (data) => {
+      const { sample } = data.PROJECTS['hevy-garmin-sync'] as unknown as { sample: { rows: string[][] } }
+      sample.rows[0]!.pop()
+    })
+    expect(problemsOf(files)).toEqual(['content/game/sideproject-spires.yaml: PROJECTS.hevy-garmin-sync.sample: every row has a cell under each heading'])
+  })
+
+  // Round 10, D2: the page marks the best stretch among a sample's hours, so the two come together and the stretch lies in them.
+  it('refuse a sample whose best stretch runs past its hours, and hours with no best stretch', () => {
+    type Hours = { sample: { hours?: number[]; best?: [number, number] } }
+    const problem = 'content/game/sideproject-spires.yaml: PROJECTS.bluebird.sample: the best stretch is a run of the hours, and comes with them'
+    const past = edited('sideproject-spires.yaml', (data) => {
+      const { sample } = data.PROJECTS.bluebird as unknown as Hours
+      sample.best = [4, sample.hours!.length]
+    })
+    expect(problemsOf(past)).toEqual([problem])
+    const none = edited('sideproject-spires.yaml', (data) => {
+      delete (data.PROJECTS.bluebird as unknown as Hours).sample.best
+    })
+    expect(problemsOf(none)).toEqual([problem])
+  })
+
   it('refuse a file that is not YAML, and one that holds no sections', () => {
     const problems = problemsOf([...real(), extra('INTRO: [', 'content/game/a.yaml'), extra('- one\n', 'content/game/b.yaml')])
     expect(problems).toHaveLength(2)
@@ -96,7 +120,7 @@ type GameContent = {
   UI: {
     auto: Say
     found: Say
-    card: { summit: Say }
+    card: { summit: Say; read: (project: { read?: string }, now?: Date) => string }
     map: { lake: [string, Say]; stack: [string, Say]; spires: [string, Say]; plank: Record<'lake' | 'stack' | 'spires', Say>; takes: Say; legend: { before: string; places: { name: string; key: string; then: string }[] } }
     kiosk: { up: Say; summits: Say; checklist: Say; weather: (keys: string[]) => string }
     register: { todo: { spires: Say } }
@@ -139,5 +163,20 @@ describe('web/www/content.js', () => {
     expect(legend).toMatch(/: .+, .+ and .+\.$/)
     // Every name in it has a place for the map's view to go to.
     for (const p of UI.map.legend.places) expect(p.key, p.name).toMatch(/^(sign:.+|scene:(forest|lakeside|wall|climb)|lookout)$/)
+  })
+
+  // Round 10, B10. Numbers the API gave are counted from the moment they were read, never below nothing on a clock
+  // that runs behind; the ones written into the game are given by their date alone.
+  it('says when a project\'s numbers were read', async () => {
+    const path = join(root, '..', 'web', 'www', 'content.js')
+    const { UI } = (await import(path)) as GameContent
+    const now = new Date('2026-11-21T12:00:00Z')
+    const said = (read?: string) => UI.card.read(read ? { read } : {}, now)
+    expect(said()).toBe(`Read from GitHub on ${buildWords(real()).NUMBERS_READ}`)
+    expect([
+      '2026-11-21T12:20:00Z', '2026-11-21T11:01:00Z', '2026-11-21T11:00:00Z', '2026-11-21T09:00:00Z', '2026-11-19T12:01:00Z', '2026-11-19T12:00:00Z', '2026-11-01T00:00:00Z',
+    ].map(said)).toEqual([
+      'Read from GitHub within the last hour', 'Read from GitHub within the last hour', 'Read from GitHub an hour ago', 'Read from GitHub 3 hours ago', 'Read from GitHub 47 hours ago', 'Read from GitHub 2 days ago', 'Read from GitHub 20 days ago',
+    ])
   })
 })

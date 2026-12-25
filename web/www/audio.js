@@ -76,10 +76,10 @@ export const TRACKS = [
       drum: line('k - h - s - h - | k - h h s - h - | k - h - s - h - | k - h h s - h h | k - h - s - h - | k - h h s - h - | k - h - s - h - | k - s - s s s -') } }
 ];
 
-// The same notes through six different sets of instruments. A set names the wave each voice uses, how
+// The same notes through nine different sets of instruments. A set names the wave each voice uses, how
 // loud the drums are, and how the effects are pitched.
 // level and fxVol even the sets out (round 8, I4), by the audio lab's numbers (tools/pixel/sound.sh). level is
-// how much the set's music is turned up so that all six play a tune at one loudness. fxVol is how loud an
+// how much the set's music is turned up so that they all play a tune at one loudness. fxVol is how loud an
 // effect's square and triangle notes play through the set's own voices, so that an effect is as loud
 // whichever set is on. tunes: struck bars ring for a fixed time, so a busy tune comes out louder through the
 // mallets than a slow one; these put its seven tunes level with each other.
@@ -92,9 +92,16 @@ export const SETS = [
   // drums. still: no vibrato on a held note, since a struck bar has none.
   { lead: 'mallet', arp: 'mallet', bass: 'tom', fx: { square: 'triangle', triangle: 'triangle' }, drums: 1.2, pitch: 1, perc: true, still: true, level: 1.68, tunes: [0.99, 1.23, 0.86, 1.11, 0.81, 1.11, 0.94], fxVol: { square: 1.57 } },
   { lead: 'bow', arp: 'pizz', bass: 'bow', fx: { square: 'triangle', triangle: 'sine' }, drums: 0, pitch: 1, level: 1.84, fxVol: { square: 1.57, triangle: 0.55 } },
-  { lead: 'flute', arp: 'reed', bass: 'bassoon', fx: { square: 'sine', triangle: 'sine' }, drums: 0.35, pitch: 1.5, level: 1.36, fxVol: { square: 0.78, triangle: 0.49 } }
+  { lead: 'flute', arp: 'reed', bass: 'bassoon', fx: { square: 'sine', triangle: 'sine' }, drums: 0.35, pitch: 1.5, level: 1.36, fxVol: { square: 0.78, triangle: 0.49 } },
+  // Round 10, G2: three more out of the same voices, one for each place that still played the first set (PLACE_SETS below).
+  // Struck strings for the larch basin's open granite: plucked, with wooden bars round them, and no drums.
+  { lead: 'pizz', arp: 'mallet', bass: 'pizz', fx: { square: 'triangle', triangle: 'sine' }, drums: 0, pitch: 1, still: true, level: 2.25, fxVol: { square: 1.57, triangle: 0.55 } },
+  // Players who could carry it in for the walk to camp: a clarinet over plucked strings and a bowed bass, the drums far back.
+  { lead: 'reed', arp: 'pizz', bass: 'bow', fx: { square: 'sine', triangle: 'sine' }, drums: 0.35, pitch: 1.5, level: 1.64, fxVol: { square: 0.78, triangle: 0.49 } },
+  // The climbs above it: bowed strings over bars, with toms and drums that keep on like steps in snow.
+  { lead: 'bow', arp: 'mallet', bass: 'tom', fx: { square: 'triangle', triangle: 'triangle' }, drums: 0.9, pitch: 1, perc: true, level: 1.79, tunes: [1, 1.14, 0.9, 1.08, 0.86, 1.09, 0.96], fxVol: { square: 1.57 } }
 ];
-// How loud each built voice plays beside the plain waves, so the six sets sit at one level.
+// How loud each built voice plays beside the plain waves, so the sets sit at one level.
 const VOICES = { mallet: 1.5, tom: 1.3, bow: 0.9, pizz: 1.7, flute: 1.1, reed: 0.5, bassoon: 0.42 };
 
 // Their names are words on the page, so they live with the rest of the words.
@@ -105,12 +112,16 @@ TRACKS.forEach((tr, i) => { tr.name = TRACK_NAMES[i]; }); SETS.forEach((st, i) =
 // March now belongs to the larch basin.
 const PLACES = { world: [0, 4], out: [6, 0], forest: [1, 5], lakeside: [5, 1], larches: [4, 5], wall: [2, 4], approach: [0, 3], camp: [3, 4], climb: [3, 6], offroute: [3] };
 // Which set of instruments plays where while the music style is on Auto (round 8, H14): winds in the
-// rainforest, the quartet at the lake, mallets on the ridge, and the music box at camp once it is Dusk.
-// Anywhere else it is the first set. The numbers are places in SETS.
-const PLACE_SETS = { forest: 5, lakeside: 4, wall: 3 }, CAMP_AT_DUSK = 2;
+// rainforest, the quartet at the lake, mallets on the ridge, and the music box at camp once it is Dusk. Round 10, G2:
+// the larch basin, the walk to camp and the Spires' climbs each have their own. Anywhere else (the map, camp by Day)
+// it is the first set. The numbers are places in SETS, and a visitor's pick is kept by its number, so a new set goes last.
+const PLACE_SETS = { forest: 5, lakeside: 4, wall: 3, larches: 6, approach: 7, climb: 8 }, CAMP_AT_DUSK = 2;
+
+// How far an effect at the view's edge leans to its side (sfx() below): one ear is turned up by this and the other down.
+const LEAN = 0.5;
 
 export function makeAudio() {
-  let ctx = null, master, music, trim, tone0, fx, amb, noiseBuf, muted = false, step = 0, nextAt = 0, cur = 0, set = 0, ownSet = null, dark = false, auto = true, place = 'world', turn = 0, loops = 0, level = 0.22, swap = null, pulse = null, ambName = '', ambNodes = [], ambTimer = null, rainG = null, rainK = 0;
+  let ctx = null, master, music, trim, tone0, fx, amb, noiseBuf, muted = false, step = 0, nextAt = 0, cur = 0, set = 0, ownSet = null, dark = false, auto = true, place = 'world', turn = 0, loops = 0, level = 0.22, swap = null, pulse = null, ambName = '', ambNodes = [], ambTimer = null;
   // The music follows the place unless the visitor has picked a track by hand, and a pick is kept between visits.
   // The music menu's two sliders (round 9, F1): how loud the music and the effects are, 0 to 1, kept between
   // visits. The effects' slider takes the place's background sound with it.
@@ -120,8 +131,10 @@ export function makeAudio() {
 
   // For the browser suite (round 8, K5): the last 50 effects asked for, sound on or off, and how loud the music was
   // (its gain) at the moment the tune or the set last changed, which a fade brings near 0 first.
-  // LOUD: how loud each of those was asked for, 1 for one in the view (round 9, C6).
-  const ASKED = [], LOUD = []; let lowAt = null; if (typeof window !== 'undefined') { window.__sfx = ASKED; window.__sfxLoud = LOUD; }
+  // LOUD: how loud each of those plays, 1 for one in the middle of the view (round 9, C6). AT: where in the view each
+  // happened, as sfx() takes it, or null for one with no place (round 10, G1).
+  // His footsteps are kept apart in __steps, the last 50 of them: three a second would push everything else out.
+  const ASKED = [], LOUD = [], AT = [], PACES = []; let lowAt = null; if (typeof window !== 'undefined') { window.__sfx = ASKED; window.__sfxLoud = LOUD; window.__sfxAt = AT; window.__steps = PACES; }
 
   // held: the sound was running when the page went out of sight, and is waiting for it to come back.
   let held = false;
@@ -211,8 +224,10 @@ export function makeAudio() {
     for (const [o] of all) o.stop(end + 0.03);
     return all[0][0];
   }
-  function noise(out, t, dur, vol, freq = 4000, q = 0.7, type = 'highpass') {
-    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  // shut: the gain is closed until t. Left open, as it is, it can let the first sample or so of the noise through whole
+  // before its level is set, which is lost in a splash and is a click as loud as the music in a footstep (round 10, G3).
+  function noise(out, t, dur, vol, freq = 4000, q = 0.7, type = 'highpass', shut = false) {
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); if (shut) g.gain.value = 0;
     n.buffer = noiseBuf; n.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random()); n.stop(t + dur + 0.02);
@@ -248,6 +263,10 @@ export function makeAudio() {
     }
   }
 
+  // One footstep: each part as [seconds in, seconds long, how loud, frequency, q, filter], one foot a little higher than the
+  // other, and each step up to a tenth higher or lower and a quarter louder or softer than the last.
+  let left = false;
+  const footfall = (t, ...parts) => { left = !left; const f = (left ? 0.95 : 1.05) * (0.9 + 0.2 * Math.random()), v = 0.75 + 0.5 * Math.random(); for (const [at, dur, vol, freq, q, type] of parts) noise(fx, t + at, dur, vol * v, freq * f, q, type, true); };
   // The effects. Each is a handful of notes.
   const FX = {
     select: t => { tone(fx, 'square', 660, t, 0.06, 0.2); tone(fx, 'square', 990, t + 0.05, 0.09, 0.2); },
@@ -289,12 +308,22 @@ export function makeAudio() {
     // A Clark's nutcracker in the larches: a harsh, drawn-out kraa, twice.
     kraa: t => { for (let i = 0; i < 2; i++) { noise(fx, t + i * 0.3, 0.22, 0.22, 1300, 4, 'bandpass'); tone(fx, 'square', 520, t + i * 0.3, 0.2, 0.067, 430); } },
     step: t => noise(fx, t, 0.02, 2.5, 1200, 1, 'bandpass'),
+    // His footsteps by the ground (round 10, G3), heard three times a second for as long as he runs: quiet, all noise
+    // and no note, and no two quite alike (footfall() above), so that none of them stands out as a beat of its own.
+    // Dirt: a soft pat. Rock: a drier tap, higher and shorter. Snow: a crunch, two squeezes of it one after the other.
+    stepDirt: t => footfall(t, [0, 0.07, 1, 340, 0.8, 'lowpass'], [0, 0.035, 0.075, 1300, 0.9, 'bandpass']),
+    stepRock: t => footfall(t, [0, 0.026, 0.3, 2300, 1.4, 'bandpass'], [0, 0.05, 0.68, 480, 0.8, 'lowpass']),
+    stepSnow: t => footfall(t, [0, 0.08, 0.18, 900, 0.8, 'bandpass'], [0.045, 0.09, 0.115, 3200, 0.7, 'bandpass']),
     // An ice tool biting: a short bright tick. And the server rack being hit: a low thump, a crunch and a ring of sheet metal.
     // Two hands meeting.
     slap: t => { noise(fx, t, 0.035, 3.3, 2200, 1.1, 'bandpass'); noise(fx, t, 0.02, 1.25, 5200, 2, 'bandpass'); },
     // One stone set down on another: a short dry knock and its echo.
     clack: t => { noise(fx, t, 0.03, 0.5, 1700, 2.5, 'bandpass'); tone(fx, 'triangle', 420, t, 0.04, 0.3, 300); noise(fx, t + 0.06, 0.02, 0.15, 2400, 2.5, 'bandpass'); },
+    // A stone landing a long way down (round 10, H11): four dry knocks, each sooner and softer than the one before.
+    clatter: t => [[0, 1], [0.14, 0.6], [0.24, 0.4], [0.31, 0.25]].forEach(([d, v]) => { noise(fx, t + d, 0.035, 0.5 * v, 1500, 2.5, 'bandpass'); tone(fx, 'triangle', 360, t + d, 0.04, 0.3 * v, 250); }),
     tink: t => { noise(fx, t, 0.02, 0.36, 6200, 3, 'bandpass'); tone(fx, 'square', 2400, t, 0.03, 0.2, 1900); },
+    // A pot's lid rattling as it boils (round 10, H10): three light taps of thin metal over a breath of steam.
+    lid: t => { for (const d of [0, 0.3, 0.6]) { noise(fx, t + d, 0.025, 0.3, 4200, 4, 'bandpass'); tone(fx, 'square', 1500, t + d, 0.03, 0.08, 1250); } noise(fx, t, 0.75, 0.05, 6000); },
     bang: t => { tone(fx, 'triangle', 150, t, 0.3, 0.7, 42); noise(fx, t, 0.16, 0.4, 320, 0.8, 'lowpass'); noise(fx, t + 0.01, 0.07, 0.2, 2600, 2, 'bandpass'); tone(fx, 'square', 520, t + 0.03, 0.2, 0.08, 470); },
     // Ice breaking far off: a long low roll, a second wave of it, and a deep note under both (E4).
     rumble: t => { noise(fx, t, 1.8, 0.22, 150, 0.7, 'lowpass'); noise(fx, t + 0.25, 1.2, 0.12, 420, 0.8, 'lowpass'); tone(fx, 'triangle', 58, t, 1.4, 0.16, 36); },
@@ -303,6 +332,8 @@ export function makeAudio() {
     // The animals' answers to a click (round 6, note 10). A bull elk's bugle: a low grunt that climbs to a long
     // high whistle and breaks off in grunts.
     bugle: t => { tone(fx, 'sawtooth', 160, t, 0.18, 0.06, 220); tone(fx, 'sine', 520, t + 0.15, 0.55, 0.12, 1900); tone(fx, 'sine', 1900, t + 0.7, 0.5, 0.1, 1700); for (let i = 0; i < 3; i++) tone(fx, 'sawtooth', 130, t + 1.25 + i * 0.16, 0.08, 0.06, 110); },
+    // His next in a trade of calls (round 10, E13): the same, with the whistle held most of a second longer and dipping on the way.
+    bugleLong: t => { tone(fx, 'sawtooth', 160, t, 0.18, 0.06, 220); tone(fx, 'sine', 520, t + 0.15, 0.55, 0.12, 1900); tone(fx, 'sine', 1900, t + 0.7, 0.7, 0.1, 1640); tone(fx, 'sine', 1640, t + 1.35, 0.65, 0.1, 1800); for (let i = 0; i < 3; i++) tone(fx, 'sawtooth', 130, t + 2.05 + i * 0.16, 0.08, 0.06, 110); },
     // Another bull answering from a long way off (round 8, H4): the whistle alone, quiet and a little lower, and two grunts barely there.
     bugleFar: t => { tone(fx, 'sine', 470, t, 0.6, 0.035, 1700); tone(fx, 'sine', 1700, t + 0.6, 0.55, 0.03, 1500); for (let i = 0; i < 2; i++) tone(fx, 'sawtooth', 120, t + 1.2 + i * 0.18, 0.08, 0.014, 100); },
     // A goat's or a calf's bleat: one wavering note.
@@ -360,21 +391,50 @@ export function makeAudio() {
     else if (name === 'larches') ambTimer = setInterval(() => { const r = Math.random(); if (ctx.state === 'running' && r < 0.35) FX[r < 0.2 ? 'eep' : 'kraa'](ctx.currentTime + Math.random() * 0.5); }, 3200);
   }
 
+  // The weather's beds, each as [filter, frequency, q, how loud] of the noise. Rain on the lake (round 8, H15): a soft hiss
+  // with a lower patter under it. The shower in the west, over the rainforest (round 10, G4): rain on leaves, so a duller,
+  // rounder hiss than on open water, over a murmur. The squall's wind at camp and on a climb (round 10, G5): a howl above
+  // the place's own low wind, with the air tearing over it.
+  const SKY = {
+    rain: [['highpass', 4500, 0.5, 0.05], ['bandpass', 1400, 0.8, 0.035]],
+    shower: [['bandpass', 2900, 0.6, 0.075], ['bandpass', 750, 0.5, 0.045]],
+    squall: [['bandpass', 640, 2.2, 0.3], ['bandpass', 1900, 0.7, 0.06]],
+    // Not weather, but it comes and goes in the same way: the forest's fall as he nears it (round 10, I9). A low, steady
+    // roar with the water's rush over it, both well under the forest's own hiss of leaves in pitch.
+    fall: [['lowpass', 260, 0.6, 0.55], ['bandpass', 950, 0.5, 0.165]]
+  };
+  const sky = Object.fromEntries(Object.keys(SKY).map(n => [n, { g: null, k: 0 }]));
+
   const out = {
     start,
     // A name with no effect is an effect that has gone silent, so it says so, and the browser suite fails on that.
     // k: how loud, 0 to 1 (round 9, C6): one just past the view's edge comes quieter and duller, through a gain and a
     // low-pass of its own put in place of the effects' bus for this one call (each effect takes fx as it starts).
-    sfx(name, k = 1) { ASKED.push(name); LOUD.push(k); if (ASKED.length > 50) { ASKED.shift(); LOUD.shift(); } if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted) return;
-      const bus = fx; try { if (k < 1) { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = k; lp.type = 'lowpass'; lp.frequency.value = 1200 + 10000 * k; g.connect(lp); lp.connect(bus); fx = g; } FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } finally { fx = bus; } },
+    // at: where in the view it happened, as [across, down], each -1 to 1 from the middle (round 10, G1). Left out, it
+    // plays from the middle as it always did. Toward an edge it plays quieter and to that side: the side it is on keeps
+    // its level and the other falls to a third. One gain for each ear and not a StereoPannerNode, which plays a sound in
+    // the middle 3 dB quieter than one it is not given. These two always add up to the same, so one speaker loses nothing.
+    // While the sound is held (the window out of focus, with the game still drawn beside another), an effect is dropped:
+    // the sound's clock stands still then, so every one asked for would sound at the same moment as it came back, and
+    // his footsteps alone are three a second.
+    sfx(name, k = 1, at = null) {
+      const side = at ? Math.max(-1, Math.min(1, at[0])) : 0; if (at) k /= 1 + LEAN * Math.min(1, Math.max(Math.abs(side), Math.abs(at[1])));
+      // The list of names is emptied by the tests that count from a moment on: the other two lists follow it, so that
+      // the same place in each is always the same effect.
+      if (/^step[A-Z]/.test(name)) { PACES.push(name); if (PACES.length > 50) PACES.shift(); } else { LOUD.length = AT.length = Math.min(LOUD.length, ASKED.length); ASKED.push(name); LOUD.push(k); AT.push(at); if (ASKED.length > 50) for (const l of [ASKED, LOUD, AT]) l.shift(); }
+      if (!FX[name]) { console.warn('no such sound effect: ' + name); return; } if (!ctx || muted || held) return;
+      const bus = fx; try {
+        let to = bus; if (side) { const both = ctx.createChannelMerger(2); to = ctx.createGain(); both.connect(bus); [-1, 1].forEach((ear, c) => { const g = ctx.createGain(); g.gain.value = 1 + ear * LEAN * side; to.connect(g); g.connect(both, 0, c); }); fx = to; }
+        if (k < 1) { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = k; lp.type = 'lowpass'; lp.frequency.value = 1200 + 10000 * k; g.connect(lp); lp.connect(to); fx = g; } FX[name](ctx.currentTime + 0.005); } catch { /* a sound is never worth an error */ } finally { fx = bus; } },
     ambience,
-    // Rain on the lake (round 8, H15): a soft hiss with a lower patter under it, as loud as the drizzle is
-    // heavy (k, 0 to 1). It is built the first time it rains with the sound on, and is silent between showers.
-    rain(k) { k = Math.round(Math.max(0, Math.min(1, k || 0)) * 20) / 20; if (k === rainK && (rainG || !k || !ctx)) return; rainK = k; if (!ctx) return;
-      if (!rainG) { rainG = ctx.createGain(); rainG.gain.value = 0; rainG.connect(amb);
-        for (const [type, freq, q, vol] of [['highpass', 4500, 0.5, 0.05], ['bandpass', 1400, 0.8, 0.035]]) { const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = noiseBuf; n.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol; n.connect(f); f.connect(g); g.connect(rainG); n.start(); } }
-      rainG.gain.setTargetAtTime(k, ctx.currentTime, 0.5); },
-    rainLevel: () => rainK,
+    // The weather's own beds, over the place's: one of SKY by its name, at k, 0 to 1. Each is built the first time it is
+    // wanted with the sound on, and is silent between times.
+    weather(name, k) { k = Math.round(Math.max(0, Math.min(1, k || 0)) * 20) / 20; const b = sky[name]; if (k === b.k && (b.g || !k || !ctx)) return; b.k = k; if (!ctx) return;
+      if (!b.g) { b.g = ctx.createGain(); b.g.gain.value = 0; b.g.connect(amb);
+        for (const [type, freq, q, vol] of SKY[name]) { const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = noiseBuf; n.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol; n.connect(f); f.connect(g); g.connect(b.g); n.start(); } }
+      b.g.gain.setTargetAtTime(k, ctx.currentTime, 0.5); },
+    // How loud each of them is now.
+    weatherNow: () => Object.fromEntries(Object.entries(sky).map(([n, b]) => [n, b.k])),
     muted: () => muted,
     // Whether anything can be heard yet: a browser holds the sound back until the first click, tap or key.
     live: () => !!ctx && ctx.state === 'running',

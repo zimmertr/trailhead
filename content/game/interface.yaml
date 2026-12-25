@@ -30,12 +30,15 @@ UI:
       - FORECAST
     wet: DRIZZLE
     clear: CLEARING
-  # Under the binoculars' view on trailhead: the button that closes it, and how to look about and leave, with a keyboard and without. Drawn in pixels, capitals only.
+  # Under the binoculars' view on trailhead: the button that closes it, and how to look about, come closer and leave, with a keyboard and without. Each way is a list of parts: on one line where the view is wide enough, a line each where it is not. Drawn in pixels, capitals only.
   viewer:
     back: BACK
     hint:
-      - 'ARROWS: LOOK   SPACE: BACK'
-      - DRAG TO LOOK
+      - - 'ARROWS: LOOK'
+        - '+ AND -: ZOOM'
+        - 'SPACE: BACK'
+      - - DRAG TO LOOK
+        - PINCH TO ZOOM
   found: 'Found: {name}. {n} of {of} on the kiosk checklist.'
   allDone: All three done. The trail register at the Trailhead is yours to sign.
   fail: The world could not be drawn here. The trail map has everything as text.
@@ -45,6 +48,17 @@ UI:
   wait:
     go: Press Space or Start to carry on.
     belay: Press Space or Start to climb.
+  # A sign in the forest (round 10, I2), where he stops until an arm is chosen. Drafts. label: what a screen reader
+  # calls the sign. pick: the line under it. far: how long an arm's trail is. to: on the arm that leads to the lake,
+  # the lake's name and how far it is by that arm. left and right: what a screen reader says for an arm's arrow, before
+  # the arm's own words.
+  sign:
+    label: Trail sign
+    pick: Pick a trail
+    far: '{km} km'
+    to: '{place} {km} km'
+    left: Left
+    right: Right
   card:
     summit: 'On the summit: {top}'
     facts:
@@ -53,6 +67,8 @@ UI:
       - Language
       - License
     noRelease: none yet
+    # Under a project's numbers, on its card and on the page of text. {when} is a line of AGO.
+    read: Read from GitHub {when}
     pitches:
       - - Pitch 1
         - 100
@@ -70,6 +86,8 @@ UI:
     climbed: climbed
     walkOut: Walk out to the Trailhead
     glissade: Glissade to camp
+    # The way back from a project's sample (its workout, its forecast) to the summit's card. A draft for TJ.
+    back: Back to the summit
   marks:
     camp: Base camp
     trailhead: Trailhead
@@ -110,6 +128,8 @@ UI:
       squirrel: Squirrels
       eagle: Bald eagle
       osprey: Osprey
+      # Round 10, D7. A draft for TJ.
+      bluebird: Bluebird
       gulls: Gulls
       birds: Crows
       # Round 8, L16: the shorebirds of the low-tide flats, in the spawn menu only.
@@ -230,7 +250,13 @@ UI:
       osprey: Osprey dives
       cubplay: Bear cubs play
       cubclimb: Bear cub climbs a tree
+      # Round 10, E15 (a draft for TJ).
+      cubfall: Bear cub falls off a tree
       marmot: Marmots whistle
+      # Round 10, E5 (a draft for TJ).
+      herd: Elk cross the trail
+      # Round 10, E13 (a draft for TJ).
+      bugles: Bull elk trade bugles
       serac: Serac fall
       avalanche: Avalanche
       ava0: Avalanche, west face
@@ -259,6 +285,8 @@ UI:
       hoot: Owl calls (Dusk)
       # Round 8, L13.
       climbers: Climbers on a tower
+      # Round 10, H10.
+      lid: Pot lid rattles
     # Related start buttons become one each (round 6, note 27): its name starts one of them at random, and the
     # arrow beside it, named by pick, lists them.
     families:
@@ -283,6 +311,12 @@ UI:
     dots:
       summit: The summit
       base-camp: Base camp
+    # Lettered on the trail map itself: the forest, naming its trails, and the lakeshore (round 10, I12). Drafts for TJ.
+    forest: Legacy Grove trails
+    shore: Cold Start Cove
+    # Over the list of the forest's trails, and beside each he has run this visit (round 10, I6). Drafts for TJ.
+    trails: Trails in the forest
+    ran: run
     # Under each destination's name on the trail map.
     lake: '{km} km loop, on foot'
     stack: '{km} km in, five pitches up'
@@ -377,6 +411,9 @@ UI:
         where: on the sea stacks
       - who: { osprey: an osprey fishing }
         where: at Reflection Lake
+      # The bluebird of fair weather (round 10, D7). A draft for TJ.
+      - who: { bluebird: in clear weather a bluebird }
+        where: on the Scope Creep Glacier sign
       - who: { bear: a black bear and her two cubs }
         where: in the firs below the Spires waterfall
       - who: { bear2: some days a second bear family }
@@ -459,7 +496,7 @@ HELP:
   - - Hold Space
     - go faster
   - - Left / Right, A / D
-    - jump between milestones
+    - jump between milestones, pick a trail at a sign
   - - Up / Down, W / S
     - start, stop
   - - M or Esc
@@ -493,8 +530,12 @@ CONSOLE:
     /    \/  \  Everything here is drawn in code, a pixel at a time.
               The source: https://github.com/zimmertr/trailhead
   - 'font-family: monospace; color: #467a30'
-# How long ago a date was.
+# How long ago a date was. recent, hour and hours are for a project's numbers read from the API, on for the ones written into the game.
 AGO:
+  recent: within the last hour
+  hour: an hour ago
+  hours: '{n} hours ago'
+  on: 'on {date}'
   today: today
   yesterday: yesterday
   days: '{n} days ago'

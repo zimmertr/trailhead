@@ -5,6 +5,7 @@
 import { clamp, lerp, rng, hash, vnoise, R, INK, BM, outline, thick } from './core.js';
 import { T, KIOSK, REG, LAND } from './land.js';
 import { NAMES } from './content.js';
+import { dice } from './dice.js';
 
 const ell = (b, cx, cy, rx, ry, fn) => { for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) { const nx = (x - cx) / rx, ny = (y - cy) / ry; if (nx * nx + ny * ny <= 1) { const c = fn(nx, ny, x, y); if (c) b.set(x, y, c); } } };
 
@@ -136,7 +137,7 @@ export const TRICKS = ['sit', 'groom', 'roll', 'bat', 'loaf', 'stretch', 'sleep'
 
 export function makeCats() {
   const S = {}; for (const n of ['tortie', 'nebel']) { S[n] = {}; for (const p in POSES) S[n][p] = build(n, POSES[p]); }
-  const rand = rng((Date.now() >>> 0) % 100000 + 7);
+  const rand = dice(9500, rng((Date.now() >>> 0) % 100000 + 7));
   const cats = [
     { id: 'tortie', x: clamp(T.x - 14, HOME.x0, HOME.x1), y: clamp(T.y + 18, HOME.y0, HOME.y1), flip: false, st: 'sit', t0: 0, dur: 3, k: 0 },
     { id: 'nebel', x: clamp(T.x + 22, HOME.x0, HOME.x1), y: clamp(T.y + 16, HOME.y0, HOME.y1), flip: true, st: 'loaf', t0: 0, dur: 5, k: 1 }
@@ -164,7 +165,8 @@ export function makeCats() {
   return {
     // The scene calls this once a frame; me is where he is on the map.
     // low is the lowest row of the map that the page's panels leave in view, so the cats never sit under one.
-    update(env, me, upright, low) {
+    // ox, oy: the view's corner on the map, for where a pounce is heard from.
+    update(env, me, upright, low, ox, oy) {
       if (low) { floor = clamp(low, JY + 4, HOME.y1); for (const c of cats) if (c.y > floor && !c.lift && c.st !== 'jump' && c.st !== 'perch' && c.st !== 'wander' && c.st !== 'dash') c.y = floor; }
       const t = env.t, dt = Math.min(0.05, Math.max(0, t - lastT)); lastT = t;
       const near = Math.hypot(me.x - JX, me.y - JY) < 6;
@@ -178,7 +180,7 @@ export function makeCats() {
         else if (c.st === 'dash') { if (moveTo(c, c.to.x, c.to.y, 62, dt)) go(c, c.after || 'sit', t, c.after ? {} : { dur: 2 }); }
         else if (c.st === 'stalk') {
           if (c.ph === 'creep') { const tx = c.to.x + (c.to.x > c.x ? -18 : 18); if (moveTo(c, tx, c.to.y, 7, dt) || a > 5) { c.ph = 'wiggle'; c.t1 = t; c.flip = c.to.x < c.x; } }
-          else if (c.ph === 'wiggle') { if (t - c.t1 > 1.3) { c.ph = 'air'; c.t1 = t; c.from = { x: c.x, y: c.y }; env.sfx('hop'); } }
+          else if (c.ph === 'wiggle') { if (t - c.t1 > 1.3) { c.ph = 'air'; c.t1 = t; c.from = { x: c.x, y: c.y }; env.sfx('hop', 1, c.x - ox, c.y - oy); } }
           else { const u = (t - c.t1) / 0.42; c.x = lerp(c.from.x, c.to.x, Math.min(1, u)); c.lift = Math.sin(Math.min(1, u) * Math.PI) * 9; if (fly && u > 0.6 && !fly.gone) fly.gone = t; if (u >= 1) { c.lift = 0; go(c, rand() < 0.5 ? 'sit' : 'groom', t); } }
         }
         else if (c.st === 'jump') { const u = Math.min(1, a / c.dur); c.x = lerp(c.from.x, c.to.x, u); c.y = lerp(c.from.y, c.to.y, u); c.lift = (c.up ? u * ROOF.h : (1 - u) * ROOF.h) + Math.sin(u * Math.PI) * 7; c.flip = c.to.x < c.from.x; if (u >= 1) { if (c.up) go(c, 'perch', t); else { c.lift = 0; go(c, 'sit', t, { dur: 2 }); } } }
@@ -230,14 +232,14 @@ export function makeCats() {
       return null;
     },
     // A click on a cat. Peevers bolts the first time; after that each click is the next trick.
-    click(id, env) {
+    click(id, env, x, y) {
       const c = cats.find(q => q.id === id), t = env.t; if (!c || c.st === 'jump' || c.st === 'stalk' || c.st === 'dash') return false;
       c.clicks = t - (c.clicked || -99) < 6 ? (c.clicks || 0) + 1 : 1; c.clicked = t; env.found(c.id === 'tortie' ? 'doot' : 'peevers');
-      if (c.st === 'perch') { c.said = t; env.sfx('meow'); say(c, 'note', t); return true; }
-      if (c.id === 'nebel' && !c.shy && c.st !== 'loaf') { c.shy = true; env.sfx('meow'); say(c, 'bang', t); go(c, 'dash', t, { to: { x: clamp(c.x + (c.x > JX + 40 ? -30 : 30), HOME.x0, HOME.x1), y: clamp(c.y + 8, HOME.y0, HOME.y1) }, after: null }); c.looking = t + 0.6; return true; }
+      if (c.st === 'perch') { c.said = t; env.sfx('meow', 1, x, y); say(c, 'note', t); return true; }
+      if (c.id === 'nebel' && !c.shy && c.st !== 'loaf') { c.shy = true; env.sfx('meow', 1, x, y); say(c, 'bang', t); go(c, 'dash', t, { to: { x: clamp(c.x + (c.x > JX + 40 ? -30 : 30), HOME.x0, HOME.x1), y: clamp(c.y + 8, HOME.y0, HOME.y1) }, after: null }); c.looking = t + 0.6; return true; }
       // Every click after that moves the cat on to its next trick, in a fixed order.
       const next = TRICKS[(TRICKS.indexOf(c.st) + 1) % TRICKS.length], how = { sit: ['meow', 'note'], groom: ['meow', null], roll: ['purr', 'heart'], bat: ['meow', 'bang'], loaf: ['purr', 'heart'], stretch: ['meow', null], sleep: [null, 'z'] }[next];
-      if (how[0]) env.sfx(how[0]); if (how[1]) say(c, how[1], t);
+      if (how[0]) env.sfx(how[0], 1, x, y); if (how[1]) say(c, how[1], t);
       go(c, next, t, { dur: next === 'stretch' ? 2.2 : 6 }); if (next === 'sit') c.said = t; if (next === 'loaf') c.purr = t; c.last = next;
       return true;
     }

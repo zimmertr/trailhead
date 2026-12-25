@@ -6,6 +6,7 @@
 #      image; CI runs Firefox and WebKit too),
 #   3. the slowest view there is, the whole map zoomed out at Dusk with every event running, draws inside a frame,
 #   4. where every trail, sign and animal is, written to out/check/<item>.json and compared with the check before,
+#      and every stream shows water all along its line,
 #   5. the sound is in balance: every tune through every set at one loudness, every effect heard and as loud
 #      whichever set plays it, no bed too loud or too quiet, and nothing clips (sound.mjs has the numbers).
 # It ends with one line, "check <item>: passed" or what failed, and its exit code says the same.

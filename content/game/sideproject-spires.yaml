@@ -14,7 +14,8 @@ CARDS:
       - Six summits, one for each project. Pick one and he sets off. Every route ends with a glissade back to camp.
     links: []
     go: null
-# One per summit, in the order base camp lists them. clue is the last line of the card: a nudge toward what the thing on the summit does when it is clicked. The numbers were read from GitHub on 2026-11-14; the game shows them only when the API cannot be reached.
+# One per summit, in the order base camp lists them. clue is the last line of the card: a nudge toward what the thing on the summit does when it is clicked. The game shows the numbers here only when the API cannot be reached, and says they are from NUMBERS_READ, the day they were last read from GitHub: change it whenever they are read again.
+NUMBERS_READ: 2026-11-14
 PROJECTS:
   bluebird:
     name: Bluebird Forecast
@@ -29,6 +30,47 @@ PROJECTS:
     license: PolyForm Noncommercial 1.0.0
     body:
       - The weather window finder. It discovers hiking and mountaineering destinations and ranks them by wildfire activity, precipitation, temperature, wind and air quality, so you can find the bluebird day before it gets here.
+    # The forecast for this summit as the app's card on its map would give it: the place's rank and name over its kind and
+    # its height, its score with the best window and where the points went, a bar for each hour of daylight with the best
+    # stretch marked, and the low, the high and the mean of each forecast. A made-up day, never live weather. The score is
+    # the mean of the best stretch's hours, which a browser test holds it to. Drafts for TJ.
+    sample:
+      show: See the forecast
+      kind: phone
+      from: Peak, 8,306 ft
+      title: '#1 Bluebird Forecast'
+      facts:
+        - - Bluebird score
+          - '96'
+        - - Best window
+          - Sat, 10 AM to 6 PM
+        - - Points lost
+          - Wind -4
+      hours: [9, 22, 41, 68, 88, 93, 96, 98, 99, 99, 98, 97, 84, 70]
+      best: [4, 11]
+      head:
+        - Forecast
+        - Min
+        - Max
+        - Avg
+      rows:
+        - - AQI
+          - '18'
+          - '31'
+          - '24'
+        - - Cloud deck (ft)
+          - '4,100'
+          - '6,900'
+          - '5,600'
+        - - Precipitation (in/hr)
+          - '0.000'
+          - '0.012'
+          - '0.002'
+        - - Wind (mph)
+          - '3.1'
+          - '18.4'
+          - '8.2'
+      note: A sample, not a live forecast.
   tks:
     name: TJs-Kubernetes-Service
     top: A server rack
@@ -57,6 +99,41 @@ PROJECTS:
     license: MIT
     body:
       - Turns Hevy routines (and Hevy Trainer workouts) into Garmin Connect strength workouts on your watch.
+    # The climb as a workout, named and laid out as the app writes one: the folder and the routine in its name, a type and
+    # a target for every set, and a rest after each, which waits for the Lap button where it has no time. The numbers are
+    # the climb's own, and a browser test holds them to it: the walk in from camp, the steps he kicks up the couloir, the
+    # flat to the bench, his set on it, and the time from camp to the end of the set. Drafts for TJ.
+    sample:
+      show: See the workout
+      kind: watch
+      from: On the watch
+      title: 'Hevy/Sideproject Spires: Couloir'
+      facts:
+        - - Total time
+          - '0:21'
+        - - Sets
+          - '3'
+        - - Garmin
+          - Synced
+      head:
+        - Exercise
+        - Set
+        - Target
+        - Rest
+      rows:
+        - - Walk In
+          - Warm Up Set
+          - '0:02'
+          - Lap
+        - - Step Kick (Ice Axe)
+          - Normal Set
+          - 31 Reps
+          - '0:01'
+        - - Bench Press (Barbell)
+          - Normal Set
+          - 3 Reps
+          - Lap
+      note: A sample. It is this climb, as the app would write it.
   trailhead:
     name: trailhead
     top: A pair of coin-operated binoculars

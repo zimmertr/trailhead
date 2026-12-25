@@ -141,6 +141,7 @@ export function makeOffroute() {
       for (let i = 0; i < 11; i++) { const h = 4 - (i >> 2) - (i > 8 ? 1 : 0), w = Math.round(Math.sin(t * 9 - i * 0.7) * i / 8); for (let j = 0; j < h; j++) scr.set(cx + 28 + i, my - 25 + j + w + (i >> 2), R.blaze[j ? (j === h - 1 ? 0 : 1) : 2]); }
       scr.put(sign, cx - 34, my - 1, false);
       scr.shadow(mx, my, 5, 1);
+      if (q < 1 && env.moving) env.foot(q * 70 / SIDE_STRIDE, 'snow');
       scr.put(q < 1 && env.moving ? cycle(run.side, q * 70 / SIDE_STRIDE) : idle, mx, my, false);
       // Spindrift blowing through, in front of everything.
       for (let k = 0; k < 150; k++) {

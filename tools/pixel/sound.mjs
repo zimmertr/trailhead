@@ -37,25 +37,31 @@ const was = earlier && fs.existsSync('/out/sound/' + earlier + '.json') ? JSON.p
 console.log('music, integrated loudness in LUFS (a set down the side, a tune across)');
 console.log(col('', 22) + out.tunes.map((_, k) => pad('T' + (k + 1), 7)).join('') + pad('mean', 8) + pad('peak', 7));
 out.music.forEach((row, s) => console.log(col(out.sets[s], 22) + row.map(m => pad(f1(m.I), 7)).join('') + pad(f1(row.reduce((a, m) => a + m.I, 0) / row.length), 8) + pad(f1(Math.max(...row.map(m => m.peak))), 7)));
-console.log(col('mean of the six', 22) + out.tunes.map((_, k) => pad(f1(out.music.reduce((a, r) => a + r[k].I, 0) / out.music.length), 7)).join(''));
+console.log(col('mean of the sets', 22) + out.tunes.map((_, k) => pad(f1(out.music.reduce((a, r) => a + r[k].I, 0) / out.music.length), 7)).join(''));
 const all = out.music.flat().map(m => m.I);
 console.log('  ' + out.tunes.map((n, k) => 'T' + (k + 1) + ' ' + n).join(', '));
 console.log('  spread: ' + f1(Math.min(...all)) + ' to ' + f1(Math.max(...all)) + ' (' + f1(Math.max(...all) - Math.min(...all)) + ' LU)');
 console.log('\neffects, the loudest 400 ms in LUFS through each set, and the highest peak in dBFS');
 console.log(col('', 12) + out.sets.map((_, s) => pad('S' + (s + 1), 7)).join('') + pad('peak', 8));
 for (const name of Object.keys(out.fx).sort((p, q) => out.fx[q][0].M - out.fx[p][0].M)) console.log(col(name, 12) + out.fx[name].map(m => pad(f1(m.M), 7)).join('') + pad(f1(Math.max(...out.fx[name].map(m => m.peak))), 8));
+console.log('\neffects by where in the view they happen, the loudest 400 ms in LUFS: left ear, right ear, one speaker');
+{ const f2 = v => v.toFixed(2), spots = Object.keys(Object.values(out.place)[0]); console.log(col('', 12) + spots.map(s => pad(s, 24)).join(''));
+  for (const [name, p] of Object.entries(out.place)) console.log(col(name, 12) + spots.map(s => pad([p[s].left, p[s].right, p[s].mono].map(f2).join(' '), 24)).join('')); }
+{ const { tune, ...grounds } = out.run; if (tune) { console.log('\na minute of footsteps at three a second: LUFS and peak alone, and with ' + tune.name + ' (' + f1(tune.alone.I) + ', ' + f1(tune.alone.peak) + ' without them)');
+  for (const [name, r] of Object.entries(grounds)) console.log(col(name, 12) + pad(f1(r.alone.I), 7) + pad(f1(r.alone.peak), 8) + pad(f1(r.over.I), 10) + pad(f1(r.over.peak), 8)); } }
 console.log('\nbeds, integrated loudness in LUFS');
 for (const name of AMB) console.log(col(name, 12) + pad(f1(out.amb[name].I), 7) + pad(f1(out.amb[name].peak), 8));
-console.log(col('rain, heavy', 12) + pad(f1(out.rain.I), 7) + pad(f1(out.rain.peak), 8));
+console.log('\nthe weather\'s beds at their heaviest: LUFS and peak alone, and over a place\'s own bed');
+for (const [name, s] of Object.entries(out.sky)) console.log(col(name, 12) + pad(f1(s.alone.I), 7) + pad(f1(s.alone.peak), 8) + pad(f1(s.over.I), 10) + pad(f1(s.over.peak), 8) + '   ' + s.amb + ', ' + f1(out.amb[s.amb].I) + ' without it');
 console.log('\nthe pile-up, peak in dBFS (0 clips)');
-out.pile.forEach((p, s) => console.log(col(out.sets[s], 22) + pad(f1(p.peak), 7) + '  ' + p.tune + ', ' + p.bed + ', rain, ' + p.fx.join(' ')));
+out.pile.forEach((p, s) => console.log(col(out.sets[s], 22) + pad(f1(p.peak), 7) + '  ' + p.tune + ', ' + p.bed + ', ' + p.sky + ', ' + p.fx.join(' ')));
 if (was) {
   console.log('\nchanged by more than half a unit since ' + earlier);
   const diff = (what, a, b, key) => { if (a && b && Math.abs(a[key] - b[key]) > 0.5) console.log('  ' + col(what, 34) + pad(f1(b[key]), 7) + ' to ' + pad(f1(a[key]), 6)); };
   out.music.forEach((row, s) => row.forEach((m, k) => diff(out.sets[s] + ', ' + out.tunes[k], m, was.music[s] && was.music[s][k], 'I')));
   for (const name of Object.keys(out.fx)) out.fx[name].forEach((m, s) => diff(name + ', set ' + (s + 1), m, was.fx[name] && was.fx[name][s], 'M'));
   for (const name of AMB) diff('bed: ' + name, out.amb[name], was.amb[name], 'I');
-  diff('rain', out.rain, was.rain, 'I');
+  for (const name of Object.keys(out.sky)) diff('weather: ' + name, out.sky[name].alone, was.sky ? was.sky[name] && was.sky[name].alone : name === 'rain' && was.rain, 'I');
   out.pile.forEach((p, s) => diff('pile-up peak, ' + out.sets[s], p, was.pile[s], 'peak'));
 }
 // The balance.

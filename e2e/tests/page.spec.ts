@@ -1,7 +1,7 @@
 // The page round the canvas (round 8, L23 to L27): the card's button, the stop labels on a phone, the clock's
 // button, photo mode and the release on the conditions board.
 import { type Page, expect, test } from '@playwright/test'
-import { atRest, info, open, origin, unfonted } from './support.ts'
+import { atRest, info, jump, open, origin, unfonted } from './support.ts'
 
 type Clock = { mode: string; t: number; speed: number }
 const setClock = (page: Page, c: Partial<Clock>) => page.evaluate((c) => (window as unknown as { __api: { setClock: (c: Partial<Clock>) => void } }).__api.setClock(c), c)
@@ -48,7 +48,7 @@ for (const [width, height] of [[320, 568], [375, 667]] as [number, number][]) {
     await page.setViewportSize({ width, height })
     const problems = await open(page, '/')
     const kinds = await page.evaluate(async () => {
-      const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { slug: string; title: string; kind: string; go?: string | null }>; PROJECTS: Record<string, { name: string }> } }
+      const { W } = await import(new URL('./words.js', location.origin).href) as { W: { CARDS: Record<string, { slug: string; title: string; kind: string; go?: string | null }>; PROJECTS: Record<string, { name: string }> } }
       const one: Record<string, [string, string]> = {}
       for (const c of Object.values(W.CARDS)) if (c.slug && c.go && !one[c.kind]) one[c.kind] = [c.slug, c.title]
       for (const [id, p] of Object.entries(W.PROJECTS).slice(0, 1)) one.project = ['sideproject-spires/' + id, p.name]
@@ -57,7 +57,7 @@ for (const [width, height] of [[320, 568], [375, 667]] as [number, number][]) {
     expect(Object.keys(kinds).sort()).toEqual(['guide', 'journal', 'map', 'project', 'rack', 'sign', 'summit', 'watch'])
     const misses: string[] = []
     for (const [kind, [slug, title]] of Object.entries(kinds)) {
-      await page.goto(`${origin}/#${slug}`)
+      await jump(page, slug)
       await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 })
       await page.waitForTimeout(300)
       for (const end of [false, true]) {
@@ -102,6 +102,38 @@ for (const [width, height] of [[320, 568], [390, 844]] as [number, number][]) {
     await page.goto(`${origin}/#proficiency-peak/summit`)
     await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
     await expect.poll(async () => (await stops(page)).filter((s) => s.next).length, { timeout: 15_000 }).toBe(0)
+    expect(unfonted(problems)).toEqual([])
+  })
+}
+
+// Round 10, C6: on a phone every climb names its summit above the bar, all the way up to it: the project's own name,
+// whole, and clear of the buttons, the profile and anything else on the page; at the summit it gives way to the card.
+for (const width of [320, 360, 390, 430]) {
+  test(`on a phone ${width} wide each climb names its summit above the bar`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height: 740 })
+    const problems = await open(page, '/?arrive=0')
+    type Climb = { spires: () => string[]; setRoute: (r: string) => Promise<void>; scrub: (p: number) => unknown; stops: () => { at: number }[] }
+    const names = await page.evaluate(async () => { const { W } = await import(new URL('./words.js', location.origin).href) as { W: { PROJECTS: Record<string, { name: string }> } }; return Object.fromEntries(Object.entries(W.PROJECTS).map(([id, p]) => [id, p.name])) })
+    const ids = await page.evaluate(() => (window.__api as unknown as Climb).spires())
+    expect(ids).toHaveLength(6)
+    for (const id of ids) {
+      await page.goto(`${origin}/?route=spire:${id}&arrive=0`)
+      await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+      const top = await page.evaluate(() => (window.__api as unknown as Climb).stops()[0]!.at)
+      for (const part of [0.02, 0.5, 0.95]) {
+        await page.evaluate((p) => (window.__api as unknown as Climb).scrub(p), top * part)
+        await expect(page.locator('.mark.next'), `${id} at ${part}`).toHaveText(names[id]!)
+        const over = await page.locator('.mark.next').evaluate((e) => {
+          const r = e.getBoundingClientRect(), hits = ['#run', '#home', '#line', '#card', '#top', '#toast'].filter((s) => { const n = document.querySelector(s), q = n?.getBoundingClientRect(); return !!q && q.width > 0 && r.left < q.right && r.right > q.left && r.top < q.bottom - 0.5 && r.bottom > q.top + 0.5 })
+          return [...hits, ...(r.left < 0 || r.right > innerWidth ? ['off the side'] : []), ...(e.scrollWidth > e.clientWidth ? ['cut off'] : [])]
+        })
+        expect(over, `${id} at ${part}`).toEqual([])
+      }
+      await page.evaluate((p) => (window.__api as unknown as Climb).scrub(p), top)
+      await expect(page.locator('#card')).toBeVisible()
+      await expect(page.locator('.mark.next')).toHaveCount(0)
+    }
     expect(unfonted(problems)).toEqual([])
   })
 }
@@ -364,7 +396,7 @@ test('the conditions board says what the weather is doing', async ({ page }) => 
 test('the tab brings back a closed junction sign or card, and hides while a sheet is open', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
   const w = await page.evaluate(async () => {
-    const { DEST_NAMES, LABELS, CARDS } = (await import(new URL('./content.js', location.href).href)) as { DEST_NAMES: Record<string, string>; LABELS: Record<string, string>; CARDS: Record<string, { title: string }> }
+    const { DEST_NAMES, LABELS, CARDS } = (await import(new URL('./content.js', location.origin).href)) as { DEST_NAMES: Record<string, string>; LABELS: Record<string, string>; CARDS: Record<string, { title: string }> }
     return { home: DEST_NAMES.trailhead ?? '', who: LABELS.who ?? CARDS.who?.title ?? '' }
   })
   const tab = page.locator('#tab')
@@ -404,9 +436,11 @@ const rate = (page: Page) => page.evaluate(() => new Promise<number>((done) => {
 // Round 8, K5: the route bar by pointer and by keyboard. A press on the Start button sets him off at his pace; held,
 // it doubles it for as long as it is held (PRD: hold to go faster). The timeline follows a drag both ways (PRD:
 // drag to scrub), and its thumb, the keyboard's way along the bar, steps a fiftieth of the route with each arrow.
+// On the Peak's route, which has no sign: on the lake's a drag forward stops at the forest's first sign (record 0014),
+// and forest.spec.ts has the drag there.
 test('a held Start goes faster, the timeline drags both ways, and its thumb takes the arrow keys', async ({ page }) => {
   test.setTimeout(90_000)
-  const problems = await open(page, '/?route=lake&arrive=0')
+  const problems = await open(page, '/?route=stack&arrive=0')
   const p = async () => (await info(page))?.p ?? -1
   const run = page.locator('#run')
   await run.click()

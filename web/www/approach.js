@@ -8,25 +8,34 @@
 // the glacier to camp on its rock island, the Spires and the walls beside them growing as he nears.
 import { covered, clamp, lerp, smooth, frac, sq, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, windAt, veilTable, saw } from './core.js';
 import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } from './side.js';
-import { paintSpires, dome, litTent, stove, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
+import { paintSpires, dome, litTent, stove, steam, tower, wallTall, iceAxe, ropeCoil, gear } from './camp.js';
 import { makeKayti } from './people.js';
 import { makeConifer, makeBoulder, makeCloud, makeBush } from './sprites.js';
-import { makeRunner, SIDE_STRIDE, cycle } from './tj.js';
+import { KITS, sideFig, makeRunner, SIDE_STRIDE, cycle } from './tj.js';
 import { marmot, shyPika, haystack, hayCount, hayGrow } from './fauna.js';
+import { hourRow } from './critters.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES } from './content.js';
-import { veil, cloudSea, flurry, spindrift, shadow, alpenglow } from './weather.js';
+import { veil, cloudSea, flurry, spindrift, shadow, alpenglow, wetness, stone, wetStone, wetFace, soak, dusted, dust } from './weather.js';
 
-// SW: the near strip's width; he walks LEN of it, from X0, in DUR seconds: LEN1 of flower slope (part
+// SW: the near strip's width; he walks LEN of it, from X0, in WALK seconds on the move: LEN1 of flower slope (part
 // one), then LEN2 along the moraine's crest beside the glacier (part two), which starts at XM, then
 // LEN3 up the glacier itself (part three), which he steps onto at XG. SW0: the strip's width before
 // part three was added. What was scattered over the first two parts is still scattered over SW0, so
 // nothing there has moved.
-const LEN1 = 800, LEN2 = 560, LEN3 = 440, SW0 = 2100, SW = 2560, X0 = 320, LEN = LEN1 + LEN2 + LEN3, DUR = 21, XM = X0 + LEN1, XG = XM + LEN2;
+const LEN1 = 800, LEN2 = 560, LEN3 = 440, SW0 = 2100, SW = 2560, X0 = 320, LEN = LEN1 + LEN2 + LEN3, WALK = 21, XM = X0 + LEN1, XG = XM + LEN2;
 // How much of the ground is past the flower slope: 0 on it, 1 from the moraine on, changing over a few paces.
 const mor = x => smooth(XM - 50, XM + 40, x);
 // How much of the ground under the trail is the glacier's ice: 0 on the moraine, 1 a few paces past XG.
 const ice = x => smooth(XG - 30, XG + 30, x);
+// Where the moraine meets the ice he stops and puts his crampons on (round 10, H9). EDGE: the first column of the
+// trail with any ice under it, found from `ice` so it moves with the glacier. He is there FIT seconds, which the
+// scene is longer by, so his pace is what it was. xAt: where he is at q of the scene; fitAt: how far through the
+// stop, 0 until he reaches it and 1 once he has them on. Both come from q alone, so dragged back down the
+// timeline he has them off again on the moraine.
+const EDGE = (() => { let x = X0; while (ice(x) <= 0) x++; return x; })(), FIT = 1.2, DUR = WALK + FIT, T_EDGE = (EDGE - X0) / LEN * WALK;
+const xAt = q => { const tau = q * DUR; return X0 + LEN / WALK * (tau < T_EDGE ? tau : Math.max(T_EDGE, tau - FIT)); };
+const fitAt = q => clamp((q * DUR - T_EDGE) / FIT, 0, 1);
 // The moraine does not stop where he leaves it: it bends away toward the camera along the glacier's
 // edge. edge(r): the column where the ice begins, r rows in front of the trail.
 const edge = r => XG + Math.min(r * 1.5, 170 + r * 0.35) + 30 * (vnoise(r / 25, 8, 787) - 0.5);
@@ -78,7 +87,7 @@ const META = {
   name: 'approach',
   dur: () => DUR,
   stops: () => [],
-  elev: (arg, q) => -g(X0 + q * LEN) * 1.5
+  elev: (arg, q) => -g(xAt(q)) * 1.5
 };
 export const makeApproach = () => shell(META, buildApproach, ['enter', 'focus', 'pick', 'act', 'draw', 'labels']);
 
@@ -414,7 +423,7 @@ function buildApproach() {
   // Subalpine firs: a few small ones on the drop behind (far, so small), bigger ones on the near slope,
   // never on the snow or the stream; rocks and heather between. A marmot on a rock behind the trail
   // where a rib stands proud a little past the stream, and another below the trail near the snow.
-  const things = [];
+  const things = [], boulder = (seed, r) => stone(makeBoulder(seed, r));
   const spire = (seed, H) => makeConifer(seed, H, Math.max(5, Math.round(H * 0.28)), 'conifer', Math.max(5, Math.round(H / 4.5)), { ragged: seed & 1, tufts: true });
   for (let x = 20; x < SW0 - 20; x += 12 + rand() * 36) {
     const back = rand() < 0.3, r = back ? -2 - Math.round(rand() * 3) : 12 + Math.round(rand() * 150);
@@ -422,7 +431,7 @@ function buildApproach() {
     const H = back ? Math.round(16 + rand() * 18) : Math.round(22 + rand() * 26 + r * 0.08);
     things.push({ tree: spire(750 + things.length, H), x: Math.round(x), y: g(x) + r, gone: inSnow(x, r) });
   }
-  for (let n = 0; n < 34; n++) { const x = Math.round(rand() * SW0), r = rand() < 0.35 ? -2 - Math.round(rand() * 3) : 8 + Math.round(rand() * 120); if (inSnow0(x, r) || Math.abs(x - STREAM) < 8 || mor(x) > 0.1 || (r < 0 && x > ICE0 - 20)) continue; things.push({ ...(rand() < 0.5 ? { bm: makeBoulder(760 + n, r < 0 ? 2 + rand() * 3 : 3 + rand() * 6) } : { bm: makeBush(770 + (n % 3), 'heather') }), x, y: g(x) + r, gone: inSnow(x, r) }); }
+  for (let n = 0; n < 34; n++) { const x = Math.round(rand() * SW0), r = rand() < 0.35 ? -2 - Math.round(rand() * 3) : 8 + Math.round(rand() * 120); if (inSnow0(x, r) || Math.abs(x - STREAM) < 8 || mor(x) > 0.1 || (r < 0 && x > ICE0 - 20)) continue; things.push({ ...(rand() < 0.5 ? { bm: boulder(760 + n, r < 0 ? 2 + rand() * 3 : 3 + rand() * 6) } : { bm: makeBush(770 + (n % 3), 'heather') }), x, y: g(x) + r, gone: inSnow(x, r) }); }
   // The moraine's stones: big blocks the glacier dropped, sitting on the crest beside the trail and
   // standing out of the flank below it, more of them the further he goes.
   const rs = rng(777);
@@ -430,24 +439,24 @@ function buildApproach() {
     const front = rs() < 0.7, r = front ? 6 + Math.round(sq(rs()) * 200) : -2 - Math.round(rs() * 2);
     // None on the ice past the moraine's edge, where only what the glacier carries lies.
     if (rs() > mor(x - (front ? r * 0.9 : 0)) || x > edge(front ? r : 0) - 6) continue;
-    things.push({ bm: makeBoulder(790 + (things.length % 40), front ? 4 + rs() * (5 + r * 0.05) : 3 + rs() * 3), x: Math.round(x), y: g(x) + r });
+    things.push({ bm: boulder(790 + (things.length % 40), front ? 4 + rs() * (5 + r * 0.05) : 3 + rs() * 3), x: Math.round(x), y: g(x) + r });
   }
   // On the ice: a few stones the glacier is carrying down, and the island's bigger blocks round its rim.
   const ri = rng(795);
   for (let x = XG + 60; x < SW - 20; x += 50 + ri() * 110) {
     const r = 8 + Math.round(sq(ri()) * 170), big = 2 + ri() * 3;
     if (x < edge(r) + 14 || island(x, r) > -0.6) continue;
-    things.push({ bm: makeBoulder(830 + (things.length % 20), big), x: Math.round(x), y: g(x) + r });
+    things.push({ bm: boulder(830 + (things.length % 20), big), x: Math.round(x), y: g(x) + r });
   }
   for (let k = 0; k < 11; k++) {
     const a = ri() * 2 * Math.PI, x = Math.round(IX + Math.cos(a) * IA * (0.78 + 0.2 * ri())), r = Math.round(2 + Math.sin(a) * (Math.sin(a) < 0 ? 5 : 8)), big = 2.4 + ri() * 3.4;
     if (Math.abs(r - 1) < 4 || (r < 4 && x > TENT - 18 && x < KAYTI + 46)) continue;
-    things.push({ bm: makeBoulder(850 + k, big), x, y: g(x) + r });
+    things.push({ bm: boulder(850 + k, big), x, y: g(x) + r });
   }
   const rib = x => -fbm(x / 50, 4, 728, 2);
   let m1 = STREAM + 80, bv = 1; for (let x = STREAM + 50; x < STREAM + 200; x += 4) { const v = rib(x); if (v < bv) { bv = v; m1 = x; } }
   const m2 = SNOW - SNOW_W - 40;
-  const M = [{ x: m1, y: g(m1) - 7, rock: makeBoulder(780, 8), seen: -9 }, { x: m2, y: g(m2) + 22, rock: makeBoulder(781, 10), seen: -9 }];
+  const M = [{ x: m1, y: g(m1) - 7, rock: boulder(780, 8), seen: -9 }, { x: m2, y: g(m2) + 22, rock: boulder(781, 10), seen: -9 }];
   for (let i = things.length - 1; i >= 0; i--) if (M.some(m => Math.abs(things[i].x - m.x) < 24 && Math.abs(things[i].y - m.y) < 18)) things.splice(i, 1);
   for (let i = things.length - 1; i >= 0; i--) if (things[i].gone) things.splice(i, 1);
   for (const m of M) { things.push({ bm: m.rock, x: m.x, y: m.y }); let top = 0; while (top < m.rock.h && !m.rock.d[top * m.rock.w + m.rock.ox]) top++; m.top = m.rock.oy - top; }
@@ -455,13 +464,15 @@ function buildApproach() {
   // it, the middle one on the crest's far side and the others just below the trail. Each has a rock
   // to sit on and a smaller one beside it, and the gap between the two is where it bolts to.
   const P = [0.2, 0.5, 0.8].map((u, k) => {
-    const x = Math.round(XM + 50 + (LEN2 - 130) * u), y = g(x) + (k === 1 ? -3 : 12 + 3 * k), rock = makeBoulder(860 + k, 6.5), side = makeBoulder(864 + k, 4);
+    const x = Math.round(XM + 50 + (LEN2 - 130) * u), y = g(x) + (k === 1 ? -3 : 12 + 3 * k), rock = boulder(860 + k, 6.5), side = boulder(864 + k, 4);
     let top = 0; while (top < rock.h && !rock.d[top * rock.w + rock.ox]) top++;
     const hx = x + rock.w - rock.ox + 1;
     return { x, y, rock, side, sx: hx + 1 + side.ox, hx, top: rock.oy - top, shy: shyPika() };
   });
   for (let i = things.length - 1; i >= 0; i--) if (P.some(p => things[i].x > p.x - 18 && things[i].x < p.sx + 16 && Math.abs(things[i].y - p.y) < 12)) things.splice(i, 1);
   for (const p of P) { things.push({ bm: p.rock, x: p.x, y: p.y }, { bm: p.side, x: p.sx, y: p.y + 1 }); for (const [dx, dy] of [[0, -1], [0, -2], [1, -1]]) main.set(p.hx + dx, p.y + dy, INK); }
+  // The wet colours of the outcrops, the moraine and camp's island (round 10, F4), once everything is painted in.
+  soak(main);
   // The first one's haystack (round 9, G4), as the larch basin's pika has: at the foot of its rock, a stem more
   // each time he passes, kept between visits, and a rustle when the pika is clicked.
   const hay = { p: P[0], x: P[0].x - P[0].rock.ox - 2, y: P[0].y + 1, n: 0, passed: false, was: null, stir: -9, still: null, tossed: null, bm: null };
@@ -481,16 +492,20 @@ function buildApproach() {
   // For the checks: where each tower's name would hang now, in the scene's pixels, and which is named.
   window.__towers = () => ({ at: SP ? TW.map(towerTag) : [], named: named && now - named.t < 2.2 ? named.g.id : null });
   const list = [];
-  const xOf = q => X0 + q * LEN;
+  // At the ice's edge he kneels and straps his crampons on, the near boot and then the far one (round 10, H9, after
+  // the pictures in design/art/R10-H9), and from there on he walks in them. `fitting`: hands at the near boot, its
+  // crampon on, and then the other knee down with the hands at the far boot.
+  const runIce = makeRunner('crampons'), kneel = { crouch: 5, lean: 3, look: 'down' }, half = { ...KITS.alpine, spikes: 1 };
+  const fitting = [sideFig('alpine', { ...kneel, feet: [[6, 8.5], [-5, 8.5]], hands: [[3, 5.5], [4, 5]] }), sideFig(half, { ...kneel, feet: [[6, 8.5], [-5, 8.5]], hands: [[4, 4.5], [3, 5.5]] }), sideFig(half, { ...kneel, feet: [[-5, 8.5], [6, 8.5]], hands: [[3, 5.5], [4, 5]] })];
 
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
-    enter(scr, arg, q) { cam = xOf(q); st.y = null; for (const p of P) p.shy.reset(); hay.passed = false; hay.was = null; hayMake(hayCount('moraine')); },
+    enter(scr, arg, q) { cam = xAt(q); st.y = null; for (const p of P) p.shy.reset(); hay.passed = false; hay.was = null; hayMake(hayCount('moraine')); },
     focus: () => focus,
     // The tower tapped last, named for as long as a tapped name stays up elsewhere.
     labels: () => named && named.g && SP && now - named.t < 2.2 ? [towerTag(named.g)] : [],
-    act(id, env) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('tower:')) { named = { g: TW.find(g => g.id === id.slice(6)), t: now }; return true; } if (id.startsWith('pika')) { const p = P[+id.slice(4)]; if (p.shy.startle(env.t)) { env.sfx('eep'); p.callAt = env.t; } if (p === hay.p) hay.stir = env.t; return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle'); return true; } return false; },
+    act(id, env, x, y) { if (id === 'kayti') { waved = now; return true; } if (id.startsWith('tower:')) { named = { g: TW.find(g => g.id === id.slice(6)), t: now }; return true; } if (id.startsWith('pika')) { const p = P[+id.slice(4)]; if (p.shy.startle(env.t)) { env.sfx('eep', 1, x, y); p.callAt = env.t; } if (p === hay.p) hay.stir = env.t; return true; } const m = M[+id.slice(6)]; if (id.startsWith('marmot') && m) { m.seen = env.t; if (!(env.t - m.dive < 4.6)) m.dive = env.t; env.sfx('whistle', 1, x, y); return true; } return false; },
     animals: zoo.animals,
     pick(sx, sy) {
       if (last.dir < 0) sx = last.VW - 1 - sx;
@@ -504,7 +519,7 @@ function buildApproach() {
     draw(scr, env, arg, q) {
       zoo.start();
       const { VW, VH, fb } = scr, { t, tq } = env, dir = arg.dir < 0 ? -1 : 1; now = t;
-      const mx = xOf(q), d = q * LEN;
+      const mx = xAt(q), d = mx - X0, fit = fitAt(q), shod = fit >= 1 ? runIce : run;
       // He hops the stream: a small jump as he crosses it.
       // And the meltwater at the ice's edge: a smaller one.
       const sj = (mx - STREAM) / 9, sr = (mx - RUNNEL) / 7, hop = Math.abs(sj) < 1 ? Math.round(5 * (1 - sj * sj)) : Math.abs(sr) < 1 ? Math.round(3 * (1 - sr * sr)) : 0, my = g(mx) - hop;
@@ -555,6 +570,11 @@ function buildApproach() {
       // The river glints far below.
       if (!sink) for (let n = 0; n < 8; n++) { const fx = Math.round(hash(n, 1, 730) * 1300), x = fx - Math.round(camX * P_FLOOR); if (x < 0 || x >= VW || frac(t * 0.6 + hash(n, 2, 730)) > 0.3) continue; scr.set(x, fl + Math.round(riverY(fx)), R.white[1]); }
       drawStrip(scr, main, camX, base, false, R.moss[1]);
+      // The drizzle that lies over the valley as cloud wets the outcrops, the moraine and camp's island (round 10, F4).
+      const damped = wetness(sky);
+      wetFace(scr, damped, main, camX, base, VH, x => g(x) - DROP, 130);
+      // And the squall's snow lies a minute on the boulders and on the tent, as at camp (round 10, F8).
+      const dk = dusted(sky, env.calm);
       // The stream runs: bright flecks travel down it, behind the trail and in front.
       for (let k = 0; k < 14; k++) { const u = frac(t * 0.9 + k / 14), r = Math.round(lerp(150, lipAt(STREAM) + 1, u)), x = Math.round(STREAM + 2 * Math.sin((g(STREAM) + r) / 7) * (r > 2 ? 1 : 0)) - camX; if (x >= 0 && x < VW) scr.set(x, base + g(STREAM) + r, R.white[1]); }
 
@@ -570,14 +590,19 @@ function buildApproach() {
         if (t > (st.crack || t + 1)) { st.crack = t + 9 + 8 * hash(Math.floor(t), 6, 779); env.sfx('creak'); }
         if (!st.crack) st.crack = t + 4;
       }
+      // Where a spot of the ground is on the screen: the frame is mirrored on the way back.
+      const onScr = x => dir < 0 ? VW - 1 - (x - camX) : x - camX;
       list.length = 0;
       for (const th of things) if (th.x > camX - 40 && th.x < camX + VW + 40) list.push(th);
       // The marmots sun themselves and sit up to whistle as he comes near (or when clicked).
       for (let k = 0; k < M.length; k++) {
-        const m = M[k], near = Math.abs(mx - m.x) < 60; if (m.x - camX > 8 && m.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (m.x - camX) : m.x - camX, base + m.y)) saw('marmot');
-        if (near && env.running && t - m.seen > 6) { m.seen = t; env.sfx('whistle'); }
+        // Gone to ground when the row in HOURS says so (Dusk; round 10, E11), once he is not beside it. A tap still brings it up.
+        const m = M[k], near = Math.abs(mx - m.x) < 60, up = t - m.seen < 1.6; m.abed = !!hourRow('marmot', env.hour).gone && (m.abed || !near);
+        if (m.abed && !up) continue;
+        if (m.x - camX > 8 && m.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (m.x - camX) : m.x - camX, base + m.y)) saw('marmot');
+        if (near && env.running && t - m.seen > 6) { m.seen = t; env.sfx('whistle', 1, onScr(m.x), base + m.y); }
         // Clicked, it whistles and dives behind its rock, and is back up a few seconds later (round 6, note 10).
-        if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) { list.push({ bm: near || t - m.seen < 1.6 ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x, call: [t - m.seen, CALL.whistle] }); zoo.note('marmot', m.x + 1, m.y - m.top + 3, marm.sun, { col: 'perch' }); }
+        if (!(t - m.dive > 1.2 && t - m.dive < 4.6)) { list.push({ bm: near || up ? marm.up : marm.sun, x: m.x + 1, y: m.y - m.top + 3, z: m.y + 0.5, flip: mx > m.x, call: [t - m.seen, CALL.whistle] }); zoo.note('marmot', m.x + 1, m.y - m.top + 3, marm.sun, { col: 'perch' }); }
       }
       // The first pika's haystack takes its stem as he passes, and rustles for a moment after a click.
       if (!hay.passed && hay.was != null && (hay.was - hay.p.x) * (mx - hay.p.x) <= 0) { hay.passed = true; hayMake(hayGrow('moraine')); }
@@ -587,14 +612,14 @@ function buildApproach() {
       for (const p of P) {
         if (p.x < camX - 60 || p.x > camX + VW + 60) continue;
         const a = p.shy.step(t, Math.abs(mx - p.x));
-        if (p.shy.called) { env.sfx('eep'); p.callAt = t; }
+        if (p.shy.called) { env.sfx('eep', 1, onScr(p.x), base + p.y); p.callAt = t; }
         if (a && p.x - camX > 8 && p.x - camX < VW - 8 && !covered(dir < 0 ? VW - 1 - (p.x - camX) : p.x - camX, base + p.y)) saw('pika');
         if (a) { list.push({ bm: a.bm, x: Math.round(lerp(p.x, p.hx, a.go)), y: Math.round(lerp(p.y - p.top + 2, p.y, a.go) - 2 * a.hop) - (a.peek ? 1 : 0), z: p.y + (a.peek ? 1.5 : 0.6), flip: !!a.back, call: [t - p.callAt, CALL.eep] }); zoo.note('pika', lerp(p.x, p.hx, a.go), lerp(p.y - p.top + 2, p.y, a.go), a.bm, { col: 'perch' }); }
       }
-      // Camp comes into view on its island ahead in the last seconds: the tent just behind the trail, smoke
-      // from the stove beside it, and Kayti beyond them painting the towers. At Dusk the tent glows as camp's does.
+      // Camp comes into view on its island ahead in the last seconds: the tent just behind the trail, steam
+      // from the pot on the stove beside it, and Kayti beyond them painting the towers. At Dusk the tent glows as camp's does.
       if (TENT - camX < VW + 30) {
-        list.push({ bm: env.mix > 0.5 ? tentLit : tent, x: TENT, y: g(TENT) - 2 }, { bm: pot, x: STOVE, y: g(STOVE) - 1 });
+        list.push({ bm: env.mix > 0.5 ? tentLit : tent, x: TENT, y: g(TENT) - 2, dust: true }, { bm: pot, x: STOVE, y: g(STOVE) - 1 });
         list.push({ kayti: true, x: KAYTI, y: g(KAYTI) }, { gear: true, x: TENT + 12, y: g(TENT) - 2.5 });
       }
       list.push({ me: true, x: mx, y: g(mx) + 0.5 });
@@ -604,14 +629,17 @@ function buildApproach() {
         if (th.me) {
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
           scr.shadow(Math.round(sx), Math.round(base + g(mx)), 5 - Math.min(2, hop), 1);
-          scr.put(env.moving ? (hop ? run.side[3] : cycle(run.side, d / SIDE_STRIDE)) : run.sideIdle[0], sx, base + my, false);
+          // In his crampons every step crunches, whatever gravel or moraine shows through the ice under him.
+          if (env.moving && !hop) env.foot(d / SIDE_STRIDE, fit >= 1 ? 'snow' : (dx, dy) => main.get(mx + dx, my + dy));
+          // Under reduced motion he kneels in one pose for the whole of the stop.
+          scr.put(fit > 0 && fit < 1 ? fitting[env.calm ? 1 : Math.min(2, Math.floor(fit * 3.2))] : env.moving ? (hop ? shod.side[3] : cycle(shod.side, d / SIDE_STRIDE)) : shod.sideIdle[0], sx, base + my, false);
         } else if (th.kayti) kayti.draw(scr, Math.round(sx), Math.round(sy), t, t - waved < 1.6);
         else if (th.gear) gear(scr, axe, rope, Math.round(sx), Math.round(sy + 0.5));
         else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
-        } else { scr.put(th.bm, sx, sy, !!th.flip); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
+        } else { scr.put(th.bm, sx, sy, !!th.flip); wetStone(scr, damped, th.bm, sx, sy, !!th.flip, th.x); if (th.dust || th.bm.rock) dust(scr, dk, th.bm, sx, sy, !!th.flip, th.x); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
       }
-      if (TENT - camX < VW + 30) { const cx = STOVE - camX, cy = base + g(STOVE) - 7; for (let k = 0; k < 5; k++) { const age = frac(t * 0.35 + k / 5); scr.set(Math.round(cx + age * 9 + Math.sin(age * 6 + k)), Math.round(cy - age * 24), age < 0.5 ? R.granite[4] : R.granite[3]); } }
+      if (TENT - camX < VW + 30) steam(scr, STOVE - camX, base + g(STOVE) - 10, t, 0);
       // Spindrift off the glacier where it is in view, the cloud's shadow over the valley and the ice, the snow.
       if (blow > 0.03) { const src = []; for (let i = 0; i < 7; i++) { const wx = camX + Math.round(VW * (i + 0.5) / 7); if (wx > ICE0 + 60) src.push([wx - camX, base + g(wx) + Math.round(iceTop(wx) * [0.92, 0.55, 0.75, 0.4][i & 3])]); } spindrift(scr, t, blow, src, 70, 1); }
       { const cs = sky ? sky.shade('spires') : null; if (cs !== null) shadow(scr, cs, hor + 6, VH); }

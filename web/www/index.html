@@ -34,6 +34,7 @@
   <div class="rule"></div>
   <div id="card-body"></div>
   <dl class="facts" id="card-facts"></dl>
+  <p class="legend" id="card-read"></p>
   <div class="gauges" id="card-gauges"></div>
   <ul class="tools" id="card-tools"></ul>
   <ul class="links" id="card-links"></ul>
@@ -42,6 +43,7 @@
   <p class="draft" id="card-draft">Draft copy for TJ to rewrite</p>
   <div class="foot"><button id="card-go" class="plank go"><i class="arrow go"></i><span></span></button></div>
 </section>
+<section id="arms" aria-live="polite" hidden></section>
 
 <div id="book" hidden></div>
 <button id="book-x" class="plank" hidden><span>Close the book</span></button>
@@ -53,7 +55,7 @@
 
 <nav id="bar" aria-label="Route" hidden>
   <button id="run" class="plank">Start</button>
-  <div id="line"><canvas id="prof"></canvas><div id="marks"></div><div id="thumb" role="slider" tabindex="0" aria-label="Place along the route" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div></div>
+  <div id="line"><canvas id="prof"></canvas><div id="marks"></div><span id="trail" hidden></span><div id="thumb" role="slider" tabindex="0" aria-label="Place along the route" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div></div>
   <button id="home" class="plank">Trailhead</button>
 </nav>
 

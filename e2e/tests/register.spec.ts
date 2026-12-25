@@ -1,7 +1,7 @@
 // The Trailhead's register and conditions board (round 8, K1): the box and its book, the one
 // click target, the board's Observed and Reported lists, its notice and what counts as observed.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, open, info, axe, found, watch, atRest } from './support.ts'
+import { origin, open, info, axe, axeMap, found, watch, atRest } from './support.ts'
 
 test('the trail register opens from its address', async ({ page }) => {
   const problems = await open(page, '/#register')
@@ -24,6 +24,187 @@ test('the register book opens to its pages and closes back to the box, and its m
   expect(await axe(page).then(found)).toEqual([])
   await page.locator('#book .spot.map').click()
   await expect(page.locator('#sheet')).toBeVisible()
+  expect(await axeMap(page).then(found)).toEqual([])
+  expect(problems).toEqual([])
+})
+
+// Round 10, H7: the map on the back wall opens the trail map by the keyboard and by a fingertip as it does by a click
+// (above). Enter and Space on it open the sheet, and closing it puts the focus back on the map; on a phone a tap in
+// the middle of the picture is a tap on the map and on nothing else.
+test('the map on the register\'s back wall opens the trail map from the keyboard, and takes the focus back', async ({ page }) => {
+  const problems = await open(page, '/#register')
+  const map = page.locator('#book .spot.map'), sheet = page.locator('#sheet .mapbox')
+  await expect(map).toBeVisible({ timeout: 15_000 })
+  for (const key of ['Enter', 'Space']) {
+    await map.focus()
+    await page.keyboard.press(key)
+    await expect(sheet, key).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(sheet, key).toBeHidden()
+    await expect(map, `${key}: the focus goes back`).toBeFocused()
+  }
+  expect((await info(page))?.route).toBe('register')
+  expect(problems).toEqual([])
+})
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  test('a tap on the map on the register\'s back wall opens the trail map', async ({ page }) => {
+    const problems = await open(page, '/#register')
+    const map = page.locator('#book .spot.map')
+    await expect(map).toBeVisible({ timeout: 15_000 })
+    const box = (await map.boundingBox())!
+    expect(Math.min(box.width, box.height), 'room for a fingertip').toBeGreaterThan(44)
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(page.locator('#sheet .mapbox')).toBeVisible()
+    expect(problems).toEqual([])
+  })
+})
+
+// Round 10, H8: with all three routes done a small red flag is up on the register, on the map and on the box's post in
+// the register's own scene; with two of them done it is not. The flag's reds are counted in the space it stands in,
+// read off the canvas in the view's own pixels: over the box on the map (whose foot is where the trail to it ends),
+// and at the top of the right-hand post up close.
+const reds = (page: Page, where: 'map' | 'box') => page.evaluate(async (at) => {
+  const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][] }
+  const want = core.R.red!.map((k) => core.DAY[k]!.join())
+  const api = window.__api as unknown as { view: () => [number, number]; trailAt: (p: string, s: number) => [number, number] }, S = (window.__info as unknown as { S: number }).S / (window.devicePixelRatio || 1)
+  const [w, h] = api.view()
+  let [x0, y0, cw, ch] = [Math.round(w * 0.9), 0, Math.round(w * 0.1), Math.round(h * 0.3)]
+  if (at === 'map') { const [fx, fy] = api.trailAt('register', 1); [x0, y0, cw, ch] = [Math.round(fx / S) - 4, Math.round(fy / S) - 34, 10, 8] }
+  const copy = document.createElement('canvas'); copy.width = cw; copy.height = ch
+  const g = copy.getContext('2d', { willReadFrequently: true })!
+  g.drawImage(document.querySelector('#c') as HTMLCanvasElement, x0, y0, cw, ch, 0, 0, cw, ch)
+  const d = g.getImageData(0, 0, cw, ch).data
+  let n = 0; for (let p = 0; p < d.length; p += 4) if (want.includes(`${d[p]},${d[p + 1]},${d[p + 2]}`)) n++
+  return n
+}, where)
+for (const [width, height] of [[1440, 900], [390, 844]] as [number, number][]) {
+  test(`at ${width} by ${height} the register's red flag is up once all three routes are done, and not before`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    for (const [done, up] of [['lake,stack', false], ['lake,stack,spires', true]] as [string, boolean][]) {
+      const problems = await open(page, `/?arrive=0&seed=3&done=${done}`)
+      await page.evaluate(() => (window.__api as unknown as { setTheme: (t: string) => void }).setTheme('light'))
+      await atRest(page)
+      const map = expect.poll(() => reds(page, 'map'), { message: `${done}, on the map` })
+      if (up) await map.toBeGreaterThan(14); else await map.toBe(0)
+      await page.keyboard.press('KeyR')
+      await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 15_000 })
+      const box = expect.poll(() => reds(page, 'box'), { message: `${done}, on the box` })
+      if (up) await box.toBeGreaterThan(80); else await box.toBe(0)
+      expect(problems).toEqual([])
+    }
+  })
+}
+
+// Round 10, C4: the keyboard's outline goes all the way round the book's slanted shape. The scene draws it, so it is
+// read off the canvas: how many of the rows down each slanted side, and columns along the top and the foot, have the
+// line's colour within a few pixels outside the book, as shares of them all.
+const bookLine = (page: Page) => page.evaluate(() => {
+  type Reg = { view: () => [number, number]; pages: () => { book: { x: number; y: number; w: number; h: number; top: [number, number] } } }
+  const api = window.__api as unknown as Reg, [w, h] = api.view(), b = api.pages().book, copy = document.createElement('canvas')
+  copy.width = w; copy.height = h
+  const g = copy.getContext('2d', { willReadFrequently: true })!
+  g.drawImage(document.querySelector('#c') as HTMLCanvasElement, 0, 0, w, h, 0, 0, w, h)
+  const d = g.getImageData(0, 0, w, h).data, dark = document.documentElement.dataset.theme === 'dark'
+  const lit = (x: number, y: number) => { const o = (Math.round(y) * w + Math.round(x)) * 4; return [d[o], d[o + 1], d[o + 2]].join() === (dark ? '255,224,138' : '244,208,72') }
+  const near = (x: number, y: number, dx: number, dy: number) => [0, 1, 2, 3].some((k) => lit(x + dx * k, y + dy * k))
+  const share = (n: number, on: (i: number) => boolean) => Array.from({ length: n }, (_, i) => on(i)).filter(Boolean).length / n
+  const [l, r] = b.top
+  return {
+    left: share(b.h, (i) => near(b.x + l * (1 - i / b.h), b.y + i, -1, 0)), right: share(b.h, (i) => near(b.x + r + (b.w - r) * i / b.h, b.y + i, 1, 0)),
+    top: share(Math.floor(r - l), (i) => near(b.x + l + i, b.y, 0, -1)), foot: share(Math.floor(b.w), (i) => near(b.x + i, b.y + b.h - 1, 0, 1)),
+  }
+})
+for (const [width, height] of [[1440, 900], [390, 844]] as [number, number][]) {
+  test(`at ${width} by ${height} the keyboard's outline follows the book's slanted sides, by Day and at Dusk`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const problems = await open(page, '/#register')
+    const book = page.locator('#book .spot.open')
+    await expect(book).toBeVisible({ timeout: 15_000 })
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => (window.__api as unknown as { setTheme: (t: string) => void }).setTheme(t), theme)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      // The light is still turning when the page's own colours change; the line is read once it has come to rest.
+      await expect.poll(() => page.evaluate(() => (window.__api as unknown as { clock: () => { mix: number } }).clock().mix)).toBe(theme === 'dark' ? 1 : 0)
+      await book.evaluate((e) => (e as HTMLElement).blur())
+      await expect.poll(async () => Math.max(...Object.values(await bookLine(page))), { message: `${theme}, not focused` }).toBeLessThan(0.2)
+      for (let i = 0; i < 20 && !(await book.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab')
+      await expect(book).toBeFocused()
+      for (const side of ['left', 'right', 'top', 'foot'] as const) await expect.poll(async () => (await bookLine(page))[side], { message: `${theme}, focused: ${side}` }).toBeGreaterThan(0.95)
+    }
+    expect(problems).toEqual([])
+  })
+}
+
+// Round 10, C5: the arrows and W, A, S and D go from one thing to press to the next in the register and on the board,
+// round and back again. They used to reach the route behind it: Left shut the box with its buttons still over it.
+const focusOf = (page: Page) => page.evaluate(() => { const a = document.activeElement as HTMLElement; return a.id || a.className })
+test('the arrow keys go round the register and the conditions board, and leave its box open', async ({ page }) => {
+  // Short enough that the board holds more than it shows.
+  await page.setViewportSize({ width: 1440, height: 640 })
+  const problems = await open(page, '/#register')
+  const inBox = async () => { const i = (await info(page))!; return [i.route, i.p, i.running] }
+  await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 15_000 })
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  const box = ['spot map', 'spot open', 'notice', 'book-x']
+  for (const want of [...box, 'spot map']) { await page.keyboard.press('ArrowRight'); expect(await focusOf(page), 'Right').toBe(want) }
+  for (const want of ['book-x', 'notice']) { await page.keyboard.press('ArrowLeft'); expect(await focusOf(page), 'Left').toBe(want) }
+  for (const [key, want] of [['KeyA', 'spot open'], ['KeyD', 'notice'], ['ArrowUp', 'spot open'], ['ArrowDown', 'notice'], ['KeyW', 'spot open'], ['KeyS', 'notice']] as [string, string][]) { await page.keyboard.press(key); expect(await focusOf(page), key).toBe(want) }
+  // Space with nothing focused does nothing: it used to swing the box's front open again.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await page.keyboard.press('Space')
+  expect(await inBox()).toEqual(['register', 1, false])
+  // The notice opens the board, where they go from Close through the lines the map can show, and Up and Down scroll it.
+  await page.locator('#book .notice').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#sheet .board')).toBeVisible()
+  await expect(page.locator('#close')).toBeFocused()
+  const scrolled = () => page.locator('#sheet > section').evaluate((e) => e.scrollTop), text = () => page.evaluate(() => document.activeElement?.textContent)
+  const y = await scrolled()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(scrolled).toBeGreaterThan(y)
+  await expect(page.locator('#close')).toBeFocused()
+  const lines = await page.locator('#sheet .told button').allInnerTexts()
+  expect(lines.length).toBeGreaterThan(2)
+  for (const want of [lines[0], lines[1]]) { await page.keyboard.press('ArrowRight'); expect(await text()).toBe(want) }
+  await page.keyboard.press('ArrowLeft'); expect(await text()).toBe(lines[0])
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); expect(await text()).toBe(lines.at(-1))
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#book .notice')).toBeFocused()
+  expect(await inBox()).toEqual(['register', 1, false])
+  expect(problems).toEqual([])
+})
+
+test('in the open book the arrow keys scroll a long page, go from page to page, and stay in a field', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const problems = await open(page, '/#register')
+  await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 15_000 })
+  await page.locator('#book .spot.open').focus()
+  await page.keyboard.press('Enter')
+  const left = page.locator('#book .page.left.long'), right = page.locator('#book .page.right.long')
+  await expect(right).toBeVisible()
+  await expect(page.locator('#book-x')).toBeFocused()
+  await page.keyboard.press('ArrowRight'); await expect(left).toBeFocused()
+  await page.keyboard.press('ArrowRight'); await expect(right).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  // A page rests with a paragraph at its top, the first a few pixels down.
+  await expect.poll(() => right.evaluate((e) => e.scrollTop)).toBeGreaterThan(12)
+  await expect(right).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(() => right.evaluate((e) => e.scrollTop)).toBeLessThan(6)
+  await page.keyboard.press('ArrowLeft'); await expect(left).toBeFocused()
+  // Once it may be signed, the arrows and the letters in a field are the field's.
+  await page.goto(`${origin}/?done=lake,stack,spires#register`)
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
+  await page.locator('#book .spot.open').click({ timeout: 15_000 })
+  const name = page.locator('#book input.field')
+  await name.focus()
+  await page.keyboard.type('Sad')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.type('w')
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('Sawd')
+  expect((await info(page))!.p).toBe(1)
   expect(problems).toEqual([])
 })
 
@@ -154,7 +335,7 @@ test('the roped pair at camp are a line on the board, observed only when clear o
   const scene = () => page.evaluate(() => (window as unknown as Camp).__api.scene())
   // The line as the board writes it: who, then where, with a capital.
   const text = await page.evaluate(async () => {
-    const { W } = (await import(new URL('./words.js', location.href).href)) as { W: { UI: { kiosk: { sightings: { who: Record<string, string>; where?: string }[] } } } }
+    const { W } = (await import(new URL('./words.js', location.origin).href)) as { W: { UI: { kiosk: { sightings: { who: Record<string, string>; where?: string }[] } } } }
     const s = W.UI.kiosk.sightings.find((l) => 'climbers' in l.who)
     const line = s ? [s.who.climbers, s.where].filter(Boolean).join(' ') : ''
     return line.charAt(0).toUpperCase() + line.slice(1)
@@ -232,7 +413,7 @@ test('the register\'s notice counts what has been observed, and its lines fit th
     // One thing for every name on the board, and those of them the game has reported are the observed ones
     // (it also reports a few that the board does not list, the ravens over the meadow for one).
     const [n, of] = await page.evaluate(async () => {
-      const { W } = await import(new URL('./words.js', location.href).href) as { W: { UI: { kiosk: { sightings: { who: Record<string, string> }[] } } } }
+      const { W } = await import(new URL('./words.js', location.origin).href) as { W: { UI: { kiosk: { sightings: { who: Record<string, string> }[] } } } }
       const names = W.UI.kiosk.sightings.flatMap((s) => Object.keys(s.who)), saw = (window as unknown as Board).__api.saw()
       return [names.filter((k) => saw.has(k)).length, names.length]
     })
@@ -268,7 +449,7 @@ test('the pointer on the register or the board lights one outline round both', a
 type Said = { cleared: string; clear: string; open: string; lake: string; signed: string; thanks: string; allDone: string; camp: string; bluebird: string }
 const said = (page: Page) => page.evaluate(async () => {
   type UI = { UI: { map: { cleared: string; clear: string; lake: [string] }; kiosk: { open: string }; register: { signed: string; thanks: string }; allDone: string }; CARDS: Record<string, { title: string }>; PROJECTS: Record<string, { name: string }> }
-  const { UI, CARDS, PROJECTS } = (await import(new URL('./content.js', location.href).href)) as UI
+  const { UI, CARDS, PROJECTS } = (await import(new URL('./content.js', location.origin).href)) as UI
   return { cleared: UI.map.cleared, clear: UI.map.clear, open: UI.kiosk.open, lake: UI.map.lake[0], signed: UI.register.signed, thanks: UI.register.thanks, allDone: UI.allDone, camp: CARDS['base-camp']?.title ?? '', bluebird: PROJECTS.bluebird?.name ?? '' } satisfies Said
 })
 const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key)
@@ -411,7 +592,7 @@ test('every line of the board can become Observed', async ({ page, browserName }
   const problems = await open(page, '/?arrive=0')
   await page.locator('#fork-x').click()
   const lines = await page.evaluate(async () => {
-    const { W } = (await import(new URL('./words.js', location.href).href)) as { W: { UI: { kiosk: { sightings: { lead?: string; who: Record<string, string> }[] } } } }
+    const { W } = (await import(new URL('./words.js', location.origin).href)) as { W: { UI: { kiosk: { sightings: { lead?: string; who: Record<string, string> }[] } } } }
     return W.UI.kiosk.sightings.flatMap((s) => Object.keys(s.who).map((k): [string, boolean] => [k, !!s.lead]))
   })
   expect(lines.length).toBeGreaterThan(40)
@@ -425,10 +606,14 @@ test('every line of the board can become Observed', async ({ page, browserName }
     orca: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; a.setSpeed(8); await new Promise((r) => setTimeout(r, a.showEvent('orcas'))); a.trigger('orcas') }),
     // The second bear family lives only on some draws of the homes: the debug panel's spawn puts it on the map.
     bear2: () => page.evaluate(() => { const a = (window as unknown as Board).__api; a.spawn('bear', 'all'); a.showPlace(['bear2']) }),
+    // The bluebird keeps its sign only while the map's weather is clear (round 10, D7): the sky is cleared first.
+    bluebird: () => page.evaluate(() => { const a = (window as unknown as Board).__api; a.trigger('clear'); a.showPlace(['bluebird']) }),
     // Dust devils turn only at midday.
     devil: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; a.setClock({ t: 120 }); await new Promise((r) => setTimeout(r, 300 + a.showEvent('devil'))); a.trigger('devil') }),
-    owl: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; await a.setRoute('lake'); await a.scrub(0.31) }),
-    foxfire: () => page.evaluate(async () => { const a = (window as unknown as Board).__api; await a.setRoute('lake'); await a.scrub(0.31) }),
+    // The owl sits in the hollow of Infinite Loop, which only the left arm of both signs reaches.
+    owl: () => page.evaluate(() => window.__api.toTrail('loop', 0.45)),
+    // The foxfire's log lies by the Trail In, past the About TJ sign.
+    foxfire: () => page.evaluate(() => window.__api.toTrail('in', 0.75)),
     // The pika bolts as he comes up and comes back when he is well away: he is moved along the larch basin until it shows.
     pika: async () => {
       await page.evaluate(() => (window as unknown as Board).__api.jumpTo('larches'))

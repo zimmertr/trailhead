@@ -2,7 +2,7 @@
 // axe by Day and at Dusk and tabbed through, and a whole visit by keyboard.
 import AxeBuilder from '@axe-core/playwright'
 import { type Page, expect, test } from '@playwright/test'
-import { origin, fresh, open, info, axe, found } from './support.ts'
+import { origin, fresh, jump, open, info, axe, axeMap, found } from './support.ts'
 
 // Tabs through the page from its start and says what the keyboard cannot do among the given parts of it:
 // something a pointer can press that Tab never reaches, a thing that takes the focus without showing it,
@@ -21,7 +21,8 @@ const tabWalk = async (page: Page, parts: string[], inside: string | null) => {
       if (!e || e === document.body) return { name: '', again: false, ring: true, left: false }
       const name = `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''} "${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 28)}"`
       const again = e.dataset.kbd === '1'; e.dataset.kbd = '1'
-      const s = getComputedStyle(e), ring = (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none'
+      // The register's scene draws the outline of its book, which register.spec.ts reads off the canvas (round 10, C4).
+      const s = getComputedStyle(e), ring = e.matches('#book .open') || (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none'
       return { name, again, ring, left: !!box && !e.closest(box) }
     }, inside)
     if (at.again) break
@@ -50,11 +51,11 @@ const tabWalk = async (page: Page, parts: string[], inside: string | null) => {
 // two small lines on the watch-face card and the ticked entry in the music menu.
 test('every card, sheet and menu passes the accessibility checker by Day and at Dusk, and Tab reaches all of it', async ({ page }) => {
   test.setTimeout(600_000)
-  const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
   const all: string[] = []
+  let samples = 0
   await open(page, '/')
   const slugs = await page.evaluate(async () => {
-    const { W } = await import(new URL('./words.js', location.href).href) as { W: { CARDS: Record<string, { slug: string; title: string }>; PROJECTS: Record<string, { name: string }> } }
+    const { W } = await import(new URL('./words.js', location.origin).href) as { W: { CARDS: Record<string, { slug: string; title: string }>; PROJECTS: Record<string, { name: string }> } }
     return [...Object.values(W.CARDS).filter((c) => c.slug).map((c) => [c.slug, c.title]), ...Object.entries(W.PROJECTS).map(([id, p]) => ['sideproject-spires/' + id, p.name])] as [string, string][]
   })
   for (const theme of ['light', 'dark']) {
@@ -62,19 +63,22 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
     await home()
     const note = async (what: string, parts: string[], inside: string | null = null) => {
       await page.waitForTimeout(500)
-      // The trail map's dots stand where the places are, some closer together than 24 pixels, which the checker
-      // counts against them. WCAG lets that pass where another control on the page does the same and is big
-      // enough: the names under the map are those controls. So the dots skip that one rule and no other.
-      const seen = what === 'sheet map'
-        ? [...found(await new AxeBuilder({ page }).withTags(TAGS).exclude('.mapbox .dot').analyze()), ...found(await new AxeBuilder({ page }).withTags(TAGS).include('.mapbox').disableRules(['target-size']).analyze())]
-        : found(await axe(page))
-      for (const m of seen) all.push(`${theme} ${what}: axe ${m}`)
+      for (const m of found(await (what === 'sheet map' ? axeMap(page) : axe(page)))) all.push(`${theme} ${what}: axe ${m}`)
       if (theme === 'light') for (const m of await tabWalk(page, parts, inside)) all.push(`${what}: ${m}`)
     }
     await note('the junction', ['#fork', '#top', '#bar'])
-    for (const [slug, title] of slugs) { await page.goto(`${origin}/#${slug}`); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await note('card ' + slug, ['#card', '#top', '#bar']) }
-    await page.goto(`${origin}/#nowhere-at-all`); await expect(page.locator('#card-title')).toHaveText(/off route/i, { timeout: 20_000 }); await note('off route', ['#card', '#top', '#bar'])
-    for (const sheet of ['map', 'keys', 'kiosk']) { await page.goto(`${origin}/#${sheet}`); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await expect(page.locator('#sheet')).toHaveAccessibleName(/\S/); await note('sheet ' + sheet, ['#sheet'], '#sheet'); await page.keyboard.press('Escape'); if (await page.locator('#sheet').isVisible()) all.push(`sheet ${sheet}: Escape does not close it`) }
+    for (const [slug, title] of slugs) { await jump(page, slug); await expect(page.locator('#card-title')).toHaveText(title, { timeout: 20_000 }); await note('card ' + slug, ['#card', '#top', '#bar'])
+      // A project's sample (round 10, D1 and D2): Enter on its button opens it with the focus on the way back, and Enter there
+      // gives the summit's card back with the focus on the button that opened it.
+      const show = page.locator('#card-links button')
+      if (await show.isHidden()) continue
+      await show.focus(); await page.keyboard.press('Enter'); await expect(page.locator('#card table')).toBeVisible(); await expect(page.locator('#card-go')).toBeFocused()
+      await note('the sample at ' + slug, ['#card', '#top', '#bar'])
+      await page.locator('#card-go').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#card-title')).toHaveText(title); await expect(show).toBeFocused(); samples++ }
+    // A sign in the forest (round 10, I2): its two arms are reached by Tab and show the focus.
+    await page.evaluate(() => (window as unknown as { __api: { toTrail: (name: string, u: number) => Promise<boolean> } }).__api.toTrail('creek', 1)); await expect(page.locator('#arms')).toBeVisible({ timeout: 20_000 }); await note('a forest sign', ['#arms', '#top', '#bar'])
+    await jump(page, 'nowhere-at-all'); await expect(page.locator('#card-title')).toHaveText(/off route/i, { timeout: 20_000 }); await note('off route', ['#card', '#top', '#bar'])
+    for (const sheet of ['map', 'keys', 'kiosk']) { await jump(page, sheet); await expect(page.locator('#sheet')).toBeVisible({ timeout: 20_000 }); await expect(page.locator('#sheet')).toHaveAccessibleName(/\S/); await note('sheet ' + sheet, ['#sheet'], '#sheet'); await page.keyboard.press('Escape'); if (await page.locator('#sheet').isVisible()) all.push(`sheet ${sheet}: Escape does not close it`) }
     await fresh(page, 'register'); await expect(page.locator('#book .spot.open')).toBeVisible({ timeout: 20_000 }); await note('the register box', ['#book', '#book-x'])
     await page.locator('#book .spot.open').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#book .page.right')).toBeVisible(); await note('the register book', ['#book', '#book-x'])
     await page.keyboard.press('Escape'); await page.waitForTimeout(1500); if (await page.locator('#book').isVisible()) all.push('the register book: Escape does not close the register')
@@ -87,6 +91,24 @@ test('every card, sheet and menu passes the accessibility checker by Day and at 
     await page.keyboard.press('Escape')
   }
   expect(all).toEqual([])
+  expect(samples, 'the samples opened, by Day and at Dusk').toBe(4)
+})
+
+// Round 10, C1: the trail map sheet on a phone, where its dots are smaller and closer together than on a desktop. The
+// test above has it at desktop size.
+test('on a phone the trail map sheet passes the accessibility checker by Day and at Dusk', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const problems = await open(page, '/')
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => (window as unknown as { __api: { setTheme: (t: string) => void } }).__api.setTheme(t), theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await page.locator('#b-map').click()
+    await expect(page.locator('#sheet')).toBeVisible()
+    expect(found(await axeMap(page)), theme).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#sheet')).toBeHidden()
+  }
+  expect(problems).toEqual([])
 })
 
 // Round 8, I3: a whole visit with the keyboard alone, as a visitor who asked for reduced motion.
@@ -192,8 +214,9 @@ test('a Space pressed the moment the junction sign or a card hides goes to the g
   await page.keyboard.press('Enter')
   expect.soft(await gap(page), 'the card, as he leaves').toEqual({ took: true, on: 'body' })
   await soft.poll(running, { timeout: 10_000 }).toBe(false)
-  // At the next one the card's close button shuts it while he stands there: Space sets him off.
-  await page.keyboard.press('ArrowRight')
+  // At the next card its close button shuts it while he stands there: Space sets him off. It is past a sign of the
+  // forest, where the arrow keys pick a trail (record 0014), so it is opened by its address.
+  await jump(page, 'reflection-lake/in-the-mountains')
   await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
   await expect.poll(running, { timeout: 10_000 }).toBe(false)
   await page.locator('#card-x').focus()
@@ -267,7 +290,7 @@ test('each key on the Keys sheet does what it says', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
   type Api = { __api: { stops: () => { id: string; at: number }[] } }
   const now = async () => (await info(page)) as unknown as { p: number; running: boolean; S: number }
-  const theme = await page.evaluate(async () => ((await import(new URL('./content.js', location.href).href)) as { UI: { theme: Record<string, string> } }).UI.theme)
+  const theme = await page.evaluate(async () => ((await import(new URL('./content.js', location.origin).href)) as { UI: { theme: Record<string, string> } }).UI.theme)
   // Nothing picked yet: Space does not set him off.
   await page.keyboard.press('Space')
   await page.waitForTimeout(400)
@@ -297,8 +320,8 @@ test('each key on the Keys sheet does what it says', async ({ page }) => {
   await expect(page.locator('#music')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('#music')).toBeHidden()
-  // On a route.
-  await page.goto(`${origin}/?route=lake&arrive=0`)
+  // On a route. The Peak's, which has no sign: at one of the lake's, left and right pick a trail (forest.spec.ts).
+  await page.goto(`${origin}/?route=stack&arrive=0`)
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
   for (const [go, halt] of [['KeyW', 'KeyS'], ['ArrowUp', 'ArrowDown']] as [string, string][]) {
     await page.keyboard.press(go)

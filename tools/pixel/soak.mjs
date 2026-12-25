@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CASES, soak } from './lib/soak.mjs';
+import { CASES, YOUNG_FAR, soak } from './lib/soak.mjs';
 
 const [label = 'now', mins = '60', ...asked] = process.argv.slice(2);
 const cases = asked.length ? asked : CASES;
@@ -29,6 +29,7 @@ for (const c of cases) { const t0 = Date.now(), page = await browser.newPage({ v
   r.secs = Math.round((Date.now() - t0) / 1000); rows.push(r);
   // How many animals and rule checks it was given, so a case that checked nothing says so.
   console.log(c.padEnd(10) + String(r.minutes).padStart(4) + ' min (' + r.sim + ' s of game time, ' + r.frames + ' frames)' + (r.heap ? '   heap ' + r.heap[0] + ' to ' + r.heap[1] + ' MB' : '') + '   ' + (r.most ?? 0) + ' animals at most' + (r.before >= 0 ? ' (' + r.before + ' before the crowd)' : '') + ', rules asked ' + (r.rules ?? 0) + ' times   (' + r.secs + ' s)' + (r.found.length || r.errors.length ? '' : '   clean'));
+  if (r.young && Object.keys(r.young).length) console.log('    young: ' + Object.entries(r.young).map(([k, y]) => y.n + ' ' + k + ', ' + y.far + ' px from the mother at most' + (y.checks ? ' (past ' + YOUNG_FAR + ' for ' + y.checks + ' checks running at most)' : '')).join('; '));
   for (const f of r.found) console.log('    ' + f); for (const e of r.errors.slice(0, 10)) console.log('    ' + e); }
 await browser.close(); server.close();
 fs.mkdirSync('/out/soak', { recursive: true });

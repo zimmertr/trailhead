@@ -7,7 +7,7 @@
 // pages are the page's own (app.js lays them over the rectangles pages() reports).
 import { clamp, smooth, hash, fbm, bayer, R, INK } from './core.js';
 import { REGISTER, UI, DEST_NAMES } from './content.js';
-import { HANDS, kioskLayout, paintKiosk, boards, woodStep, shortDate } from './kiosk.js';
+import { HANDS, kioskLayout, paintKiosk, outlineBook, boards, woodStep, shortDate } from './kiosk.js';
 
 const SWING = 0.75;   // seconds the front takes to fold down
 const DUR = 1.2;
@@ -284,7 +284,7 @@ export function makeRegisterScene() {
     const w = env.walked || {}, ck = [k, !!d.lake, !!d.stack, !!d.spires, mine, fontsOk, Object.keys(w).join(), w.at].join('|');
     if (ck === kkey) return;
     kkey = ck;
-    kpic = new Uint8Array(scr.VW * scr.VH); paintKiosk(kpic, K, bookContent(d), w);
+    kpic = new Uint8Array(scr.VW * scr.VH); paintKiosk(kpic, K, bookContent(d), w, all);
     kfull = kpic.slice(); paintFront(kfull, KL, 1, 0); paintPencil(kfull, KL, false);
     pfull = pic.slice(); paintFront(pfull, L, 1, 0); paintPencil(pfull, L, all);
   };
@@ -321,7 +321,9 @@ export function makeRegisterScene() {
       build(scr, env);
       const s = q * DUR, a = smooth(0, 1, clamp(s / SWING, 0, 1)), bounce = s > SWING && s < SWING + 0.25 ? Math.round(2 * Math.sin((s - SWING) / 0.25 * Math.PI)) : 0, z = zNow();
       if (s < SWING + 0.25) { scr.fb.set(kpic); paintFront(scr.fb, KL, a, bounce); if (a >= 1) paintPencil(scr.fb, KL, false); }
-      else if (z <= 0) scr.fb.set(kfull);
+      // The book's button is cut to the book's slanted shape, which cuts a CSS outline off along its sides, so the
+      // scene draws it (round 10, C4): the pencils' yellow by Day, and at Dusk, when that turns pink, a lamp's.
+      else if (z <= 0) { scr.fb.set(kfull); if (env.bookLit) outlineBook(scr.fb, K, env.mix > 0.5 ? R.lamp[1] : R.yellow[1]); }
       else if (z >= 1) scr.fb.set(pfull);
       else zoomFrame(scr.fb, scr.VW, scr.VH, z);
       focus.x = scr.VW >> 1; focus.y = scr.VH >> 1;

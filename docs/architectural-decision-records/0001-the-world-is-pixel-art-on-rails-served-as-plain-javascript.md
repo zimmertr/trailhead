@@ -37,3 +37,7 @@ The visitor is on rails. Every camera follows a route or stands at a fixed view.
 ## Consequences
 
 `make lint` holds the game to ESLint's recommended rules, and `make browser` opens every route against the built web image and fails on anything written to the console. Neither checks types, so a misspelled property is found only when its code runs. Every picture is code (or, from round 6, a generated picture the code draws from), so changing how something looks is a code change.
+
+Since round 10, `make typecheck` checks two modules in place through JSDoc, `pixel.js` and `app.js`, still with no build step.
+
+Since round 10 (item B4), the image's build (`web/build.mjs`) gives each file a name with a hash of its content and rewrites the names in the files that ask for it, so a browser can keep them for good. It changes names only: it does not bundle, minify or transform the code, and in `web/www/` a file is still edited and the page reloaded. A release takes the last one's files away: a page left open across it that then needs a scene it has not loaded gets a 404 and shows the off-route page, until it is reloaded.

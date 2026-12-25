@@ -61,6 +61,16 @@ NAMES:
     slug: Banana slug
     deer: Black-tailed deer
     jay: Canada jay
+    # The forest's trails, on the arms of its signs (round 10, I2). Drafts.
+    trails:
+      in: Trail In
+      creek: Cache Creek
+      happy: Happy Path
+      falls: Fallback Falls
+      loop: Infinite Loop
+      branches: Long-Lived Branches
+      rim: Edge Case Rim
+      logs: Log Rotation
   lakeside:
     sign: Cold Start Cove
     marmot: Hoary marmot
@@ -68,6 +78,17 @@ NAMES:
     chick: Loon chick
     swim: Go for a swim
     back: Swim back
+    # The three labels a tap on Mount Monolith puts on it: the cap on the summit's west shoulder, the crater, and the tooth on the east one. A name, and the line under it, kept short: the three stand side by side on a phone. Drafts for TJ.
+    mountain:
+      cap:
+        - Rate Limit Cap
+        - Try again in an hour.
+      crater:
+        - Core Dump Crater
+        - All it knew is in there.
+      tooth:
+        - Traffic Spike
+        - Nobody had scaled for it.
   wall:
     ledge: Deadlock Ledge
     roof: Rollback Roof
@@ -107,11 +128,15 @@ NAMES:
     whale: Humpback whale
     eagle: Bald eagle
     osprey: Osprey
+    # On the Spires' sign while the map's weather is clear (round 10, D7). A draft for TJ.
+    bluebird: Mountain bluebird
     mallard: Mallard
     orca: Orca
     jelly: Moon jelly
     raven: Ravens
     gull: Gulls
+    # A tap on it sounds its horn (round 10, E16). A draft for TJ.
+    ferry: Ferry
 # The music, in the order web/www/audio.js holds the tunes.
 TRACK_NAMES:
   - Wildflower Meadow
@@ -121,7 +146,8 @@ TRACK_NAMES:
   - Larch March
   - Tarn at Noon
   - Glissade
-# The sets of instruments. The last three are round 8's (E3), under the names TJ picked.
+# The sets of instruments, in the order web/www/audio.js holds them. Mallets, Quartet and Winds are round 8's (E3), under
+# the names TJ picked. The last three are round 10's (G2), and their names are drafts for him.
 SET_NAMES:
   - Console
   - Handheld
@@ -129,3 +155,6 @@ SET_NAMES:
   - Mallets
   - Quartet
   - Winds
+  - Dulcimer
+  - Trail band
+  - Strings and drums

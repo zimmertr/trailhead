@@ -1,7 +1,7 @@
 // The opening and the routes (round 8, K1): he runs in as the page opens, every route draws,
 // the lake's scenes load as he needs them, he carries on up the Spires' trail when sent on, and the off-route page.
 import { type Page, expect, test } from '@playwright/test'
-import { origin, LIVE, open, info, scrub, watch, spotOf, unfonted } from './support.ts'
+import { origin, LIVE, jump, open, info, plainName, scrub, watch, spotOf, unfonted } from './support.ts'
 
 // The words the tests compare against, read from the game's own tables in the page (round 8, K5): each card's
 // title by its id, each summit's name, the route bar's home button on the map and on a climb, the lines a scene
@@ -37,7 +37,10 @@ for (const route of ['lake', 'stack', 'spires', ...SUMMITS.map((id) => `spire:${
   test(`the ${route} route draws at every tenth of the way`, async ({ page }) => {
     const problems = await open(page, `/?route=${route}`)
     for (let k = 0; k < 10; k++) {
-      await scrub(page, 0.05 + k / 10)
+      // A click on the lake's bar stops at the forest's first sign (record 0014), so its tenths are opened by name, by
+      // the arm that names the lake at each sign. forest.spec.ts draws every trail.
+      if (route === 'lake') await page.evaluate((f) => (window as unknown as { __api: { jump: (f: number) => Promise<void> | undefined } }).__api.jump(f), 0.05 + k / 10)
+      else await scrub(page, 0.05 + k / 10)
       // A few frames of the scene there, so one that throws while it draws is caught.
       await page.waitForTimeout(400)
       expect((await info(page))?.route, `at ${5 + k * 10}%`).toBe(route)
@@ -50,7 +53,7 @@ for (const route of ['lake', 'stack', 'spires', ...SUMMITS.map((id) => `spire:${
 // Spires' routes from the lengths in pixel.js, and those lengths are the scenes' own once they load.
 test('the Trailhead times every route without loading the scenes it does not need yet', async ({ page }) => {
   const loaded: string[] = []
-  page.on('request', (request) => loaded.push(new URL(request.url()).pathname))
+  page.on('request', (request) => loaded.push(plainName(new URL(request.url()).pathname)))
   const problems = await open(page, '/')
   await expect(page.locator('#signs button[data-route="stack"] small br')).toHaveCount(1)
   await watch(page)
@@ -70,18 +73,21 @@ test('the Trailhead times every route without loading the scenes it does not nee
 // and it loads when he starts to run, well before he reaches it.
 test('the lake\'s scenes stand in on the timeline until he sets off, and match once they load', async ({ page }) => {
   const loaded: string[] = []
-  page.on('request', (request) => loaded.push(new URL(request.url()).pathname))
+  page.on('request', (request) => loaded.push(plainName(new URL(request.url()).pathname)))
   const problems = await open(page, '/')
   type Facts = { later: boolean; dur: number; stops: { id: string; at: number }[]; cues: { name: string; at: number }[]; elev: number[] }
-  type Teller = { __api: { facts: (n: string) => Facts; jumpTo: (n: string) => Promise<boolean>; setRoute: (r: string) => Promise<void> } }
-  const facts = (n: string) => page.evaluate((name) => (window as unknown as Teller).__api.facts(name), n)
-  const before = { forest: await facts('forest'), lakeside: await facts('lakeside') }
+  type Teller = { __api: { facts: (n: string, k?: number, arg?: { trail: string }) => Facts; jumpTo: (n: string) => Promise<boolean>; setRoute: (r: string) => Promise<void> } }
+  // Of the forest, the three trails the lake's arms give: the Trail In, and Happy Path and Edge Case Rim, which the
+  // junction sign's time counts.
+  const SCENES = { forest: ['forest', { trail: 'in' }], happy: ['forest', { trail: 'happy' }], rim: ['forest', { trail: 'rim' }], lakeside: ['lakeside', undefined] } as const
+  const facts = (n: keyof typeof SCENES) => page.evaluate(([name, arg]) => (window as unknown as Teller).__api.facts(name, 25, arg), SCENES[n])
+  const before = { forest: await facts('forest'), happy: await facts('happy'), rim: await facts('rim'), lakeside: await facts('lakeside') }
   expect(before.forest.later).toBe(true)
   expect(before.lakeside.later).toBe(true)
   await page.locator('#run').click()
   await expect.poll(() => loaded.includes('/forest.js') && loaded.includes('/lakeside.js'), { timeout: 5_000 }).toBe(true)
   await expect.poll(async () => (await facts('lakeside')).later, { timeout: 10_000 }).toBe(false)
-  for (const name of ['forest', 'lakeside'] as const) {
+  for (const name of ['forest', 'happy', 'rim', 'lakeside'] as const) {
     const now = await facts(name), was = before[name]
     expect(now.later, name).toBe(false)
     expect(now.dur, name).toBeCloseTo(was.dur, 1)
@@ -89,9 +95,51 @@ test('the lake\'s scenes stand in on the timeline until he sets off, and match o
     now.stops.forEach((x, i) => expect(x.at, `${name} ${x.id}`).toBeCloseTo(was.stops[i]!.at, 3))
     expect(now.cues.map((x) => x.name), name).toEqual(was.cues.map((x) => x.name))
     now.cues.forEach((x, i) => expect(x.at, `${name} ${x.name}`).toBeCloseTo(was.cues[i]!.at, 3))
-    now.elev.forEach((h, i) => expect(Math.abs(h - was.elev[i]!), `${name} height ${i}`).toBeLessThan(0.1))
+    // Happy Path and Edge Case Rim stand in with their lengths alone: the bar draws no trail before it is chosen or asked for.
+    if (name !== 'happy' && name !== 'rim') now.elev.forEach((h, i) => expect(Math.abs(h - was.elev[i]!), `${name} height ${i}`).toBeLessThan(0.1))
   }
   expect(problems).toEqual([])
+})
+
+// The lake's two scenes have their code fetched at the junction once the visitor first moves the pointer, before any
+// route is chosen, and not run: they still stand in, and weather.js (window.__weather) has made nothing. Setting off
+// then asks the server for no script at all, so a module the scenes import that AHEAD in pixel.js does not name fails
+// here (round 10, B7). With no input at all nothing is fetched, nor is it on a page opened on another route.
+const LAKE_CODE = ['/forest.js', '/lakeside.js', '/side.js', '/weather.js']
+test('with no input the lake\'s code is not fetched', async ({ page }) => {
+  const scripts: string[] = []
+  page.on('request', (request) => scripts.push(plainName(new URL(request.url()).pathname)))
+  const problems = await open(page, '/')
+  // The fetch would follow within half a second (whenIdle's timeout in core.js).
+  await page.waitForTimeout(3000)
+  expect(scripts.filter((s) => LAKE_CODE.includes(s))).toEqual([])
+  expect(problems).toEqual([])
+})
+test('the lake\'s code is fetched once the pointer moves, and nothing is left to fetch when he sets off', async ({ page }) => {
+  const scripts: string[] = []
+  page.on('request', (request) => { const { pathname } = new URL(request.url()); if (pathname.endsWith('.js')) scripts.push(pathname) })
+  const problems = await open(page, '/')
+  await page.mouse.move(700, 300)
+  const arrived = () => page.evaluate(() => ['forest', 'lakeside', 'side', 'weather'].filter((n) => performance.getEntriesByType('resource').some((r) => new RegExp(`/${n}\\.[0-9a-f]{8}\\.js$`).test(r.name) && (r as PerformanceResourceTiming).responseEnd > 0)))
+  await expect.poll(arrived, { timeout: 10_000 }).toEqual(['forest', 'lakeside', 'side', 'weather'])
+  type Teller = { __api: { facts: (n: string) => { later: boolean } }; __weather?: object }
+  const state = () => page.evaluate(() => { const w = window as unknown as Teller; return { forest: w.__api.facts('forest').later, lakeside: w.__api.facts('lakeside').later, run: w.__weather !== undefined } })
+  await watch(page)
+  expect(await state()).toEqual({ forest: true, lakeside: true, run: false })
+  const before = scripts.length
+  await page.locator('#run').click()
+  await expect.poll(state, { timeout: 10_000 }).toEqual({ forest: false, lakeside: false, run: true })
+  expect(scripts.slice(before)).toEqual([])
+  expect(problems).toEqual([])
+})
+test('a page opened on the peak\'s route does not fetch the lake\'s code', async ({ page }) => {
+  const scripts: string[] = []
+  page.on('request', (request) => scripts.push(plainName(new URL(request.url()).pathname)))
+  const problems = await open(page, '/?route=stack')
+  await page.mouse.move(700, 300)
+  await watch(page)
+  for (const scene of ['forest', 'lakeside']) expect(scripts).not.toContain(`/${scene}.js`)
+  expect(unfonted(problems)).toEqual([])
 })
 
 // A stop inside a scene that has not loaded opens from its address all the same: the scene is fetched first.
@@ -116,6 +164,120 @@ test('Glissade to camp sets off at once from inside the binoculars', async ({ pa
   await expect.poll(async () => ((await info(page))?.p ?? 0) - before, { timeout: 1_500 }).toBeGreaterThan(0.01)
   expect(problems).toEqual([])
 })
+
+// Round 10, H13: through the binoculars, plus and minus, or two fingers moved apart and together, bring the view
+// twice as close and back. Twice as close, each pixel of the map is drawn as a block of four, which is what is read
+// here: in a box of the round view just above its BACK button, the blocks of four that are not all one colour (the
+// least of the four ways the blocks can lie). The map behind keeps its size, and the key is taken, so nothing
+// else answers it. Each finger of the pinch is a pointer event sent by hand, as on the map.
+for (const how of ['the keys', 'a pinch']) {
+  test(`the binoculars' view comes twice as close and back by ${how}`, async ({ page }) => {
+    const problems = await open(page, '/#sideproject-spires/trailhead')
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('egg')), { timeout: 15_000 }).not.toBeNull()
+    const spot = await page.evaluate(() => window.__api.hitAt('egg'))
+    if (!spot) throw new Error('the binoculars are not on the page')
+    await page.mouse.click(spot[0], spot[1])
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('back')), { timeout: 5_000 }).not.toBeNull()
+    const mixed = () => page.evaluate(() => {
+      const back = window.__api.hitAt('back'), k = (window.devicePixelRatio || 1) / (window.__info as unknown as { S: number }).S
+      if (!back) return -1
+      const w = 60, h = 40, copy = document.createElement('canvas'); copy.width = w; copy.height = h
+      const g = copy.getContext('2d', { willReadFrequently: true })!
+      g.drawImage(document.querySelector('#c') as HTMLCanvasElement, Math.round(back[0] * k) - 12, Math.round(back[1] * k) - 60, w, h, 0, 0, w, h)
+      const d = new Uint32Array(g.getImageData(0, 0, w, h).data.buffer)
+      let least = w * h
+      for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as [number, number][]) {
+        let n = 0
+        for (let y = oy; y + 1 < h; y += 2) for (let x = ox; x + 1 < w; x += 2) { const c = d[y * w + x]; if (d[y * w + x + 1] !== c || d[(y + 1) * w + x] !== c || d[(y + 1) * w + x + 1] !== c) n++ }
+        least = Math.min(least, n)
+      }
+      return least
+    })
+    const fingers = (from: number, to: number) => page.evaluate(([from, to]) => {
+      const c = document.getElementById('c') as HTMLCanvasElement, back = window.__api.hitAt('back') ?? [innerWidth / 2, innerHeight / 2], x = back[0] + 30, y = back[1] - 120
+      const fire = (type: string, id: number, px: number) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 11, clientX: px, clientY: y, bubbles: true, cancelable: true }))
+      fire('pointerdown', 11, x - from); fire('pointerdown', 12, x + from)
+      for (let n = 1; n <= 8; n++) { const at = from + (to - from) * n / 8; fire('pointermove', 11, x - at); fire('pointermove', 12, x + at) }
+      fire('pointerup', 11, x - to); fire('pointerup', 12, x + to)
+    }, [from, to] as [number, number])
+    const drawnAt = () => page.evaluate(() => (window.__info as unknown as { S: number }).S)
+    const size = await drawnAt()
+    expect(await mixed(), 'the view as it opens is not drawn in blocks of four').toBeGreaterThan(40)
+    if (how === 'the keys') {
+      // The key is taken: the page's own answer to it (the map's zoom) does not hear it.
+      expect(await page.evaluate(() => { const e = new KeyboardEvent('keydown', { code: 'Equal', key: '=', bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented })).toBe(true)
+    } else await fingers(40, 160)
+    await expect.poll(mixed, { timeout: 5_000, message: 'twice as close, every pixel is a block of four' }).toBe(0)
+    if (how === 'the keys') await page.keyboard.press('Minus'); else await fingers(160, 40)
+    await expect.poll(mixed, { timeout: 5_000, message: 'and back' }).toBeGreaterThan(40)
+    expect(await drawnAt(), 'the size the scene is drawn at').toBe(size)
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('back'))).not.toBeNull()
+    expect(problems).toEqual([])
+  })
+}
+
+// Round 10, H14: the binoculars name the place they are over. The view opens on the Trailhead and says so, on a
+// plaque like the names at camp (a line of text in the page, so a screen reader reads it as it reads those), with
+// its foot on the foot of the round view, above the BACK button, and whole in the window. Moved out from there in
+// widening rings, the view comes over a place a sign names and the plaque says that instead; over open ground it
+// says nothing. Closed, the plaque goes. On a phone held upright the round view is at its smallest.
+for (const [width, height] of [[1440, 900], [390, 844]] as [number, number][]) {
+  test(`at ${width} by ${height} the binoculars name the place they are over`, async ({ browser }) => {
+    test.setTimeout(90_000)
+    const page = await browser.newPage({ viewport: { width, height } })
+    const problems = await open(page, '/#sideproject-spires/trailhead')
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('egg')), { timeout: 15_000 }).not.toBeNull()
+    const spot = await page.evaluate(() => window.__api.hitAt('egg'))
+    if (!spot) throw new Error('the binoculars are not on the page')
+    await page.mouse.click(spot[0], spot[1])
+    await expect.poll(() => page.evaluate(() => window.__api.hitAt('back')), { timeout: 5_000 }).not.toBeNull()
+    type Words = { DEST_NAMES: Record<string, string>; SIGNS: Record<string, string> }
+    const words = await page.evaluate(async () => { const { W } = (await import(new URL('./words.js', location.origin).href)) as { W: Words }; return { trailhead: W.DEST_NAMES.trailhead ?? '', signs: Object.values(W.SIGNS) } })
+    const plaque = page.locator('#names .name')
+    await expect(plaque).toHaveText(words.trailhead)
+    const placed = () => page.evaluate(() => {
+      const b = (document.querySelector('#names .name') as HTMLElement).getBoundingClientRect(), back = window.__api.hitAt('back') ?? [0, 0]
+      const stem = getComputedStyle(document.querySelector('#names .name') as HTMLElement, '::after').display
+      return { tag: (document.querySelector('#names .name') as HTMLElement).tagName, left: b.left, right: innerWidth - b.right, overBack: back[1] - b.bottom, pastCorner: (b.left + b.right) / 2 - back[0], stem }
+    })
+    const first = await placed()
+    expect(first.tag, 'a line of text, not a button').toBe('DIV')
+    expect(first.stem, 'no pointer under it').toBe('none')
+    expect(first.left).toBeGreaterThanOrEqual(0)
+    expect(first.right).toBeGreaterThanOrEqual(0)
+    expect(first.overBack, 'its foot above the BACK button').toBeGreaterThanOrEqual(-1)
+    expect(first.overBack, 'and close above it').toBeLessThan(16)
+    // Its middle is over the button, which starts at the corner hitAt() finds and is under 120 CSS pixels wide.
+    expect(first.pastCorner).toBeGreaterThan(0)
+    expect(first.pastCorner).toBeLessThan(120)
+    // Out from the Trailhead in rings 40 pixels apart, three frames a spot, until a sign's name comes up; the names
+    // and the gaps passed on the way are kept, and every plaque must be whole in the window.
+    const seen = await page.evaluate(async (signs) => {
+      const api = window.__api as unknown as { look: (x: number, y: number) => void }, frames = (n: number) => new Promise<void>((done) => { const f = () => { if (--n > 0) requestAnimationFrame(f); else done() }; requestAnimationFrame(f) })
+      const spots: [number, number][] = []
+      for (let i = -12; i <= 12; i++) for (let j = -12; j <= 12; j++) spots.push([i * 40, j * 40])
+      spots.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]))
+      const names: string[] = []; let gaps = 0, off = ''
+      for (const [x, y] of spots) {
+        api.look(x, y); await frames(3)
+        const el = document.querySelector<HTMLElement>('#names .name')
+        if (!el) { gaps++; continue }
+        const b = el.getBoundingClientRect(), name = el.textContent ?? ''
+        if (b.left < 0 || b.right > innerWidth) off ||= name
+        if (!names.includes(name)) names.push(name)
+        if (signs.includes(name)) break
+      }
+      return { names, gaps, off }
+    }, words.signs)
+    expect(seen.names.some((n) => words.signs.includes(n)), `a sign's name among ${seen.names.join(', ')}`).toBe(true)
+    expect(seen.gaps, 'spots over open ground with no name').toBeGreaterThan(0)
+    expect(seen.off, 'a plaque past the window\'s edge').toBe('')
+    await page.keyboard.press('Space')
+    await expect(plaque).toHaveCount(0)
+    expect(problems).toEqual([])
+    await page.close()
+  })
+}
 
 // The route bar's Trailhead button is the way home that is always on screen (PRD, requirement 7). Part way up the
 // peak it takes him back to the junction; on a climb it says Camp and takes him back to base camp, with the camp's
@@ -180,8 +342,8 @@ test('base camp: its menu climbs a summit, the glissade lands back at camp marke
 })
 
 // Walks him on to the end of the route he is on, as a visitor does (round 8, K5): each card's button sends him
-// on, and where a scene holds him with no card, Space does, as its line says. Answers what he met on the way, in
-// order: a card by its title and a hold by its line. over says when the walk has ended.
+// on, where a scene holds him with no card, Space does, as its line says, and at a sign of the forest an arm does. Answers what he met on the way, in
+// order: a card by its title, a hold by its line and a sign as 'sign'. over says when the walk has ended.
 async function walkOn(page: Page, words: Said, over: () => Promise<boolean>): Promise<string[]> {
   const met: string[] = [], lines = Object.values(words.wait)
   for (let n = 0; n < 40; n++) {
@@ -190,10 +352,13 @@ async function walkOn(page: Page, words: Said, over: () => Promise<boolean>): Pr
       if (window.__api.running()) return ''
       const card = document.getElementById('card'), go = document.getElementById('card-go'), toast = document.getElementById('toast')
       if (card && !card.hidden && go && !go.hidden) return 'card'
+      if (!document.getElementById('arms')!.hidden) return 'sign'
       return toast && !toast.hidden && holds.includes(toast.textContent ?? '') ? 'hold' : ''
     }, lines)) || ((await over()) ? (now = 'over') : ''), { timeout: 30_000 }).not.toBe('')
     if (now === 'over') return met
-    if (now === 'card') { met.push(await page.locator('#card-title').innerText()); await page.locator('#card-go').click() }
+    // A sign of the forest (record 0014): its right arm, which at every sign of the forest's floor names the lake.
+    if (now === 'sign') { met.push('sign'); await page.locator('#arms button[data-side="right"]').click() }
+    else if (now === 'card') { met.push(await page.locator('#card-title').innerText()); await page.locator('#card-go').click() }
     else {
       met.push(await page.locator('#toast').innerText())
       // Space on a button presses the button, so the focus the last click left is let go first, as a visitor's next click would.
@@ -203,9 +368,9 @@ async function walkOn(page: Page, words: Said, over: () => Promise<boolean>): Pr
   }
   throw new Error(`the walk did not end: ${JSON.stringify(met)}`)
 }
-// What each of the route's stops shows him, in order: a card's title, or the line of a scene that holds him.
+// What each of the route's stops shows him, in order: a card's title, the line of a scene that holds him, or a sign.
 const shows = async (page: Page, words: Said) => (await page.evaluate(() => (window.__api as unknown as { stops: () => { id: string }[] }).stops()))
-  .map(({ id }) => (id.startsWith('wait:') ? words.wait[id.slice(5)] : words.cards[id] ?? words.projects[id]) ?? id)
+  .map(({ id }) => (id.startsWith('sign:') ? 'sign' : id.startsWith('wait:') ? words.wait[id.slice(5)] : words.cards[id] ?? words.projects[id]) ?? id)
 const doneKept = async (page: Page) => Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('trailhead.done') ?? '{}')) as object).sort()
 // The board's cell for a place: what it says beside the place's name.
 const boardSays = (page: Page, name: string) => page.locator('#sheet .board div').filter({ has: page.getByText(name, { exact: true }) }).locator('dd')
@@ -235,6 +400,8 @@ for (const route of ['lake', 'stack'] as const) {
     expect(stops.length, 'the route has its stops').toBeGreaterThan(2)
     if (route === 'stack') expect(stops).toContain(words.wait.belay)
     const met = await walkOn(page, words, async () => (await doneKept(page)).includes(route) && JSON.stringify(await where(page)) === JSON.stringify({ route: 'lake', p: 0, scene: 'world' }))
+    // Sign 3 joins the route once Happy Path is taken at sign 1 (record 0014), so it is not among the stops he sets off with.
+    if (route === 'lake') stops.splice(stops.indexOf('sign'), 0, 'sign')
     expect(met).toEqual(stops)
     expect(await doneKept(page)).toEqual([route])
     expect(await flags(page), 'the flag sound').toBe(1)
@@ -339,6 +506,60 @@ test('stopped with the Stop button on the way to the Spires, he carries on to th
   expect(problems).toEqual([])
 })
 
+// Round 10, H6: sent from the peak's trail to the Spires', he goes to where the two part and never turns back on
+// himself. Since round 8 moved the peak's trail to leave the Trailhead due east, the two share nothing but the
+// Trailhead, so where they part is the junction, where a send already takes him. Both halves are held here. The
+// trails run together (within the 3 pixels the walk's own rule counts as one trail) for only a few pixels. And
+// stood on the peak's trail and sent to the Spires, he goes back down it to the junction, never up it and never
+// out along another trail, and from the junction only ever away up the Spires' trail. A change to the land that
+// brings a shared stretch back fails the first half, and the walk then needs a rule for that stretch.
+const PEAK = 2
+test('sent from the peak\'s trail to the Spires\', he turns where the two part and never back on himself', async ({ page }) => {
+  const problems = await open(page, '/')
+  if (await page.locator('#fork').isVisible()) await page.locator('#fork-x').click()
+  // How far from the Trailhead the peak's trail still runs within 3 map pixels of the Spires' trail.
+  const together = await page.evaluate(() => {
+    const k = ((window.__info as unknown as { S?: number } | undefined)?.S ?? 1) / (window.devicePixelRatio || 1), at = (path: string, s: number) => window.__api.trailAt(path, s).map((v) => v / k) as [number, number]
+    const spires = Array.from({ length: 801 }, (_, n) => at('spires', n / 4000)), home = at('stack', 0)
+    let far = 0
+    for (let n = 0; n <= 800; n++) { const q = at('stack', n / 4000); if (Math.min(...spires.map((r) => Math.hypot(r[0] - q[0], r[1] - q[1]))) > 3) break; far = Math.hypot(q[0] - home[0], q[1] - home[1]) }
+    return far
+  })
+  expect(together, 'the two trails part at the Trailhead').toBeLessThan(8)
+  // A point a little way along the peak's trail, clear of the kiosk and well inside the window.
+  const size = page.viewportSize() ?? { width: 1280, height: 720 }
+  let spot: [number, number] | null = null
+  for (let k = 30; k >= 8 && !spot; k--) { const q = await page.evaluate((f) => window.__api.trailAt('stack', f), k / 100); if (q[0] > 80 && q[0] < size.width - 80 && q[1] > 100 && q[1] < size.height - 140) spot = q }
+  if (!spot) throw new Error('no point of the peak\'s trail is in the window')
+  await page.mouse.click(spot[0], spot[1])
+  await expect.poll(() => page.evaluate(() => window.__api.running()), { timeout: 2_000 }).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.__api.running()), { timeout: 20_000 }).toBe(false)
+  const at = await page.evaluate(() => window.__api.onTrail())
+  if (!at || at.i !== PEAK || at.s < 0.05) throw new Error(`not stopped out on the peak's trail: ${JSON.stringify(at)}`)
+  // Where he is at every frame from the send until he is well up the Spires' trail, read in the page itself: asked
+  // for from here, a busy machine answers too seldom to see him pass the junction.
+  const watching = page.evaluate(() => new Promise<({ i: number; s: number } | null)[]>((done) => {
+    const seen: ({ i: number; s: number } | null)[] = [], t0 = performance.now()
+    const frame = () => { const now = window.__api.onTrail(); seen.push(now); if (!now || (now.i === 3 && now.s >= 0.04) || performance.now() - t0 > 25_000) done(seen); else requestAnimationFrame(frame) }
+    requestAnimationFrame(frame)
+  }))
+  await page.locator('#names button', { hasText: 'Sideproject Spires' }).click()
+  // Down the peak's trail to the junction, then up the Spires' trail: one turn, at the place where they part.
+  let down = at.s, up = -1
+  for (const now of await watching) {
+    if (!now) throw new Error('he left the map')
+    const home = now.s < 0.001 || (now.i === 1 && now.s > 0.999)
+    if (now.i === PEAK && up < 0) { expect(now.s, 'never back up the peak\'s trail').toBeLessThanOrEqual(down + 0.0005); down = now.s }
+    else if (now.i === SPIRES) {
+      if (up < 0) { expect(down, 'down the peak\'s trail to where they part').toBeLessThan(0.03); expect(now.s, 'and out from there, not across to the Spires\' trail').toBeLessThan(0.03) }
+      expect(now.s, 'never back down the Spires\' trail').toBeGreaterThanOrEqual(up - 0.0005); up = now.s
+    }
+    else expect(home, `off both trails at ${JSON.stringify(now)}`).toBe(true)
+  }
+  expect(up, 'gone on up the Spires\' trail').toBeGreaterThanOrEqual(0.04)
+  expect(problems).toEqual([])
+})
+
 // A scene that fails puts him in the fog (PRD): he is put on the off-route page, and a toast says the stretch has
 // washed out. It is not the off-route find, which is for an address that goes nowhere. Three ways a scene fails:
 // it throws as it draws (break=forest), its code cannot be loaded (break=load:forest), and the debug panel's
@@ -381,12 +602,14 @@ test('the debug panel\'s Break this scene puts him on the off-route page and say
 // The addresses a link can carry (round 8, K5): a place's own address sets him on its route with no card up, the
 // Spires' opens base camp, round 3's addresses for the lake and the peak open the same cards as the new ones and
 // the address is rewritten to the new one, and a leading slash is let pass. The page of text opened from a card
-// goes back to that card with its own Back button, and the browser's Back from a card goes to the Trailhead.
+// goes back to that card with its own Back button, and the browser's Back from a card goes to the Trailhead. Since
+// round 10 the address shows a path however it was asked for (addresses.spec.ts has the rest).
 test('addresses that name a place, old addresses, and Back from the page of text and from a card', async ({ page }) => {
   const problems = await open(page, '/#proficiency-peak')
   const words = await said(page)
-  const go = (hash: string) => page.evaluate((h) => { location.hash = h }, hash)
-  const card = page.locator('#card'), title = page.locator('#card-title'), hash = () => page.evaluate(() => decodeURIComponent(location.hash))
+  const go = (slug: string) => jump(page, slug)
+  const card = page.locator('#card'), title = page.locator('#card-title'), address = () => page.evaluate(() => location.pathname + location.hash)
+  await expect.poll(address).toBe('/proficiency-peak')
   await expect.poll(() => where(page)).toEqual({ route: 'stack', p: 0, scene: 'world' })
   await expect(card).toBeHidden()
   await go('reflection-lake')
@@ -401,7 +624,7 @@ test('addresses that name a place, old addresses, and Back from the page of text
     await go(old)
     await expect(title).toHaveText(words.cards[id]!, { timeout: 15_000 })
     await expect(card).toBeVisible()
-    await expect.poll(hash).toBe(`#${now}`)
+    await expect.poll(address).toBe(`/${now}`)
   }
   await go('/page')
   await expect(page.locator('#plain')).toBeVisible()
@@ -411,12 +634,12 @@ test('addresses that name a place, old addresses, and Back from the page of text
   await expect(title).toHaveText(words.cards.who!, { timeout: 15_000 })
   await page.keyboard.press('KeyP')
   await expect(page.locator('#plain')).toBeVisible()
-  await expect.poll(hash).toBe('#page')
+  await expect.poll(address).toBe('/page')
   await page.locator('#plain .band button').click()
   await expect(page.locator('#plain')).toBeHidden()
   await expect(card).toBeVisible()
   await expect(title).toHaveText(words.cards.who!)
-  await expect.poll(hash).toBe('#reflection-lake/who')
+  await expect.poll(address).toBe('/reflection-lake/who')
   // The browser's Back from a card opened at the Trailhead goes back to the Trailhead, with no card up.
   await page.goto('/?arrive=0')
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 })
@@ -426,7 +649,7 @@ test('addresses that name a place, old addresses, and Back from the page of text
   await page.goBack()
   await expect.poll(() => where(page), { timeout: 15_000 }).toEqual({ route: 'lake', p: 0, scene: 'world' })
   await expect(card).toBeHidden()
-  expect(await hash()).toBe('')
+  expect(await address()).toBe('/')
   expect(problems).toEqual([])
 })
 
@@ -515,7 +738,7 @@ test('the run is eight frames from the side and six from the front and back, eve
   const problems = await open(page, '/?arrive=0')
   const runs = await page.evaluate(async () => {
     type BM = { d: Uint8Array }
-    const tj = (await import(new URL('./tj.js', location.href).href)) as { makeRunner: (k: string) => Record<string, BM[]>; cycle?: (set: BM[], k: number) => BM; SIDE_STRIDE?: number }
+    const tj = (await import(new URL('./tj.js', location.origin).href)) as { makeRunner: (k: string) => Record<string, BM[]>; cycle?: (set: BM[], k: number) => BM; SIDE_STRIDE?: number }
     const out: Record<string, { n: number; changes: number[]; byStride: number[] }> = {}
     for (const kit of ['trail', 'wall', 'plunge', 'alpine']) for (const set of ['side', 'down', 'up']) {
       const f = tj.makeRunner(kit)[set] ?? []
@@ -542,7 +765,7 @@ test('the run is eight frames from the side and six from the front and back, eve
 // before the walk is done there is none.
 type Aim = { look: (x: number, y: number) => void; setClock: (c: object) => void }
 const purpleByTent = async (page: Page) => {
-  const tent = await page.evaluate(async () => { const m = (await import(new URL('./land.js', location.href).href)) as { LAND: { C: { isle: number[] }; toY: (u: number, v: number) => number } }; const c = m.LAND.C.isle; return [c[0]! - 3, m.LAND.toY(c[0]! - 3, c[1]! - 2)] as [number, number] })
+  const tent = await page.evaluate(async () => { const m = (await import(new URL('./land.js', location.origin).href)) as { LAND: { C: { isle: number[] }; toY: (u: number, v: number) => number } }; const c = m.LAND.C.isle; return [c[0]! - 3, m.LAND.toY(c[0]! - 3, c[1]! - 2)] as [number, number] })
   await page.evaluate(() => (window.__api as unknown as Aim).setClock({ mode: 'day' }))
   // look() is from where the view rests, so the aim is corrected by where the view ends up.
   let lx = 0, ly = 0
@@ -553,7 +776,7 @@ const purpleByTent = async (page: Page) => {
     lx += Math.round(tent[0] - i.VW / 2 - i.o.x); ly += Math.round(tent[1] - i.VH / 2 - i.o.y)
   }
   return page.evaluate(async ([tx, ty]) => {
-    const core = (await import(new URL('./core.js', location.href).href)) as { R: Record<string, number[]>; DAY: number[][] }
+    const core = (await import(new URL('./core.js', location.origin).href)) as { R: Record<string, number[]>; DAY: number[][] }
     const want = (core.R.lupine ?? []).map((k) => (core.DAY[k] ?? []).join())
     const i = window.__info as unknown as { o: { x: number; y: number }; VW: number; VH: number }, x0 = tx - i.o.x - 4, y0 = ty - i.o.y - 14
     const copy = document.createElement('canvas'); copy.width = 32; copy.height = 20

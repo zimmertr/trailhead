@@ -5,7 +5,7 @@
 # them to it. Records 0006, 0007 and 0009.
 
 # The build stage writes dist/ from the game in web/www (web/build.mjs): the
-# files as they are, the page's head, and the fonts' licences.
+# files, each named by its content, the page's head, and the fonts' licences.
 FROM mirror.gcr.io/library/node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /repo
 COPY package.json package-lock.json .npmrc tsconfig.base.json ./

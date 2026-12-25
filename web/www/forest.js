@@ -2,7 +2,7 @@
 // stand on the bank behind the trail, a dark stream mirrors them in front of it, and the light
 // comes down through the canopy in slanting shafts. He runs right to left, the way the map sends him
 // in: west, away from the Trailhead.
-import { covered, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, INK, LIGHT, SHADE, pick, BM, outline, disc, windAt, veilTable, saw } from './core.js';
+import { covered, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, DAY, INK, LIGHT, SHADE, pick, BM, outline, disc, windAt, veilTable, saw, whenIdle } from './core.js';
 import { Strip, drawStrip, blitTall, baseline, shell, puffs, census } from './side.js';
 import { makeMaple, makeSpruce, makeFir, makeConifer, makeBoulder } from './sprites.js';
 import { elk, sasquatch, jay, slug, owl } from './fauna.js';
@@ -15,7 +15,11 @@ import { paintMonolith, faceSnow, MW as PMW, MH as PMH, TOPY as PTOPY } from './
 // wide one (round 8, I1: on a phone the painting stopped at 240, above a band of one flat green).
 const SW = 1640, UP = 480, DOWN = 320;
 const X0 = SW - 500, LEN = 640;
-const D_SIGN = 300, D_SLUG = 372, D_ELK = 452, D_GIANT = 524, D_STUMP = 132;
+// The About TJ card and its little sign moved east, and the slug west, to make room for sign 1 between them (round 10, I3).
+const D_SIGN = 193, D_SLUG = 396, D_ELK = 452, D_GIANT = 524, D_STUMP = 132;
+// The two signs of the forest floor (record 0014): how far in he stops at each. Sign 1 stands in the clearing the
+// About TJ sign left, and sign 2 on the east bank of the pool under the fall.
+const D1 = 314, D2 = 595;
 let sasquatchSeen = false;
 
 // How far the forest has thinned out: 0 in the thick of it, 1 where it ends at the lake, and 1 again
@@ -35,66 +39,89 @@ const shaftAt = (c, t) => { const k = Math.floor(c / 118); if (hash(k, 5, 83) < 
   const o = hash(k, 3, 83) * 60, w = 12 + hash(k, 4, 83) * 22, d = Math.abs(c - k * 118 - 30 - o), dim = Math.sin(t * 0.35 + k * 2.3) < -0.55 ? 1 : 0;
   return Math.max(0, (d < w * 0.5 ? 3 : d < w ? 2 : d < w * 1.8 ? 1 : 0) - dim); };
 
-// The climb at the forest's end (round 6, note 12). The trail runs on along the foot of the lake's bench,
-// crosses the channel of the lake's outflow fall on a log footbridge, and stops at FOOT, just west of the fall.
-// From there it climbs the forested slope beside the fall in three legs of stone and root steps, tops out on the
-// bench heading west, and walks the rim east through the trees and over the outflow's lip on a second footbridge
-// (the one the map shows at the lake's outlet), which is the way the lakeshore is walked. Rock shows only in the
-// gorge the fall has cut and in a few outcrops; the bench's east end falls away into the forest.
-// FALL: the fall's column. RIM: the top of the bench at x. ZIG: the corners. STEP: how long each step is.
-// along(d): where he is d pixels into the scene, as
-// [x, y, facing (-1 left, 1 right), leg (0 the forest run, 1 to 3 the legs, 4 the rim)].
-const FOOT = X0 - 678, FALL = FOOT + 24, RUN = X0 - FOOT, CW = 700, LEDGE = -56, TOP_X = 560, STEP = 6;
-const RIM = x => -114 - Math.round(2 * Math.sin(x / 23) + 1.5 * Math.sin(x / 9)) + Math.round(86 * smooth(572, 690, x));
-const ZIG = [[FOOT, g(FOOT)], [FOOT - 72, -40], [FOOT - 12, -78], [FOOT - 90, RIM(FOOT - 90)]], RIM0 = ZIG[3][0];
-const ZLEN = ZIG.slice(1).map((b, i) => Math.hypot(b[0] - ZIG[i][0], b[1] - ZIG[i][1]));
-const TOTAL = RUN + ZLEN.reduce((a, b) => a + b, 0) + TOP_X - RIM0, DUR = 8.2 * TOTAL / LEN;
-// The tread of leg i at x: flat for each step, rising a step at a time, so his feet land on the stones.
-const stepY = (i, x) => { const a = ZIG[i], b = ZIG[i + 1], run = Math.abs(b[0] - a[0]), k = Math.min(Math.floor(Math.abs(x - a[0]) / STEP), Math.ceil(run / STEP) - 1); return Math.round(a[1] + (b[1] - a[1]) * Math.min(1, (k + 0.5) * STEP / run)); };
-function along(d) {
-  if (d <= RUN) { const x = X0 - d; return [x, g(x), -1, 0]; }
-  let r = d - RUN;
-  for (let i = 0; i < ZLEN.length; i++) { if (r <= ZLEN[i]) { const u = r / ZLEN[i], a = ZIG[i], b = ZIG[i + 1], x = a[0] + (b[0] - a[0]) * u; return [x, stepY(i, Math.round(x)), b[0] > a[0] ? 1 : -1, i + 1]; } r -= ZLEN[i]; }
-  const x = Math.min(TOP_X, RIM0 + r); return [x, RIM(Math.round(x)), 1, ZLEN.length + 1];
-}
+// The lake's bench at the forest's west end, and the fall that comes off it (round 6, note 12). The trail runs along
+// the bench's foot and crosses the channel of the lake's outflow fall on a log footbridge, on its way west. The
+// lakeshore's own trail walks the bench's rim above, through the trees and over the outflow's lip on a second
+// footbridge (the one the map shows at the lake's outlet). Rock shows only in the gorge the fall has cut and in a few
+// outcrops.
+// FALL: the fall's column. LEDGE: the ledge half way down it. CW: how wide the forest floor's bench is, whose east end
+// falls away into the forest. BENCH, RIM: the top of the bench at x, without and with that east end.
+const FALL = X0 - 654, CW = 700, LEDGE = -56, ROAR = [340, 50];
+// The bench carries on east of the fall at one height on Fallback Falls's picture. Edge Case Rim and Fallback Falls both
+// top out on it, at the lake's own level.
+const BENCH = x => -114 - Math.round(2 * Math.sin(x / 23) + 1.5 * Math.sin(x / 9));
+const RIM = x => BENCH(x) + Math.round(86 * smooth(572, 690, x));
+// The trails (round 10, I3; record 0014). Each is a side scene of its own, painted on a place (on): the Trail In and
+// Cache Creek on the forest floor, Happy Path and Edge Case Rim on one hillside, Long-Lived Branches and Log Rotation on
+// the high ground, and the other two each on a picture of their own. Each has its length in pixels, where he is d pixels
+// along it (at: x, y and the way he faces, -1 west and 1 east), its stops, its sounds, and the places a choice at either
+// of its ends can lead to (ahead), which are painted while he stands at the sign there.
+// QUICK: how long the Trail In, Happy Path and Edge Case Rim are together, in pixels. It is what keeps the lakeshore's
+// place on the route's bar by the lake's arms, where links and tests know it.
+const QUICK = 1103;
+// Happy Path: from HAPPY0 it climbs east through the giants, gently at the foot and at the top. D3: sign 3, half way up,
+// where it ends and Edge Case Rim goes on to the lake, which it meets at LAKE_X.
+const HAPPY0 = 400, HAPPY_TOP = HAPPY0 + 730, D3 = 395, LAKE_X = HAPPY0 + QUICK - D1;
+const happyY = x => Math.round(lerp(g(x), BENCH(x), smooth(HAPPY0 + 20, HAPPY_TOP, x)));
+// The high ground (round 10, I8), west to east: the end of Log Rotation at VIEW_X, on the brink of the gorge with the
+// fall across it, sign 4, Long-Lived Branches, and sign 3 again, as it is met from that side.
+const VIEW_X = 596, S4X = 850, S3X = 1400;
+const highY = x => Math.round(-104 + 5 * Math.sin(x / 83) + 3 * Math.sin(x / 37 + 1) + 118 * smooth(VIEW_X - 16, VIEW_X - 110, x));
+// Fallback Falls: from where sign 2 stands on the pool's bank, east along the floor to CLIMB_X, up across the bench's
+// face beside the fall to its rim at RIM_X, and on along the rim to sign 4.
+const FALLS0 = X0 - D2, CLIMB_X = 585, RIM_X = 1085, FALLS_LEN = 600;
+const fallsY = x => { if (x <= CLIMB_X) return g(x); if (x >= RIM_X) return BENCH(x); const u = (x - CLIMB_X) / (RIM_X - CLIMB_X); return Math.round(lerp(g(CLIMB_X), BENCH(x), 0.5 * u + 0.5 * u * u * (3 - 2 * u))); };
+// Infinite Loop: west from FOG0 through a hollow, where the fog lies.
+const FOG0 = 1260, FOG_LEN = 520;
+const fogY = x => g(x + 523) + Math.round(14 * smooth(FOG0 - 30, FOG0 - 190, x) * smooth(FOG0 - FOG_LEN + 10, FOG0 - FOG_LEN + 170, x));
+// At sign 1 a branch leaves the trail up the bank to the east, the way Happy Path's arm points. BRANCH: where it
+// leaves. branchY: the top of its tread at x.
+const BRANCH = X0 - D1 + 4, branchY = x => Math.round(g(Math.round(x)) - 3 - Math.max(0, x - BRANCH) * 0.6);
+// And at sign 3 one leaves Happy Path up the bank to the west, the way Long-Lived Branches' arm points.
+const BRANCH3 = HAPPY0 + D3 - 4, branch3Y = x => Math.round(happyY(BRANCH3) - 3 - (BRANCH3 - x) * 0.32);
+const onFloor = d => { const x = X0 - d; return [x, g(x), -1]; };
+const TRAIL = {
+  in: { len: D1, on: 'floor', at: onFloor, stops: [{ id: 'who', d: D_SIGN }], ahead: ['happy'] },
+  creek: { len: D2 - D1, on: 'floor', at: d => onFloor(D1 + d), cues: [{ d: D_SLUG - 11 - D1, name: 'hop' }], ahead: ['falls', 'fog', 'happy'] },
+  happy: { len: D3, on: 'happy', at: d => { const x = HAPPY0 + d; return [x, happyY(Math.round(x)), 1]; }, ahead: ['high'] },
+  rim: { len: QUICK - D1 - D3, on: 'happy', at: d => { const x = HAPPY0 + D3 + d; return [x, happyY(Math.round(x)), 1]; } },
+  falls: { len: FALLS_LEN, on: 'falls', at: d => { const x = FALLS0 + d; return [x, fallsY(Math.round(x)), 1]; }, ahead: ['high', 'fog'] },
+  branches: { len: S3X - S4X, on: 'high', at: d => { const x = S3X - d; return [x, highY(Math.round(x)), -1]; }, ahead: ['falls', 'happy'] },
+  logs: { len: S4X - VIEW_X, on: 'high', at: d => { const x = S4X - d; return [x, highY(Math.round(x)), -1]; }, ahead: ['falls'] },
+  loop: { len: FOG_LEN, on: 'fog', at: d => { const x = FOG0 - d; return [x, fogY(Math.round(x)), -1]; } }
+};
+const trailOf = arg => TRAIL[arg.trail] || TRAIL.in;
+// A leg is a trail from its start, or from part of the way along it (from: where Infinite Loop comes back onto the Trail In).
+const span = arg => { const T = trailOf(arg), f = arg.from || 0; return [T, f * T.len, (1 - f) * T.len]; };
+// back: the trail is run from its far end, so he faces the other way.
+const place = (arg, q) => { const [T, d0, len] = span(arg), [x, y, face] = T.at(arg.back ? T.len - q * len : d0 + q * len); return [x, y, arg.back ? -face : face]; };
+const marks = (arg, list = []) => { const [T, d0, len] = span(arg); return list.filter(m => m.d >= d0).map(m => ({ ...m, at: (arg.back ? T.len - m.d : m.d - d0) / len })); };
 // The trail's tread seen from the side: three rows of dirt, lit on top, and the shadow of its cut edge under it.
 function paintTread(S, x, y) {
   S.set(x, y, pick('dirt', 0.72 + 0.24 * (hash(x, 3, 4010) - 0.5), x, y, 0.7)); S.set(x, y + 1, pick('dirt', 0.4, x, y + 1, 0.7));
   S.set(x, y + 2, hash(x, 5, 4010) < 0.2 ? R.moss[3] : R.dirt[0]); S.set(x, y + 3, R.rock[0]); if (hash(x >> 1, 6, 4010) < 0.5) S.set(x, y + 4, R.rock[0]);
   if (hash(x, 7, 4010) < 0.07) S.set(x, y, R.rock[3]);
 }
-// One leg of the climb: a step every STEP pixels, each a flat stone set in the slope (lit on top, its face in
-// shade) or a root across the path holding back the dirt behind it, with the earth of the slope under each.
-// A landing at the leg's end: a few pixels of flat dirt past the corner, kept by a stone on its outer edge.
-function paintLeg(S, i, only = () => true) {
-  const a = ZIG[i], b = ZIG[i + 1], dir = b[0] > a[0] ? 1 : -1, run = Math.abs(b[0] - a[0]);
-  for (let s = 0; s <= run; s++) { const x = a[0] + dir * s; if (!only(x)) continue;
-    const y = stepY(i, x), k = Math.floor(s / STEP), e = s - k * STEP, stone = hash(k, i, 4016) < 0.6, prev = s >= STEP ? stepY(i, x - dir * STEP) : y;
-    for (let j = 0; j < 6; j++) S.set(x, y + j, j < 3 ? R.dirt[j === 0 ? 2 : 1] : pick('moss', 0.2, x, y + j, 0.8));
-    if (stone) { const face = e === 0 || e === STEP - 1; S.set(x, y, face ? R.rock[2] : R.rock[3]); S.set(x, y + 1, R.rock[face ? 1 : 2]); S.set(x, y + 2, R.rock[1]); S.set(x, y + 3, R.rock[0]); }
-    else if (e < 2) { S.set(x, y - 1, R.bark[2]); S.set(x, y, R.bark[e ? 1 : 2]); S.set(x, y + 1, R.bark[0]); }
-    // The riser down to the step before: the stone's or the root's shaded face.
-    if (e === 0 && prev > y) for (let j = y; j <= prev; j++) S.set(x - dir, j, stone ? R.rock[1] : R.bark[1]);
-  }
-  if (i < ZIG.length - 2) for (let s = 1; s <= 7; s++) { const x = b[0] + dir * s, y = stepY(i, b[0]); if (!only(x)) continue;
-    paintTread(S, x, y); if (s >= 6) { S.set(x, y - 1, R.rock[3]); S.set(x, y - 2, R.rock[2]); S.set(x, y, R.rock[2]); } }
-}
 // Whether x, y on the bench's face is the gorge the fall has cut (rock), a little wider at the top.
 const gorgeAt = (x, y) => Math.abs(x - FALL - 3 - 2 * Math.sin(y / 17)) - (20 + 7 * vnoise(y / 11, 1, 4050) + 6 * smooth(-30, -100, y) + (x > FALL ? 3 : 0));
-// Whether a spot is near the climb's tread (above it by up to above pixels, or just under it).
-const nearTread = (x, y, above = 30) => ZIG.slice(1).some((b, i) => { const a = ZIG[i], lo = Math.min(a[0], b[0]) - 12, hi = Math.max(a[0], b[0]) + 12; if (x < lo || x > hi) return false; const ty = stepY(i, clamp(x, lo + 12, hi - 12)); return y > ty - above && y < ty + 9; });
+// A picture that takes longer than a frame is painted by a function* that stops every few columns, so that what is made
+// ahead can be made a little in each frame (makeAhead). atOnce: the whole of it now.
+const atOnce = work => { for (;;) { const { done, value } = work.next(); if (done) return value; } };
 // The bench's face, painted once. In the gorge: bedded, jointed rock with moss on its ledges and wet moss by the
 // fall, darker where the slope's edge shades it. Elsewhere: the forest floor on a steep slope (moss, needle duff,
 // bare dirt where it has slipped, roots across it and the odd stone), turf on the rim with moss hanging over, and a
-// few outcrops of the same rock. Then the three legs, the rim's tread and the fall, which lands on a ledge half
+// few outcrops of the same rock. Then the treads and the fall, which lands on a ledge half
 // way and falls again. Returns the strip, the fall's pixels (each column streams at its own length p and phase o;
 // e marks its edges), where the spray rises (foam), and spots on the slope for ferns (perches).
-function buildCrag() {
-  const S = new Strip(CW, 200, 24), bedOf = (x, y) => (y + 13 * vnoise(x / 64, 2, 4002) + 5 * vnoise(x / 17, y / 34, 4008)) / 15;
+// o: one bench or another. W: how wide. rim(x): its top. near(x, y, above): whether a spot is near a tread on it.
+// treads(S): paints them. ferns: how many spots to try for ferns, and how many at most.
+function* buildCrag(o) {
+  const S = new Strip(o.W, 200, 24), bedOf = (x, y) => (y + 13 * vnoise(x / 64, 2, 4002) + 5 * vnoise(x / 17, y / 34, 4008)) / 15;
   const fallX = y => (y < LEDGE ? FALL : FALL + 5) + Math.round(2 * Math.sin(y / 13));
-  const rockAt = (x, y) => gorgeAt(x, y) < 0 || (fbm(x / 26, y / 16, 4051, 3) > 0.71 && y < -16 && !nearTread(x, y, 40));
-  for (let x = 0; x < CW; x++) {
-    const rim = RIM(x) + (Math.abs(x - FALL) < 9 ? 3 : 0), hang = 3 + Math.round(hash(x, 1, 4006) * hash(x >> 1, 2, 4006) * 14);
+  const rockAt = (x, y) => gorgeAt(x, y) < 0 || (fbm(x / 26, y / 16, 4051, 3) > 0.71 && y < -16 && !o.near(x, y, 40));
+  for (let x = 0; x < o.W; x++) {
+    if (!(x & 7)) yield;
+    const rim = o.rim(x) + (Math.abs(x - FALL) < 9 ? 3 : 0), hang = 3 + Math.round(hash(x, 1, 4006) * hash(x >> 1, 2, 4006) * 14);
     for (let y = rim; y < 24; y++) {
       const d = y - rim; let c;
       if (d < 2) c = R.moss[5 - d];
@@ -122,20 +149,19 @@ function buildCrag() {
       S.set(x, y, c);
     }
   }
-  for (let i = 0; i < ZIG.length - 1; i++) paintLeg(S, i);
-  for (let x = RIM0 - 6; x < CW; x++) if (S.get(x, RIM(x) + 8)) paintTread(S, x, RIM(x));
+  o.treads(S);
   // The footbridge over the outflow's lip: planks on two logs, a post at each end and a handrail.
-  for (let x = FALL - 13; x <= FALL + 13; x++) { const y = RIM(x), end = Math.abs(x - FALL) === 13;
+  for (let x = FALL - 13; x <= FALL + 13; x++) { const y = o.rim(x), end = Math.abs(x - FALL) === 13;
     for (let j = 3; j < 8; j++) S.set(x, y + j, 0);
     S.set(x, y - 1, 0); S.set(x, y, (x - FALL + 40) % 3 === 0 ? R.wood[2] : R.wood[3]); S.set(x, y + 1, R.wood[1]); S.set(x, y + 2, R.wood[0]);
     if (end) for (let j = 1; j < 8; j++) S.set(x, y - j, R.wood[1]); else S.set(x, y - 7, R.wood[2]); }
   const F = { x: [], y: [], o: [], p: [], e: [], foam: [[FALL + 2, LEDGE, 6], [FALL + 5, -7, 12]] };
-  for (let y = RIM(FALL) + 3; y <= -6; y++) { const hw = (y < LEDGE ? 4 : 6) + (Math.abs(y - LEDGE) < 3 ? 3 : 0) - (y < RIM(FALL) + 7 ? 1 : 0), cx = fallX(y);
+  for (let y = o.rim(FALL) + 3; y <= -6; y++) { const hw = (y < LEDGE ? 4 : 6) + (Math.abs(y - LEDGE) < 3 ? 3 : 0) - (y < o.rim(FALL) + 7 ? 1 : 0), cx = fallX(y);
     for (let dx = -hw; dx <= hw; dx++) { const x = cx + dx; S.set(x, y, R.white[1]); F.x.push(x); F.y.push(y); F.o.push(hash(x, 0, 4012)); F.p.push(7 + hash(x, 1, 4013) * 6); F.e.push(Math.abs(dx) >= hw ? 1 : 0); } }
   // Ferns on the slope wherever the ground is earth, clear of the tread and the gorge.
   const perches = [];
-  for (let n = 0; n < 160 && perches.length < 34; n++) { const x = 8 + Math.round(hash(n, 1, 4014) * (CW - 20)), y = Math.round(lerp(RIM(x) + 10, -10, hash(n, 2, 4014)));
-    if (y >= -8 || rockAt(x, y) || rockAt(x, y + 3) || gorgeAt(x, y) < 6 || nearTread(x, y) || perches.some(q => Math.abs(q[0] - x) < 18 && Math.abs(q[1] - y) < 10)) continue; perches.push([x, y, n % 3]); }
+  for (let n = 0; n < o.ferns[0] && perches.length < o.ferns[1]; n++) { const x = 8 + Math.round(hash(n, 1, 4014) * (o.W - 20)), y = Math.round(lerp(o.rim(x) + 10, -10, hash(n, 2, 4014)));
+    if (y >= -8 || rockAt(x, y) || rockAt(x, y + 3) || gorgeAt(x, y) < 6 || o.near(x, y) || perches.some(q => Math.abs(q[0] - x) < 18 && Math.abs(q[1] - y) < 10)) continue; perches.push([x, y, n % 3]); }
   return { S, F, perches, rockAt };
 }
 // The rock band on the screen. It does not wrap: it stands at the forest's west end only.
@@ -179,6 +205,40 @@ function sprayBow(scr, camX, base, a, t) {
 // The outflow's last few yards: how far (x, r rows below the trail's line) lies outside the channel that runs
 // from the pool at the fall's foot across to the creek. Negative inside it.
 const chanD = (x, r) => x < FALL - 31 || x > FALL + 39 || r >= farBank(x) ? 9 : Math.abs(x - FALL - 3 - (r + 6) * 0.2) - (13 - 4 * smooth(-8, 6, r) + 5 * smooth(9, 17, r) + 1.5 * (vnoise(r / 5, 3, 4040) - 0.5));
+
+// The trail's own dirt at x, y, r rows from its line (-5 to 4): worn pale down its middle, brighter where a shaft lands
+// (lit), its two edges ragged with moss.
+const trailAt = (xn, x, y, r, lit) => r === -5 || r === 4 ? (hash(xn, 7, 96) < 0.4 ? R.moss[3] : R.dirt[0]) : hash(xn, y, 94) < 0.05 ? R.rock[2] : pick('dirt', 0.5 - Math.abs(r + 0.5) / 5 * 0.3 + lit * 1.6 + 0.22 * (vnoise(xn / 5, y / 2, 95) - 0.5), x, y, 0.7);
+// The ground of one place, painted once, column by column: the bank behind the trail, the trail, its verge, and in
+// front of it either the stream between its two banks or, where a place has no stream, the hillside falling away
+// into shade. tr(x): the trail's line. o.creek: the stream, which lies at the forest floor's own level (g) however
+// high the trail is. o.chan: the outflow's channel under its footbridge. o.bank(x): how much of the back bank stands
+// (1 all of it). o.thin(x): how far the forest has thinned. o.trail(x, r): whether the trail's dirt is at this column,
+// r rows from its line. o.nx: added to x for every roll of the dice, so two places are not painted alike.
+function* paintGround(S, tr, o) {
+  const DN = S.h - S.up;
+  for (let x = 0; x < S.w; x++) {
+    if (!(x & 7)) yield;
+    const xn = x + o.nx, gy = tr(x), fl = o.creek ? g(x) : gy, bt = gy - (34 + 9 * fbm(xn / 26, 6, 92, 3)) * o.bank(x), fb = fl + farBank(x), nb = fl + nearBank(x);
+    for (let y = Math.round(bt); y < DN; y++) {
+      const r = y - gy, cd = o.chan ? chanD(x, r) : 9, deck = cd < 3 && r >= -6 && r <= 5; let c;
+      if (cd < 0 && !deck) continue;
+      const lit = beamAt(x - 0.6 * r + 9 * (vnoise(xn / 6, y / 3, 105) - 0.5)) * 0.09 + o.thin(x) * 0.05;
+      if (r < -5) c = pick('moss', 0.1 + 0.3 * smooth(-40, -5, r) + lit * smooth(-30, -5, r) + 0.24 * (fbm(xn / 9, y / 5, 93, 3) - 0.5) + (y - bt < 2 ? 0.25 : 0), x, y, 0.8);
+      else if (r <= 4 && o.trail(x, r)) c = trailAt(xn, x, y, r, lit);
+      else if (!o.creek || y - fl < farBank(x) - 3) { const v = 0.42 + lit * 1.1 + 0.26 * (fbm(xn / 7, y / 4, 97, 3) - 0.5) - (r - 5) * 0.012;
+        // A hillside darkens as it falls away from the trail, and keeps a little of the moss's own drift in its shade.
+        c = pick('moss', o.creek ? v : Math.max(v, 0.07 + 0.12 * fbm(xn / 13, y / 7, 97, 2)), x, y, 0.8); }
+      else if (y < fb) c = hash(xn, y, 98) < 0.4 ? R.bark[0] : R.moss[1];
+      else if (y < nb) continue;
+      else c = y - nb < 2 ? R.moss[hash(xn, 9, 99) < 0.5 ? 4 : 3] : pick('moss', 0.14 + 0.2 * (fbm(xn / 11, y / 6, 100, 3) - 0.5) + 0.1 * smooth(30, 0, y - nb), x, y, 0.8);
+      // The footbridge: planks across the trail's width on two logs, their ends resting on the banks.
+      if (deck) c = r === -6 || r === 5 ? R.wood[0] : (x - FALL + 40) % 4 === 0 ? R.wood[1] : R.wood[r < -1 ? 3 : 2];
+      else if (cd < 2) c = hash(xn, y, 98) < 0.4 ? R.bark[0] : R.moss[1];
+      S.set(x, y, c);
+    }
+  }
+}
 
 // A sword fern: fronds arching out of one crown, each a spine with leaflets either side.
 function swordFern(seed, r) {
@@ -247,6 +307,25 @@ function makeTrunk(seed, w, H) {
   return b;
 }
 
+// A giant for ground that slopes: a copy whose foot follows the ground down (tr) on its lower side and has no outline
+// along its underside, so its roots run into the moss. On level ground the flat foot sits in the ferns; on a slope it showed as
+// a straight dark line. x: where it stands. The trunk above its last ROOT rows is as it was.
+const ROOT = 64;
+function footOn(bm, x, tr) {
+  const b = new BM(bm.w, bm.h + 28), { w, d } = bm, H = bm.oy; b.ox = bm.ox; b.oy = H; b.d.set(d.subarray(0, w * (H - ROOT)));
+  for (let i = 0; i < w; i++) {
+    const o = clamp(tr(x + i - bm.ox) - tr(x), 0, 28); let j = H - ROOT, low = -1;
+    for (let y = j; y < b.h; y++) { while (j < bm.h && j + o * smooth(ROOT, 6, H - j) < y) j++; if (j >= bm.h) break; const c = d[j * w + i]; if (c) { b.d[y * w + i] = c; low = y; } }
+    if (low < 0) continue;
+    // The outline under it goes, and up to two rows more, unevenly. The tip of a root is too thin for that: there the
+    // line along its top turns to dark moss.
+    while (low > H - ROOT && b.d[low * w + i] === INK) b.d[low-- * w + i] = 0;
+    let n = 0; while (n < 5 && b.d[(low - n) * w + i] && b.d[(low - n) * w + i] !== INK) n++;
+    if (n < 5) { if (n && b.d[(low - n) * w + i]) b.d[(low - n) * w + i] = R.moss[1]; } else for (let k = Math.floor(hash(x + i, 1, 4320) * 3); k > 0; k--) b.d[low-- * w + i] = 0;
+  }
+  return b;
+}
+
 // A limb reaching out from a trunk, moss piled along its top and hanging from it in curtains.
 function makeLimb(seed, len, dir) {
   const rand = rng(seed), b = new BM(len + 6, 46); b.ox = dir > 0 ? 2 : len + 3; b.oy = 16;
@@ -258,6 +337,28 @@ function makeLimb(seed, len, dir) {
     if (i > 8 && hash(i, seed, 4) < 0.1) { b.set(x, y - 1, R.moss[6]); b.set(x + 1, y - 2, R.moss[5]); b.set(x - 1, y - 2, R.moss[5]); }
   }
   outline(b, R.moss[0]);
+  return b;
+}
+
+// One of the high ground's limbs (round 10, I8), after two pictures of them: thick where it leaves the trunk and crooked,
+// bark below and a deep cushion of moss above with ferns standing in it, two twigs at its end, and pale lichen hanging
+// from it in curtains, longest near the trunk.
+function longLimb(seed, len, dir) {
+  const b = new BM(len + 12, 72); b.ox = dir > 0 ? 3 : len + 8; b.oy = 28;
+  const yAt = i => 28 - 9 * Math.sin(i / len * 2.4) + 9 * (vnoise(i / 15, seed, 5411) - 0.5) * Math.min(1, i / 9), thick = i => 1.5 + 7 * Math.pow(1 - i / len, 0.8), put = (i, y, c) => b.set(b.ox + dir * i, y, c);
+  for (let i = -3; i <= len; i++) { const y = yAt(Math.max(0, i)), th = thick(Math.max(0, i)), moss = th * 0.45 + 1.5 * vnoise(i / 4, seed, 5412);
+    for (let j = 0; j < th; j++) put(i, y + j, j < moss ? R.moss[j < 1 ? 6 : j < 2 ? 5 : 4] : pick('bark', 0.75 - j / th * 0.6 + 0.3 * (vnoise(i / 5, j, seed) - 0.5), i, j, 0.7)); }
+  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) put(len - 8 + i, yAt(len - 8) + s * i * 0.5, R.bark[2]);
+  for (let n = 0; n < len / 13; n++) { const i = 4 + hash(n, seed, 5413) * len * 0.7, y = yAt(i); for (const a of [-1.1, -0.5, 0.1, 0.6, 1.2]) for (let q = 1; q < 6; q++) put(i + Math.sin(a) * q, y - Math.cos(a) * q + q * q * 0.04, R.moss[a < 0.2 ? 6 : 4]); }
+  outline(b, R.moss[0]);
+  for (let i = 3, n = 0; i < len - 2; i += 3 + hash(n, seed, 5414) * 5, n++) { const y = yAt(i) + thick(i) + 1; beard((x, yy, c) => put(x, yy, c), Math.round(i), Math.round(y), 6 + hash(n, seed, 5415) * (22 - 12 * i / len), hash(n, seed, 5416) < 0.6 ? 2 : 1, R.mist[3], R.fog[0], seed * 7 + n); }
+  return b;
+}
+// The sawn rounds stacked at Log Rotation's viewpoint, their rings to the viewer, moss on the top one.
+function makeRounds() {
+  const b = new BM(40, 30); b.ox = 20; b.oy = 28;
+  for (const [x, y] of [[11, 21], [27, 21], [19, 9]]) disc(b, x, y, 8, (nx, ny) => { const r = Math.hypot(nx, ny); return r > 0.84 ? (ny < -0.4 ? R.moss[4] : R.bark[1]) : (Math.floor(r * 5) & 1) ? R.wood[3] : R.wood[nx < 0 ? 4 : 2]; });
+  outline(b, INK);
   return b;
 }
 
@@ -300,12 +401,32 @@ function makeStump(seed) {
   return b;
 }
 
+// The grove's name board. Until round 10 it had two pointed planks; it is one square board now, so that only a
+// junction's sign has arms (makeArmSign).
 function makeTrailSign() {
   const b = new BM(26, 30); b.ox = 13; b.oy = 29;
-  for (let y = 4; y < 30; y++) { b.set(12, y, R.wood[2]); b.set(13, y, R.wood[1]); }
-  const plank = (x0, x1, y, dir) => { for (let x = x0; x <= x1; x++) for (let j = 0; j < 5; j++) b.set(x, y + j, j === 0 ? R.wood[4] : j === 4 ? R.wood[2] : R.wood[3]); const tip = dir < 0 ? x0 - 1 : x1 + 1; for (let j = 1; j < 4; j++) b.set(tip, y + j, R.wood[3]); b.set(tip + dir, y + 2, R.wood[3]); for (let x = x0 + 2; x < x1 - 1; x += 2) b.set(x, y + 2, R.wood[0]); };
-  plank(3, 15, 6, -1); plank(10, 22, 13, 1);
-  b.set(12, 3, R.wood[4]); b.set(13, 3, R.wood[3]); b.set(12, 29, R.moss[4]); b.set(14, 29, R.moss[5]);
+  for (let y = 9; y < 30; y++) { b.set(12, y, R.wood[2]); b.set(13, y, R.wood[1]); }
+  for (let x = 3; x <= 22; x++) for (let j = 0; j < 10; j++) b.set(x, 7 + j, j === 0 ? R.wood[4] : j === 9 ? R.wood[2] : R.wood[3]);
+  for (let x = 5; x < 21; x++) { if (hash(x, 1, 4304) < 0.75) b.set(x, 10, R.wood[0]); if (x < 17 && hash(x, 2, 4304) < 0.7) b.set(x, 13, R.wood[0]); }
+  b.set(12, 29, R.moss[4]); b.set(14, 29, R.moss[5]);
+  outline(b, INK);
+  return b;
+}
+
+// A junction's sign (round 10, I2), after a picture of one: a mossy post half as tall again as he is, with two arms
+// at two heights, the upper pointing left and the lower right, their words routed in as broken lines.
+function makeArmSign() {
+  const b = new BM(38, 33); b.ox = 19; b.oy = 32;
+  for (let y = 2; y < 33; y++) { b.set(18, y, R.wood[3]); b.set(19, y, R.wood[2]); b.set(20, y, R.wood[1]); }
+  const arm = (x0, x1, y, dir) => {
+    for (let x = x0; x <= x1; x++) for (let j = 0; j < 7; j++) b.set(x, y + j, j === 0 ? R.wood[4] : j === 6 ? R.wood[1] : j === 5 ? R.wood[2] : R.wood[3]);
+    for (let i = 1; i <= 3; i++) { const tx = dir < 0 ? x0 - i : x1 + i; for (let j = i; j < 7 - i; j++) b.set(tx, y + j, j === i ? R.wood[4] : R.wood[3]); }
+    for (let x = x0 + 2; x < x1 - 1; x++) { if (hash(x, y, 4301) < 0.7) b.set(x, y + 2, R.wood[0]); if (x < x1 - 5 && hash(x, y, 4302) < 0.6) b.set(x, y + 4, R.wood[0]); }
+    b.set(19, y + 3, R.wood[0]);
+  };
+  arm(5, 23, 5, -1); arm(15, 33, 15, 1);
+  for (let x = 4; x <= 22; x++) if (hash(x, 1, 4303) < 0.55) { b.set(x, 5, R.moss[x & 1 ? 5 : 4]); if (hash(x, 2, 4303) < 0.3) b.set(x, 6, R.moss[3]); }
+  b.set(18, 1, R.moss[5]); b.set(19, 1, R.moss[4]); b.set(20, 2, R.moss[4]); b.set(17, 32, R.moss[4]); b.set(21, 32, R.moss[5]);
   outline(b, INK);
   return b;
 }
@@ -428,16 +549,21 @@ function farLayer(S, seed, o) {
 // grow thicker toward the end, and the band of water taller as the trees fall away. The lakeward
 // side only: behind him at the meadow end there is no lake.
 // The marine layer in the forest (round 6, note 13). A veil of fog over the whole view, k from 0 (none) to 1
-// (the thickest of the veils V), dithered between its steps.
+// (the thickest of the veils V), dithered between its steps. The dither comes round every four pixels, so a row's step
+// is worked out four times and not at each pixel: the fog hollow lays five of these veils a frame, and on a slow phone
+// they took half of it.
 function fogVeil(scr, k, V) {
   if (k <= 0.01) return;
   const { VW, VH, fb } = scr, L = k * V.length;
   DREW.fog += VH;
-  for (let y = 0; y < VH; y++) { const row = y * VW; for (let x = 0; x < VW; x++) { const l = Math.min(V.length, Math.floor(L + bayer(x, y))); if (l > 0) fb[row + x] = V[l - 1][fb[row + x]]; } }
+  for (let y = 0; y < VH; y++) for (let x = 0; x < 4; x++) {
+    const l = Math.min(V.length, Math.floor(L + bayer(x, y))); if (l <= 0) continue;
+    const T = V[l - 1], end = (y + 1) * VW; for (let i = y * VW + x; i < end; i += 4) fb[i] = T[fb[i]];
+  }
 }
 // The rain under the canopy: streaks falling steep and fast, leaning a little east, each one a colour of its
 // own over what it crosses (pale over dark, grey over pale: S), and rings opening where drops hit the stream.
-function rainfall(scr, camX, base, t, k, S) {
+function rainfall(scr, camX, base, t, k, S, rings = true) {
   const { VW, VH, fb } = scr, n = Math.round(VW * VH / 520 * k), H = VH + 30, W = VW + 30;
   DREW.rain += n;
   for (let i = 0; i < n; i++) {
@@ -445,7 +571,7 @@ function rainfall(scr, camX, base, t, k, S) {
     const x0 = ((hash(i, 4, 4070) * W - camX * 1.25 + y0 * 0.16) % W + W) % W - 15;
     for (let j = 0; j < len; j++) { const X = Math.round(x0 + j * 0.16), Y = Math.round(y0 + j); if (X >= 0 && Y >= 0 && X < VW && Y < VH) { const q = Y * VW + X; fb[q] = S[fb[q]]; } }
   }
-  const m = Math.round(VW / 9 * k), beat = Math.floor(t * 3);
+  const m = rings ? Math.round(VW / 9 * k) : 0, beat = Math.floor(t * 3);
   for (let i = 0; i < m; i++) {
     const age = frac(t * 3 + hash(i, 5, 4071)), c = beat - (age > frac(t * 3) ? 1 : 0), wx = Math.floor(camX + hash(i, c, 4072) * VW), r = Math.round(age * 3);
     const sy = base + g(wx) + Math.round(lerp(farBank(wx) + 3, nearBank(wx) - 3, hash(i, c, 4073))), sx = wx - camX;
@@ -457,20 +583,41 @@ function rainfall(scr, camX, base, t, k, S) {
 // and strong between, the edge on every other pixel, the glow round it faintly on one pixel in four. They fade
 // out through a dither as the light goes at Dusk or the marine layer closes over (gone). The shafts' strength at
 // each slanted column is worked out once a frame (lut), not at every pixel.
-const lut = { a: new Uint8Array(0) };
-function shafts(scr, camX, base, t, T, W, warm, gone) {
-  const { VW, VH, fb } = scr, off = Math.floor(camX - 0.6 * 16) - 2, n = VW + Math.ceil(0.6 * VH) + 24;
+// By the stream they end at its bank. On a place with no stream (tr: its trail's line) the ground falls away in front
+// of the trail, so there they die out down the hillside: whole to FALLOFF[0] rows below the trail at each column, and
+// gone FALLOFF[1] rows further.
+const lut = { a: new Uint8Array(0), d: new Int16Array(0) }, FALLOFF = [10, 80];
+function shafts(scr, camX, base, t, T, W, warm, gone, tr = null) {
+  const { VW, VH, fb } = scr, end = tr ? VH - base : 16, off = Math.floor(camX - 0.6 * end) - 2, n = VW + Math.ceil(0.6 * VH) + 24;
   if (lut.a.length < n) lut.a = new Uint8Array(n);
   const L = lut.a; for (let i = 0; i < n; i++) L[i] = shaftAt(off + i, t);
+  if (tr) { if (lut.d.length < VW) lut.d = new Int16Array(VW); for (let x = 0; x < VW; x++) lut.d[x] = tr(camX + x) + FALLOFF[0]; }
+  const D = tr && lut.d, out = gone;
   for (let y = 0; y < VH; y++) {
-    const r = y - base; if (r > 16) break;
+    const r = y - base; if (r > end) break;
     const row = y * VW, sh = camX - 0.6 * r - off;
     for (let x = 0; x < VW; x++) { const m = L[Math.floor(sh + x)]; if (!m) continue;
+      if (D) gone = Math.max(out, (r - D[x]) / FALLOFF[1]);
       const by = bayer(x, y); if (gone > 0 && by < gone) continue;
       const odd = ((x + y) & 1) === 1, k = m === 3 ? (odd ? 2 : 1) : m === 2 ? (odd ? 1 : -1) : by < 0.25 ? 0 : -1; if (k < 0) continue;
       fb[row + x] = (warm > by ? W : T)[k][fb[row + x]];
     }
   }
+}
+// He runs through a shaft (round 10, I10), after a picture of him lit by one: each pixel of him that is inside it goes a
+// step lighter in its own ramp, with a pale gold edge along the top of his cap and shoulder, where the light falls. So it
+// slides over him as he passes. The shafts, laid over everything, would wash those colours out again: so each pixel is
+// noted (SUNNED: its place in the view and its colour, in one number), and the scene puts back the ones that still show
+// once the shafts are drawn. bm, sx, sy, flip: as he was put on the screen.
+const litBy = (camX, base, t, x, y) => shaftAt(x + camX - 0.6 * (y - base), t) > 1, SUNNED = [];
+function sunOn(scr, camX, base, t, bm, sx, sy, flip) {
+  const { w, h, d } = bm, x0 = sx - (flip ? w - 1 - bm.ox : bm.ox), y0 = sy - bm.oy, at = (i, j) => j < 0 ? 0 : d[j * w + (flip ? w - 1 - i : i)];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const c = at(i, j), x = x0 + i, y = y0 + j; if (!c || x < 0 || y < 0 || x >= scr.VW || y >= scr.VH || !litBy(camX, base, t, x, y)) continue;
+    const v = c === INK ? c : at(i, j - 1) === INK && !at(i, j - 2) ? R.sun[2] : LIGHT[c]; scr.set(x, y, v); SUNNED.push((y * scr.VW + x) * 256 + v); }
+}
+// The patch of sun he runs through, on the ground at his feet.
+function sunPatch(scr, camX, base, t, sx, sy) {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = dy ? -5 : -9; dx <= (dy ? 5 : 9); dx++) if (litBy(camX, base, t, sx + dx, sy + dy)) scr.set(sx + dx, sy + dy, LIGHT[LIGHT[scr.get(sx + dx, sy + dy)]]);
 }
 // A table that turns each colour by amount toward one colour of the palette, matched in the Day palette only:
 // the shafts are gone by Dusk, and matched in both they came out lavender at sunset instead of gold.
@@ -529,17 +676,27 @@ function slime(scr, sx, base, camX, t) {
     fb[q] = SHADE[fb[q]];
     fb[q + VW] = glint ? R.white[1] : (wx % 3 ? LIGHT[LIGHT[fb[q + VW]]] : R.white[0]); }
 }
-// Where the open light shows between the far trees: at x, y of the view it does where this is under k * 0.9 (k: how
-// far they have thinned there).
-const gapAt = (camX, x, y) => 0.3 * bayer(x, y) + 0.7 * vnoise((camX * 0.6 + x) / 12, y / 90, 320);
+// Where the open light shows between the far trees: at x, y of the view it does where
+//   0.3 * bayer(x, y) + 0.7 * vnoise((camX * 0.6 + x) / 12, y / 90, 320)
+// is under k * 0.9 (k: how far they have thinned there). The noise is worked out down a column here, its corners once
+// for each 90 rows: asked for at every pixel it took a slow phone a third of the forest's frame. EASE[y] is how far
+// row y is between the corners above and below it.
+let EASE = new Float64Array(0);
 // M: Mount Monolith over the far shore in the same gaps (monolith() below), or null.
-function lakeLight(scr, camX, base, t, M) {
+// P: the place, which says how far its far trees have thinned at a column and whether the lake shows there.
+function lakeLight(scr, camX, base, t, M, P) {
   const { VW, VH, fb } = scr, T = R.tarn;
+  if (EASE.length < VH) EASE = Float64Array.from({ length: VH }, (_, y) => { const f = y / 90 - Math.floor(y / 90); return f * f * (3 - 2 * f); });
   for (let x = 0; x < VW; x++) {
-    const wx = camX + x, k = farThin(wx); if (k <= 0) continue;
-    const lake = wx < 580, top = base - 131 - Math.round(4 * k), bot = base - 110, mx = M ? x - M.x0 : -1, mono = mx >= 0 && mx < MPW, sf = mono ? shoreFir(wx) : 0, fir = top - Math.floor(sf), west = sf % 1 > 0;
+    const wx = camX + x, k = P.thin(wx); if (k <= 0) continue;
+    const nx = (camX * 0.6 + x) / 12, ni = Math.floor(nx), nf = nx - ni, u = nf * nf * (3 - 2 * nf);
+    let cell = -1, n0 = 0, n1 = 0, n2 = 0, n3 = 0;
+    const lake = P.lake(wx), top = base - 131 - Math.round(4 * k), bot = base - 110, mx = M ? x - M.x0 : -1, mono = mx >= 0 && mx < MPW, sf = mono ? shoreFir(wx) : 0, fir = top - Math.floor(sf), west = sf % 1 > 0;
     for (let y = 0, y1 = Math.min(VH, base + 14); y < y1; y++) {
-      const b = gapAt(camX, x, y);
+      const grain = 0.3 * bayer(x, y); if (grain >= k * 0.9) continue;
+      const at = Math.floor(y / 90), v = EASE[y];
+      if (at !== cell) { cell = at; n0 = hash(ni, at, 320); n1 = hash(ni + 1, at, 320); n2 = hash(ni, at + 1, 320); n3 = hash(ni + 1, at + 1, 320); }
+      const b = grain + 0.7 * (n0 + (n1 - n0) * u + (n2 - n0) * v + (n0 - n1 - n2 + n3) * u * v);
       if (b >= k * 0.9) continue;
       let c = b < (k - 0.45) * 1.2 ? R.sky[4] : R.mist[5];
       if (mono && y >= M.top && y < top) { const j = y - M.top; c = y >= fir ? (west && y < fir + 3 ? R.mist[2] : R.mist[1]) : (j < MPH && M.d[j * MPW + mx]) || c; }
@@ -560,10 +717,10 @@ function lakeLight(scr, camX, base, t, M) {
 // Mount Monolith over the far shore (round 8, L9): the lakeshore's own picture of it (lakeside.js, paintPeak), at
 // the same size (MS) and made once, standing in the gaps where the lake shows through the trees. On the rim it
 // stands where the lakeshore first shows it, as high over the far shore as there, its crater VW / 2 + MD of the view
-// across (the lakeshore's map stop is MD / 0.2 further on) and drifting a fifth as fast as he goes; on the way up
-// the steps less of it clears the far shore, so it comes up over the rim a little more with each leg. A line of
+// across (the lakeshore's map stop is MD / 0.2 further on) and drifting a fifth as fast as he goes; lower on a
+// trail that climbs less of it clears the far shore, so it comes up over the rim as he does. A line of
 // small firs stands along the shore in front of its foot.
-const MS = 0.75, MPH = Math.round((PMH - PTOPY) * MS), MPW = Math.round(PMW * MS), MD = 25, CLIMB0 = ZIG[0][1], CLIMB1 = ZIG[3][1];
+const MS = 0.75, MPH = Math.round((PMH - PTOPY) * MS), MPW = Math.round(PMW * MS), MD = 25;
 let MONO = null;
 function monoPic() {
   if (MONO && MONO.rev === faceSnow.rev) return MONO;
@@ -590,20 +747,25 @@ const shoreFir = wx => {
   return Math.min(8, best) + (lit ? 0.5 : 0);
 };
 // Where it stands this frame (worked out once a frame; lakeLight draws it): its picture, its left column and its top row.
-function monolith(scr, camX, base, my) {
-  const shore = base - 135, climb = clamp((CLIMB0 - my) / (CLIMB0 - CLIMB1), 0, 1);
-  const show = (MPH - clamp(MPH + 26 - shore, 0, 140)) * lerp(0.15, 1, climb), cx = Math.round(scr.VW / 2 + MD - 0.2 * (camX - Math.max(0, TOP_X - scr.VW * (scr.narrow ? 0.5 : 0.6))));
+// climb: how far up to the bench he is, 0 on the forest floor and 1 on the rim. camTop: the view's left edge when he
+// is at the end of the trail, where the mountain stands as the lakeshore first shows it.
+function monolith(scr, camX, base, climb, camTop) {
+  const shore = base - 135;
+  const show = (MPH - clamp(MPH + 26 - shore, 0, 140)) * lerp(0.15, 1, climb), cx = Math.round(scr.VW / 2 + MD - 0.2 * (camX - camTop));
   return { d: monoPic().d, x0: cx - Math.round(330 * MS), top: Math.round(shore - show) };
 }
 // What the timeline needs to know of the forest, which takes no pictures to answer.
 const META = {
   name: 'forest',
-  dur: () => DUR,
-  stops: () => [{ id: 'who', at: D_SIGN / TOTAL }],
-  elev: (arg, q) => -along(q * TOTAL)[1] * 1.5,
-  cues: () => [{ at: (D_SLUG - 11) / TOTAL, name: 'hop' }]
+  dur: arg => 8.2 * span(arg)[2] / LEN,
+  stops: arg => marks(arg, trailOf(arg).stops),
+  elev: (arg, q) => -place(arg, q)[1] * 1.5,
+  cues: arg => marks(arg, trailOf(arg).cues),
+  // Two legs on one strip, the second starting where the first ends (or the other way round, scrubbed back): he runs
+  // from one onto the other with no window between.
+  joins: (a, b) => trailOf(a).on === trailOf(b).on && [[a, b], [b, a]].some(([u, v]) => { const e = place(u, 1), s = place(v, 0); return Math.hypot(e[0] - s[0], e[1] - s[1]) < 3; })
 };
-export const makeForest = () => shell(META, buildForest, ['enter', 'focus', 'pick', 'act', 'draw', 'trigger']);
+export const makeForest = () => shell(META, buildForest, ['enter', 'focus', 'pick', 'act', 'draw', 'trigger', 'hold']);
 function buildForest() {
   const rand = rng(31);
   monoPic();
@@ -645,33 +807,18 @@ function buildForest() {
   { const pr = rng(3902), midTop = x => -41 - 12 * fbm(x / 17, 4, 88, 3) - 5 * Math.max(0, Math.sin(x / 6.5) * vnoise(x / 30, 3, 89));
     for (let x = 8; x < SW - 8; x += 14 + pr() * 30) { const k = pr(); midPlant(midPut, k < 0.45 ? 'fern' : k < 0.75 ? 'salal' : 'hemlock', x, Math.round(midTop(x)) + 2, pr, MIDP); } }
 
-  // The ground: back bank, trail, verge, the far bank of the stream, and the near bank in front.
+  // The ground: back bank, trail, verge, the far bank of the stream, and the near bank in front. At the rock band the
+  // bank behind the trail drops to a low mossy foot (T40), and the trail goes on west past the fall, the way the
+  // left arm of sign 2 points.
   const main = new Strip(SW, 60, DOWN), water = new Strip(SW, 0, 90);
-  for (let x = 0; x < SW; x++) {
-    // At the rock band the bank behind the trail drops to a low mossy foot (T40), and the trail stops where the
-    // first leg leaves it. The fall's channel crosses the bank and the trail to the creek, under a footbridge.
-    const gy = g(x), bt = gy - (34 + 9 * fbm(x / 26, 6, 92, 3)) * (1 - 0.7 * smooth(600, 530, x)), fb = gy + farBank(x), nb = gy + nearBank(x);
-    for (let y = Math.round(bt); y < DOWN; y++) {
-      const r = y - gy, cd = chanD(x, r), deck = cd < 3 && r >= -6 && r <= 5; let c;
-      if (cd < 0 && !deck) continue;
-      const lit = beamAt(x - 0.6 * r + 9 * (vnoise(x / 6, y / 3, 105) - 0.5)) * 0.09 + thinAt(x) * 0.05;
-      if (r < -5) c = pick('moss', 0.1 + 0.3 * smooth(-40, -5, r) + lit * smooth(-30, -5, r) + 0.24 * (fbm(x / 9, y / 5, 93, 3) - 0.5) + (y - bt < 2 ? 0.25 : 0), x, y, 0.8);
-      else if (r <= 4 && x >= FOOT - 12 + Math.abs(r + 0.5) * 1.5) {
-        const e = Math.abs(r + 0.5) / 5;
-        c = hash(x, y, 94) < 0.05 ? R.rock[2] : pick('dirt', 0.5 - e * 0.3 + lit * 1.6 + 0.22 * (vnoise(x / 5, y / 2, 95) - 0.5), x, y, 0.7);
-        if (r === -5 || r === 4) c = hash(x, 7, 96) < 0.4 ? R.moss[3] : R.dirt[0];
-      } else if (r < farBank(x) - 3) c = pick('moss', 0.42 + lit * 1.1 + 0.26 * (fbm(x / 7, y / 4, 97, 3) - 0.5) - (r - 5) * 0.012, x, y, 0.8);
-      else if (y < fb) c = hash(x, y, 98) < 0.4 ? R.bark[0] : R.moss[1];
-      else if (y < nb) continue;
-      else c = y - nb < 2 ? R.moss[hash(x, 9, 99) < 0.5 ? 4 : 3] : pick('moss', 0.14 + 0.2 * (fbm(x / 11, y / 6, 100, 3) - 0.5) + 0.1 * smooth(30, 0, y - nb), x, y, 0.8);
-      // The footbridge: planks across the trail's width on two logs, their ends resting on the banks.
-      if (deck) c = r === -6 || r === 5 ? R.wood[0] : (x - FALL + 40) % 4 === 0 ? R.wood[1] : R.wood[r < -1 ? 3 : 2];
-      else if (cd < 2) c = hash(x, y, 98) < 0.4 ? R.bark[0] : R.moss[1];
-      main.set(x, y, c);
-    }
-  }
-  // The first leg leaves the trail across the bank's low foot.
-  paintLeg(main, 0, x => main.get(x, stepY(0, x) + 1));
+  atOnce(paintGround(main, g, { nx: 0, creek: true, chan: true, bank: x => 1 - 0.7 * smooth(600, 530, x), thin: thinAt, trail: () => true }));
+  // The branch at sign 1 (round 10, I3): dirt between mossy edges with a root across it every few strides, climbing
+  // east until it goes over the top of the bank, where Happy Path's own picture takes over.
+  // dir: 1 east, -1 west (the one at sign 3).
+  const paintBranch = (S, x0, dir, yOf) => { for (let k = 0; k < 90; k++) { const x = x0 + dir * k, y = yOf(x); if (!S.get(x, y - 2)) break;
+    for (let j = 0; j < 6; j++) S.set(x, y + j, j === 0 || j === 5 ? (hash(x, j, 5401) < 0.45 ? R.moss[3] : R.dirt[0]) : pick('dirt', 0.52 - Math.abs(j - 2.5) * 0.07 + 0.2 * (vnoise(x / 5, (y + j) / 2, 95) - 0.5), x, y + j, 0.7));
+    if (k % 10 === 6) for (let j = 0; j < 5; j++) S.set(x, y + j, R.bark[j === 0 ? 3 : 2]); } };
+  paintBranch(main, BRANCH, 1, branchY);
   // Roots across the trail, wood sorrel, trillium and mushrooms on the banks.
   for (let n = 0; n < 60; n++) { const x = rand() * SW, gy = g(x); for (let i = 0; i < 9; i++) main.set(x + i * 0.5 + (rand() - 0.5), gy - 5 + i, i === 4 ? R.bark[3] : R.bark[2]); }
   for (let n = 0; n < 900; n++) {
@@ -688,7 +835,10 @@ function buildForest() {
   const trunks = [];
   // Where drops fall from the moss hanging off each limb (issue #36): x, the drop's start and the ground, a phase.
   const drips = [];
-  const reserve = [[X0 - D_SIGN - 34, X0 - D_SIGN + 10], [X0 - D_ELK - 34, X0 - D_ELK + 34]];
+  // The clearings round the About TJ sign and the elk. The first is written as it was when the sign stood 300 in: the
+  // giants and small trees are thrown past these by one run of dice, and a clearing that moved would move them all.
+  // Sign 1 stands in it now.
+  const reserve = [[X0 - 334, X0 - 290], [X0 - D_ELK - 34, X0 - D_ELK + 34]];
   // One giant always stands at D_GIANT. The bear leaned out from behind it until round 5 (T41); it stays so the
   // rest of the forest, the owl's tree among it, stands where it always did.
   let giant = null;
@@ -697,7 +847,7 @@ function buildForest() {
     if (reserve.some(([a, b]) => tx > a - 22 && tx < b + 22)) continue;
     // Toward the lake more and more of the giants are missing. A missing one still takes its turns
     // of the dice and keeps its place clear, so the rest of the forest stands where it always did.
-    const w = 20 + (rand() * 22 | 0), by = -8 - (rand() * 20 | 0), gone = tx !== X0 - D_GIANT && (hash(Math.round(tx), 7, 310) < thinAt(tx) * 0.9 || (tx > 300 && tx < 600));   // none in front of the fall and the legs (T40)
+    const w = 20 + (rand() * 22 | 0), by = -8 - (rand() * 20 | 0), gone = tx !== X0 - D_GIANT && (hash(Math.round(tx), 7, 310) < thinAt(tx) * 0.9 || (tx > 300 && tx < 600));   // none in front of the fall and the slope beside it (T40)
     const t = { bm: gone ? null : makeTrunk(1000 + (tx | 0), w, UP + by + 20), x: Math.round(tx), y: g(tx) + by, tall: true, w };
     if (tx === X0 - D_GIANT) giant = t;
     trunks.push(t); if (!gone) things.push(t);
@@ -709,8 +859,8 @@ function buildForest() {
   const ferns = [5, 6, 7, 8, 10, 12, 15, 19, 23].map((r, i) => swordFern(300 + i, r));
   for (let n = 0; n < 330; n++) {
     const x = rand() * SW, zone = rand(), gy = g(x);
-    // None on the bank where the legs and the fall's channel are, nor on the channel in front of it (T40).
-    if (zone < 0.5) { const th = { bm: ferns[2 + (rand() * 5 | 0)], x: Math.round(x), y: gy - 6 - Math.round(rand() * 26), sway: 0.6 }; if (x <= FOOT - 110 || x >= FALL + 40) things.push(th); }
+    // None on the bank where the fall's channel is, nor on the channel in front of it (T40).
+    if (zone < 0.5) { const th = { bm: ferns[2 + (rand() * 5 | 0)], x: Math.round(x), y: gy - 6 - Math.round(rand() * 26), sway: 0.6 }; if (x <= FALL - 40 || x >= FALL + 40) things.push(th); }
     else if (zone < 0.72) { const th = { bm: ferns[(rand() * 3) | 0], x: Math.round(x), y: gy + 7 + Math.round(rand() * 7), sway: 0.6 }; if (x <= FALL - 28 || x >= FALL + 34) things.push(th); }
     else { const dy = sq(rand()) * 150; things.push({ bm: ferns[Math.min(8, 3 + Math.round(dy / 30) + (rand() * 3 | 0))], x: Math.round(x), y: gy + nearBank(x) + 6 + Math.round(dy), sway: 0.6 }); }
   }
@@ -725,14 +875,16 @@ function buildForest() {
   things.push({ bm: stump, x: stumpX, y: g(stumpX) - 9 });
   const signX = X0 - D_SIGN - 15;
   things.push({ bm: makeTrailSign(), x: signX, y: g(signX) - 6 });
+  // The two junctions' signs (round 10, I2), each a little ahead of where he stops, on the verge behind the trail.
+  const armSign = makeArmSign(); for (const d of [D1, D2]) { const x = X0 - d - 28; things.push({ bm: armSign, x, y: g(x) - 6 }); }
   // The eerie corner of the rainforest (E5d), by rule, with no turns of the dice so nothing else moves.
-  // The owl: on a mossy limb of the giant right behind the stump (TJ, round 5 T38). The Steller's jay that sat
-  // on the stump is gone, so the owl has the middle of the run to itself. The limb is high enough to clear
-  // the young trees in front of the giant.
-  const busy = [D_SIGN, D_SLUG, D_ELK, D_GIANT, D_STUMP];
+  // The owl sits on a mossy limb of a giant, high enough to clear the young trees in front of it. Until round 10 that
+  // was the giant right behind the stump (TJ, round 5 T38); it is in the fog hollow of Infinite Loop now (I3). owlT is
+  // that old tree still, which the deer's eyes keep clear of, so they shine where they did.
+  const busy = [D_SIGN, D_SLUG, D_ELK, D_GIANT, D_STUMP, D1, D2];
   const owlT = trunks.filter(t => t.bm).reduce((a, t) => !a || Math.abs(t.x - stumpX) < Math.abs(a.x - stumpX) ? t : a, null);
-  const perch = owlT && (() => { const bm = makeLimb(2900, 28, 1), x = owlT.x + Math.round(owlT.w / 2 - 2), y = owlT.y - 84, col = bm.ox + 14; let top = 0; while (top < bm.h && !bm.d[top * bm.w + col]) top++;
-    things.push({ bm, x, y, z: owlT.y + 0.1 }); return { x: x + 14, y: y - bm.oy + top, z: owlT.y + 0.2 }; })();
+  const perchOn = (t, list) => { const bm = makeLimb(2900, 28, 1), x = t.x + Math.round(t.w / 2 - 2), y = t.y - 84, col = bm.ox + 14; let top = 0; while (top < bm.h && !bm.d[top * bm.w + col]) top++;
+    list.push({ bm, x, y, z: t.y + 0.1 }); return { x: x + 14, y: y - bm.oy + top, z: t.y + 0.2 }; };
   const owlBM = { r: owl('r'), f: owl('f'), l: owl('l'), rb: owl('r', 1), fb: owl('f', 1), lb: owl('l', 1) };
   // Foxfire: on the nurse log by the trail that lies deepest in the forest, glowing in clusters along
   // the rotten underside of the trunk where the bark has gone.
@@ -752,22 +904,33 @@ function buildForest() {
   for (let n = 0; n < 26; n++) { const x = Math.round(rand() * SW), y = g(x) + farBank(x) + 6 + Math.round(rand() * (nearBank(x) - farBank(x) - 10)), bm = boulders[(rand() * 4) | 0]; stones.push({ bm, x, y }); }
 
   // The lake's bench at the forest's end (note 12), and what stands on it: ferns and trees on its slope,
-  // boulders fallen at its foot, firs along its rim behind where he walks it. All by rule, with no turns of the dice.
-  const crag = buildCrag();
-  // Ferns on the slope, each in front of what stands higher up it.
-  for (const [x, y, k] of crag.perches) things.push({ bm: ferns[k], x, y, sway: 0.6, bench: true });
-  // Trees on the slope (note 12), by rule: wherever the ground under the trunk is earth, out of the gorge, and
-  // never where a leg passes through the tree (so none hides him), from foot to crown. Smaller the higher up the
-  // slope they stand, as they are farther off, and each in front of everything that stands higher.
-  { const pines = Array.from({ length: 6 }, (_, i) => makeConifer(4060 + i, 30 + i * 6, 12 + i * 3, 'conifer', 6 + (i >> 1), { tufts: true }));
-    for (let x = 4, n = 0; x < CW - 8; x += 19 + hash(n, 1, 4061) * 24, n++) { const xx = Math.round(x), top = RIM(xx);
+  // boulders fallen at its foot, firs along its rim behind the lakeshore's trail. All by rule, with no turns of the dice.
+  const BENCH0 = { W: CW, rim: RIM, near: () => false, ferns: [160, 34], firs: 600, treads: S => { for (let x = 0; x < CW; x++) if (S.get(x, RIM(x) + 8)) paintTread(S, x, RIM(x)); } };
+  const crag = atOnce(buildCrag(BENCH0));
+  const pines = Array.from({ length: 6 }, (_, i) => makeConifer(4060 + i, 30 + i * 6, 12 + i * 3, 'conifer', 6 + (i >> 1), { tufts: true })), firs = Array.from({ length: 5 }, (_, i) => makeFir(330 + i, true));
+  // What stands on a bench (cr, painted from o as buildCrag takes it). walk: from what column on he walks its rim, where
+  // no tree on the slope may reach over it.
+  const benchSet = (cr, o, walk = Infinity) => { const out = [];
+    // Ferns on the slope, each in front of what stands higher up it.
+    for (const [x, y, k] of cr.perches) out.push({ bm: ferns[k], x, y, sway: 0.6, bench: true });
+    // Trees on the slope (note 12), by rule: wherever the ground under the trunk is earth, out of the gorge, and
+    // never where a tread passes behind the tree between its foot and its crown (so none hides him). Smaller the higher up the
+    // slope they stand, as they are farther off, and each in front of everything that stands higher.
+    for (let x = 4, n = 0; x < o.W - 8; x += 19 + hash(n, 1, 4061) * 24, n++) { const xx = Math.round(x), top = o.rim(xx);
       if (top > -40) continue;
       const y = Math.round(lerp(top + 18, -12, Math.sqrt(hash(n, 2, 4061)))), k = clamp(Math.round(5 * (y - top) / (-12 - top) - hash(n, 3, 4061)), 0, 5), h = 30 + k * 6, hw = 7 + k * 1.5;
-      if (crag.rockAt(xx, y + 1) || gorgeAt(xx, y) < hw || [-hw, 0, hw].some(dx => nearTread(xx + dx, y + 8, h + 8)) || (xx > RIM0 - hw - 4 && xx < TOP_X + hw && y - h - 4 < RIM(xx))) continue;
-      things.push({ tree: hash(n, 4, 4061) < 0.28 ? maples[n % 6] : pines[k], x: xx, y: y + 1, bench: true }); } }
-  for (let n = 0; n < 9; n++) { const x = 16 + Math.round(hash(n, 1, 4020) * 570); if (x > FOOT - 56 && x < FALL + 44) continue; things.push({ bm: boulders[n & 3], x, y: g(x) - 7 - Math.round(hash(n, 2, 4020) * 4), z: -60 }); }
-  const firs = Array.from({ length: 5 }, (_, i) => makeFir(330 + i, true));
-  for (let x = 6, n = 0; x < 600; x += hash(n, 1, 4021) < 0.45 ? 9 + hash(n, 2, 4021) * 8 : 30 + hash(n, 2, 4021) * 44, n++) { const xx = Math.round(x); if (Math.abs(xx - FALL) < 18 || RIM(xx) > -100) continue; things.push({ tree: hash(n, 3, 4021) < 0.2 ? spruces[n & 3] : firs[n % 5], x: xx, y: RIM(xx) + 1, z: -310 - hash(n, 4, 4021), bench: true }); }
+      if (cr.rockAt(xx, y + 1) || gorgeAt(xx, y) < hw || [-hw, 0, hw].some(dx => o.near(xx + dx, y - h + 5, h - 1)) || (xx > walk - hw - 4 && y - h - 4 < o.rim(xx))) continue;
+      out.push({ tree: hash(n, 4, 4061) < 0.28 ? maples[n % 6] : pines[k], x: xx, y: y + 1, bench: true }); }
+    // Firs along the rim, behind where he walks it.
+    for (let x = 6, n = 0; x < o.firs; x += hash(n, 1, 4021) < 0.45 ? 9 + hash(n, 2, 4021) * 8 : 30 + hash(n, 2, 4021) * 44, n++) { const xx = Math.round(x); if (Math.abs(xx - FALL) < 18 || o.rim(xx) > -100) continue; out.push({ tree: hash(n, 3, 4021) < 0.2 ? spruces[n & 3] : firs[n % 5], x: xx, y: o.rim(xx) + 1, z: -310 - hash(n, 4, 4021), bench: true }); }
+    return out; };
+  things.push(...benchSet(crag, BENCH0));
+  for (let n = 0; n < 9; n++) { const x = 16 + Math.round(hash(n, 1, 4020) * 570); if (x > FALL - 80 && x < FALL + 44) continue; things.push({ bm: boulders[n & 3], x, y: g(x) - 7 - Math.round(hash(n, 2, 4020) * 4), z: -60 }); }
+
+  // Nothing small grows on the branch at sign 1: the ferns and young trees thrown there are taken out here, after
+  // everything that was placed by where they stand.
+  const clearBranch = (list, x0, dir, yOf) => { for (let i = list.length - 1; i >= 0; i--) { const th = list[i], k = (th.x - x0) * dir; if ((th.tree || th.sway === 0.6) && !th.bench && k > -8 && k < 70 && Math.abs(th.y - yOf(th.x) - 3) < (th.tree ? 16 : 9)) list.splice(i, 1); } };
+  clearBranch(things, BRANCH, 1, branchY);
 
   // The stream mirrors what stands behind it: build the still picture once and reflect it.
   const still = new Strip(SW, UP, DOWN);
@@ -799,8 +962,159 @@ function buildForest() {
     waterAbs.set(x, g(x) + r, near < 9 && hash(x, r, 4041) < 0.75 - near * 0.06 ? R.white[1] : pick('pool', 0.62 - (r + 6) * 0.012 + 0.2 * (vnoise(x / 4, r / 2, 4042) - 0.5) + (near < 16 ? 0.2 : 0), x, r, 0.9)); }
   for (const s of stones) { waterAbs.stamp(s.bm, s.x, s.y); for (let dx = -s.bm.ox - 1; dx <= s.bm.ox + 1; dx++) if (hash(dx, s.x, 5) < 0.6) waterAbs.set(s.x + dx, s.y + 1, R.pool[6]); for (let dx = -2; dx <= 2; dx++) waterAbs.set(s.x + dx, s.y - s.bm.oy + 1, R.moss[5]); }
 
+  // The places (round 10, I3): the pictures the trails are painted on. The forest floor is made with the scene. Each of
+  // the other three is made the first time it is wanted, which is while he stands at the sign before it or, opened by
+  // its name, behind the closed window. A place has its ground (main), its stream (water) and bench (crag) if it has
+  // them, what stands on it in two lists (bench: drawn with the bench; front: the rest), the drops off its limbs,
+  // its trail's line where it has no stream (tr, for shafts()), where the far layers start (far), how far the far trees have thinned at x and whether the lake shows there, how
+  // much fog lies on it and how much closes over everything when he is at mx, the owl's perch, and how much of Mount
+  // Monolith has come up when he is at mx, y (up) with the view's left edge where it stands still (monoX).
+  const sortOut = P => { P.bench = P.things.filter(th => th.bench).sort((a, b) => (a.z || a.y) - (b.z || b.y)); P.front = P.things.filter(th => !th.bench); return P; };
+  // leave: where he is k of the way through running off by an arm of the sign he stands at (x, and the way he turns).
+  // along: he runs off along the trail's own line. open: where a trail comes out at the lake (fit).
+  const none = () => 0, along = line => (x, face, k) => { const nx = x + face * 26 * k; return [nx, line(Math.round(nx))]; };
+  const signAt = (list, x, line) => list.push({ bm: armSign, x, y: line(x) - 6 });
+  // A trail coming up to a sign from straight down the slope: a short tread toward the viewer, wider as it nears, a root
+  // across it every few rows, lost in the ferns at its foot. So its arm can be the left one or the right.
+  const spill = (S, x0, line) => { const y0 = line(x0) + 4; for (let j = 0; j < 30; j++) { const half = 6 + j * 0.22, cx = x0 + 4 * Math.sin(j / 9);
+    for (let dx = -Math.round(half); dx <= half; dx++) { const x = Math.round(cx + dx), y = y0 + j, edge = Math.abs(dx) > half - 1.5; if (j > 24 && hash(x, y, 5406) < (j - 24) / 6) continue;
+      S.set(x, y, edge ? (hash(x, y, 5407) < 0.5 ? R.moss[3] : R.dirt[0]) : j % 8 === 6 ? R.bark[3] : j % 8 === 7 ? R.bark[1] : pick('dirt', 0.5 - j * 0.006 + 0.2 * (vnoise(x / 5, y / 2, 95) - 0.5), x, y, 0.7)); } } };
+  const PLACE = { floor: sortOut({ leave: (x, face, k) => { const nx = x + face * 26 * k; return [nx, face > 0 && x > BRANCH - 12 ? branchY(nx) + 3 : g(Math.round(nx))]; }, floor: true, west: true, W: Infinity, main, water: waterAbs, crag, things, drips, far: [120, 300, 200], thin: farThin, lake: x => x < 580, fog: none, close: none, perch: null, up: none, mono: camX => farThin(camX) > 0, monoX: (VW, narrow) => Math.max(0, X0 - D2 - VW * (narrow ? 0.5 : 0.6)) }) };
+  const giantsBM = trunks.filter(t => t.bm), limbsBM = things.filter(th => th.sway === 0.5).map(th => th.bm);
+  // What grows in a place, by dice of its own: giants and their limbs behind the trail (the forest floor's own
+  // trunks and limbs, standing elsewhere), young trees, sword ferns on the bank, the verge and the hillside in front,
+  // and nurse logs. Nothing stands where the place has no ground for it, and no tree between the ends of a stretch in
+  // o.keep (a sign, or a branch that leaves the trail). giant: the trunk's own x, on it and its limbs (fit).
+  const plant = (S, tr, seed, o) => { const pr = rng(seed), out = [], dr = [], stand = [], on = (x, y) => !!S.get(x, y + 2), kept = x => (o.keep || []).some(([a, b]) => x > a && x < b);
+    // On a trail that climbs, a giant stands high enough for its roots to clear the trail on the uphill side. Past where he
+    // comes out at the lake (o.open) there is no bank to stand on, and none stands in his way: it stands on the rim itself.
+    for (let x = o.x0 + pr() * 40; x < o.x1; x += o.gap + pr() * o.gap * 0.8) {
+      const t0 = giantsBM[(pr() * giantsBM.length) | 0], deep = -8 - (pr() * 20 | 0), xx = Math.round(x), by = xx > o.open ? 1 : deep, t = { bm: t0.bm, x: xx, y: Math.min(tr(xx), tr(Math.round(xx + t0.w * 0.9))) + by, tall: true, w: t0.w }, gone = pr() < o.thin(xx) * 0.9, ups = [96 + pr() * 300, 96 + pr() * 300], which = [pr(), pr()], ph = [pr(), pr()];
+      if (gone || !on(t.x, t.y) || kept(xx)) continue;
+      t.bm = footOn(t0.bm, xx, tr); t.giant = xx;
+      stand.push(t); out.push(t);
+      for (let k = 0; k < 2; k++) { const bm = limbsBM[(which[k] * limbsBM.length) | 0], dir = bm.ox === 2 ? 1 : -1; out.push({ bm, x: t.x + dir * (t.w / 2 - 2), y: t.y - ups[k], z: t.y + 0.1, sway: 0.5, giant: xx }); const dx = Math.round(t.x + dir * (t.w / 2 + (bm.w - 6) * 0.6)); dr.push([dx, t.y - ups[k] + 10, tr(dx) - 4, ph[k], xx]); }
+    }
+    const free = (x, r) => !stand.some(t => Math.abs(t.x - x) < t.w * 0.8 + r);
+    for (let n = 0; n < o.trees; n++) { const x = Math.round(o.x0 + pr() * (o.x1 - o.x0)), y = tr(x) - 9 - Math.round(pr() * 22), k = pr(), i = pr(); if (free(x, 14) && on(x, y) && !kept(x)) out.push({ tree: k < 0.7 ? maples[(i * 6) | 0] : spruces[(i * 4) | 0], x, y }); }
+    for (let n = 0; n < o.ferns; n++) { const x = Math.round(pr() * SW), zone = pr(), gy = tr(x), a = pr(), b = pr();
+      if (zone < 0.28) { const y = gy - 6 - Math.round(a * 26); if (on(x, y)) out.push({ bm: ferns[2 + (b * 5 | 0)], x, y, sway: 0.6 }); }
+      else if (zone < 0.4) out.push({ bm: ferns[(b * 3) | 0], x, y: gy + 7 + Math.round(a * 7), sway: 0.6 });
+      else { const dy = sq(a) * 230; out.push({ bm: ferns[Math.min(8, 3 + Math.round(dy / 34) + (b * 3 | 0))], x, y: gy + 18 + Math.round(dy), sway: 0.6 }); } }
+    // And more in the rows a tall window adds, as on the forest floor.
+    for (let n = 0; n < 110; n++) { const x = Math.round(pr() * SW), y = Math.min(DOWN - 8, tr(x) + 240 + Math.round(pr() * 80)), k = pr(); out.push({ bm: ferns[5 + (k * 4 | 0)], x, y, sway: 0.6 }); }
+    for (const [x, k, by] of o.logs) out.push({ bm: logs[k], x, y: tr(x) + by });
+    for (let n = 0; n < 7; n++) { const x = Math.round(n * 240 + pr() * 150); out.push({ bm: logs[n & 1], x, y: tr(x) + 44 + Math.round(pr() * 120), flip: n % 3 === 0 }); }
+    return { out, dr, stand }; };
+  // What lies on a place's ground between x0 and x1: roots across the trail and stones set in its lower edge (where
+  // the trail runs there: tread), and wood sorrel, trillium and mushrooms on the banks.
+  const dress = (S, tr, seed, x0, x1, tread = true) => { const pr = rng(seed);
+    if (tread) for (let n = 0; n < 44; n++) { const x = x0 + pr() * (x1 - x0), gy = tr(Math.round(x)); for (let i = 0; i < 9; i++) { const xx = Math.round(x + i * 0.5 + (pr() - 0.5)); if (S.get(xx, gy - 5 + i)) S.set(xx, gy - 5 + i, i === 4 ? R.bark[3] : R.bark[2]); } }
+    if (tread) for (let x = x0 + 14; x < x1; x += 30 + pr() * 80) { const xx = Math.round(x); S.stamp(boulders[pr() < 0.7 ? 0 : 1], xx, tr(xx) + 5 + (pr() * 3 | 0), pr() < 0.5); }
+    for (let n = 0; n < 700; n++) {
+      const x = Math.round(x0 + pr() * (x1 - x0)), gy = tr(x), back = pr() < 0.5, y = Math.round(back ? gy - 7 - pr() * 24 : pr() < 0.5 ? gy + 6 + pr() * 7 : gy + 14 + pr() * 170), k = pr();
+      if (!S.get(x, y) || !S.get(x - 2, y) || !S.get(x + 2, y)) continue;
+      if (k < 0.62) { S.set(x, y, R.moss[5]); S.set(x - 1, y - 1, R.moss[6]); S.set(x + 1, y - 1, R.moss[5]); }
+      else if (k < 0.78) { S.set(x, y, R.moss[3]); S.set(x, y - 1, R.white[1]); S.set(x - 1, y - 2, R.white[1]); S.set(x + 1, y - 2, R.white[0]); S.set(x, y - 2, R.yellow[1]); }
+      else if (k < 0.92) { S.set(x, y, R.white[0]); S.set(x, y - 1, R.red[1]); S.set(x - 1, y - 1, R.red[0]); S.set(x + 1, y - 1, R.red[2]); }
+      else { S.set(x, y, R.bark[2]); S.set(x - 1, y, R.ochre[2]); S.set(x + 1, y, R.ochre[1]); }
+    } };
+  const MAKE = {
+    // Happy Path, after a picture of the forest tilted into a climb to the east: the giants stand on the bank behind
+    // a trail that rises all the way, stones are set along its lower edge, the shafts land on it, and the hillside
+    // falls away into shade under the ferns in front. At the top the bank is gone and firs stand along the bench's
+    // rim, with the lake's light between them.
+    *happy() {
+      const S = new Strip(SW, 190, DOWN), thin = x => smooth(HAPPY_TOP - 300, HAPPY_TOP + 60, x), bank = x => 1 - smooth(HAPPY_TOP - 130, HAPPY_TOP - 20, x);
+      yield* paintGround(S, happyY, { nx: 2311, creek: false, chan: false, bank, thin, trail: () => true });
+      dress(S, happyY, 5101, 0, SW);
+      paintBranch(S, BRANCH3, -1, branch3Y);
+      // The giants thin out half as fast as the far trees, and not at all past where he comes to the lake: the window's own
+      // width clears the view there (fit).
+      const { out, dr } = plant(S, happyY, 5102, { x0: 24, x1: SW - 20, gap: 66, thin: x => x > LAKE_X ? 0 : thin(x) * 0.5, open: LAKE_X, keep: [[BRANCH3 - 78, BRANCH3 + 50]], trees: 44, ferns: 720, logs: [[HAPPY0 + 170, 1, -13], [HAPPY0 + 500, 0, -14]] });
+      for (let x = HAPPY_TOP - 70, n = 0; x < SW; x += hash(n, 1, 5103) < 0.45 ? 9 + hash(n, 2, 5103) * 8 : 30 + hash(n, 2, 5103) * 44, n++) { const xx = Math.round(x); out.push({ tree: hash(n, 3, 5103) < 0.2 ? spruces[n & 3] : firs[n % 5], x: xx, y: happyY(xx) - 4, z: -310 - hash(n, 4, 5103) }); }
+      clearBranch(out, BRANCH3, -1, branch3Y);
+      signAt(out, HAPPY0 + D3 + 28, happyY);
+      return { W: SW, main: S, tr: happyY, water: null, crag: null, things: out, drips: dr, far: [470, 40, 830], thin, lake: x => x > HAPPY_TOP - 90, fog: none, close: none, perch: null, up: (mx, my) => clamp((g(HAPPY0) - my) / 114, 0, 1), mono: (camX, VW) => thin(camX + VW) > 0, monoX: VW => LAKE_X - VW * 0.5, open: LAKE_X, leave: (x, face, k) => { const nx = x + face * 26 * k; return [nx, face < 0 && x < BRANCH3 + 12 ? branch3Y(nx) + 3 : happyY(Math.round(nx))]; } };
+    },
+    // The high ground (round 10, I8): Long-Lived Branches after two pictures, long crooked limbs heavy with moss and pale
+    // lichen over the trail, and sky and the tops of lower trees between the trunks; and at its west end Log Rotation's
+    // viewpoint, after a third, sawn logs at the brink and the fall coming down the far side of the gorge.
+    *high() {
+      const S = new Strip(SW, 190, DOWN), thin = x => 0.62 + 0.3 * smooth(S4X, VIEW_X, x);
+      yield* paintGround(S, highY, { nx: 5303, creek: false, chan: false, bank: x => 0.55 * smooth(VIEW_X, VIEW_X + 60, x), thin: () => 0.6, trail: (x, r) => x > VIEW_X - 12 + Math.abs(r + 0.5) * 1.5 });
+      dress(S, highY, 5401, VIEW_X, SW);
+      for (const x of [S4X, S3X]) spill(S, x, highY);
+      // The far side of the gorge: the bench, with the fall, its ledge and the footbridge over its lip.
+      const O = { W: 600, rim: x => -150 - Math.round(3 * Math.sin(x / 31)) + Math.round(190 * smooth(FALL + 34, FALL + 74, x)), near: () => false, ferns: [120, 26], firs: 600, treads: none }, cr = yield* buildCrag(O);
+      const { out, dr, stand } = plant(S, highY, 5402, { x0: S4X - 120, x1: SW - 20, gap: 104, thin: none, keep: [[S4X - 60, S4X + 26], [S3X - 26, S3X + 56]], trees: 16, ferns: 700, logs: [[S4X - 120, 1, -12], [S4X + 290, 0, -13]] });
+      // Under the footbridge the lip is dark rock here, where the forest floor's bench has the trees behind it.
+      for (let x = FALL - 13; x <= FALL + 13; x++) for (let j = 3; j < 8; j++) { const y = O.rim(x) + j; if (!cr.S.get(x, y)) cr.S.set(x, y, R.rock[0]); }
+      // No fern over a spill.
+      const L = out.filter(th => th.sway !== 0.6 || ![S4X, S3X].some(x => Math.abs(th.x - x) < 24 && th.y > highY(x) && th.y < highY(x) + 34));
+      // Each giant holds two of the long limbs out over the trail, low enough to run under.
+      stand.forEach((t, n) => { for (const dir of [-1, 1]) { const len = 58 + Math.round(hash(n, dir + 1, 5403) * 44); L.push({ bm: longLimb(5410 + n * 2 + dir, len, dir), x: t.x + dir * (t.w / 2 - 3), y: t.y - 62 - Math.round(hash(n, dir + 1, 5404) * 46), z: t.y + 0.1, sway: 0.4, giant: t.x }); } });
+      // The tops of the trees that stand lower down, behind the crest.
+      for (let x = VIEW_X + 14, n = 0; x < SW; x += 16 + hash(n, 1, 5405) * 34, n++) { const xx = Math.round(x), k = hash(n, 2, 5405) * 6 | 0; L.push({ tree: pines[k], x: xx, y: highY(xx) + 4 + k * 2, z: -300 + k, bench: true }); }
+      L.push(...benchSet(cr, O));
+      signAt(L, S4X - 26, highY); signAt(L, S3X + 28, highY);
+      L.push({ bm: makeRounds(), x: VIEW_X + 62, y: highY(VIEW_X + 62) - 6 }, { bm: makeNurseLog(43, 74), x: VIEW_X + 14, y: highY(VIEW_X + 14) + 27 });
+      return { W: SW, main: S, tr: highY, water: null, crag: cr, things: L, drips: dr, far: [330, 900, 420], thin, lake: none, fog: none, close: none, perch: null, up: none, mono: none, monoX: none, roar: [900, 0],
+        // Rim goes on level to the east from sign 3; the other two arms lead down the spill in front of the sign.
+        leave: (x, face, k) => { const on = face > 0 && x > S3X - 9, nx = x + face * (on ? 26 : 13) * k; return [nx, highY(Math.round(nx)) + (on ? 0 : 15 * k)]; } };
+    },
+    // Fallback Falls, after two pictures of a fall with a trail climbing away beside it: the fall, its pool and the
+    // footbridge are the forest floor's own, and east of them the lake's bench carries on, with the trail rising
+    // across its face from the floor to the rim between giants. The creek stays below in front.
+    *falls() {
+      const near = (x, y, above = 30) => { if (x < CLIMB_X - 12) return false; const ty = fallsY(Math.max(CLIMB_X, x)); return y > ty - above && y < ty + 9; };
+      const O = { W: SW, rim: BENCH, near, ferns: [420, 84], firs: SW, treads: S => {
+        // The trail, as wide as everywhere else, with the shade of its cut edge under it. Along the rim only its lower
+        // half is there, the rest being air.
+        for (let x = CLIMB_X - 8; x < SW; x++) for (let r = -5; r < 9; r++) { const y = fallsY(x) + r; if (S.get(x, y)) S.set(x, y, r < 5 ? trailAt(x, x, y, r, beamAt(x - 0.6 * r) * 0.09) : pick('moss', 0.1 + 0.04 * (r - 5), x, y, 0.8)); }
+        dress(S, fallsY, 5301, CLIMB_X, SW);
+        // Log Rotation leaves along the rim, back west above the climb.
+        for (let x = 900; x < RIM_X; x++) if (fallsY(x) - BENCH(x) > 7) paintTread(S, x, BENCH(x));
+      } };
+      const cr = yield* buildCrag(O), S = new Strip(SW, 60, DOWN);
+      yield* paintGround(S, g, { nx: 0, creek: true, chan: true, bank: x => 0.3 * smooth(604, 574, x), thin: thinAt, trail: (x, r) => x <= CLIMB_X + 8 - Math.abs(r + 0.5) * 1.5 });
+      dress(S, g, 5302, 600, SW, false);
+      // West of CLIMB_X stands what stands on the forest floor there, and in front of the trail what stands by the creek.
+      const east = CLIMB_X + 24, out = [...things.filter(th => th.x < (th.bench ? 562 : east) || (!th.bench && th.y > g(th.x) + 5)), ...benchSet(cr, O, RIM_X).filter(th => th.x >= 562 && !(th.tree && th.y > fallsY(th.x)))];
+      // The forest goes up the slope with the trail: giants behind it as far as the last stretch, where the lake and the
+      // mountain show, and ferns, young trees and a log on the slope.
+      const { out: grown, dr } = plant(cr.S, fallsY, 5304, { x0: east + 50, x1: SW - 20, gap: 74, thin: none, open: FALLS0 + FALLS_LEN, trees: 40, ferns: 1000, logs: [[CLIMB_X + 250, 1, -13]] });
+      out.push(...grown.filter(th => th.x >= east && th.y < g(th.x) - 3)); signAt(out, FALLS0 + FALLS_LEN + 28, x => BENCH(x) + 7);
+      const thin = x => Math.max(smooth(X0 - LEN * 2 / 3, X0 - LEN - 30, x), smooth(780, 1060, x));
+      return { west: true, W: SW, main: S, water: waterAbs, crag: cr, things: out, drips: [...drips.filter(d => d[0] < east), ...dr], far: [620, 760, 90], thin, lake: () => true, fog: none, close: none, perch: null, up: (mx, my) => clamp((g(CLIMB_X) - my) / 114, 0, 1), mono: (camX, VW) => thin(camX) > 0 || thin(camX + VW) > 0, monoX: VW => FALLS0 + FALLS_LEN - VW * 0.5, open: FALLS0 + FALLS_LEN, roar: [1650, 0], leave: along(fallsY) };
+    },
+    // Infinite Loop's fog hollow, after a picture of one: the trail dips through it, the far trunks fade a layer at a
+    // time, the owl sits on a mossy limb of the giant in the middle, and at its west end the fog closes over it all.
+    *fog() {
+      const S = new Strip(SW, 60, DOWN), end = FOG0 - FOG_LEN;
+      yield* paintGround(S, fogY, { nx: 5207, creek: false, chan: false, bank: () => 1, thin: none, trail: () => true });
+      dress(S, fogY, 5201, 0, SW);
+      const { out, dr, stand } = plant(S, fogY, 5202, { x0: 24, x1: SW - 20, gap: 92, thin: none, trees: 34, ferns: 640, logs: [[FOG0 - 130, 0, -12], [FOG0 - 410, 1, -14]] });
+      const owlAt = FOG0 - FOG_LEN * 0.45, tree = stand.reduce((a, t) => !a || Math.abs(t.x - owlAt) < Math.abs(a.x - owlAt) ? t : a, null);
+      return { W: SW, main: S, tr: fogY, water: null, crag: null, things: out, drips: dr, far: [15, 520, 610], thin: none, lake: none, fog: mx => 0.6 + 0.4 * smooth(end + 220, end, mx), close: mx => smooth(end + 150, end + 6, mx), perch: tree && perchOn(tree, out), up: none, mono: none, monoX: none };
+    }
+  };
+  // The giants round where a trail comes out at the lake stand clear of the view by the window's width (round 10, I11):
+  // the wider it is the further apart, so they frame the lake at its edges and none hides Mount Monolith. show, drops:
+  // what is left of a place's things and drops for a view VW wide, sorted out again only when that changes.
+  const fit = (P, VW) => { if (P.fitW === VW) return P; P.fitW = VW; const a = P.open - Math.max(150, VW * 0.36), b = P.open + Math.max(205, VW * 0.4), clear = x => !(x > a && x < b);
+    P.show = P.front.filter(th => clear(th.giant)); P.drops = P.drips.filter(d => clear(d[4])); return P; };
+  // placeOf: a place, finished now if it is not. makeAhead: up to 4 ms more of work on it when the browser is next idle,
+  // and at least one step, asked for again by each frame he stands at the sign.
+  const half = {}, work = name => half[name] || (half[name] = MAKE[name]());
+  const placeOf = name => PLACE[name] || (PLACE[name] = sortOut(atOnce(work(name))));
+  let asked = false;
+  const makeAhead = name => { if (asked) return; asked = true;
+    whenIdle(dl => { asked = false; if (PLACE[name]) return; const t0 = performance.now();
+      do { const { done, value } = work(name).next(); if (done) { PLACE[name] = sortOut(value); return; } } while (dl.timeRemaining() > 1 && performance.now() - t0 < 4); }); };
+
   const run = makeRunner('trail');
-  const sit = [0, 1].map(f => sideFig('trail', { feet: [[6, 3], [5, 4]], crouch: 5, lean: 0, hands: f ? [[4, -2], [2, 3]] : [[3, 3], [2, 3]] }));
+  const sit =[0, 1].map(f => sideFig('trail', { feet: [[6, 3], [5, 4]], crouch: 5, lean: 0, hands: f ? [[4, -2], [2, 3]] : [[3, 3], [2, 3]] }));
   const elkBM = { up: elk('up'), ear: elk('up', 0, 1), graze: elk('graze'), bite: elk('graze', 0, 1) }, sas = [sasquatch(0), sasquatch(1)];
   const gray = { sit: jay('gray', 'sit'), up: jay('gray', 'up'), down: jay('gray', 'down') };
   const slugBM = [0, 1, 2, 3].map(f => slug(f)).concat([slug(0, true)]), slugX = X0 - D_SLUG;
@@ -808,9 +1122,8 @@ function buildForest() {
 
   const st = {}, focus = { x: 0, y: 0 };
   let cam = 0, last = { camX: 0, base: 0 }, wells = new Float32Array(0);
+  const LOOK = 3.5; let now = { arg: {}, q: 0 }, lookAt = null, looked = null, holding = false;
   const list = [];
-  // What stands on the lake's bench (drawn with it), and everything else; sorted out on the first frame.
-  let bench = null, front = null;
   // The animals act on their own clock once he crosses their point, so they carry on when he stops and
   // do not play backwards when the timeline is scrubbed. sasGo: when he began (null if not yet).
   const SAS_AT = 0.66;
@@ -831,7 +1144,15 @@ function buildForest() {
 
   return {
     ...META,
-    enter(scr, arg, q) { cam = along(q * TOTAL)[0]; st.y = null; sasGo = null; },
+    enter(scr, arg, q) { placeOf(trailOf(arg).on); cam = place(arg, q)[0]; st.y = st.a = null; sasGo = null; },
+    // At the end of Log Rotation he stops by himself and looks out at the fall for LOOK seconds before he runs back: the
+    // timeline waits (pixel.js, step). Once each time he comes there; now is the leg last drawn and how far along it.
+    hold(env) {
+      if (now.arg.trail !== 'logs' || !now.arg.back || now.q > 0.05 || looked === now.arg) { lookAt = null; return false; }
+      if (lookAt === null) lookAt = env.t;
+      if (env.t - lookAt >= LOOK) { looked = now.arg; return false; }
+      return (holding = true);
+    },
     focus: () => focus,
     animals: zoo.animals,
     // The debug panel's start button (E5f): Sasquatch steps out at the far edge of the view, even if he has been seen this visit.
@@ -843,34 +1164,51 @@ function buildForest() {
       return false;
     },
     pick(sx, sy) {
-      const wx = sx + last.camX, wy = sy - last.base;
-      if (Math.abs(wx - signX) < 12 && wy > g(signX) - 34 && wy < g(signX) - 4) return { label: NAMES.forest.sign, x: signX - last.camX, y: last.base + g(signX) - 36 };
+      const wx = sx + last.camX, wy = sy - last.base, P = last.P, perch = P && P.perch;
+      if (!P) return null;
+      if (P.floor && Math.abs(wx - signX) < 12 && wy > g(signX) - 34 && wy < g(signX) - 4) return { label: NAMES.forest.sign, x: signX - last.camX, y: last.base + g(signX) - 36 };
       const box = (bm, x, y, pad = 2) => Math.abs(wx - x) <= bm.w / 2 + pad && wy >= y - bm.oy - pad && wy <= y - bm.oy + bm.h + 1;
       if (eyesAt && Math.abs(sx - eyesAt[0] - 2) < 7 && Math.abs(sy - eyesAt[1]) < 5) return { label: NAMES.forest.deer, x: eyesAt[0] + 2, y: eyesAt[1] - 6, act: 'deer' };
       if (jayAt && Math.abs(sx - jayAt[0]) < 7 && sy > jayAt[1] - 10 && sy < jayAt[1] + 2) return { label: NAMES.forest.jay, x: jayAt[0], y: jayAt[1] - 12, act: 'jay' };
       if (perch && box(owlBM.f, perch.x, perch.y)) return { label: NAMES.forest.owl, x: perch.x - last.camX, y: last.base + perch.y - owlBM.f.oy - 4, act: 'owl' };
-      if (box(elkBM.up, elkX, elkY)) return { label: NAMES.forest.elk, x: elkX - last.camX, y: last.base + elkY - elkBM.up.oy - 4, act: 'elk' };
-      if (box(slugBM[0], slugX, g(slugX) + 1, 4)) return { label: NAMES.forest.slug, x: slugX - last.camX, y: last.base + g(slugX) - 17, act: 'slug' };
-      if (wy > g(wx) + farBank(wx) && wy < g(wx) + nearBank(wx)) return { label: NAMES.forest.creek, x: sx, y: sy - 8 };
+      if (P.floor && box(elkBM.up, elkX, elkY)) return { label: NAMES.forest.elk, x: elkX - last.camX, y: last.base + elkY - elkBM.up.oy - 4, act: 'elk' };
+      if (P.floor && box(slugBM[0], slugX, g(slugX) + 1, 4)) return { label: NAMES.forest.slug, x: slugX - last.camX, y: last.base + g(slugX) - 17, act: 'slug' };
+      if (P.water && wy > g(wx) + farBank(wx) && wy < g(wx) + nearBank(wx)) return { label: NAMES.forest.creek, x: sx, y: sy - 8 };
       return null;
     },
-    act(id, env) {
+    act(id, env, x, y) {
       if (!(id in poked)) return false;
       if (env.t - poked[id] < 1.5) return true;
-      poked[id] = env.t; env.sfx({ elk: 'bugle', owl: 'hoot', slug: null, deer: 'snort', jay: 'chirp' }[id] || 'step');
+      poked[id] = env.t; env.sfx({ elk: 'bugle', owl: 'hoot', slug: null, deer: 'snort', jay: 'chirp' }[id] || 'step', 1, x, y);
       return true;
     },
     draw(scr, env, arg, q) {
       const { VW, VH, fb } = scr, { t, tq } = env, wt = env.wt ?? t;   // the water's time, stepping under reduced motion (round 9, F3)
       zoo.start();
-      if (!bench) { bench = things.filter(th => th.bench).sort((a, b) => (a.z || a.y) - (b.z || b.y)); front = things.filter(th => !th.bench); }
-      const d = q * TOTAL, [mx, my, face, leg] = along(d);
-      // He stands right of the middle: clear of the card, and with more of the way ahead in view.
-      const anchor = scr.narrow ? 0.5 : 0.6;
-      cam += (mx - cam) * (env.calm ? 1 : Math.min(1, env.dt * 8));
-      // The view stops at the strip's west edge, so the rock band never wraps round.
-      const camX = Math.max(0, Math.round(cam - VW * anchor + env.look.x * 0.5)), base = baseline(scr, env.shown, st) - Math.round(my * 0.5);
-      last = { camX, base, mix: env.mix };
+      const T = trailOf(arg), P = fit(placeOf(T.on), VW), { bench, show: front } = P, held = env.moving && holding;
+      now = { arg, q }; holding = false;
+      // Stood at a sign, the places its arms lead to are made while the browser is idle, so the window opens on a picture
+      // that is ready.
+      if (q >= 1 && !env.moving && T.ahead) { const next = T.ahead.find(n => !PLACE[n]); if (next) makeAhead(next); }
+      // Where he is, and which way he faces: out over the gorge while he is held at the viewpoint. An arm chosen, he runs
+      // off along it as the window closes (env.leave, pixel.js), the way its place says (leave).
+      const here = place(arg, q); let [mx, my, face] = here;
+      if (held) face = -face;
+      const off = env.leave && P.leave ? env.leave : null;
+      if (off) { face = off.side === 'left' ? -1 : 1; [mx, my] = P.leave(mx, face, off.k); }
+      // d: how far in along the forest floor he is, for what happens as he passes. ran: how far he has run on this leg, for his stride.
+      const d = P.floor ? X0 - mx : -1, ran = q * span(arg)[2] + (off ? 26 * off.k : 0);
+      // He stands right of the middle heading west: clear of the card, and with more of the way ahead in view. Heading
+      // east that would put the way ahead behind the card, so he stands in the middle. Where he turns round on one place
+      // the view eases from one to the other.
+      const want = scr.narrow || here[2] > 0 && !held ? 0.5 : 0.6;
+      st.a = st.a == null || env.calm ? want : Math.abs(want - st.a) < 0.001 ? want : st.a + (want - st.a) * Math.min(1, env.dt * 3);
+      const anchor = st.a;
+      cam += (here[0] - cam) * (env.calm ? 1 : Math.min(1, env.dt * 8));
+      // The view stops at the strip's west edge, so the rock band never wraps round, and at the east edge of a place
+      // made for one trail.
+      const camX = clamp(Math.round(cam - VW * anchor + env.look.x * 0.5), 0, Math.max(0, P.W - VW)), base = baseline(scr, env.shown && !String(env.shown).startsWith('sign:'), st) - Math.round(here[1] * 0.5);
+      last = { camX, base, mix: env.mix, P };
 
       // The light behind the trees: pale mist, dimmer up under the canopy, and brightest in the wide
       // gaps where the sky comes through. The gaps drift across slower than any tree.
@@ -881,30 +1219,43 @@ function buildForest() {
         const r = y - base, row = y * VW, dim = clamp((-140 - r) / 170, 0, 1.999), b0 = Math.floor(dim), e = dim - b0, wy = smooth(-340, -200, r);
         for (let x = 0; x < VW; x++) { const by = bayer(x, y); fb[row + x] = wells[x] * wy > 0.12 + 0.88 * by ? glow : mist[5 - b0 - (by < e ? 1 : 0)]; }
       }
-      drawStrip(scr, farA, camX * 0.14 + 120, base - 2, true, R.mist[4]);
-      drawStrip(scr, farB, camX * 0.34 + 300, base - 2, true, R.mist[3]);
-      drawStrip(scr, mid, camX * 0.6 + 200, base - 1, true, R.mist[1]);
+      // The fog of the place itself (Infinite Loop's hollow) lies between the far layers, so each is paler than the
+      // one in front of it; the marine layer's comes over all three at once, as before.
+      const sky = env.sky, own = P.fog(mx), fogK = Math.max(own, sky ? Math.max(sky.deck, sky.fog * 0.8) : 0), rainK = sky ? sky.rain : 0;
+      // light: how much daylight is left. gone: how far the shafts have thinned out, at Dusk or in fog. sunny: whether
+      // they are still strong enough to light him as he passes through one, and it is not raining.
+      const light = 1 - smooth(0.55, 0.9, env.mix), gone = Math.max(fogK, 1 - light), sunny = gone < 0.5 && rainK < 0.1;
+      // The fall is heard as he nears it (round 10, I9), on the trails that lead to it and from it: not at all from
+      // ROAR[0] pixels off, which is as far as sign 1, and whole within ROAR[1]. The two places whose trails reach sign 4,
+      // at the top of the fall, say their own (roar): the sign is as loud from either, two thirds of the pool.
+      { const [far, near] = P.roar || ROAR; env.roar = P.crag ? smooth(far, near, Math.abs(mx - FALL)) : 0; }
+      drawStrip(scr, farA, camX * 0.14 + P.far[0], base - 2, true, R.mist[4]);
+      fogVeil(scr, own * 0.9, FOGV);
+      drawStrip(scr, farB, camX * 0.34 + P.far[1], base - 2, true, R.mist[3]);
+      fogVeil(scr, own * 0.7, FOGV);
+      drawStrip(scr, mid, camX * 0.6 + P.far[2], base - 1, true, R.mist[1]);
       // Near the lake the far trees give way to open light, in clumps, and the lake shows low down.
       // With Mount Monolith over the far shore in its gaps (round 8, L9), under the marine layer's fog.
-      lakeLight(scr, camX, base, wt, farThin(camX) > 0 ? monolith(scr, camX, base, my) : null);
-      const sky = env.sky, fogK = sky ? Math.max(sky.deck, sky.fog * 0.8) : 0, rainK = sky ? sky.rain : 0;
+      lakeLight(scr, camX, base, wt, P.mono(camX, VW) ? monolith(scr, camX, base, P.up(mx, my), clamp(P.monoX(VW, scr.narrow), 0, Math.max(0, P.W - VW))) : null, P);
       if (sky && sky.deck > 0.5) saw('marine'); if (sky && sky.rain > 0.5) saw('rain');
       fogVeil(scr, fogK, FOGV);
-      drawCrag(scr, crag.S, camX, base);
-      fallWater(scr, camX, base, wt, crag.F);
-      // The bow in the spray (round 8, L10): by Day whenever the sun is out over the forest, going at sunset.
-      { const bow = (1 - smooth(0.1, 0.5, env.mix)) * (1 - smooth(0.02, 0.15, Math.max(fogK, rainK))); if (bow > 0.02 && Math.abs(FALL - camX - VW / 2) < VW) sprayBow(scr, camX, base, bow, t); }
+      if (P.crag) {
+        drawCrag(scr, P.crag.S, camX, base);
+        fallWater(scr, camX, base, wt, P.crag.F);
+        // The bow in the spray (round 8, L10): by Day whenever the sun is out over the forest, going at sunset.
+        const bow = (1 - smooth(0.1, 0.5, env.mix)) * (1 - smooth(0.02, 0.15, Math.max(fogK, rainK))); if (bow > 0.02 && Math.abs(FALL - camX - VW / 2) < VW) sprayBow(scr, camX, base, bow, t);
+      }
       // What stands on the bench is drawn with it, before the bank, so the fog veils them alike.
       for (const th of bench) { const w = th.tree ? 30 : th.bm.w; if (th.x + w > camX && th.x - w < camX + VW) drawThing(scr, th, camX, base, tq); }
       fogVeil(scr, fogK * 0.5, FOGV);
-      drawStrip(scr, waterAbs, camX, base, false, 0, r => Math.round(Math.sin(wt * 1.6 + r * 0.7)));
-      drawStrip(scr, main, camX, base, false, R.moss[1]);
+      if (P.water) drawStrip(scr, P.water, camX, base, false, 0, r => Math.round(Math.sin(wt * 1.6 + r * 0.7)));
+      drawStrip(scr, P.main, camX, base, false, R.moss[1]);
       // Sasquatch strides through the undergrowth behind the trail, in front of the far trees and
       // behind every trunk, log and fern that stands nearer. Once a visit.
       // He steps out at the far edge of the view ahead and walks the other way at his own pace, so the
       // two pass each other, and if the runner stops Sasquatch still crosses the whole view and is gone.
       if (!sasquatchSeen && sasGo === null && d >= SAS_AT * LEN && d < 0.9 * LEN) { sasGo = t; sasX = Math.max(camX - 12, giant ? giant.x : 0); sasOn = 0; }
-      if (!sasquatchSeen && sasGo !== null) {
+      if (P.floor && !sasquatchSeen && sasGo !== null) {
         const wx = sasX + (t - sasGo) * 26, bm = sas[Math.floor((t - sasGo) * 2.6) & 1];
         zoo.note('sasquatch', wx, -24, bm, { st: 'walk' });
         // He stands a little up the bank, shin-deep in the ferns, so the low growth by the trail cannot hide him.
@@ -914,7 +1265,7 @@ function buildForest() {
         if (wx - camX > VW + 20 || t - sasGo > 40) sasquatchSeen = true;
       }
       // Sparkles on the stream where the light falls on it.
-      for (let k = 0; k < 60; k++) {
+      if (P.water) for (let k = 0; k < 60; k++) {
         const wx = Math.floor(camX / 40) * 40 + k * 17 + Math.round(8 * hash(k, 1, 103)), ry = farBank(wx) + 5 + hash(k, 2, 103) * 34;
         if (!beamAt(wx - 0.6 * ry) || frac(t * 0.9 + hash(k, 3, 103)) > 0.35) continue;
         const sx = wx - camX, sy = base + g(wx) + Math.round(ry); if (scr.get(sx, sy) && sy < base + g(wx) + nearBank(wx) - 1) { scr.set(sx, sy, R.white[1]); scr.set(sx + 1, sy, R.pool[6]); }
@@ -923,30 +1274,32 @@ function buildForest() {
       list.length = 0;
       for (const th of front) { const w = th.tree ? 30 : th.bm.w; if (th.x + w > camX && th.x - w < camX + VW) list.push(th); }
       // The elk lifts his head while he passes.
-      const bugle = t - poked.elk < 2.6;
-      { const up = bugle || Math.abs(d - D_ELK + 20) < 90 || frac(t / 7) >= 0.7; list.push({ bm: up ? elkBM[!bugle && frac(t / 2.9) < 0.07 ? 'ear' : 'up'] : elkBM[Math.floor(t * 2.2) & 1 ? 'bite' : 'graze'], x: elkX, y: elkY, flip: false }); zoo.note('elk', elkX, elkY, elkBM.up, { st: up ? 'look' : 'graze' }); }
-      list.push({ bm: slugBM[t - poked.slug < 3.5 ? 4 : Math.floor(t * 2.2) & 3], x: slugX, y: g(slugX) + 1, flip: true });
-      zoo.note('slug', slugX, g(slugX) + 1, slugBM[0]);
-      slime(scr, slugX - camX, base, camX, t);
+      const bugle = P.floor && t - poked.elk < 2.6, perch = P.perch;
+      if (P.floor) { const up = bugle || Math.abs(d - D_ELK + 20) < 90 || frac(t / 7) >= 0.7; list.push({ bm: up ? elkBM[!bugle && frac(t / 2.9) < 0.07 ? 'ear' : 'up'] : elkBM[Math.floor(t * 2.2) & 1 ? 'bite' : 'graze'], x: elkX, y: elkY, flip: false }); zoo.note('elk', elkX, elkY, elkBM.up, { st: up ? 'look' : 'graze' });
+        list.push({ bm: slugBM[t - poked.slug < 3.5 ? 4 : Math.floor(t * 2.2) & 3], x: slugX, y: g(slugX) + 1, flip: true });
+        zoo.note('slug', slugX, g(slugX) + 1, slugBM[0]);
+        slime(scr, slugX - camX, base, camX, t); }
       // The owl turns its head to follow him: looking right as he comes, at you as he passes under, then left.
       // Clicked, it turns its head to face you, blinks twice slowly and hoots.
       let owlNow = null;
       if (perch) { const rel = mx - perch.x, o = t - poked.owl, f = o < 2.6 ? 'f' : rel > 26 ? 'r' : rel < -26 ? 'l' : 'f', blink = o < 2.6 ? (o > 0.5 && o < 0.75) || (o > 1.3 && o < 1.55) : frac(t / 4.3) < 0.04; owlNow = owlBM[blink ? f + 'b' : f]; list.push({ bm: owlNow, x: perch.x, y: perch.y, z: perch.z }); zoo.note('owl', perch.x, perch.y, owlBM.f, { col: 'perch' }); if (perch.x - camX > 8 && perch.x - camX < VW - 8 && !covered(perch.x - camX, base + perch.y)) saw('owl'); }
       // He hops the slug.
-      const ds = d - D_SLUG, hop = Math.abs(ds) < 16 ? Math.round(15 * Math.cos(ds / 16 * Math.PI / 2)) : 0;
+      const ds = d - D_SLUG, hop = P.floor && !off && Math.abs(ds) < 16 ? Math.round(15 * Math.cos(ds / 16 * Math.PI / 2)) : 0;
       const snack = !env.running && env.still > 60;
       if (snack) env.found('snack');
-      // On the climb he is behind everything that stands lower on the slope and in front of all that stands higher.
-      const me = { me: true, x: mx, y: my + 0.5, z: leg ? my - 0.5 : 0 };
+      const me = { me: true, x: mx, y: my + 0.5 };
       list.push(me);
       list.sort((a, b) => (a.z || a.y) - (b.z || b.y));
       for (const th of list) {
         const sx = th.x - camX;
         if (th.me) {
-          const bm = snack ? sit[Math.floor(t * 1.5) & 1] : env.moving ? (hop ? run.side[4] : cycle(run.side, d / SIDE_STRIDE)) : run.sideIdle[0];
-          focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
+          const bm = snack ? sit[Math.floor(t * 1.5) & 1] : env.moving && !held ? (hop ? run.side[4] : cycle(run.side, ran / SIDE_STRIDE)) : run.sideIdle[0];
+          if (env.moving && !hop) env.foot(ran / SIDE_STRIDE, (dx, dy) => P.main.get(mx + dx, my + dy) || (P.crag ? P.crag.S.get(mx + dx, my + dy) : 0));
+          focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14; focus.face = face;
           scr.shadow(Math.round(sx), Math.round(base + my), 5, 1);
-          scr.put(bm, sx, base + my - hop + (snack ? 2 : 0), face < 0);
+          const fy = base + my - hop + (snack ? 2 : 0); if (sunny) sunPatch(scr, camX, base, t, Math.round(sx), Math.round(base + my));
+          scr.put(bm, sx, fy, face < 0);
+          if (sunny) sunOn(scr, camX, base, t, bm, Math.round(sx), Math.round(fy), face < 0);
           jayAt = null;
           if (snack) { const u = clamp((env.still - 63) / 1.2, 0, 1), fl = t - poked.jay < 1.2 ? Math.sin(Math.PI * (t - poked.jay) / 1.2) : 0, jx = Math.round(sx - 16 - (1 - u) * 60), jy = Math.round(base + my - (1 - u) * 50 - 8 * fl);
             scr.put(u < 1 || fl > 0 ? (Math.floor(t * 9) & 1 ? gray.up : gray.down) : gray.sit, jx, jy, false); zoo.note('jay', jx + camX, jy - base, gray.sit, { col: 'flyer' }); if (u >= 1) jayAt = [jx, jy]; }
@@ -956,11 +1309,11 @@ function buildForest() {
       if (bugle) puffs(scr, elkX - camX + 14, base + elkY - Math.round(elkBM.up.oy * 0.76), 1, t - poked.elk);
       // At Dusk the foxfire glows on its log, each cluster swelling and fading at its own pace, with a faint
       // green light on the wood round it; only where the log still shows, not over a fern in front of it.
-      if (env.mix > 0.3) { foxfireGlow(scr, fox, foxX - camX, base + foxY, t, smooth(0.3, 0.8, env.mix)); if (env.mix > 0.6 && foxX - camX > 8 && foxX - camX < VW - 8 && !covered(foxX - camX, base + foxY)) saw('foxfire'); }
+      if (P.west && env.mix > 0.3) { foxfireGlow(scr, fox, foxX - camX, base + foxY, t, smooth(0.3, 0.8, env.mix)); if (env.mix > 0.6 && foxX - camX > 8 && foxX - camX < VW - 8 && !covered(foxX - camX, base + foxY)) saw('foxfire'); }
       // And a deer's eyes shine between the trunks, now and then blinking or turning away.
       // Clicked, they blink out: the deer has bounded off, and comes back with the next slot.
       eyesAt = null;
-      if (eyeX !== null && env.mix > 0.5 && t - poked.deer > EYES.dur) { const s = eyeGo !== null && t - eyeGo < EYES.dur ? t - eyeGo : frac(t / EYES.slot) * EYES.slot;
+      if (P.floor && eyeX !== null && env.mix > 0.5 && t - poked.deer > EYES.dur) { const s = eyeGo !== null && t - eyeGo < EYES.dur ? t - eyeGo : frac(t / EYES.slot) * EYES.slot;
         if (s < EYES.dur && frac(s / 2.7) > 0.05) { const turn = Math.round(1.5 * Math.sin(s * 0.9)), ex = eyeX - camX + turn, ey = base + g(eyeX) - 42; eyesAt = [ex, ey]; zoo.note('deer', eyeX + turn, g(eyeX) - 42, null, { col: 'perch' });
           for (const dx of [0, 4]) { scr.set(ex + dx, ey, R.lamp[1]); scr.set(ex + dx - 1, ey, R.lamp[0]); scr.set(ex + dx + 1, ey, R.lamp[0]); } } }
       // The owl's eyes catch the light at Dusk as the deer's do (round 9, G2): the upper row of each eye in the
@@ -971,15 +1324,19 @@ function buildForest() {
       fogVeil(scr, fogK * 0.35, FOGV);
       // Shafts of light (issue #36), warm at sunset and gone at Dusk or under the marine layer; then what drifts
       // in them, the drops off the moss, and the fireflies and moths once the light has gone.
-      const light = 1 - smooth(0.55, 0.9, env.mix), warm = smooth(0.15, 0.55, env.mix) * light;
-      shafts(scr, camX, base, t, BEAM, WARM, warm, Math.max(fogK, 1 - light));
-      airborne(scr, camX, base, t, light * (1 - Math.max(fogK, rainK)), drips, env.mix);
+      const warm = smooth(0.15, 0.55, env.mix) * light;
+      const on = SUNNED.filter(v => fb[v >> 8] === (v & 255)); SUNNED.length = 0; DREW.beam += on.length;
+      shafts(scr, camX, base, t, BEAM, WARM, warm, gone, P.tr);
+      for (const v of on) fb[v >> 8] = v & 255;
+      airborne(scr, camX, base, t, light * (1 - Math.max(fogK, rainK)), P.drops, env.mix);
       for (let k = 0; k < 46; k++) {
         const wx = Math.floor(camX / 300) * 300 + hash(k, 1, 104) * 600 + 10 * Math.sin(t * 0.3 + k), r = -20 - hash(k, 2, 104) * 190 + 8 * Math.sin(t * 0.21 + k * 2);
         if (env.mix < 0.5 || hash(k, 9, 104) < rainK || frac(t * 0.4 + hash(k, 3, 104)) > 0.5) continue;
         scr.set(Math.round(wx - camX), Math.round(base + r), R.yellow[1]);
       }
-      if (rainK > 0.02) rainfall(scr, camX, base, t, rainK, STREAK);
+      if (rainK > 0.02) rainfall(scr, camX, base, t, rainK, STREAK, !!P.water);
+      // Where the hollow's fog closes, it closes over him too.
+      fogVeil(scr, P.close(mx), FOGV);
     }
   };
 }

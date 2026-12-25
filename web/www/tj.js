@@ -13,6 +13,12 @@ const KITS = {
   // Soft shell pants, green puffy, green helmet, mountaineering pack, boots and gloves.
   alpine: { top: R.kit, upper: [R.rock[0], R.rock[1]], lower: [R.rock[0], R.rock[1]], hand: [R.navy[0], R.navy[1]], hat: R.kit, pack: [R.blaze[0], R.blaze[1]], packW: 3, strap: R.blaze[0], shoe: [R.bark[0], R.bark[1], R.bark[2]] }
 };
+// On the walk in to the West Ridge he is dressed for the climb but keeps his trail cap on: the helmet rides in his
+// pack through the larch basin and goes on at the others' packs (round 10, H1; larches.js and ridge.js).
+KITS.walkin = { ...KITS.wall, hat: R.blaze, brim: true };
+// On the glacier he wears crampons (round 10, H9; approach.js): the alpine kit with steel points under its boots.
+// They are drawn from the side only, which is how he is seen on the ice. On camp's rock island he has them off.
+KITS.crampons = { ...KITS.alpine, spikes: 2 };
 
 function ik(hx, hy, fx, fy, a, b, forward) {
   const dx = fx - hx, dy = fy - hy, d = Math.min(a + b - 0.01, Math.hypot(dx, dy)), base = Math.atan2(dy, dx);
@@ -41,6 +47,9 @@ function sideFig(kitName, o = {}) {
     const sx = Math.round(hip[0] + fx), sy = Math.round(hip[1] + fy - drop);
     for (let dx = -1; dx <= 2; dx++) b.set(sx + dx, sy + 1, dx === 2 ? k.shoe[0] : k.shoe[dark ? 0 : 1]);
     b.set(sx, sy, k.shoe[2]);
+    // Crampons (kit.spikes: 2 on both boots, 1 on the near one alone while he is putting them on): two steel points
+    // under the sole and one out past the toe.
+    if (k.spikes > (dark ? 1 : 0)) { b.set(sx - 1, sy + 2, R.rock[4]); b.set(sx + 1, sy + 2, R.rock[4]); b.set(sx + 3, sy + 1, R.rock[3]); }
   };
   const arm = (i, dark) => {
     const [hx, hy] = hands[i], d = dark ? 0 : 1;

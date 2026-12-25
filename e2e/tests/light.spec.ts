@@ -1,7 +1,7 @@
 // Light on the map (round 8, L1 to L7): the clock that starts in the afternoon, his headlamp, the ferry's
 // windows, the sparkle in the sea, the mist over the bog, the rivers that run and the dust devil.
 import { expect, test } from '@playwright/test'
-import { open, info, watch } from './support.ts'
+import { open, info, watch, atRest } from './support.ts'
 
 // Each test opens the page more than once or waits on the clock, which takes longer than the default allows.
 test.describe.configure({ timeout: 120_000 })
@@ -145,6 +145,64 @@ test('flecks run down the rivers and down the beach channel at low tide', async 
   expect(problems).toEqual([])
 })
 
+// Round 10, F9: while a gust is over an aspen its leaves shimmer: each cluster of its crown swaps a lit leaf with the
+// mid leaf beside it, one pixel pair at a time (flicker.js). The frames of an aspen's drawing are asked of the page's
+// own module: the first and the last are the drawing's own parts, so in still air it is drawn as it always was; from
+// each frame to the next no cluster changes by more than the two pixels of one pair; the leaves only change places, so
+// every frame has as many lit ones; and a pine has no frames. The pairs are picked by dice, which a seed repeats.
+type Part = { bm: { d: Uint8Array } }
+type Flicker = { flickerOf: (tree: { parts: Part[] }) => Part[][] | null }
+type Trees = { makeAspen: (seed: number) => { parts: Part[] }; makePonderosa: (seed: number) => { parts: Part[] } }
+const aspenFrames = (page: import('@playwright/test').Page) => page.evaluate(async ([fl, sp, co]) => {
+  const { flickerOf } = (await import(fl ?? '')) as Flicker, { makeAspen, makePonderosa } = (await import(sp ?? '')) as Trees
+  const { R } = (await import(co ?? '')) as { R: Record<string, number[]> }
+  const tree = makeAspen(600), frames = flickerOf(tree), lit = R.aspen?.[1] ?? -1
+  if (!frames) return null
+  let most = 0, moved = 0, digest = 0
+  for (let g = 0; g < frames.length; g++) for (let n = 0; n < tree.parts.length; n++) {
+    const b = frames[g]?.[n]?.bm.d ?? new Uint8Array(0), a = (g ? frames[g - 1]?.[n]?.bm.d : b) ?? b
+    let diff = 0
+    for (let i = 0; i < b.length; i++) { if (a[i] !== b[i]) diff++; digest = (digest * 31 + (b[i] ?? 0) * (g + 1)) % 1000000007 }
+    most = Math.max(most, diff); moved += diff
+  }
+  const lits = frames.map((f) => f.reduce((sum, p) => sum + p.bm.d.filter((c) => c === lit).length, 0))
+  return { n: frames.length, first: frames[0] === tree.parts, last: frames[frames.length - 1] === tree.parts, most, moved, lits, digest, pine: flickerOf(makePonderosa(820)) }
+}, ['/flicker.js', '/sprites.js', '/core.js'])
+test('an aspen\'s leaves change places one pixel pair at a time, and a seed repeats it', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0&seed=7')
+  const once = await aspenFrames(page)
+  expect(once).not.toBeNull()
+  if (!once) return
+  expect(once.n).toBeGreaterThan(8)
+  expect([once.first, once.last], 'the first and the last frame are the drawing\'s own parts').toEqual([true, true])
+  expect(once.most, 'the most pixels a cluster changes by from one frame to the next').toBe(2)
+  expect(once.moved, 'pixels changed over the whole shimmer').toBeGreaterThan(20)
+  expect(new Set(once.lits).size, 'every frame has as many lit leaves').toBe(1)
+  expect(once.pine, 'a pine has no frames').toBeNull()
+  problems.push(...await open(page, '/?arrive=0&seed=7'))
+  expect((await aspenFrames(page))?.digest, 'the same frames with the same seed').toBe(once.digest)
+  expect(problems).toEqual([])
+})
+// And on the map: with every grove in view no aspen is off its own drawing in still air, a gust asked for sets dozens
+// of them shimmering as it crosses (__light.flicker counts them), and once it has passed they are still again.
+test('the aspens shimmer as a gust crosses them and stand still in still air', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Grove = { __light: { flicker: number }; __api: { zoom: (d: number) => void; trigger: (name: string) => boolean; setSpeed: (k: number) => void } }
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const problems = await open(page, '/?arrive=0')
+  await page.evaluate(() => { const a = (window as unknown as Grove).__api; for (let i = 0; i < 6; i++) a.zoom(-1) })
+  await atRest(page)
+  const shimmering = () => page.evaluate(() => (window as unknown as Grove).__light.flicker)
+  // Still air comes between the map's own gusts, which cross about every eleven seconds. The clock is stopped in it.
+  await page.waitForFunction(() => { const w = window as unknown as Grove; if (w.__light.flicker !== 0) return false; w.__api.setSpeed(0); return true }, null, { timeout: 30_000 })
+  await page.waitForTimeout(300)
+  expect(await shimmering(), 'in still air').toBe(0)
+  expect(await page.evaluate(() => { const a = (window as unknown as Grove).__api; a.setSpeed(1); return a.trigger('gustnow') })).toBe(true)
+  await expect.poll(shimmering, { timeout: 15_000, message: 'aspens shimmering as the gust crosses' }).toBeGreaterThan(20)
+  await expect.poll(shimmering, { timeout: 30_000, message: 'once it has passed' }).toBe(0)
+  expect(problems).toEqual([])
+})
+
 // Round 8, K6: ground.png's text chunks are read whole, however long. Read with one argument per byte, a chunk past
 // about 120,000 bytes overflowed Chromium's stack (WebKit and Firefox took 500,000), and the rivers' chunk is
 // already 29,466. So the bake is served here with one more chunk of 200,000 bytes, and the page must still read it.
@@ -156,7 +214,8 @@ test('the bake is read with a text chunk longer than an engine takes as argument
     const real = window.fetch.bind(window)
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const res = await real(input, init)
-      if (!(input instanceof Request ? input.url : String(input)).endsWith('/ground.png')) return res
+      if (!/\/ground\.[0-9a-f]{8}\.png$/.test(input instanceof Request ? input.url : String(input))) return res
+      ;(window as unknown as { __padded?: boolean }).__padded = true
       const png = new Uint8Array(await res.arrayBuffer()), at = 33, text = new TextEncoder().encode('pad\0' + 'x'.repeat(200_000)), out = new Uint8Array(png.length + 12 + text.length)
       out.set(png.subarray(0, at)); new DataView(out.buffer).setUint32(at, text.length); out.set(new TextEncoder().encode('tEXt'), at + 4); out.set(text, at + 8); out.set(png.subarray(at), at + 12 + text.length)
       return new Response(out, { status: res.status, headers: res.headers })
@@ -164,6 +223,7 @@ test('the bake is read with a text chunk longer than an engine takes as argument
   })
   const problems = await open(page, '/?arrive=0')
   const i = await info(page)
+  expect(await page.evaluate(() => (window as unknown as { __padded?: boolean }).__padded), 'the page was given the longer file').toBe(true)
   expect(i?.bakeNote).toBe('')
   expect(i?.baked).toBe(true)
   expect(problems).toEqual([])
@@ -174,7 +234,9 @@ test('the bake is read with a text chunk longer than an engine takes as argument
 // (1.63 MB in v0.8.3). The page undoes them as it reads, and the map is drawn from the bake.
 test('the baked ground is under 1.3 MB, and the map is drawn from it', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
-  const size = await page.evaluate(async () => (await (await fetch('ground.png')).arrayBuffer()).byteLength)
+  // The file the page itself fetched, by the name its content gives it (round 10, B4).
+  const size = await page.evaluate(async () => (await (await fetch(performance.getEntriesByType('resource').find((r) => /\/ground\.\w+\.png$/.test(r.name))!.name)).arrayBuffer()).byteLength)
+  expect(size).toBeGreaterThan(1_000_000)
   expect(size).toBeLessThan(1_300_000)
   const i = await info(page)
   expect(i?.bakeNote).toBe('')
@@ -237,7 +299,7 @@ test('one dust devil comes in the first minute of a visit\'s afternoon', async (
 // the flowers' too) changed from the frame before: a handful with reduced motion, nearly every frame without. The animals,
 // clouds and mist are switched off, so what moves is the water and the plants.
 const waterSteps = (page: import('@playwright/test').Page) => page.evaluate(async () => {
-  const { DAY, R } = (await import(new URL('./core.js', location.href).href)) as { DAY: number[][]; R: Record<string, number[]> }
+  const { DAY, R } = (await import(new URL('./core.js', location.origin).href)) as { DAY: number[][]; R: Record<string, number[]> }
   const water = new Set([...(R.water ?? []), ...(R.sea ?? [])].map((k) => (DAY[k] ?? []).join()))
   const c = document.getElementById('c') as HTMLCanvasElement, g = c.getContext('2d') as CanvasRenderingContext2D
   let prev: Uint8ClampedArray | null = null, steps = 0, frames = 0

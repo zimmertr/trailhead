@@ -109,6 +109,10 @@ export const W = {
    "The tide pool",
    "Wait for low water on the beach"
   ],
+  "ferry": [
+   "The ferry's horn",
+   "Some of us commute by boat"
+  ],
   "dusk": [
    "The Dusk sky",
    "Look up after the light goes"
@@ -330,6 +334,7 @@ export const W = {
    "years": "2022 to now"
   }
  ],
+ "NUMBERS_READ": "2026-11-14",
  "PROJECTS": {
   "bluebird": {
    "name": "Bluebird Forecast",
@@ -344,7 +349,80 @@ export const W = {
    "license": "PolyForm Noncommercial 1.0.0",
    "body": [
     "The weather window finder. It discovers hiking and mountaineering destinations and ranks them by wildfire activity, precipitation, temperature, wind and air quality, so you can find the bluebird day before it gets here."
-   ]
+   ],
+   "sample": {
+    "show": "See the forecast",
+    "kind": "phone",
+    "from": "Peak, 8,306 ft",
+    "title": "#1 Bluebird Forecast",
+    "facts": [
+     [
+      "Bluebird score",
+      "96"
+     ],
+     [
+      "Best window",
+      "Sat, 10 AM to 6 PM"
+     ],
+     [
+      "Points lost",
+      "Wind -4"
+     ]
+    ],
+    "hours": [
+     9,
+     22,
+     41,
+     68,
+     88,
+     93,
+     96,
+     98,
+     99,
+     99,
+     98,
+     97,
+     84,
+     70
+    ],
+    "best": [
+     4,
+     11
+    ],
+    "head": [
+     "Forecast",
+     "Min",
+     "Max",
+     "Avg"
+    ],
+    "rows": [
+     [
+      "AQI",
+      "18",
+      "31",
+      "24"
+     ],
+     [
+      "Cloud deck (ft)",
+      "4,100",
+      "6,900",
+      "5,600"
+     ],
+     [
+      "Precipitation (in/hr)",
+      "0.000",
+      "0.012",
+      "0.002"
+     ],
+     [
+      "Wind (mph)",
+      "3.1",
+      "18.4",
+      "8.2"
+     ]
+    ],
+    "note": "A sample, not a live forecast."
+   }
   },
   "tks": {
    "name": "TJs-Kubernetes-Service",
@@ -379,7 +457,54 @@ export const W = {
    "license": "MIT",
    "body": [
     "Turns Hevy routines (and Hevy Trainer workouts) into Garmin Connect strength workouts on your watch."
-   ]
+   ],
+   "sample": {
+    "show": "See the workout",
+    "kind": "watch",
+    "from": "On the watch",
+    "title": "Hevy/Sideproject Spires: Couloir",
+    "facts": [
+     [
+      "Total time",
+      "0:21"
+     ],
+     [
+      "Sets",
+      "3"
+     ],
+     [
+      "Garmin",
+      "Synced"
+     ]
+    ],
+    "head": [
+     "Exercise",
+     "Set",
+     "Target",
+     "Rest"
+    ],
+    "rows": [
+     [
+      "Walk In",
+      "Warm Up Set",
+      "0:02",
+      "Lap"
+     ],
+     [
+      "Step Kick (Ice Axe)",
+      "Normal Set",
+      "31 Reps",
+      "0:01"
+     ],
+     [
+      "Bench Press (Barbell)",
+      "Normal Set",
+      "3 Reps",
+      "Lap"
+     ]
+    ],
+    "note": "A sample. It is this climb, as the app would write it."
+   }
   },
   "trailhead": {
    "name": "trailhead",
@@ -484,7 +609,17 @@ export const W = {
    "owl": "Barred owl",
    "slug": "Banana slug",
    "deer": "Black-tailed deer",
-   "jay": "Canada jay"
+   "jay": "Canada jay",
+   "trails": {
+    "in": "Trail In",
+    "creek": "Cache Creek",
+    "happy": "Happy Path",
+    "falls": "Fallback Falls",
+    "loop": "Infinite Loop",
+    "branches": "Long-Lived Branches",
+    "rim": "Edge Case Rim",
+    "logs": "Log Rotation"
+   }
   },
   "lakeside": {
    "sign": "Cold Start Cove",
@@ -492,7 +627,21 @@ export const W = {
    "loon": "Common loon",
    "chick": "Loon chick",
    "swim": "Go for a swim",
-   "back": "Swim back"
+   "back": "Swim back",
+   "mountain": {
+    "cap": [
+     "Rate Limit Cap",
+     "Try again in an hour."
+    ],
+    "crater": [
+     "Core Dump Crater",
+     "All it knew is in there."
+    ],
+    "tooth": [
+     "Traffic Spike",
+     "Nobody had scaled for it."
+    ]
+   }
   },
   "wall": {
    "ledge": "Deadlock Ledge",
@@ -539,11 +688,13 @@ export const W = {
    "whale": "Humpback whale",
    "eagle": "Bald eagle",
    "osprey": "Osprey",
+   "bluebird": "Mountain bluebird",
    "mallard": "Mallard",
    "orca": "Orca",
    "jelly": "Moon jelly",
    "raven": "Ravens",
-   "gull": "Gulls"
+   "gull": "Gulls",
+   "ferry": "Ferry"
   }
  },
  "TRACK_NAMES": [
@@ -561,7 +712,10 @@ export const W = {
   "Music box",
   "Mallets",
   "Quartet",
-  "Winds"
+  "Winds",
+  "Dulcimer",
+  "Trail band",
+  "Strings and drums"
  ],
  "UI": {
   "name": "TJ Zimmerman",
@@ -596,8 +750,15 @@ export const W = {
   "viewer": {
    "back": "BACK",
    "hint": [
-    "ARROWS: LOOK   SPACE: BACK",
-    "DRAG TO LOOK"
+    [
+     "ARROWS: LOOK",
+     "+ AND -: ZOOM",
+     "SPACE: BACK"
+    ],
+    [
+     "DRAG TO LOOK",
+     "PINCH TO ZOOM"
+    ]
    ]
   },
   "found": "Found: {name}. {n} of {of} on the kiosk checklist.",
@@ -608,6 +769,14 @@ export const W = {
    "go": "Press Space or Start to carry on.",
    "belay": "Press Space or Start to climb."
   },
+  "sign": {
+   "label": "Trail sign",
+   "pick": "Pick a trail",
+   "far": "{km} km",
+   "to": "{place} {km} km",
+   "left": "Left",
+   "right": "Right"
+  },
   "card": {
    "summit": "On the summit: {top}",
    "facts": [
@@ -617,6 +786,7 @@ export const W = {
     "License"
    ],
    "noRelease": "none yet",
+   "read": "Read from GitHub {when}",
    "pitches": [
     [
      "Pitch 1",
@@ -642,7 +812,8 @@ export const W = {
    "github": "GitHub",
    "climbed": "climbed",
    "walkOut": "Walk out to the Trailhead",
-   "glissade": "Glissade to camp"
+   "glissade": "Glissade to camp",
+   "back": "Back to the summit"
   },
   "marks": {
    "camp": "Base camp",
@@ -685,6 +856,7 @@ export const W = {
     "squirrel": "Squirrels",
     "eagle": "Bald eagle",
     "osprey": "Osprey",
+    "bluebird": "Bluebird",
     "gulls": "Gulls",
     "birds": "Crows",
     "shore": "Shorebirds"
@@ -802,7 +974,10 @@ export const W = {
     "osprey": "Osprey dives",
     "cubplay": "Bear cubs play",
     "cubclimb": "Bear cub climbs a tree",
+    "cubfall": "Bear cub falls off a tree",
     "marmot": "Marmots whistle",
+    "herd": "Elk cross the trail",
+    "bugles": "Bull elk trade bugles",
     "serac": "Serac fall",
     "avalanche": "Avalanche",
     "ava0": "Avalanche, west face",
@@ -827,7 +1002,8 @@ export const W = {
     "treefall": "Tree falls",
     "rainbow": "Rainbow (Day)",
     "hoot": "Owl calls (Dusk)",
-    "climbers": "Climbers on a tower"
+    "climbers": "Climbers on a tower",
+    "lid": "Pot lid rattles"
    },
    "families": {
     "humpback": "Humpback",
@@ -852,6 +1028,10 @@ export const W = {
     "summit": "The summit",
     "base-camp": "Base camp"
    },
+   "forest": "Legacy Grove trails",
+   "shore": "Cold Start Cove",
+   "trails": "Trails in the forest",
+   "ran": "run",
    "lake": "{km} km loop, on foot",
    "stack": "{km} km in, five pitches up",
    "spires": "{km} km to base camp, six summits",
@@ -975,6 +1155,12 @@ export const W = {
       "osprey": "an osprey fishing"
      },
      "where": "at Reflection Lake"
+    },
+    {
+     "who": {
+      "bluebird": "in clear weather a bluebird"
+     },
+     "where": "on the Scope Creep Glacier sign"
     },
     {
      "who": {
@@ -1137,7 +1323,7 @@ export const W = {
   ],
   [
    "Left / Right, A / D",
-   "jump between milestones"
+   "jump between milestones, pick a trail at a sign"
   ],
   [
    "Up / Down, W / S",
@@ -1197,6 +1383,10 @@ export const W = {
   "font-family: monospace; color: #467a30"
  ],
  "AGO": {
+  "recent": "within the last hour",
+  "hour": "an hour ago",
+  "hours": "{n} hours ago",
+  "on": "on {date}",
   "today": "today",
   "yesterday": "yesterday",
   "days": "{n} days ago",

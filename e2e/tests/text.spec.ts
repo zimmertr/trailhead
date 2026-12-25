@@ -1,7 +1,7 @@
 // The page of text and the project cards (round 8, K1): the page and its old address, the
 // keyboard, the cards' numbers with the API up or down, axe, and the way back from a broken world.
-import { type Route, expect, test } from '@playwright/test'
-import { origin, LIVE, open, axe, found, watch } from './support.ts'
+import { type Page, type Route, expect, test } from '@playwright/test'
+import { origin, LIVE, jump, open, axe, found, textOf, watch } from './support.ts'
 
 test('the page shows the picture of the map and every card', async ({ page }) => {
   const problems = await open(page, '/#page')
@@ -38,8 +38,31 @@ test('a project card shows the stars and release the API answers', async ({ page
   expect(problems).toEqual([])
 })
 
+// Round 10, B10: under the numbers the card says when they were read. The moment the API gives is counted by the
+// visitor's clock, which is held still here, on the page of text as well once the numbers are in. A project the API
+// says nothing about keeps the date written into the game.
+test('a project card says how long ago the API read its numbers', async ({ page }) => {
+  const read = LIVE.projects[0]!.fetchedAt, day = await readOn(page)
+  await page.clock.setFixedTime(Date.parse(read) + 3 * 3_600_000 + 60_000)
+  const problems = await open(page, '/#sideproject-spires/bluebird')
+  await expect(page.locator('#card-read')).toHaveText('Read from GitHub 3 hours ago')
+  expect(found(await axe(page))).toEqual([])
+  await page.locator('#b-page').click()
+  const lines = page.locator('#plain .legend', { hasText: 'Read from GitHub' })
+  await expect(lines).toHaveCount(6)
+  await expect(lines.first()).toHaveText('Read from GitHub 3 hours ago')
+  await expect(lines.nth(1)).toHaveText(day)
+  await jump(page, 'sideproject-spires/tks')
+  await expect(page.locator('#card-title')).toHaveText('TJs-Kubernetes-Service')
+  await expect(page.locator('#card-read')).toHaveText(day)
+  expect(problems).toEqual([])
+})
+
+// What the card says of the numbers written into the game: the date in words.js.
+const readOn = async (page: Page) => `Read from GitHub on ${/"NUMBERS_READ": "(\d{4}-\d\d-\d\d)"/.exec(await textOf(page.request, 'words.js'))?.[1] ?? 'no date'}`
+
 // When the API is down, the card keeps the numbers baked into the game (Bluebird Forecast's release in
-// content/game/sideproject-spires.yaml) and nothing throws (round 6, K4). The browser's own line about a
+// content/game/sideproject-spires.yaml), says the date they were read, and nothing throws (round 6, K4). The browser's own line about a
 // request that failed is expected here, so only thrown errors are collected.
 const DOWN: [string, (route: Route) => Promise<void>][] = [
   ['cannot be reached', (route) => route.abort('connectionrefused')],
@@ -58,6 +81,7 @@ for (const [how, answer] of DOWN) {
     await expect.poll(() => asked, { timeout: 10_000 }).toBe(true)
     await watch(page)
     await expect(page.locator('#card-facts')).toContainText('v0.141.8')
+    await expect(page.locator('#card-read')).toHaveText(await readOn(page))
     expect(thrown).toEqual([])
   })
 }
@@ -102,20 +126,20 @@ test('every card shows every part of it its table holds', async ({ page }) => {
   test.setTimeout(120_000)
   const problems = await open(page, '/')
   const slugs = await page.evaluate(async () => {
-    const { CARDS, PROJECTS } = (await import(new URL('./content.js', location.href).href)) as Tables
+    const { CARDS, PROJECTS } = (await import(new URL('./content.js', location.origin).href)) as Tables
     return [...Object.entries(CARDS).map(([id, c]): [string, string] => [id, c.slug || 'nowhere-at-all']), ...Object.keys(PROJECTS).map((id): [string, string] => [id, 'sideproject-spires/' + id])]
   })
   expect(slugs.length).toBeGreaterThan(14)
   const misses: string[] = []
   for (const [id, slug] of slugs) {
-    await page.goto(`${origin}/#${slug}`)
+    await jump(page, slug)
     await expect(page.locator('#card')).toBeVisible({ timeout: 20_000 })
     await expect.poll(() => page.evaluate(async (k) => {
-      const { CARDS, PROJECTS } = (await import(new URL('./content.js', location.href).href)) as Tables
+      const { CARDS, PROJECTS } = (await import(new URL('./content.js', location.origin).href)) as Tables
       return document.getElementById('card-title')?.textContent === (CARDS[k]?.title ?? PROJECTS[k]?.name)
     }, id), { timeout: 20_000, message: `the card ${id} opens at #${slug}` }).toBe(true)
     for (const m of await page.evaluate(async (k) => {
-      const { CARDS, PROJECTS, LINKS, UI } = (await import(new URL('./content.js', location.href).href)) as Tables
+      const { CARDS, PROJECTS, LINKS, UI } = (await import(new URL('./content.js', location.origin).href)) as Tables
       const c = CARDS[k], p = PROJECTS[k], out: string[] = []
       const $ = (id: string) => document.getElementById(id) as HTMLElement, shows = (id: string) => !$(id).hidden && $(id).checkVisibility()
       const texts = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent ?? '')
@@ -129,6 +153,7 @@ test('every card shows every part of it its table holds', async ({ page }) => {
       same('the gauges', shows('card-gauges') ? $('card-gauges').querySelectorAll('i').length : 0, c?.kind === 'watch' ? UI.card.pitches.length : 0)
       same('the draft mark', shows('card-draft'), !!c?.draft)
       same('the facts', shows('card-facts') ? $('card-facts').querySelectorAll('dt').length : 0, p ? 4 : 0)
+      same('when they were read', shows('card-read'), !!p)
       same('the clue', shows('card-egg') ? $('card-egg').textContent : null, p ? p.clue : null)
       if (k === 'base-camp') {
         same('the button', shows('card-go'), false)
@@ -148,7 +173,7 @@ test('the page of text holds every card\'s words and links', async ({ page }) =>
   const problems = await open(page, '/#page')
   await expect(page.locator('#plain')).toBeVisible()
   const misses = await page.evaluate(async () => {
-    const { CARDS, PROJECTS, LINKS } = (await import(new URL('./content.js', location.href).href)) as Tables
+    const { CARDS, PROJECTS, LINKS } = (await import(new URL('./content.js', location.origin).href)) as Tables
     const plain = document.getElementById('plain') as HTMLElement, out: string[] = []
     const h3 = new Set([...plain.querySelectorAll('h3')].map((h) => h.textContent)), lines = new Set([...plain.querySelectorAll('p, li')].map((e) => e.textContent))
     const hrefs = new Set([...plain.querySelectorAll('a')].map((a) => a.getAttribute('href')))
@@ -177,14 +202,16 @@ test('a page whose storage is refused still plays, finds and clears', async ({ p
   await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError') } }))
   const problems = await open(page, '/?arrive=0')
   const w = await page.evaluate(async () => {
-    const { FINDS, UI } = (await import(new URL('./content.js', location.href).href)) as { FINDS: Record<string, [string, string]>; UI: { map: { clear: string; cleared: string } } }
+    const { FINDS, UI } = (await import(new URL('./content.js', location.origin).href)) as { FINDS: Record<string, [string, string]>; UI: { map: { clear: string; cleared: string } } }
     return { cats: [FINDS.doot?.[0] ?? 'doot', FINDS.peevers?.[0] ?? 'peevers'], clear: UI.map.clear, cleared: UI.map.cleared }
   })
   expect(await page.evaluate(() => { try { return typeof localStorage } catch (e) { return (e as DOMException).name } })).toBe('SecurityError')
   await page.locator('#fork-x').click()
-  // The cats walk about, so the click is tried again until one lands.
+  // The cats walk about, and one that stalks, dashes or jumps takes no click, which two at play can do for longer than
+  // this test waits. So both are sat down first, and the click is tried again until one lands.
   const toast = page.locator('#toast')
   for (let k = 0; k < 8 && !(await toast.isVisible()); k++) {
+    await page.evaluate(() => { const w = window as unknown as { __cats: { force: (id: string, st: string, t: number, o: { dur: number }) => void }; __api: { now: () => number } }; for (const id of ['tortie', 'nebel']) w.__cats.force(id, 'sit', w.__api.now(), { dur: 8 }) })
     await expect.poll(() => page.evaluate(() => window.__api.hitAt('cat:')), { timeout: 15_000 }).not.toBeNull()
     const at = await page.evaluate(() => window.__api.hitAt('cat:'))
     if (at) await page.mouse.click(at[0], at[1])

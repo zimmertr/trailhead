@@ -30,7 +30,7 @@ test('a name in the trail map\'s legend moves the view to its place', async ({ p
   await expect(sheet).toBeVisible()
   expect(await names.locator('button').count(), 'every name is a button').toBe((await names.textContent())!.split(/, | and /).length)
   // The last of the map's signs (the list starts with them), so far from where the visit starts.
-  const signs = await page.evaluate(async () => Object.values(((await import(new URL('./content.js', location.href).href)) as { SIGNS: Record<string, string> }).SIGNS).filter((n) => !n.includes(',')))
+  const signs = await page.evaluate(async () => Object.values(((await import(new URL('./content.js', location.origin).href)) as { SIGNS: Record<string, string> }).SIGNS).filter((n) => !n.includes(',')))
   await names.locator('button', { hasText: signs.at(-1) ?? '' }).click()
   await expect(sheet).toBeHidden()
   await atRest(page)
@@ -54,7 +54,7 @@ test('the trail map sheet\'s Close, backdrop, dots, planks, links and debug sign
   const problems = await open(page, '/?arrive=0')
   type Words = { LINKS: Record<string, [string, string]>; UI: { map: { plain: string }; kiosk: { title: string }; register: { link: string }; keys: { title: string } } }
   const w = await page.evaluate(async () => {
-    const { LINKS, UI } = (await import(new URL('./content.js', location.href).href)) as Words
+    const { LINKS, UI } = (await import(new URL('./content.js', location.origin).href)) as Words
     return { links: ['resume', 'linkedin', 'github', 'strava', 'peakbagger', 'mountainproject'].map((k) => LINKS[k]), page: UI.map.plain, board: UI.kiosk.title, register: UI.register.link, keys: UI.keys.title }
   })
   const sheet = page.locator('#sheet'), plank = (name: string) => page.locator('#sheet .side .plank', { hasText: name })
@@ -105,10 +105,12 @@ test('the trail map sheet\'s Close, backdrop, dots, planks, links and debug sign
 })
 
 test('the animals on the map and in the forest answer a click without counting as a find', async ({ page }) => {
-  const problems = await open(page, '/?route=lake&p=0.31')
+  // The elk and the slug are on Cache Creek, and the owl in the hollow of Infinite Loop (round 10, I3).
+  const problems = await open(page, '/?route=lake&trail=creek&q=0.4')
   const finds = () => page.evaluate(() => JSON.stringify(localStorage))
   const before = await finds()
-  for (const act of ['elk', 'owl', 'slug']) {
+  for (const act of ['elk', 'slug', 'owl']) {
+    if (act === 'owl') await page.evaluate(() => window.__api.toTrail('loop', 0.45))
     await expect.poll(() => page.evaluate((a) => window.__api.hitAt(a), act), { timeout: 10_000 }).not.toBeNull()
     const at = await page.evaluate((a) => window.__api.hitAt(a), act)
     if (!at) throw new Error(`nothing in the forest answers to ${act}`)
@@ -315,6 +317,69 @@ test('the engine-rules checker names each rule a thing breaks, and nothing on a 
   expect(problems).toEqual([])
 })
 
+// Round 10, A7: the same for the rules that read the land. They are handed the real land and one plant or one sign at
+// a time, set down where it may not be.
+test('the engine-rules checker names a plant and a sign on ground they may not stand on', async ({ page }) => {
+  type Land = { g: Uint8Array; depth: Float32Array; hg: Float32Array; matAt: (x: number, v: number) => string; slope: (x: number, v: number) => number }
+  type Mod = { LAND: Land; NW: number; NH: number; VD: number; SY: number; RAMP_OF: string[]; R: Record<string, number[]>; buildTerrain: () => Promise<{ spots: { signs: [number, number, string][] } }>; checkRules: (things: unknown[], items: unknown[], col: unknown, land?: Land, signs?: [number, number, string][]) => string[] }
+  const problems = await open(page, '/')
+  const got = await page.evaluate(async (paths) => {
+    const [{ checkRules }, { LAND, NW, VD, buildTerrain }, { RAMP_OF }] = (await Promise.all(paths.map((p) => import(p)))) as [Mod, Mod, Mod]
+    const plantOn = (ok: (ramp: string | undefined, x: number, v: number) => boolean) => {
+      for (let i = NW; i < LAND.g.length; i++) {
+        const x = i % NW, v = LAND.depth[i] ?? 1e9
+        if (x && x < NW - 1 && v < VD && [i - 1, i, i + 1].every((j) => ok(RAMP_OF[LAND.g[j] ?? 0], x, v))) return [{ x, y: (i - x) / NW, v, tree: { parts: [{ sway: 1 }] } }]
+      }
+      return []
+    }
+    const ask = (things: unknown[], signs: [number, number, string][] = []) => checkRules(things, [], null, LAND, signs)
+    const signs = (await buildTerrain()).spots.signs, yak = signs.find((s) => s[2] === 'yak-shave') ?? [0, 0, '']
+    return {
+      signs: ask([], signs),
+      meadow: ask(plantOn((r, x, v) => r === 'grass' && LAND.slope(x, v) < 0.3)),
+      snow: ask(plantOn((r) => r === 'snow')),
+      wall: ask(plantOn((r, x, v) => r === 'rock' && LAND.matAt(x, v) === 'land' && LAND.slope(x, v) > 2)),
+      wrong: ask([], [[yak[0], yak[1], 'hotfix']]),
+      unknown: ask([], [[yak[0], yak[1], 'nowhere']]),
+    }
+  }, ['/rules.js', '/land.js', '/core.js'].map((p) => new URL(p, page.url()).href))
+  expect(got.signs, 'every sign stands on the ground it names').toEqual([])
+  expect(got.meadow).toEqual([])
+  expect(got.snow).toEqual([expect.stringMatching(/^1 x a plant on snow or ice/)])
+  expect(got.wall).toEqual([expect.stringMatching(/^1 x a plant on sheer rock/)])
+  expect(got.wrong).toEqual([expect.stringMatching(/^1 x a sign \(hotfix\) on ground its name does not match/)])
+  expect(got.unknown).toEqual([expect.stringMatching(/^1 x a sign \(nowhere\) with no row/)])
+  expect(problems).toEqual([])
+})
+
+// Round 10, A8: a level meadow is clean, a wall 12 high and 40 rows long up the middle of it is named row by row, the
+// same rise spread over 24 pixels is a slope, and the wall beside a stream is the stream's own notch.
+test('the engine-rules checker finds a wall in the meadow and lets a slope be', async ({ page }) => {
+  type Land = Record<'g' | 'mg' | 'water' | 'depth' | 'hg', Uint8Array | Float32Array>
+  type Mod = { LAND: Land; NW: number; NH: number; VD: number; SY: number; R: { grass: number[] }; checkRules: (things: unknown[], items: unknown[], col: unknown, land: Land) => string[] }
+  const problems = await open(page, '/')
+  const got = await page.evaluate(async (paths) => {
+    const [{ checkRules }, { LAND, NW, NH, VD, SY }, { R }] = (await Promise.all(paths.map((p) => import(p)))) as [Mod, Mod, Mod]
+    const meadow = (rise: (u: number) => number, stream = -1) => {
+      const g = new Uint8Array(NW * NH).fill(R.grass[2] ?? 0), mg = new Uint8Array(NW * VD), water = new Uint8Array(NW * VD), hg = new Float32Array(NW * VD), depth = new Float32Array(NW * NH).fill(1e9)
+      for (let v = 60; v < VD; v++) for (let u = 0; u < NW; u++) {
+        const h = 10 + (v >= 300 && v < 340 ? rise(u) : 0), y = Math.round(SY - v - h)
+        hg[v * NW + u] = h
+        if (u === stream) water[v * NW + u] = 2
+        if ((depth[y * NW + u] ?? 0) > v) depth[y * NW + u] = v
+      }
+      return checkRules([], [], null, { ...LAND, g, mg, water, hg, depth })
+    }
+    const wall = (u: number) => (u < 900 ? 0 : 12)
+    return { level: meadow(() => 0), wall: meadow((u) => (u < 1000 ? wall(u) : 0) * Math.min(1, Math.max(0, (1000 - u) / 60))), slope: meadow((u) => Math.min(12, Math.max(0, (u - 900) / 2)) * Math.min(1, Math.max(0, (1000 - u) / 60))), notch: meadow((u) => wall(u) * Math.min(1, Math.max(0, (1000 - u) / 60)), 890) }
+  }, ['/rules.js', '/land.js', '/core.js'].map((p) => new URL(p, page.url()).href))
+  expect(got.level).toEqual([])
+  expect(got.wall).toEqual([expect.stringMatching(/^\d+ x a drop in the meadow with no slope \(the first at 89\d, /)])
+  expect(got.slope).toEqual([])
+  expect(got.notch).toEqual([])
+  expect(problems).toEqual([])
+})
+
 test('every home a map animal can take keeps the engine rules', async ({ page }) => {
   // homes=0 puts every animal on its first home; the debug panel's spawn list then names every home there is.
   type Homes = { __api: { spawnList: () => { kind: string; homes: string[] }[]; spawn: (kind: string, i: number) => boolean } }
@@ -339,9 +404,9 @@ test('"everywhere it lives" puts a group of animals on every home, and a second 
   const problems = await open(page, '/?homes=0')
   const kinds = await page.evaluate(() => (window as unknown as Homes).__api.spawnList().map((k): [string, number] => [k.kind, k.homes.length]))
   const count = (kind: string) => page.evaluate((k): [number, number] => { const all = (window as unknown as Homes).__crit.items.filter((a) => a.critter === k); return [all.length, new Set(all.filter((a) => a.home != null).map((a) => a.home)).size] }, kind)
-  // The birds are not walkers with groups: the eagle and the osprey move to a home, and the shorebirds of the low-tide
-  // flats are drawn with the sea (animals.spec.ts checks their spawn).
-  for (const [kind, n] of kinds.filter(([k]) => !['eagle', 'osprey', 'shore'].includes(k))) {
+  // The birds are not walkers with groups: the eagle, the osprey and the bluebird move to a home, and the shorebirds of
+  // the low-tide flats are drawn with the sea (animals.spec.ts checks their spawn).
+  for (const [kind, n] of kinds.filter(([k]) => !['eagle', 'osprey', 'bluebird', 'shore'].includes(k))) {
     const [before] = await count(kind)
     expect(await page.evaluate((k) => (window as unknown as Homes).__api.spawn(k, 'all'), kind), `${kind} everywhere`).toBe(true)
     const [after, homes] = await count(kind)
@@ -379,6 +444,24 @@ test('every map animal has five things to do and keeps the engine rules through 
     expect([...broken], `homes=${homes}`).toEqual([])
     expect(problems).toEqual([])
   }
+})
+
+// Round 10, A2: seed=<n> in the address fixes the dice a visit throws once (which homes the animals take, whether the
+// bears are out at the forest's edge, which shores have their birds), so that frames.sh can film the same visit twice
+// and compare the pixels. An animal away at its place for the hour is counted at the home it left.
+test('a seed in the address gives the same visit twice, and other seeds other visits', async ({ page }) => {
+  type Crit = { __crit: { items: { critter: string; hx: number; hy: number; away?: { home: [number, number] } | null }[] } }
+  const visit = async (seed: number) => {
+    const problems = await open(page, `/?seed=${seed}&arrive=0`)
+    const homes = await page.evaluate(() => (window as unknown as Crit).__crit.items.map((a) => { const [x, y] = a.away ? a.away.home : [a.hx, a.hy]; return `${a.critter} ${Math.round(x)},${Math.round(y)}` }))
+    expect(problems).toEqual([])
+    return homes
+  }
+  const first = await visit(7)
+  expect(first.length).toBeGreaterThan(10)
+  expect(await visit(7)).toEqual(first)
+  const others = [await visit(8), await visit(9), await visit(10)]
+  expect(others.filter((o) => o.join() !== first.join()).length).toBeGreaterThan(0)
 })
 
 // Round 8, K5: web/ENGINE.md's order: a click steps a walker to the next of its five things, and after the last
@@ -534,8 +617,8 @@ test('the page says when the view has come to rest', async ({ page }) => {
 test('the glaciers end in a wall of blue ice at both moraine lakes', async ({ page }) => {
   const problems = await open(page, '/?arrive=0')
   const walls = await page.evaluate(async () => {
-    const land = (await import(new URL('./land.js', location.href).href)) as { NW: number; LAND: { g: Uint8Array; painted: Uint8Array } }
-    const core = (await import(new URL('./core.js', location.href).href)) as { RAMP_OF: Record<number, string> }
+    const land = (await import(new URL('./land.js', location.origin).href)) as { NW: number; LAND: { g: Uint8Array; painted: Uint8Array } }
+    const core = (await import(new URL('./core.js', location.origin).href)) as { RAMP_OF: Record<number, string> }
     const { g, painted } = land.LAND, NW = land.NW, kind = (x: number, y: number) => core.RAMP_OF[g[y * NW + x]!]
     // The moraine lakes are the tarn water painted into the mountain's picture; the top of each column's water.
     const top = new Map<number, number>()
@@ -549,6 +632,24 @@ test('the glaciers end in a wall of blue ice at both moraine lakes', async ({ pa
   })
   expect(walls.length, 'two moraine lakes').toBe(2)
   for (const w of walls) expect(w, 'share of the middle columns with blue ice over the water').toBeGreaterThan(0.5)
+  expect(problems).toEqual([])
+})
+
+// Round 10, H5: a crest behind the Spires stood in the notch between the second and third summits and read as a seventh
+// top. From the second summit to the third, whatever meets the sky is the wall itself.
+test('only the Spires\' own wall meets the sky between the second summit and the third', async ({ page }) => {
+  const problems = await open(page, '/?arrive=0')
+  const got = await page.evaluate(async () => {
+    const land = (await import(new URL('./land.js', location.origin).href)) as { NW: number; VD: number; LAND: { depth: Float32Array; mat: Uint8Array; MATS: string[] }; buildTerrain: () => Promise<{ spots: { spireTops: [number, number][] } }> }
+    const { NW, VD, LAND } = land, tops = (await land.buildTerrain()).spots.spireTops, others: string[] = []
+    for (let x = tops[1]![0]; x <= tops[2]![0]; x++) {
+      let y = 0; while (LAND.depth[y * NW + x]! >= VD) y++
+      const kind = LAND.MATS[LAND.mat[y * NW + x]!]!; if (kind !== 'wall') others.push(`${kind} at ${x},${y}`)
+    }
+    return { summits: tops.length, others }
+  })
+  expect(got.summits).toBe(6)
+  expect(got.others).toEqual([])
   expect(problems).toEqual([])
 })
 

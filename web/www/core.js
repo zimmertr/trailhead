@@ -25,6 +25,17 @@ function vnoise(x, y, s = 0) {
   const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
+// The same noise along a row, for a view's worth of it in every frame: out[i] is vnoise((i * step + shift) / div, y, s)
+// to the last bit. A cell's four corners are worked out once where asking pixel by pixel worked them out at each.
+function noiseRow(out, n, step, shift, div, y, s) {
+  const yi = Math.floor(y), yf = y - yi, v = yf * yf * (3 - 2 * yf);
+  let was = NaN, a = 0, b = 0, c = 0, d = 0;
+  for (let i = 0; i < n; i++) {
+    const x = (i * step + shift) / div, xi = Math.floor(x), xf = x - xi, u = xf * xf * (3 - 2 * xf);
+    if (xi !== was) { was = xi; a = hash(xi, yi, s); b = hash(xi + 1, yi, s); c = hash(xi, yi + 1, s); d = hash(xi + 1, yi + 1, s); }
+    out[i] = a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+}
 function fbm(x, y, s = 0, o = 4) {
   let t = 0, amp = 0.5, f = 1, n = 0;
   for (let i = 0; i < o; i++) { t += amp * vnoise(x * f, y * f, s + i * 17); n += amp; f *= 2; amp *= 0.5; }
@@ -296,6 +307,30 @@ export function whenIdle(f) {
   if (typeof requestIdleCallback === 'function') return requestIdleCallback(f, { timeout: 500 });
   setTimeout(() => { const t0 = performance.now(); f({ timeRemaining: () => Math.max(0, 8 - (performance.now() - t0)) }); }, 50);
 }
+// The making of the map as the page opens stops here for the browser, once it has gone on for 30 ms: `await rest()`
+// between its steps (round 10, B9). It was one piece of work, over five seconds of it on a slow phone, and until it
+// ended the page drew nothing and answered nothing. The wait is a message the page posts to itself, never a timer:
+// the render tools hold the page's clock still while it loads (frames.mjs), and a timer would never come due there.
+// With the clock held no time is seen to pass either, so there the work stops once and then runs straight through.
+// Inside a loop it is `if (restDue()) await rest()`: an await with nothing to wait for still costs a turn of the
+// promise queue, and far more under a tool that keeps a call stack at every await, as Lighthouse does. A loop that
+// awaits at every one of the map's things doubles the start it measures.
+let rested = 0;
+export const restDue = () => performance.now() - rested >= 30;
+export function rest() {
+  if (!restDue()) return null;
+  return new Promise(go => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); rested = performance.now(); go(); }; c.port2.postMessage(0); });
+}
+// A key or a click that comes while the map is being made is kept here, because nothing on the page answers one until
+// app.js has the map. Made in one piece, the map held the browser up, and it handed over what had come in the meantime
+// once app.js was listening; at a stop it hands it over to a page that is not. playEarly() (app.js's last line) sends
+// each on again, in order, a click to whatever is now under it. This module runs before land.js, so it hears them all.
+const EARLY = ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup'], early = [], keep = e => { early.push(e); };
+for (const type of EARLY) addEventListener(type, keep, true);
+export function playEarly() {
+  for (const type of EARLY) removeEventListener(type, keep, true);
+  for (const e of early) ((e.type.startsWith('key') ? document.activeElement : document.elementFromPoint(e.clientX, e.clientY)) || document.body).dispatchEvent(new e.constructor(e.type, e));
+}
 
 class Screen {
   // With a size given it is a still picture of that many pixels, not the window.
@@ -451,7 +486,7 @@ const SAW = new Set(), saw = id => { SAW.add(id); };
 const COVER = [], covered = (x, y) => { for (const r of COVER) if (x >= r[0] && y >= r[1] && x < r[2] && y < r[3]) return true; return false; };
 
 export {
-  SAW, saw, COVER, covered, DEBUG, LITE, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, glowLeft, glowCut, warmSky, SKYW,
+  SAW, saw, COVER, covered, DEBUG, LITE, TAU, clamp, lerp, smooth, frac, sq, rng, hash, vnoise, noiseRow, fbm, bayer, glowLeft, glowCut, warmSky, SKYW,
   DAY, DUSK, R, RAMP_OF, STEP_OF, INK, N, SHADE, LIGHT, KIND, BLACK, pick, ramp,
   BM, outline, litBack, disc, thick, catmull, makePath, windAt, breeze, gustOver, askGust, Screen
 };

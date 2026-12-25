@@ -16,7 +16,7 @@
   "scripts": {
     "content": "npm run build -w content",
     "words": "npm run words -w content",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p web",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "test:db": "vitest run --config vitest.db.config.ts --coverage",

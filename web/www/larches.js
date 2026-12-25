@@ -8,10 +8,11 @@ import { Strip, drawStrip, baseline, shell, blitScaled, paintPeaks, census } fro
 import { makeConifer, makeBoulder, makeCloud, makeHuckleberry, huckClumps, swaying } from './sprites.js';
 import { makeRunner, sideFig, SIDE_STRIDE, cycle } from './tj.js';
 import { goat, pika, shyPika, haystack, hayCount, hayGrow } from './fauna.js';
+import { hourRow, bedded } from './critters.js';
 import { callMarks, CALL } from './calls.js';
 import { NAMES, WORK } from './content.js';
 import { PROFICIENCY } from './land.js';
-import { shadow, alpenglow } from './weather.js';
+import { shadow, alpenglow, wetness, stone, wetStone, wetFace, wetScaled, soak } from './weather.js';
 
 // SW: the near strip's width; he walks LEN of it, from X0, in WALK seconds.
 const SW = 1500, X0 = 320, LEN = 700, WALK = 9;
@@ -333,7 +334,8 @@ function makeWorkSign(seed) {
 }
 
 function buildLarches() {
-  const rand = rng(61), run = makeRunner('wall'), st = {}, focus = { x: 0, y: 0 };
+  // He comes through in his climbing clothes and his trail cap (round 10, H1): the helmet goes on at the packs.
+  const rand = rng(61), run = makeRunner('walkin'), st = {}, focus = { x: 0, y: 0 };
   const far = new Strip(1200, 200, 6); paintFar(far, rand);
   const peak = makePeak();
   const mid = new Strip(1300, 80, 30); paintMid(mid, rand);
@@ -360,7 +362,7 @@ function buildLarches() {
   let high = 0; for (let x = 0; x < SW; x++) high = Math.max(high, 16 - Math.min(g(x), bench(x)));
   const strip = new Strip(SW + OFF, high, 600), main = { h: strip.h, up: strip.up, set: (x, y, c) => strip.set(x + OFF, y, c), stamp: (bm, x, y, flip) => strip.stamp(bm, x + OFF, y, flip) };
   paintMain(main, (x, r) => { let a = 0; for (const [tx, ty, tw] of trees) { const d = Math.abs(x - tx) / (tw + 6) + Math.abs(r - ty) / 14; if (d < 1) a = Math.max(a, 1 - d); } return a; });
-  for (let n = 0; n < 26; n++) { const x = Math.round(rand() * SW), y = (rand() < 0.5 ? -6 : 10 + rand() * 90) | 0; things.push({ bm: makeBoulder(660 + n, 3 + rand() * 6), x, y: g(x) + y }); }
+  for (let n = 0; n < 26; n++) { const x = Math.round(rand() * SW), y = (rand() < 0.5 ? -6 : 10 + rand() * 90) | 0; things.push({ bm: stone(makeBoulder(660 + n, 3 + rand() * 6)), x, y: g(x) + y }); }
   // The burn (round 8, C2), on dice of its own so the basin's things stay where they were: dead trees behind
   // the trail on the verge and in front of it down the slope, nearer ones bigger, thinning out toward the
   // rungs; fireweed in drifts between them; and a few burnt logs.
@@ -377,7 +379,7 @@ function buildLarches() {
     // huckleberry is, and a few big dead trees.
     for (let n = 0; n < 150; n++) { const x = Math.round(-OFF + br() * (edge + OFF)), y = 135 + Math.round(br() * 420), v = (br() * FWB.length) | 0; if (fbm(x / 26, y / 12, 656, 2) > 0.46 && br() < burnt(x)) main.stamp(FWB[v], x, g(x) + y, false); }
     for (let n = 0; n < 16; n++) { const x = Math.round(-OFF + 30 + br() * (edge - 60 + OFF)), y = 170 + Math.round(br() * 330), tall = br(), flip = br() < 0.5; things.push({ bm: makeBurnSnag(760 + n, Math.round(110 + tall * 60), n % 6 === 0), x, y: g(x) + y, flip }); } }
-  for (let x = X0 - 60; x < SW; x += 1) if (bench(x + 1) < bench(x) && bench(x) >= bench(x - 3)) { things.push({ bm: makeCairn(670 + x), x: x + 6, y: g(x + 6) - 3 + bench(x) - bench(x + 6) }); x += 60; }
+  for (let x = X0 - 60; x < SW; x += 1) if (bench(x + 1) < bench(x) && bench(x) >= bench(x - 3)) { things.push({ bm: stone(makeCairn(670 + x)), x: x + 6, y: g(x + 6) - 3 + bench(x) - bench(x + 6) }); x += 60; }
   // Goats (G5). A nanny and her kid (behind her, facing her) on a slab below the trail, between the scene's
   // first third and four fifths; a billy on the verge above it past two thirds, who turns to watch him go by.
   // The pair stand where every hoof of both has bare slab under it and two rows more below (`hooves`), so
@@ -387,7 +389,7 @@ function buildLarches() {
   // are, so the pair stood on the heather at its fallback, `was` (round 8, K3: the soak's ground check). Of
   // the places that fit, the one nearest `was` is taken, so they stay as near where the scene has always
   // shown them as the slab allows.
-  const G = { stand: goat('stand'), look: goat('look'), graze: goat('graze'), kid: goat('stand', true), hop: goat('stand', true, 1) };
+  const G = { stand: goat('stand'), look: goat('look'), graze: goat('graze'), kid: goat('stand', true), hop: goat('stand', true, 1), lie: goat('lie'), kidLie: goat('lie', true) };
   const hooves = (x, y, a, b) => { for (let k = a; k <= b; k++) for (let d = 0; d <= 2; d++) if (!slabAt(x + k, y + d - g(x + k))) return false; return true; };
   const was = { x: X0 + LEN * 0.45, y: g(X0 + LEN * 0.45) + 24 };
   let nanny = was, best = Infinity;
@@ -397,7 +399,7 @@ function buildLarches() {
   // past halfway with no larch within 30, and the pika shuttling between them with flowers for its haystack.
   let px = X0 + LEN * 0.55;
   for (let x = X0 + LEN * 0.5; x < X0 + LEN * 0.9; x += 6) if (!things.some(th => th.tree && Math.abs(th.x - x - 11) < 30 && th.y < g(th.x) + 4) && Math.abs(x - billy.x) > 40) { px = Math.round(x); break; }
-  const rockA = makeBoulder(190, 7), rockB = makeBoulder(191, 5), pk = [pika(0), pika(1)], py = g(px) - 6;
+  const rockA = stone(makeBoulder(190, 7)), rockB = stone(makeBoulder(191, 5)), pk = [pika(0), pika(1)], py = g(px) - 6;
   // Huckleberry (round 5, T65): shrubs in clumps on the heather, where the ground used to be painted
   // red, off the slabs and the trail. Those lower on the screen are nearer and bigger. Fewer since round 8
   // (B3, TJ): they are an accent on the green, not a field of red.
@@ -423,7 +425,7 @@ function buildLarches() {
   const onVerge = (th, c) => Math.abs(th.x - c) < 16 && th.y <= g(th.x) + 4 && th.y >= g(th.x) - 14;
   const signs = WORK.map((w, k) => { const want = X0 + LEN * (0.14 + 0.24 * k); let x = Math.round(want);
     for (let d = 0; d < 80; d += 2) { const c = [want + d, want - d].find(c => !things.some(th => onVerge(th, c)) && Math.abs(c - px - 11) > 34 && Math.abs(c - billy.x) > 30); if (c != null) { x = Math.round(c); break; } }
-    return { bm: makeWorkSign(800 + k), x, y: g(x) - 5, w }; });
+    return { bm: stone(makeWorkSign(800 + k)), x, y: g(x) - 5, w }; });
   things.push(...signs);
   // The pika will not be walked up to (round 5, T66, as on the moraine): when he comes near it sits up, calls
   // and bolts for the gap between its two rocks, and it looks out once he has gone by. `hx` is the gap, `sat`
@@ -432,6 +434,8 @@ function buildLarches() {
   // When the pika last called (round 8, L17), for the marks of the call.
   let pkCall = -9;
   for (const [dx, dy] of [[0, -1], [0, -2], [1, -1]]) main.set(hx + dx, py + dy, INK);
+  // The wet colours of the peak, the benches and the near slabs (round 10, F4), once everything is painted in.
+  soak(peak, true); soak(mid); soak(strip);
   // A gust now and then (G6), lasting 2.6 s. Needles stream off the larches across the whole view and the trees
   // bend harder; down in the burn it lifts a trail of ash and dust along the ground instead. The gusts are the
   // map's own as they reach the peak (round 8, E1: sky.gust in world.js), about one in eleven seconds; with
@@ -446,7 +450,7 @@ function buildLarches() {
   const list = [];
   const xOf = q => at(q).x;
   // On the rungs, side-on and facing the rock: hands and feet move up them in turn.
-  const rungFig = [0, 1].map(f => sideFig('wall', { feet: f ? [[4, 3], [3, 8]] : [[3, 8], [4, 3]], hands: f ? [[5, -10], [5, -4]] : [[5, -4], [5, -10]], lean: 3, look: 'up' }));
+  const rungFig = [0, 1].map(f => sideFig('walkin', { feet: f ? [[4, 3], [3, 8]] : [[3, 8], [4, 3]], hands: f ? [[5, -10], [5, -4]] : [[5, -4], [5, -10]], lean: 3, look: 'up' }));
 
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
@@ -454,11 +458,11 @@ function buildLarches() {
     enter(scr, arg, q) { cam = xOf(q); st.y = null; st.rung = -1; shy.reset(); pk0.easy = true; hay.passed = false; hay.was = null; hayMake(hayCount('larches')); },
     focus: () => focus,
     animals: zoo.animals,
-    act(id, env) {
+    act(id, env, x, y) {
       // The goats answer a click (round 6, note 10): the nanny looks up and snorts, the kid springs about and
       // bleats, and the billy on call bounds off along the verge and comes back.
-      if (id === 'nanny' || id === 'kid' || id === 'billy') { if (env.t - poked[id] > 1.5) { poked[id] = env.t; env.sfx(id === 'kid' ? 'bleat' : 'snort'); } return true; }
-      if (id === 'pika') { if (shy.startle(env.t)) { env.sfx('eep'); pkCall = env.t; } hay.stir = env.t; env.found('pika'); return true; } return false; },
+      if (id === 'nanny' || id === 'kid' || id === 'billy') { if (env.t - poked[id] > 1.5) { poked[id] = env.t; env.sfx(id === 'kid' ? 'bleat' : 'snort', 1, x, y); } return true; }
+      if (id === 'pika') { if (shy.startle(env.t)) { env.sfx('eep', 1, x, y); pkCall = env.t; } hay.stir = env.t; env.found('pika'); return true; } return false; },
     trigger(name, t) { if (name === 'gust') { gustGo = t; return true; } return false; },
     // The work history's words, on a name plaque over each sign in the view (H1): the place, then its title and years.
     labels() { const { camX, base, dir, VW } = last; return signs.filter(s => s.x - camX > 4 && s.x - camX < VW - 4).map(s => ({ id: 'work:' + s.w.name, tag: true, name: s.w.name, sub: s.w.title + ', ' + s.w.years, x: dir < 0 ? VW - 1 - (s.x - camX) : s.x - camX, y: base + s.y - s.bm.oy - 1 })); },
@@ -489,44 +493,57 @@ function buildLarches() {
       drawStrip(scr, far, camX * P_FAR + 300, hor + 6, false, R.far[1]);
       // Proficiency Peak grows as he nears it: its foot is behind the benches, and it stands from 45% of the
       // height above them at the start to 90% at the end.
-      const foot = base - 20, k = lerp(0.45, 0.9, smooth(0, 1, q)) * (foot - 4) / PKH;
-      blitScaled(fb, VW, VH, peak, Math.round(VW * (scr.narrow ? 0.62 : 0.74) - (camX - X0) * P_PEAK + LEN * P_PEAK * 0.5), foot, k);
-      // The map's alpenglow on Proficiency Peak and the far range (round 8, L8), before the benches go on.
-      alpenglow(scr, env, foot, 0.38, 6, dir < 0);
+      const foot = base - 20, k = lerp(0.45, 0.9, smooth(0, 1, q)) * (foot - 4) / PKH, pkx = Math.round(VW * (scr.narrow ? 0.62 : 0.74) - (camX - X0) * P_PEAK + LEN * P_PEAK * 0.5);
+      blitScaled(fb, VW, VH, peak, pkx, foot, k);
+      // The marine layer's drizzle wets the peak's granite, the benches and the near slabs (round 10, F4), each drying
+      // from its own top down. The far ranges, all haze, stay as they are.
+      const damped = wetness(env.sky);
+      wetScaled(scr, damped, peak, pkx, foot, k);
+      // The map's alpenglow on Proficiency Peak and the far range (round 8, L8), before the benches go on. The Peak
+      // takes it as it does on the map: a step pinker than the range behind, and last of all (round 10, F6).
+      alpenglow(scr, env, foot, 0.38, 6, dir < 0, true);
       const midX = camX * P_MID + 120;
       drawStrip(scr, mid, midX, base - 30, false, R.rock[2]);
+      wetFace(scr, damped, mid, midX, base - 30, base, benchTop, 40);
       // The tarn glints, and the cascade below it runs.
       const tx = TX0 - Math.round(midX), surf = base - 30 + benchTop(TX0) + 2;
       for (let n = 0; n < 6; n++) { const x = tx + Math.round(hash(n, 1, 680) * (TX1 - TX0)); if (frac(t * 0.7 + hash(n, 2, 680)) < 0.3 && x >= 0 && x < VW) scr.set(x, surf + 1 + (n & 1), R.white[1]); }
       for (let y = surf + 6; y < base; y++) if (frac((y - t * 30) / 6) < 0.3) scr.set(TX1 + 4 + Math.round(Math.sin((y - base + 30) / 5)) - Math.round(midX), y, R.white[1]);
       drawStrip(scr, dry, camX * DRY.p + DRY.k, base + DRY.y);
       drawStrip(scr, strip, camX + OFF, base, false, R.moss[1]);
+      wetFace(scr, damped, strip, camX + OFF, base, VH, x => (x - OFF < WALL0 ? g : bench)(x - OFF) - 14, 110);
 
       list.length = 0;
       for (const th of things) if (th.x > camX - 40 && th.x < camX + VW + 40) list.push(th);
       // The nanny grazes and lifts her head as he comes by; the kid hops now and then; the billy watches.
       const pn = t - poked.nanny, pkid = t - poked.kid, pb = t - poked.billy;
-      const near = Math.abs(mx - nanny.x) < 70 || pn < 2.4, spring = pkid < 2.1 ? Math.abs(Math.sin(pkid * Math.PI / 0.7)) : 0, hop = spring > 0.2 || frac(t / 2.7) < 0.12;
+      // In the hour their row in HOURS has goats bed down (midday; round 10, E11) each lies down for a part of it: the nanny
+      // and the kid until one is clicked, the billy until he comes by.
+      const nLies = pn >= 2.4 && bedded('goat', env.hour, t, 0), kLies = pkid >= 2.1 && bedded('goat', env.hour, t, 1), bLies = pb >= 3 && Math.abs(mx - billy.x) >= 160 && bedded('goat', env.hour, t, 2);
+      const near = Math.abs(mx - nanny.x) < 70 || pn < 2.4, spring = pkid < 2.1 ? Math.abs(Math.sin(pkid * Math.PI / 0.7)) : 0, hop = !kLies && (spring > 0.2 || frac(t / 2.7) < 0.12);
       // The conditions board counts a goat or the pika as seen once one is in the view (round 8, F2).
       // The panels are asked where it is drawn: the frame is mirrored on a leg walked the other way (round 8 review).
       const onScr = x => dir < 0 ? VW - 1 - (x - camX) : x - camX;
       if ([nanny, kidAt, billy].some(g => g.x - camX > 8 && g.x - camX < VW - 8 && !covered(onScr(g.x), base + g.y))) saw('goat');
-      list.push({ bm: near ? G.look : G.graze, x: nanny.x, y: nanny.y, flip: pn < 2.4 ? false : near && mx < nanny.x });
-      list.push({ bm: hop ? G.hop : G.kid, x: kidAt.x, y: kidAt.y - (spring > 0 ? Math.round(7 * spring) : hop ? 2 : 0), z: kidAt.y, flip: pkid < 2.1 ? (Math.floor(pkid / 0.7) & 1) === 1 : false });
-      { const n = zoo.note('goat', nanny.x, nanny.y, G.stand, { st: near ? 'look' : 'graze', ground: slabAt(nanny.x, nanny.y - g(nanny.x)) }); zoo.note('goat', kidAt.x, kidAt.y, G.kid, { mum: n, ground: slabAt(kidAt.x, kidAt.y - g(kidAt.x)) }); }
+      list.push({ bm: nLies ? G.lie : near ? G.look : G.graze, x: nanny.x, y: nanny.y, flip: pn < 2.4 ? false : near && mx < nanny.x });
+      list.push({ bm: hop ? G.hop : kLies ? G.kidLie : G.kid, x: kidAt.x, y: kidAt.y - (spring > 0 ? Math.round(7 * spring) : hop ? 2 : 0), z: kidAt.y, flip: pkid < 2.1 ? (Math.floor(pkid / 0.7) & 1) === 1 : false });
+      { const n = zoo.note('goat', nanny.x, nanny.y, G.stand, { st: nLies ? 'bed' : near ? 'look' : 'graze', ground: slabAt(nanny.x, nanny.y - g(nanny.x)) }); zoo.note('goat', kidAt.x, kidAt.y, G.kid, { mum: n, ground: slabAt(kidAt.x, kidAt.y - g(kidAt.x)) }); }
       // The billy bounds 18 along the verge and back over three seconds, hopping as he goes.
       billyOff = pb < 3 ? Math.round(18 * Math.sin(Math.PI * pb / 3)) : 0;
-      list.push({ bm: pb < 3 ? G.hop : Math.abs(mx - billy.x) < 160 ? G.look : G.stand, x: billy.x + billyOff, y: billy.y - (pb < 3 ? Math.round(3 * Math.abs(Math.sin(pb * 7))) : 0), z: billy.y, flip: pb < 3 ? pb > 1.5 : mx < billy.x });
-      zoo.note('goat', billy.x + billyOff, billy.y, G.stand, { st: pb < 3 ? 'walk' : '' });
+      list.push({ bm: bLies ? G.lie : pb < 3 ? G.hop : Math.abs(mx - billy.x) < 160 ? G.look : G.stand, x: billy.x + billyOff, y: billy.y - (pb < 3 ? Math.round(3 * Math.abs(Math.sin(pb * 7))) : 0), z: billy.y, flip: pb < 3 ? pb > 1.5 : mx < billy.x });
+      zoo.note('goat', billy.x + billyOff, billy.y, G.stand, { st: pb < 3 ? 'walk' : bLies ? 'bed' : '' });
       // The pika. At ease it goes about its haystack: a hop over, a pause with a mouthful of flowers, a hop back.
       // As he comes up it calls and bolts, from wherever it is, and comes back to its rock when he is well away.
       { const a = shy.step(t, Math.abs(mx - px - 11)); if (a && px - camX > 8 && px - camX < VW - 8 && !covered(onScr(px), base + py)) saw('pika');
-        if (shy.called) { env.sfx('eep'); pkCall = t; }
+        if (shy.called) { env.sfx('eep', 1, onScr(px), base + py); pkCall = t; }
         if (a && a.sit) {
-          if (!pk0.easy) pk0.t0 = t;
-          const u = frac((t - pk0.t0) / 6 + 0.6), h = u < 0.1 ? u / 0.1 : u < 0.5 ? 1 : u < 0.6 ? 1 - (u - 0.5) / 0.1 : 0;
+          // One trip takes 6 seconds, and it starts the next at once or after a rest, by how often its row in HOURS has it
+          // go in this part of the day (round 10, E11).
+          if (!pk0.easy) pk0.t0 = t - 3.6;
+          if (t - pk0.t0 >= 6 / (hourRow('pika', env.hour).often || 1)) pk0.t0 = t;
+          const u = Math.min(0.999, (t - pk0.t0) / 6), h = u < 0.1 ? u / 0.1 : u < 0.5 ? 1 : u < 0.6 ? 1 - (u - 0.5) / 0.1 : 0;
           pk0.sat.x = Math.round(px + h * 22); pk0.sat.y = home.y - Math.round(Math.sin(h * Math.PI) * 6) + Math.round(lerp(0, 2, h));
-          list.push({ bm: pk[u >= 0.5 ? 1 : 0], x: pk0.sat.x, y: pk0.sat.y, z: py + 0.5, flip: u > 0.5 && u < 0.62 });
+          list.push({ bm: pk[u >= 0.5 && u < 0.999 ? 1 : 0], x: pk0.sat.x, y: pk0.sat.y, z: py + 0.5, flip: u > 0.5 && u < 0.62 });
           zoo.note('pika', pk0.sat.x, pk0.sat.y, pk[0], { col: 'perch' });
         } else if (a) {
           if (a.back || a.peek) { pk0.sat.x = home.x; pk0.sat.y = home.y; }
@@ -548,10 +565,10 @@ function buildLarches() {
           focus.x = Math.round(sx); focus.y = Math.round(base + my) - 14;
           if (me.low || me.rung >= 0.94) scr.shadow(Math.round(sx), Math.round(base + my), 5, 1);
           if (!me.low && me.rung < 0.94) { scr.put(rungFig[Math.floor(up / RUNG.step) & 1], Math.round(sx) - 4, Math.round(base + my) + 1, false); const k = Math.floor(up / (2 * RUNG.step)); if (env.moving && k > st.rung) env.sfx('tink'); st.rung = k; }
-          else scr.put(env.moving ? cycle(run.side, d / SIDE_STRIDE) : run.sideIdle[0], sx, base + my, false);
+          else { if (env.moving) env.foot(d / SIDE_STRIDE, (dx, dy) => strip.get(mx + OFF + dx, my + dy)); scr.put(env.moving ? cycle(run.side, d / SIDE_STRIDE) : run.sideIdle[0], sx, base + my, false); }
         } else if (th.tree) {
           for (const part of th.tree.parts) { const [wx, wy] = windAt(th.x + (part.lx || 0), th.y + part.y, tq, part.sway * (1 + 2.5 * ge)); scr.blit(part.bm, sx + part.x + wx, sy + part.y + wy); }
-        } else { scr.put(th.bm, sx, sy, !!th.flip); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
+        } else { scr.put(th.bm, sx, sy, !!th.flip); wetStone(scr, damped, th.bm, sx, sy, !!th.flip, th.x); if (th.call) callMarks(scr, th.bm, sx, sy, !!th.flip, th.call[0], th.call[1]); }
       }
       // The shadow of one of the map's fair-weather clouds, when it crosses the peak there, crosses the benches
       // and the ground here; the peak and the far range stay in the sun.

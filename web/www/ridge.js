@@ -8,14 +8,14 @@
 // line against the sky. The lower ridge (pitches 1 to 4) is dark granite blotched with black lichen,
 // with lime and rust patches; the tower is pale cream with long vertical cracks. Every landmark of the
 // pitch list in ROUND4.md section 5 is one or more blocks below, in the order the route meets them.
-import { covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, DEBUG, saw } from './core.js';
+import { COVER, covered, clamp, lerp, smooth, frac, hash, vnoise, fbm, bayer, rng, R, INK, pick, BM, outline, DEBUG, saw } from './core.js';
 import { goat } from './fauna.js';
 import { Strip, drawStrip, baseline, shell, census } from './side.js';
 import { makeConifer, makeCloud, makeHuckleberry, huckClumps } from './sprites.js';
 import { sideFig, frontFig, backFig, SIDE_RUN, SIDE_STRIDE, cycle, KITS } from './tj.js';
 import { makeCragPair, PAIR } from './people.js';
 import { NAMES } from './content.js';
-import { veil, flurry } from './weather.js';
+import { veil, flurry, wetness, wetFace, soak } from './weather.js';
 
 const W = 1500, UP = 520, DOWN = 680;
 // The foot of the face: level with the start at the left, falling away to the right, so the drop
@@ -582,6 +582,9 @@ const dAtX = x => { for (let i = 1; i < ROUTE.length; i++) if (ROUTE[i][0] >= x)
 // nobody climbs through anybody.
 const AT = { tj: -28, lead: 0, red: -14 };
 const PACKS = dAtX(198), TIE = dAtX(231);
+// The change of hat at the packs (round 10, H1): how long it takes in seconds, and how far through it the helmet is on.
+// SWAP_STEPS is where each of its five drawings ends (swapFrames): the cap is put down at the third's end.
+const SWAP = 1.3, SWAP_ON = 0.8, SWAP_STEPS = [0.14, 0.32, 0.47, 0.64, SWAP_ON];
 const PITCH = ['tie', 'a1', 'a2', 'a3', 'a4', 'top'];
 // The wind (H11) comes from the west across the ridge, nothing at the foot and strong at the top. Above
 // the flake belay at the slab's top, where the ridge turns exposed, everyone has their hood up.
@@ -782,8 +785,12 @@ function makeScript() {
   // theirs, walks on to the start tree and ties in beside the leader, who is racking up; the woman,
   // eating by the packs, gets up and ties in too. Then he waits for Space, and they bump fists. She
   // belays the leader, so TJ then steps back to where she stood and she steps up to the foot of the climb.
-  move('tj', PACKS, 'walk', SPEED.walk, 'stand'); go('tj', PACKS, 'drop', 0.6, 'stand'); move('tj', TIE, 'walk', SPEED.walk, 'stand');
-  hold('red', clock.tj - 0.8); move('red', dAtX(214), 'walk', SPEED.walk, 'stand');
+  move('tj', PACKS, 'walk', SPEED.walk, 'stand'); go('tj', PACKS, 'drop', 0.6, 'stand');
+  // He came in wearing his trail cap, and changes it for his helmet here (round 10, H1): the helmet is on from `lidOn`.
+  // She gets up as he turns to go and no sooner: walking past him 0.4 s earlier, as she did, hid the end of it.
+  const lidOn = clock.tj + SWAP * SWAP_ON; go('tj', PACKS, 'swap', SWAP, 'stand');
+  const leave = clock.tj; move('tj', TIE, 'walk', SPEED.walk, 'stand');
+  hold('red', leave); move('red', dAtX(214), 'walk', SPEED.walk, 'stand');
   // Helmets on and tied in, as one quick beat of about 2 s (round 5, T68): hands to the head, her helmet
   // on at `lidAt`, then the knots.
   const lidAt = sync() + 0.35; for (const k of ['tj', 'red']) go(k, pos[k], 'lid', 0.7, 'stand');
@@ -886,7 +893,7 @@ function makeScript() {
   stops.push({ id: 'summit', t: sumT + SUMMIT_LEN - 0.4 });
   // The summit anchor comes down as they set off for the edge.
   const descT = sync(); for (const k of WHO) go(k, pos[k], 'desc', DESC_LEN); anc[anc.length - 1].gone = descT + 0.6;
-  return { tr, ropes, stops, pro, anc, slipAt, fallAt, whipAt, haulAt, rigAt, upAt, yanks, bumpAt, sumT, descT, lidAt, dropAt: tr.tj[1].t0 + 0.35, dur: clock.tj };
+  return { tr, ropes, stops, pro, anc, slipAt, fallAt, whipAt, haulAt, rigAt, upAt, yanks, bumpAt, sumT, descT, lidAt, lidOn, dropAt: tr.tj[1].t0 + 0.35, dur: clock.tj };
 }
 const SCRIPT = makeScript(), DUR = SCRIPT.dur;
 // How far TJ hangs out from the line at a moment after he comes off: out over the air and back to kick
@@ -899,14 +906,38 @@ function swingAt(tau) {
 }
 // Each of them at a moment: where along the line, in what pose, how far through it, whether moving;
 // and the ropes that are live then.
+function trackAt(k, tau) {
+  const list = SCRIPT.tr[k], m = list.find(s => tau < s.t1) || list[list.length - 1], u = clamp((tau - m.t0) / (m.t1 - m.t0), 0, 1);
+  // Hauled, he comes up in a jerk: most of each lift in its first moments, then he settles.
+  return { d: lerp(m.d0, m.d1, m.pose === 'hauled' ? 1 - (1 - u) ** 3 : u), pose: m.pose, u, moving: m.d0 !== m.d1 && u < 1, dir: Math.sign(m.d1 - m.d0) };
+}
 function stateAt(tau) {
   const out = { ropes: SCRIPT.ropes.filter(r => tau >= r.t0 && tau < r.t1) };
-  for (const k of WHO) {
-    const list = SCRIPT.tr[k], m = list.find(s => tau < s.t1) || list[list.length - 1], u = clamp((tau - m.t0) / (m.t1 - m.t0), 0, 1);
-    // Hauled, he comes up in a jerk: most of each lift in its first moments, then he settles.
-    out[k] = { d: lerp(m.d0, m.d1, m.pose === 'hauled' ? 1 - (1 - u) ** 3 : u), pose: m.pose, u, moving: m.d0 !== m.d1 && u < 1, dir: Math.sign(m.d1 - m.d0) };
-  }
+  for (const k of WHO) out[k] = trackAt(k, tau);
   return out;
+}
+// Round 10, H3: the view looks a little ahead of whoever it follows, to where the script has them LEAD.secs from
+// now, so the next piece and the belay are in the picture before they are reached. It is never more than LEAD.max
+// pixels ahead, and it stops at the moment a fall begins, which the view must not give away. Because it looks
+// along the script and not along the way they face, it comes back to them by itself as they near a stance, and
+// a stop shorter than its reach (a piece going in, a rest) does not move it at all.
+const LEAD = { secs: 0.9, max: 40, in: 4 };
+// Round 10, H4: how much of the haul's own framing the view has at a moment. None until she has caught him, all of
+// it while he hangs and is hauled, none again once he is at the anchor.
+const haulK = tau => SCRIPT.whipAt > 0 ? smooth(SCRIPT.whipAt + 0.6, SCRIPT.whipAt + 1.6, tau) * (1 - smooth(SCRIPT.upAt, SCRIPT.upAt + 0.6, tau)) : 0;
+// How far along the line one of them is dt seconds from tau (dt below zero looks back, for a timeline dragged the other way).
+function soonAt(w, tau, dt) {
+  let to = tau + dt;
+  for (const m of SCRIPT.tr[w]) if (OFF.includes(m.pose)) { if (dt > 0 && m.t0 > tau && m.t0 < to) to = m.t0; else if (dt < 0 && m.t1 <= tau && m.t1 > to) to = m.t1; }
+  return trackAt(w, to).d;
+}
+// The rows of the view the page's panels leave clear: under whatever hangs from its top (the top bar's planks)
+// and over whatever stands on its foot (the route bar, a sign, a phone's card). A panel that does neither, such
+// as the debug panel down one side, takes no rows.
+function clearRows(scr) {
+  let y0 = 0, y1 = scr.VH;
+  for (const r of COVER) { if (r[3] <= 0.3 * scr.VH) y0 = Math.max(y0, r[3]); else if (r[1] >= 0.35 * scr.VH) y1 = Math.min(y1, r[1]); }
+  return y1 - y0 < 80 ? [0, scr.VH] : [Math.ceil(y0), Math.floor(y1)];
 }
 
 const META = {
@@ -943,6 +974,15 @@ function kitFrames(kit, cord = R.teal) {
     bump: [sideFig(kit, { lean: 0, hands: [[1, 4], [-1, 6]] }), sideFig(kit, { lean: 1, hands: [[6, 4], [-1, 6]] })],
     belay: [sideFig(kit, { lean: 0, look: 'up', hands: [[4, -2], [0, 6]] }), sideFig(kit, { lean: 0, look: 'up', hands: [[5, 1], [1, 5]] })],
     tbelay: [sideFig(kit, { lean: 2, look: 'down', hands: [[5, 1], [2, 6]] }), sideFig(kit, { lean: 2, look: 'down', hands: [[3, 5], [5, 2]] })],
+    // Round 10, H2: the same two, cold, drawn after a picture (design/art/R10-H2/). Hunched over bent
+    // knees, the head sunk into the collar and the elbows in. `pay` is the hands working the rope while the
+    // other climbs, `wait` the rope held still in both hands close in at the chest. Each comes twice, the
+    // second with the shoulders a pixel further over and the hands where they were: one after the other
+    // they are the shiver.
+    cold: Object.fromEntries([['belay', 'up', [[3, 0], [1, 5]], [[4, 2], [2, 4]]], ['tbelay', 'down', [[4, 2], [2, 6]], [[3, 5], [4, 3]]]].map(([pose, look, h0, h1]) => {
+      const fig = (hands, k, at) => sideFig(kit, { lean: 3 + k, crouch: 2, head: [0, 1], look: at, hands: hands.map(([x, y]) => [x - k, y]) });
+      return [pose, { pay: [h0, h1].map(h => [0, 1].map(k => fig(h, k, look))), wait: [0, 1].map(k => fig([[3, 3], [2, 4]], k, look === 'down' ? look : undefined)) }];
+    })),
     holding: holding(true),
     place: [backFig(kit, { hands: [[-5, -13], [7, -9]], feet: [[-4, 12], [4, 11]], tool: holding(true) }), backFig(kit, { hands: [[-5, -12], [6, -16]], feet: [[-4, 12], [4, 11]] })],
     anchor: [0, 1].map(f => backFig(kit, { hands: [[-4, -14 + f], [4, -13 - f]], feet: [[-3, 12], [3, 12]] })),
@@ -983,6 +1023,25 @@ function kitFrames(kit, cord = R.teal) {
     shrug: frontFig(kit, { held: (b, cx, y) => { const K = typeof kit === 'string' ? KITS[kit] : kit; for (const sd of [-1, 1]) { for (let yy = y + 3; yy <= y + 7; yy++) { b.set(cx + 5 * sd, yy, 0); b.set(cx + 4 * sd, yy, 0); } b.set(cx + 5 * sd, y + 3, K.top[1]); b.set(cx + 6 * sd, y + 2, K.top[1]); b.set(cx + 7 * sd, y + 1, K.top[1]); b.set(cx + 8 * sd, y, K.hand[1]); b.set(cx + 9 * sd, y, K.hand[1]); } } }),
     rap: [sideFig(kit, { lean: -2, hands: [[3, -4], [-3, 6]], feet: [[8, 1], [7, 3]] }), sideFig(kit, { lean: -1, hands: [[3, -5], [-3, 6]], feet: [[6, 2], [5, 4]] })]
   };
+}
+// His trail cap, seen from the side with its brim to the right: in his hand, and lying on his pack afterwards.
+const drawCap = (b, x, y) => { for (let i = 0; i < 3; i++) { b.set(x + i, y - 1, R.blaze[i ? 1 : 2]); b.set(x + i, y, R.blaze[1]); } b.set(x + 3, y, R.blaze[0]); b.set(x + 4, y, R.blaze[0]); };
+// The helmet off his head, a dome with its rim down, in his hands. cx is its middle and y its rim.
+const drawLid = (b, cx, y) => { [5, 5, 4, 3, 2].forEach((hw, j) => { for (let x = -hw; x <= hw; x++) b.set(cx + x, y - j, R.kit[j === 0 && x > -hw ? 0 : x < -1 ? 2 : 1]); }); };
+// The change of hat at the packs (round 10, H1), five drawings in order, each facing his pack: a hand up at the
+// cap's brim; bare-headed with the cap in his hand; crouched to the pack with the cap; still crouched, the cap put
+// down and the helmet lifted out; and the helmet held over his head in both hands. kitFrames' `lid` has it on,
+// his hands at the rim. Held against the pictures logged in design/art/R10-H1, which show the same five.
+function swapFrames() {
+  const cap = KITS.walkin, bare = { ...KITS.wall, bare: true }, k = KITS.wall, down = { crouch: 4, lean: 5, look: 'down', feet: [[3, 8.5], [-3, 8.5]] };
+  const over = list => (b, sh) => { for (const [x, y, c] of list) b.set(sh[0] + x, sh[1] + y, c); };
+  return [
+    sideFig(cap, { lean: 0, hands: [[3, -5], [-1, 6.5]], held: over([[4, -4, k.top[1]], [4, -5, k.top[1]], [5, -6, k.top[2]], [6, -7, k.hand[1]], [6, -8, k.hand[1]], [7, -8, k.hand[1]]]) }),
+    sideFig(bare, { lean: 0, hands: [[5, 1], [-1, 6.5]], held: (b, sh) => drawCap(b, sh[0] + 5, sh[1]) }),
+    sideFig(bare, { ...down, hands: [[5, 6], [3, 8]], held: (b, sh) => drawCap(b, sh[0] + 5, sh[1] + 5) }),
+    sideFig(bare, { ...down, hands: [[6, 5], [4, 6]], held: (b, sh) => drawLid(b, sh[0] + 7, sh[1] + 4) }),
+    sideFig(bare, { lean: 0, hands: [[3, -5], [-1, -5]], held: (b, sh) => { drawLid(b, sh[0] + 1, sh[1] - 12); over([[5, -5, k.top[1]], [5, -6, k.top[1]], [5, -7, k.top[1]], [5, -8, k.top[1]], [5, -9, k.top[2]], [5, -10, k.hand[1]], [5, -11, k.hand[1]], [-3, -9, k.top[0]], [-3, -10, k.hand[0]], [-3, -11, k.hand[0]]])(b, sh); } })
+  ];
 }
 // A piece of gear on the rock: a cam's lobes across the crack with its sling hanging below, a tiny cam,
 // the rusty piton or the bolt's hanger. `open` is how far the lobes are spread (shut while it is
@@ -1081,12 +1140,35 @@ function puff(scr, x, y, u, t) {
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + 0.5 && (v < 0.6 || ((dx + dy + Math.floor(t * 8)) & 1))) scr.set(cx + dx, cy + dy, dx * dx + dy * dy < r * r * 0.4 && v < 0.5 ? R.white[1] : R.farsnow[1]);
   }
 }
+// How tall a drawing stands: the rows from its topmost pixel down to its feet. For the browser suite, which reads
+// from it that a cold belayer is drawn hunched and still at a size that reads.
+const TALL = new WeakMap();
+function tallOf(bm) {
+  if (!TALL.has(bm)) { let y = 0; while (y < bm.h && !bm.d.subarray(y * bm.w, y * bm.w + bm.w).some(v => v)) y++; TALL.set(bm, bm.oy - y); }
+  return TALL.get(bm);
+}
+// Round 10, H2: how much of the squall's snow on the ridge makes a belayer cold below the height the hoods go up,
+// and the shiver's timing: one every `every` seconds, for `part` of that, the three of them `apart` seconds out of step.
+const COLD = 0.25, SHIVER = { every: 2.8, part: 0.5, apart: 1.1 };
+// The marks of a shiver, as a cartoon draws them: two short curved ticks behind the head and two before it, in the
+// wind lines' pale colours, a pixel further out on every other frame (k). x, y are the figure's feet; f says it
+// faces left.
+function shiver(scr, x, y, f, k) {
+  const m = f ? -1 : 1;
+  for (const [dx, dy, out] of [[-6, -19, -1], [-8, -15, -1], [10, -18, 1], [11, -13, 1]]) {
+    const px = x + m * (dx + out * k);
+    scr.set(px, y + dy, R.white[1]); scr.set(px + m * out, y + dy + 1, R.white[1]); scr.set(px + m * out, y + dy + 2, R.white[1]); scr.set(px, y + dy + 3, R.farsnow[1]);
+  }
+}
 function buildRidge() {
   const main = new Strip(W, UP, DOWN), things = [];
   const ID = paintRidge(main); paintGround(main, things);
   // The crest: the highest rock in every column, which the rope lies over where the route goes north.
   const CREST = new Int16Array(W);
   for (let x = 0; x < W; x++) { let y = 0; while (y < main.h && !ID[y * W + x]) y++; CREST[x] = main.up - y; }
+  // The crest evened out over 12 columns either way, for how the wall dries (round 10, F4): from the crest itself, a
+  // block standing up a few columns wide dried in a stripe straight down the face under it.
+  const DRIES = Array.from(CREST, (_, x) => { let n = 0; for (let i = -12; i <= 12; i++) n += CREST[clamp(x + i, 0, W - 1)]; return -n / 25; });
   // Where each piece sits: in the nearest crack or joint (a dark pixel with rock above it and on both
   // sides, so never the outline against the sky) within reach of the spot above and beside his feet,
   // so every cam is seen in a real crack; failing that, on the rock below the spot. bi is the
@@ -1227,6 +1309,8 @@ function buildRidge() {
     for (let k = 1; k <= 4; k++) main.set(EAST(hf + 10) + k, -(hf + 10), INK);
     return { x: EAST(hf + 3) + 2, h: hf + 3 };
   })();
+  // The wall's wet colours (round 10, F4), once everything is painted in.
+  soak(main);
   const underAt = (w, a) => {
     const L = LANDS[w];
     if (w === 'tj' && a < UNDER.land) {
@@ -1294,6 +1378,9 @@ function buildRidge() {
   for (const w of WHO) KH[w] = { ...KO(w), hood: true };
   // She sits and eats bare-headed, and her helmet goes on with his at the foot of the climb.
   const BARE = kitFrames(PAIR[1]);
+  // He walks in and puts his pack down in his trail cap, changes it for the helmet there, and the cap stays on
+  // his pack (round 10, H1).
+  const CAPPED = kitFrames('walkin', R.blaze), DOFF = swapFrames(), capDown = new BM(7, 4); capDown.ox = 1; capDown.oy = 2; drawCap(capDown, 1, 2); outline(capDown, INK);
   // On the snow, facing in, an ice axe in each hand: right axe up, left axe up, right foot up, left foot up.
   // The axe: held near the foot of its shaft, its head above the hand with the pick driven into the snow.
   const axe = (b, x, y) => { for (let k = 1; k <= 4; k++) b.set(x, y - k, R.bark[2]); for (let k = -1; k <= 2; k++) b.set(x + k, y - 5, R.rock[k === 2 ? 0 : 1]); b.set(x + 2, y - 4, R.rock[0]); b.set(x - 1, y - 6, R.rock[3]); };
@@ -1319,6 +1406,16 @@ function buildRidge() {
   // smaller pixels (askS) until they do, and lets them go once the pitch is done.
   const KEEP = 12;
   let askW = 0, askS = 0;
+  // Round 10, H4: the same for the haul, up and down. askH is the height the three of them need, and clearK how
+  // much of the view's height the page's panels leave clear. FIG: a figure's height. AIR: the room kept over the
+  // heads of the two hauling and under his feet.
+  const FIG = 26, AIR = 26;
+  let askH = 0, clearK = 1;
+  // Which way the scene is going, for the look ahead (H3): 1 while it plays, 0 while it stands, -1 while the timeline is
+  // dragged back, eased between them so the view never jumps as he is stopped or set going. tauWas: the frame before's
+  // moment. drew: what the last frame drew and where, for the browser suite.
+  let going = 0, tauWas = 0, drew = null;
+  window.__ridge = () => drew;
   // While a card is open at a belay (H17), the ridge plays on behind it at its own pace, the followers
   // climbing up, until everyone is at the anchor: ahead is how far it has got. When the visitor carries
   // on, the timeline jumps by that much (skip), so nothing is watched twice.
@@ -1394,14 +1491,14 @@ function buildRidge() {
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
     ...META,
-    enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; askW = 0; askS = 0; },
+    enter(scr, arg, q) { const p = posAt(stateAt(q * DUR).tj.d); camX = p.x; camH = p.h; st.y = null; askW = 0; askH = 0; askS = 0; going = 0; tauWas = q * DUR; },
     // The pixel size this view asks for (F6, above): the largest whole size at which everyone on a live rope
     // fits across the window, kept until they fit at the usual size with room to spare, so it does not
     // flick back and forth while a climber moves about near the limit.
     scale(scr) {
-      const wd = scr.VW * scr.S, fit = Math.max(1, Math.floor(wd / Math.max(1, askW)));
+      const wd = scr.VW * scr.S, hd = clearK * scr.VH * scr.S, fit = Math.max(1, Math.min(Math.floor(wd / Math.max(1, askW)), askH ? Math.floor(hd / askH) : scr.S0));
       if (fit < scr.S0) askS = askS ? Math.min(askS, fit) : fit;
-      else if (askS && askW < 0.85 * wd / scr.S0) askS = 0;
+      else if (askS && askW < 0.85 * wd / scr.S0 && askH < 0.85 * hd / scr.S0) askS = 0;
       return askS || scr.S0;
     },
     focus: () => focus,
@@ -1411,7 +1508,7 @@ function buildRidge() {
       if (goatSeen && Math.abs(sx - goatSeen[0]) < 12 && sy > goatSeen[1] - 22 && sy < goatSeen[1] + 2) return { label: NAMES.ridge.goat, x: goatSeen[0], y: goatSeen[1] - 24, act: 'goat' };
       return null;
     },
-    act(id, env) { if (!(id in poked)) return false; if (env.t - poked[id] > (id === 'raven' ? ROLL : 1.5)) { poked[id] = env.t; env.sfx(id === 'raven' ? 'croak' : 'snort'); } return true; },
+    act(id, env, x, y) { if (!(id in poked)) return false; if (env.t - poked[id] > (id === 'raven' ? ROLL : 1.5)) { poked[id] = env.t; env.sfx(id === 'raven' ? 'croak' : 'snort', 1, x, y); } return true; },
     skip() { const a = ahead; ahead = 0; aheadAt = -1; return a; },
     trigger(name, t) { if (name === 'ridgegust') { gustGo = t; return true; } if (name === 'raven') { ravenGo = t; return true; } return false; },
     draw(scr, env, arg, q) {
@@ -1419,7 +1516,11 @@ function buildRidge() {
       const tau0 = q * DUR, card = env.running ? null : SCRIPT.stops.find(st => st.settle && Math.abs(st.t - tau0) < 0.02);
       if (card) { if (aheadAt !== card.t) { aheadAt = card.t; ahead = 0; } ahead = Math.min(card.settle - card.t, ahead + env.dt); }
       else if (!env.running) { ahead = 0; aheadAt = -1; }
-      const { VW, VH, fb } = scr, { t } = env, tau = tau0 + ahead, S = stateAt(tau), k = env.calm ? 1 : Math.min(1, env.dt * 5);
+      // A card's moment is the very end of a pitch, which is also the very start of the next, so which of the two
+      // pictures is held there used to turn on the last bit of the arithmetic, and all three changed sides when the
+      // script grew by the change of hat (round 10, H1). Each is now held a hair to the side it has always had: the
+      // first two with everyone at the anchor, Software Engineering's with the leader setting off and the view on him.
+      const { VW, VH, fb } = scr, { t } = env, tau = card ? card.t + (card.id === 'software-engineering' ? 1e-6 : -1e-6) + ahead : tau0 + ahead, S = stateAt(tau), k = env.calm ? 1 : Math.min(1, env.dt * 5);
       // The camera holds on whoever is on the live end of a rope (between the two of them on pitch 1, and
       // between climber and belayer while someone hangs on the rope, so the catch is seen),
       // so it does not jump back to the belayer each time the climber stops; him the rest of the time.
@@ -1428,10 +1529,42 @@ function buildRidge() {
       const live = S.ropes.filter(r => !r.idle && !r.trail);
       const ends = live.length ? live.map(r => held(r) ? mid(posAt(S[r.a].d), posAt(S[r.b].d)) : posAt(S[r.b].d)) : [posAt(S.tj.d)], at = { x: ends.reduce((a, p) => a + p.x, 0) / ends.length, h: ends.reduce((a, p) => a + p.h, 0) / ends.length };
       const dv = tau - SCRIPT.descT;
+      const base = baseline(scr, env.shown && !String(env.shown).startsWith('wait:'), st) - Math.round(VH * (scr.narrow ? 0.2 : 0.24)), rows = clearRows(scr);
+      { const step = tau - tauWas; tauWas = tau; going = env.calm ? 0 : going + ((step > 1e-6 ? 1 : step < -1e-6 ? -1 : 0) - going) * Math.min(1, env.dt * 3); }
+      let lx = 0, lh = 0;
       if (dv < 0) {
         const tjX = posAt(S.tj.d).x, xs = live.flatMap(r => [posAt(S[r.a].d).x, posAt(S[r.b].d).x]).concat(tjX), lean = scr.narrow ? 0.5 : 0.45;
-        askW = Math.max(...xs) - Math.min(...xs) + 2 * KEEP;        at.x = clamp(at.x, tjX + lean * VW - VW + KEEP, tjX + lean * VW - KEEP);
-      } else askW = 0;
+        askW = Math.max(...xs) - Math.min(...xs) + 2 * KEEP; at.x = clamp(at.x, tjX + lean * VW - VW + KEEP, tjX + lean * VW - KEEP);
+        // The haul (H4): the view moves just far enough up or down to have the three of them, from the heads of
+        // the two hauling to his feet, AIR clear of the page's panels (in the middle of the clear rows where
+        // there is not room for that), and asks for the height they need: the height from where he hangs before
+        // the first yank, so the view stays back until he is up. A visitor who asked for reduced motion gets
+        // the framing and no change of size, which would be a cut.
+        const hk = haulK(tau);
+        askH = 0; clearK = (rows[1] - rows[0]) / VH;
+        if (hk > 0) {
+          const top = Math.max(posAt(S.lead.d).h, posAt(S.red.d).h) + FIG, foot = posAt(S.tj.d).h - 4, lo = rows[0] + AIR - base + top, hi = rows[1] - AIR - base + foot;
+          if (!env.calm) askH = top - (posAt(trackAt('tj', SCRIPT.rigAt).d).h - 4) + 2 * AIR;
+          at.h = lerp(at.h, lo <= hi ? clamp(at.h, lo, hi) : (lo + hi) / 2, hk);
+        }
+        // The look ahead (H3): from where each one the view follows is to where they will be, as far as the scene
+        // is going that way. Not for one hanging on the rope, whom the view already holds with the belayer.
+        if (Math.abs(going) > 0.01) {
+          for (const w of live.length ? live.filter(r => !held(r)).map(r => r.b) : ['tj']) { const a = posAt(S[w].d), b = posAt(soonAt(w, tau, LEAD.secs * going)); lx += b.x - a.x; lh += b.h - a.h; }
+          lx /= ends.length; lh /= ends.length;
+          const far = Math.hypot(lx, lh); if (far > LEAD.max) { lx *= LEAD.max / far; lh *= LEAD.max / far; }
+          // It takes nobody out of the picture or under a panel who would be in it without it, and never looks
+          // further away from one who is out of it already: only back towards them. That is judged twice, by
+          // where the view is going and by where it is now (it trails behind by a few pixels while they climb,
+          // and by much more as it comes back to one it had left behind), with LEAD.in to spare up and down.
+          for (const w of WHO) for (const c of [at, { x: camX, h: camH }]) {
+            const q = posAt(S[w].d), sx = q.x - c.x + lean * VW, sy = base + c.h - q.h;
+            lx = clamp(lx, Math.min(0, sx - VW + KEEP), Math.max(0, sx - KEEP));
+            lh = clamp(lh, Math.min(0, rows[0] + 28 + LEAD.in - sy), Math.max(0, rows[1] - 2 - LEAD.in - sy));
+          }
+          at.x += lx; at.h += lh;
+        }
+      } else { askW = 0; askH = 0; }
       if (dv >= 0) { at.x = LIPX + 6; at.h = CAMD; }
       if (dv >= DESC.under) { at.x = LX + 24 + 70 * smooth(UNDER.walk + 1.4, UNDER.walk + 6, dv - DESC.under); at.h = LH + 45; }
       camX += (at.x - camX) * k; camH += (at.h - camH) * k;
@@ -1439,7 +1572,7 @@ function buildRidge() {
       // high up (none at the foot, where there is no wind to speak of).
       const gu = gustAt(t, env.sky), g = gu ? Math.sin(Math.PI * gu[0] / GUSTR.len) : 0, wnd = tau - SCRIPT.descT >= DESC.under ? 0 : windy(camH), wob = 2.5 * wnd * (0.35 + g);
       if (gu && gu[1] !== gustHeard) { gustHeard = gu[1]; if (wnd > 0.12 || typeof gu[1] === 'string') env.sfx(wnd > 0.55 ? 'windHi' : 'wind'); }
-      const base = baseline(scr, env.shown && !String(env.shown).startsWith('wait:'), st) - Math.round(VH * (scr.narrow ? 0.2 : 0.24)), cx = clamp(Math.round(camX - VW * (scr.narrow ? 0.5 : 0.45)), 0, W - VW), rowOf = hh => Math.round(base + camH - hh);
+      const cx = clamp(Math.round(camX - VW * (scr.narrow ? 0.5 : 0.45)), 0, W - VW), rowOf = hh => Math.round(base + camH - hh);
       const sb = R.skyband;
       for (let y = 0; y < VH; y++) {
         const f = clamp((y + 120 - camH * 0.25) / 330, 0, 1) * (sb.length - 1), b0 = Math.floor(f), e = f - b0, row = y * VW;
@@ -1451,7 +1584,7 @@ function buildRidge() {
       // While the squall is over the volcano on the map, its snow reaches the ridge (round 8, E1): the far
       // range greys behind it here, and the flakes blow across everything at the end. Not once they are down
       // in the cloud, which has its own snow.
-      const snowK = env.sky && tau - SCRIPT.descT < DESC.under ? env.sky.snow : 0;
+      const open = env.sky && tau - SCRIPT.descT < DESC.under, snowK = open ? env.sky.snow : 0; env.squallWind = open ? env.sky.wind : 0;
       veil(scr, 0.6 * snowK, 0, VH, true);
       const seaC = smooth(220, 430, camH), seaTop = base + camH * 0.12 - 25 + 40 - 31 * seaC, seaX = Math.round(300 + cx * 0.4);
       // The one cloud sea (round 5, T74): from when the haul starts its near part rises up the tower from
@@ -1490,21 +1623,24 @@ function buildRidge() {
       }
       const bumping = S.tj.pose === 'bump';
       const rateOf = w => { const r = S.ropes.find(r => r.a === w); return r && S[r.b].moving; };
+      // TJ's footsteps, and not the other two's: n steps so far, on the ground under s, or on 'rock' where the ground is not
+      // in the strip (the ledge, which is drawn by itself). Two pixels down, since a crest's edge is ragged. On the summit and the way off he walks by the clock, both feet.
+      const walks = (w, n, s) => { if (w === 'tj') env.foot(n, typeof s === 'string' ? s : (dx, dy) => main.get(s.x + dx, dy + 2 - s.h)); };
       const draw1 = w => {
-        const s = P[w], fr = w === 'red' && tau < SCRIPT.lidAt ? BARE : (s.hood ? FH : F)[w], sx = Math.round(s.x) - cx, sy = rowOf(s.h);
-        const put = (bm, x, y, f) => { scr.put(bm, x, y, f); s.fig = { x, y, f, back: bm.oy === 28, side: bm.oy === 36 }; };
+        const s = P[w], fr = w === 'red' && tau < SCRIPT.lidAt ? BARE : w === 'tj' && tau < SCRIPT.lidOn ? CAPPED : (s.hood ? FH : F)[w], sx = Math.round(s.x) - cx, sy = rowOf(s.h);
+        const put = (bm, x, y, f) => { scr.put(bm, x, y, f); s.fig = { x, y, f, back: bm.oy === 28, side: bm.oy === 36, tall: tallOf(bm) }; };
         const u = s.u, flick = Math.floor(t * 3) & 1;
         if (s.pose === 'sit') { pair.snack(scr, 1, sx, sy, t, 0); return; }
         if (s.pose === 'summit') {
           const v = s.sv, wk = WALKS[w], five = FIVES.find(q => (q.a === w || q.b === w) && v > q.at - 0.5 && v < q.at + 0.5);
-          if (wk && v > wk[0] && v < wk[1]) { put(cycle(fr.side, t * 1.5), sx, sy, false); return; }
+          if (wk && v > wk[0] && v < wk[1]) { walks(w, t * 3, s); put(cycle(fr.side, t * 1.5), sx, sy, false); return; }
           if (five) { const other = P[five.a === w ? five.b : five.a]; put(fr.five, sx, sy, other.x < s.x); return; }
           if (w === 'red' && v > 4.0) { put(fr.sit, sx, sy, false); return; }
           // Before her turn, TJ and the leader face each other; after the fives they face out, east.
           put(fr.idle, sx, sy, v < 1.4 && w === 'lead' ? true : v < 4.0 && w === 'red' ? false : false); return;
         }
         if (s.pose === 'desc') {
-          if (s.dp === 'walk') { put(cycle(fr.side, t * 1.5), sx, sy, s.left); return; }
+          if (s.dp === 'walk') { walks(w, t * 3, dv < DESC.under ? s : 'rock'); put(cycle(fr.side, t * 1.5), sx, sy, s.left); return; }
           if (s.dp === 'rig') { put(fr.rig[Math.floor(t * 3) & 1], sx, sy, true); return; }
           if (s.dp === 'toss') { put(fr.toss, sx, sy, false); return; }
           if (s.dp === 'clip') { put(fr.clip[Math.floor(t * 4) & 1], sx, sy, true); return; }
@@ -1525,10 +1661,14 @@ function buildRidge() {
         if (s.pose === 'rig') { put(fr.rig[Math.floor(t * 3) & 1], sx, sy, true); return; }
         if (s.pose === 'pull') { put(fr.reach, sx, sy, true); return; }
         if (s.pose === 'heave') { put(fr.yard[u < 0.5 ? 0 : 1], sx, sy, true); return; }
-        if (s.pose === 'walk' || (s.moving && !s.steep && s.pose !== 'drop')) { put(env.moving && s.moving ? cycle(fr.side, s.d / SIDE_STRIDE) : fr.idle, sx, sy, s.dir < 0); return; }
+        if (s.pose === 'walk' || (s.moving && !s.steep && s.pose !== 'drop')) { if (env.moving && s.moving) walks(w, s.d / SIDE_STRIDE, s); put(env.moving && s.moving ? cycle(fr.side, s.d / SIDE_STRIDE) : fr.idle, sx, sy, s.dir < 0); return; }
         if (s.pose === 'drop') { put(u < 0.25 || u > 0.85 ? fr.idle : fr.crouch, sx, sy, true); return; }
+        // The change of hat: its drawings in turn, then the helmet on with his hands at its rim. Under reduced motion
+        // he stands and the one becomes the other.
+        if (s.pose === 'swap') { put(env.calm ? fr.idle : u < SWAP_ON ? DOFF[SWAP_STEPS.findIndex(e => u < e)] : fr.lid[0], sx, sy, false); return; }
         if (s.pose === 'rack') { put(fr.rack[Math.floor(t * 1.5) & 1], sx, sy, true); return; }
-        if (s.pose === 'lid') { put(fr.lid[tau < SCRIPT.lidAt ? 0 : 1], sx, sy, false); return; }
+        // His is on already, so his hands go straight to the chin strap.
+        if (s.pose === 'lid') { put(fr.lid[w === 'red' && tau < SCRIPT.lidAt ? 0 : 1], sx, sy, false); return; }
         if (s.pose === 'tie') { put(fr.tie[Math.floor(t * 6) & 1], sx, sy, false); return; }
         if (s.pose === 'bump') { put(u < 0.2 || u > 0.85 ? fr.idle : fr.bump[u > 0.45 && u < 0.7 ? 1 : 0], sx, sy, w !== 'tj'); return; }
         if (s.pose === 'lead' || s.pose === 'climb') { const st = styleAt(s.d); if (st || !s.lb) put(st ? fr[st][Math.floor(s.d / 4) & 1] : fr.anchor[0], sx, sy - 12, false); else put(figAt(w, s.lb, null, 0, s.hood), sx + s.bx, sy - 12, false); return; }
@@ -1549,13 +1689,29 @@ function buildRidge() {
         if (s.pose === 'anchor') { put(fr.anchor[flick], sx, sy - 12, false); return; }
         if (s.pose === 'fall') { put(fr.fall[Math.floor(t * 20) & 1], sx, sy - 12, false); return; }
         // Belaying: side-on, facing whoever is on the rope; paying out from below, taking in from above.
-        if (s.pose === 'belay' || s.pose === 'tbelay') { const r = S.ropes.find(r => r.a === w), c = r && P[r.b], face = c ? c.x < s.x : s.pose === 'tbelay'; put(fr[s.pose][rateOf(w) ? flick : 0], sx, sy, face); return; }
+        if (s.pose === 'belay' || s.pose === 'tbelay') {
+          const r = S.ropes.find(r => r.a === w), c = r && P[r.b], face = c ? c.x < s.x : s.pose === 'tbelay', pay = rateOf(w);
+          // A cold belayer (H2): where the hoods are up, or while the squall's snow is on the ridge. Hunched all
+          // the while, and every few seconds a shiver goes through them, each in their own time. Under reduced
+          // motion the shiver is slow.
+          s.cold = s.hood || snowK > COLD;
+          if (!s.cold) put(fr[s.pose][pay ? flick : 0], sx, sy, face);
+          else {
+            s.shiver = frac((t + SHIVER.apart * WHO.indexOf(w)) / SHIVER.every) < SHIVER.part;
+            const k = s.shiver ? Math.floor(t * (env.calm ? 1.5 : 9)) & 1 : 0, fs = fr.cold[s.pose];
+            put(pay ? fs.pay[flick][k] : fs.wait[k], sx, sy, face); if (s.shiver) shiver(scr, sx, sy, face, k);
+            s.shake = k;
+          }
+          return;
+        }
         // High up, someone waiting at a stance blows on their hands now and then, and the breath blows away.
         if (s.hood && !s.moving && s.pose === 'stand') { const kk = frac((t + 2.9 * WHO.indexOf(w)) / 7); if (kk < 0.32) { put(fr.blow[Math.floor(t * 3) & 1], sx, sy, false); puff(scr, sx + 8, sy - 18, kk / 0.32, t); return; } }
         put(fr.idle, sx, sy, false);
       };
       for (const w of WHO) if (P[w].where === 'n') draw1(w);
       drawStrip(scr, main, cx, base + camH, false, R.grass[0]);
+      // The marine layer's drizzle wets the granite (round 10, F4), and it dries from the crest down.
+      wetFace(scr, wetness(env.sky), main, cx, base + camH, VH, x => DRIES[clamp(x, 0, W - 1)], 130);
       if (dv >= DESC.under) {
         paintMany(scr, SNOW, cx, rowOf(0));
         // The steps TJ kicks, a pit every 4 px behind him.
@@ -1570,7 +1726,7 @@ function buildRidge() {
         else { const r = th.pine; for (let j = 0; j < r; j++) for (let dd = -r + j; dd <= r - j; dd++) scr.set(sx + dd, sy - j, R.conifer[(dd + j) & 1 ? 2 : 3 - (j > r / 2 ? 0 : 1)]); }
       }
       // The packs under the overhanging rock: theirs from the start, his once he has put it down.
-      { const px = Math.round(posAt(PACKS).x) - cx + 2, py = rowOf(posAt(PACKS).h - 1); scr.put(packs[0], px - 6, py, false); scr.put(packs[1], px + 3, py + 1, true); if (tau > dropAt) scr.put(packs[2], px + 12, py + 1, false); }
+      { const px = Math.round(posAt(PACKS).x) - cx + 2, py = rowOf(posAt(PACKS).h - 1); scr.put(packs[0], px - 6, py, false); scr.put(packs[1], px + 3, py + 1, true); if (tau > dropAt) scr.put(packs[2], px + 12, py + 1, false); if (tau > (env.calm ? SCRIPT.lidOn : SCRIPT.lidOn - SWAP * (SWAP_ON - SWAP_STEPS[2]))) scr.put(capDown, px + 9, py - 5, false); }
       const pro = SCRIPT.pro, lit = i => tau >= pro[i].clip && tau < pro[i].gone;
       // The live ropes, from the belayer's hands through the carabiner of every piece clipped between
       // them, in order, to the climber's waist; where the line between two of those goes along or
@@ -1683,7 +1839,7 @@ function buildRidge() {
           if (ravenN !== n) { ravenN = n; const x = Math.round(camX + 70); let h = 0; for (let i = -12; i <= 12; i++) h = Math.max(h, CREST[clamp(x + i, 0, W - 1)]); ravenAt = { x, h: h + 34 }; }
           let x = ravenAt.x, h = ravenAt.h + Math.sin(t * 1.3) * 1.5, bm = RB.hang[Math.floor(t * 1.6) & 1];
           if (u < 1.5) { const e = 1 - smooth(0, 1.5, u); x += 90 * e; h += 20 * e; }
-          if (u > 7.5) { const e = (u - 7.5) / 2.5; x += 160 * e * e + 30 * e; h -= 120 * e * e; bm = RB.peel; if (ravenHeard !== n) { ravenHeard = n; env.sfx('kraa'); } }
+          if (u > 7.5) { const e = (u - 7.5) / 2.5; x += 160 * e * e + 30 * e; h -= 120 * e * e; bm = RB.peel; if (ravenHeard !== n) { ravenHeard = n; env.sfx('kraa', 1, x - cx, rowOf(h)); } }
           // Clicked, or now and then on its own while it hangs, it rolls onto its back and rights itself.
           const own = typeof n !== 'number' ? 3 : hash(n, 1, 1270) < 0.5 ? 2.5 + 3 * hash(n, 2, 1270) : -99, pc = t - poked.raven, po = u - own;
           const pr = pc >= 0 && pc < ROLL ? pc : po >= 0 && po < ROLL ? po : -1, roll = pr >= 0 ? pr / ROLL : 1;
@@ -1697,6 +1853,8 @@ function buildRidge() {
       windLines(scr, t, wnd, g);
       flurry(scr, t, snowK, 1);
       const me = P.tj; focus.x = Math.round(me.x) - cx; focus.y = rowOf(me.h) - 14;
+      drew = { tau, rows, S: scr.S, S0: scr.S0, mid: [Math.round(VW * (scr.narrow ? 0.5 : 0.45)), base], lead: [lx, lh], who: {} };
+      for (const w of WHO) drew.who[w] = { x: Math.round(P[w].x) - cx, y: rowOf(P[w].h), pose: P[w].pose, moving: P[w].moving, tall: P[w].fig ? P[w].fig.tall : 0, cold: !!P[w].cold, shiver: !!P[w].shiver, shake: P[w].shake || 0 };
     }
   };
 }

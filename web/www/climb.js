@@ -1,14 +1,16 @@
 // Sideproject Spires, the climbs: six short routes seen from the side, one per project, each
 // with its own crux on the way up and its own thing on the summit to click. All six end the same
 // way: he sits down and glissades back to camp.
-import { clamp, lerp, smooth, frac, sq, rng, hash, vnoise, fbm, bayer, R, INK, pick, BM, outline, disc, thick } from './core.js';
+import { clamp, lerp, smooth, frac, sq, rng, hash, vnoise, noiseRow, fbm, bayer, R, INK, pick, BM, outline, disc, thick } from './core.js';
 import { Strip, drawStrip, baseline, census } from './side.js';
+import { dice } from './dice.js';
 import { makeTent, makeFlag, clump, makeCloud } from './sprites.js';
 import { bluebird, speck } from './fauna.js';
 import { sideFig, frontFig, backFig } from './tj.js';
 import { T as JUNCTION } from './land.js';
 import { NAMES, FINDS, UI } from './content.js';
-import { flurry, spindrift } from './weather.js';
+import { flurry, spindrift, veil as haze, wetFace, soak } from './weather.js';
+import { SPIRES, SUMMITS, paintSpires, tower } from './camp.js';
 
 const W = 1000, OFF = 320, UP = 340, DOWN = 240, SX = 262;
 // What the wind can lift: snow and ice (round 8, E1).
@@ -177,6 +179,8 @@ function crag(x, y, sx, seed, base, dry) {
 // over the slope on its uphill side, so the ground under its prow stays dry. `roofAt` is the underside
 // of the prow at x (the rain stops there), or null where there is none.
 const roofAt = (cfg, x) => { const at = cfg.wait[0]; return x < at - 10 || x > at + 18 ? null : hOf(cfg.pts, at - 10) - 11 - (x - at + 10) * 1.3; };
+// The row the climbs' rock ends at above the walk in, a little over the highest summit, for how it dries (F4).
+const ROCKTOP = -330;
 function shelter(S, cfg, seed) {
   const at = cfg.wait[0], pts = cfg.pts, x0 = at - 82, x1 = at + 18, g0 = hOf(pts, x0);
   for (let x = x0; x <= x1; x++) {
@@ -251,10 +255,38 @@ function hazeAt(x, y, sx, seed) {
   // The last part of each step breaks up into horizontal streaks of the next, runs of a few pixels to a dozen or so.
   return R.skyband[clamp(k + (e > 0.55 && vnoise(x / 15, y, seed + 71) < (e - 0.55) / 0.45 ? 1 : 0), 7, 13)];
 }
+// Round 10, H12: on some visits (BANK.odds of them, by the visit's dice) a bank of cloud lies under the knife-edge
+// in place of the haze, its top level with the far ridges: the nearer ridge stands out of it and the tops of the
+// farther one are islands in it. Drawn after pictures (design/art/R10-H12/): seen from above and a long way off, so
+// it is row behind row of rounded heaps, thin and close together along its far edge and taller, wider and further
+// apart toward the foot of the view, each lit along its top from the upper left with a hollow between it and the
+// next. It is painted into the strip as the haze is, and does not move.
+const BANK = { odds: 0.35, salt: 9703, top: 40, rows: 14 };
+// The top of row k's heap at x: its base line, and how far the heap over x stands above it.
+function heapAt(k, x, seed) {
+  // No two heaps are a size: the row is pulled wider here and closer there, each heap has its own height, and the
+  // line the row stands on wanders a little.
+  const w = 12 + 7 * k, v = (x + 1.6 * w * (vnoise(x / (w * 2.3), k, seed + 93) - 0.5)) / w + 7 * hash(k, 1, seed + 90), c = Math.floor(v), u = v - c;
+  const arch = Math.sqrt(Math.max(0, 1 - sq(2 * u - 1))), tall = (2 + 1.5 * k) * (0.2 + 0.9 * hash(c, k, seed + 91));
+  return { y: BANK.top + 2 + 3 * k + 1.1 * k * k + (1 + 0.5 * k) * (vnoise(x / (30 + 9 * k), k + 0.5, seed + 94) - 0.5) - tall * arch, u, tall, arch };
+}
+function bankAt(x, y, sx, seed) {
+  // The nearest row whose heap covers this pixel. Above the first row's heaps there is the air, as on any day.
+  let k = BANK.rows - 1, h = heapAt(k, x, seed);
+  while (k > 0 && y < h.y) h = heapAt(--k, x, seed);
+  if (y < h.y) return hazeAt(x, y, sx, seed);
+  const d = y - h.y, tone = k < 3 ? [R.sky[4], R.snow[3], R.snow[4]] : [R.snow[2], R.snow[3], R.snow[4]];
+  // The crown of each heap is lit, deeper on the side the light comes from; under the crown it is in shade down to
+  // where the next row's heaps stand in front of it, and the hollow at each end of a heap is a step darker.
+  const lit = 1 + h.tall * (0.2 + 0.45 * h.arch * (1 - 0.6 * h.u)), under = (d - lit) / (2 + h.tall * 0.5);
+  if (d < lit - 1 || (d < lit && bayer(sx, y) < 0.5)) return tone[2];
+  return ((h.u < 0.07 || h.u > 0.93) && under < 1.2) || bayer(sx, y) < under - 0.6 ? tone[0] : tone[1];
+}
 // How far a block of the knife-edge's crest stands above the line he goes along: nothing, or a pixel or two.
 const toothAt = (cfg, x, seed) => knifeK(cfg, x) > 0.6 && hash(Math.floor(x / 5), 3, seed + 66) > 0.66 ? 1 + Math.round(hash(Math.floor(x / 5), 4, seed + 66)) : 0;
 
-function paint(cfg, seed) {
+function paint(cfg, seed, bank) {
+  const airAt = bank ? bankAt : hazeAt;
   const SW = wOf(cfg), S = new Strip(SW, UP, DOWN), { pts, kind, gap } = cfg, tops = new Int16Array(SW);
   for (let sx = 0; sx < SW; sx++) {
     const x = sx - OFF, inGap = gap && x > gap[0] && x < gap[1], xg = xingAt(cfg, x);
@@ -272,7 +304,7 @@ function paint(cfg, seed) {
     for (let y = inGap ? y0 + 6 : y0; y < DOWN; y++) {
       const d = y - y0; let c;
       // The knife-edge is a thin fin: its face fades into the haze of the air under it.
-      if (d > kd || (kw > 0 && d > kd - 30 && bayer(sx, y) > (kd - d) / 30)) { S.set(sx, y, hazeAt(x, y, sx, seed)); continue; }
+      if (d > kd || (kw > 0 && d > kd - 30 && bayer(sx, y) > (kd - d) / 30)) { S.set(sx, y, airAt(x, y, sx, seed)); continue; }
       if (inGap && d < (cfg.dry ? 150 : 80)) { const e = Math.min(x - gap[0], gap[1] - x); if (e > 3 + d * 0.06 + 2 * vnoise(y / 5, x, seed + 1)) continue; c = pick('glac', 0.42 - d * 0.006 + (x - gap[0] < 6 ? 0.2 : -0.1), sx, y); }
       else if (far && d > 3 + 5 * vnoise(sx / 5, y / 9, seed + 5) && vnoise(sx / 7, y / 26, seed + 10) > 0.3) c = Math.abs(frac(sx / 9 + vnoise(sx / 30, y / 30, seed + 11)) - 0.5) < 0.05 ? R.rock[0] : pick('rock', 0.34 + 0.3 * (vnoise(sx / 2.4, y / 14, seed + 6) - 0.5) - d * 0.0015, sx, y, 0.8);
       else if (!far && d > 9 && kind !== 'wands' && fbm((sx + y * 1.6) / 46, (y - sx * 0.25) / 9, seed + 5, 3) > 0.63) c = pick('rock', 0.62 - 0.5 * frac((y - sx * 0.25) / 9) + 0.2 * (vnoise(sx / 3, y / 3, seed + 6) - 0.5), sx, y, 0.8);
@@ -335,7 +367,8 @@ function paint(cfg, seed) {
   // Tufts of grass in the cracks along the top of the dry rock, never on the walls.
   if (cfg.dry) for (let x = 4; x < sxOf(cfg) + 40; x++) if (!wallAt(cfg, x) && !wallAt(cfg, x + 2) && hash(x, 1, seed + 84) > 0.88) { const y0 = Math.round(hOf(pts, x)) - 1; for (let k = 0; k < 3; k++) { const hgt = 1 + Math.round(hash(x, k + 2, seed + 84) * 2); for (let j = 0; j < hgt; j++) S.set(x + OFF + k - 1, y0 - j, j === hgt - 1 ? R.grass[3] : R.grass[1]); } }
   if (kind === 'ridge' && !cfg.sx) for (let x = 236; x < 300; x++) { const y0 = Math.round(hOf(pts, x)); for (let k = 0; k < 4 - Math.abs(x - 300) * 0.02; k++) S.set(x + OFF + k + 6, y0 + k + (x > 292 ? x - 292 : 0), R.snow[4]); }
-  return S;
+  // Bluebird Forecast's slabs get their wet colours, for its rain (round 10, F4).
+  return cfg.wait ? soak(S) : S;
 }
 
 // Ice climbing, as numbers. The ice is a frozen fall WIDE pixels across on the face of a step, and he
@@ -536,12 +569,16 @@ function makeSerac(seed, w, h, tip) {
 // The noise is worked out on every second row and the rows between are the mean of the two either side (round 8,
 // I5: the finest shapes are four rows tall, and asked for at every row the storm missed frames on a slow phone).
 const drift = { n: new Uint8Array(0), m: new Uint8Array(0), w: 0 };
+let ROW_A = new Float64Array(0), ROW_B = ROW_A, ROW_M = ROW_A;
 function blow(scr, t, banks) {
   const w = (scr.VW >> 1) + 1, h = scr.VH, N = drift.n, M = drift.m; if (N.length !== w * h) { drift.n = new Uint8Array(w * h); drift.m = new Uint8Array(w * h); return blow(scr, t, banks); } drift.w = w;
-  for (let y = 0; y < h; y += 2) for (let i = 0; i < w; i++) {
-    const x = i * 2;
-    N[y * w + i] = 255 * (banks ? 0.6 * vnoise((x + t * 25) / 46, y / 13, 256) + 0.4 * vnoise((x + t * 40) / 23, y / 7, 253) : 0.62 * vnoise((x + t * 96) / 64, y / 7, 257) + 0.38 * vnoise((x + t * 170) / 30, y / 4, 258));
-    M[y * w + i] = 255 * vnoise((x + t * 60) / (banks ? 110 : 120), y / (banks ? 17 : 13), 259);
+  if (ROW_A.length < w) { ROW_A = new Float64Array(w); ROW_B = new Float64Array(w); ROW_M = new Float64Array(w); }
+  const ka = banks ? 0.6 : 0.62, kb = banks ? 0.4 : 0.38;
+  for (let y = 0; y < h; y += 2) {
+    if (banks) { noiseRow(ROW_A, w, 2, t * 25, 46, y / 13, 256); noiseRow(ROW_B, w, 2, t * 40, 23, y / 7, 253); }
+    else { noiseRow(ROW_A, w, 2, t * 96, 64, y / 7, 257); noiseRow(ROW_B, w, 2, t * 170, 30, y / 4, 258); }
+    noiseRow(ROW_M, w, 2, t * 60, banks ? 110 : 120, y / (banks ? 17 : 13), 259);
+    for (let i = 0, r = y * w; i < w; i++, r++) { N[r] = 255 * (ka * ROW_A[i] + kb * ROW_B[i]); M[r] = 255 * ROW_M[i]; }
   }
   for (let y = 1; y < h; y += 2) { const a = (y - 1) * w, b = y + 1 < h ? a + 2 * w : a, r = y * w; for (let i = 0; i < w; i++) { N[r + i] = (N[a + i] + N[b + i]) >> 1; M[r + i] = (M[a + i] + M[b + i]) >> 1; } }
 }
@@ -626,6 +663,44 @@ function lanyards(scr, X, Y, cfg, pts, pl, a, xAt, arcAt, tau, hx, hy, me) {
     scr.set(Math.round(p[0]), Math.round(p[1]) - 1, R.yellow[1]); scr.set(Math.round(p[0]) + 1, Math.round(p[1]) - 1, R.yellow[1]);
   });
 }
+// A stone knocked off the knife-edge (round 10, H11): it goes from under his hand as he shuffles astride, drops down
+// the fin's face, knocks against it once (`hit` seconds on) and is thrown clear, and falls on into the haze until
+// it is `deep` under the crest. It is heard `late` seconds after it went, long after it is out of sight.
+const STONE = { at: 0.45, g: 150, hit: 0.38, deep: 240, late: 2.3 };
+// Where it is `a` seconds after it went, from the spot s it went from. It never rises, so it reads as falling.
+function stoneAt(s, a) {
+  const b = a - STONE.hit;
+  return b < 0 ? [s.x + 12 * a, s.y + STONE.g * a * a] : [s.x + 12 * STONE.hit + 22 * b, s.y + STONE.g * STONE.hit * STONE.hit + 40 * b + STONE.g * b * b];
+}
+// The stone and what comes off with it: snow flicked up from under his hand as it goes, chips where it knocks the
+// face, and the stone itself, the smallest of the cairn's, turned over and over as it tumbles. It is in ink
+// against the pale face and the haze alike, smaller the further down it is (a block of four from 80 under the
+// crest, one pixel from 130), and over its last 80 the haze takes it. Answers where it was drawn, or nothing once
+// it is gone.
+function fallStone(scr, X, Y, s, a, sink) {
+  // On a visit with the bank of cloud under the knife-edge (H12) the cloud takes it instead, `sink` under the crest:
+  // a wisp is thrown up where it went in, and it is gone.
+  if (sink) {
+    const b = (-40 + Math.sqrt(1600 + 4 * STONE.g * (sink - STONE.g * STONE.hit * STONE.hit))) / (2 * STONE.g), q = a - STONE.hit - b;
+    if (q >= 0) {
+      const [ex] = stoneAt(s, STONE.hit + b);
+      if (q < 0.5) for (let k = 0; k < 4; k++) scr.set(X(ex + (k - 1.5) * (2 + 5 * q)), Y(s.y + sink - 1 - (10 + 3 * (k & 1)) * q + 16 * q * q), k & 1 ? R.snow[4] : R.snow[3]);
+      return null;
+    }
+  }
+  if (a < 0.3) for (let k = 0; k < 3; k++) scr.set(X(s.x - 2 + k * 2 - (4 + k) * a), Y(s.y - 2 - (14 + 4 * k) * a + 50 * a * a), R.snow[k === 1 ? 2 : 4]);
+  const b = a - STONE.hit, [hx, hy] = stoneAt(s, STONE.hit);
+  if (b >= 0 && b < 0.3) for (let k = 0; k < 3; k++) scr.set(X(hx + (k - 1) * 20 * b + 8 * b), Y(hy - (12 + 6 * k) * b + 110 * b * b), k === 1 ? R.rock[4] : INK);
+  // A puff of dust where it struck, that swells and thins and stays behind as the stone goes on.
+  if (b >= 0 && b < 0.45) { const r = 2 + 7 * b, cx = X(hx) + 1, cy = Y(hy) - 1; for (let dy = -Math.ceil(r); dy <= r; dy++) for (let dx = -Math.ceil(r); dx <= r; dx++) if (dx * dx + dy * dy * 1.6 <= r * r && bayer(cx + dx, cy + dy) > 0.25 + b / 0.45 * 0.75) scr.set(cx + dx, cy + dy, R.rock[4]); }
+  const [x, y] = stoneAt(s, a), depth = y - s.y, sx = X(x), sy = Y(y);
+  if (depth >= STONE.deep) return null;
+  if (depth > STONE.deep - 80 && bayer(sx, sy) >= (STONE.deep - depth) / 80) return [sx, sy];
+  if (depth >= 130) scr.set(sx, sy, INK);
+  else if (depth >= 80) { const lit = Math.floor(a * 14) & 3; for (let k = 0; k < 4; k++) scr.set(sx + (k & 1), sy + (k >> 1), k === lit ? R.rock[3] : INK); }
+  else scr.put(STONES[4], sx, sy + 2, (Math.floor(a * 9) & 1) === 1);
+  return [sx, sy];
+}
 // The whiteout closing over everything, dithered in by a.
 function whiteOut(scr, a) {
   const { VW, VH, fb } = scr;
@@ -676,7 +751,7 @@ function inversion(scr, y0, camX, t, a, band, sx, bowl, surf) {
 // The word in the burst over the rack, five pixels wide and seven tall, a row of bits per line.
 const GLYPH = { A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], C: [14, 17, 16, 16, 16, 17, 14], D: [30, 17, 17, 17, 17, 17, 30], E: [31, 16, 16, 30, 16, 16, 31], F: [31, 16, 16, 30, 16, 16, 16], G: [15, 16, 16, 23, 17, 17, 14], H: [17, 17, 17, 31, 17, 17, 17], I: [14, 4, 4, 4, 4, 4, 14], J: [7, 2, 2, 2, 2, 18, 12], K: [17, 18, 20, 24, 20, 18, 17], L: [16, 16, 16, 16, 16, 16, 31], M: [17, 27, 21, 21, 17, 17, 17],
   N: [17, 25, 25, 21, 19, 19, 17], O: [14, 17, 17, 17, 17, 17, 14], P: [30, 17, 17, 30, 16, 16, 16], Q: [14, 17, 17, 17, 21, 18, 13], R: [30, 17, 17, 30, 20, 18, 17], S: [15, 16, 16, 14, 1, 1, 30], T: [31, 4, 4, 4, 4, 4, 4], U: [17, 17, 17, 17, 17, 17, 14], V: [17, 17, 17, 17, 17, 10, 4], W: [17, 17, 17, 21, 21, 27, 17], X: [17, 17, 10, 4, 10, 17, 17], Y: [17, 17, 10, 4, 4, 4, 4], Z: [31, 1, 2, 4, 8, 16, 31],
-  0: [14, 17, 19, 21, 25, 17, 14], 1: [4, 12, 4, 4, 4, 4, 14], 2: [14, 17, 1, 2, 4, 8, 31], 3: [30, 1, 1, 14, 1, 1, 30], 4: [2, 6, 10, 18, 31, 2, 2], 5: [31, 16, 30, 1, 1, 17, 14], 6: [6, 8, 16, 30, 17, 17, 14], 7: [31, 1, 2, 4, 8, 8, 8], 8: [14, 17, 17, 14, 17, 17, 14], 9: [14, 17, 17, 15, 1, 2, 12], '!': [4, 4, 4, 4, 4, 0, 4], ':': [0, 4, 4, 0, 4, 4, 0], '.': [0, 0, 0, 0, 0, 12, 12], '-': [0, 0, 0, 31, 0, 0, 0] };
+  0: [14, 17, 19, 21, 25, 17, 14], 1: [4, 12, 4, 4, 4, 4, 14], 2: [14, 17, 1, 2, 4, 8, 31], 3: [30, 1, 1, 14, 1, 1, 30], 4: [2, 6, 10, 18, 31, 2, 2], 5: [31, 16, 30, 1, 1, 17, 14], 6: [6, 8, 16, 30, 17, 17, 14], 7: [31, 1, 2, 4, 8, 8, 8], 8: [14, 17, 17, 14, 17, 17, 14], 9: [14, 17, 17, 15, 1, 2, 12], '!': [4, 4, 4, 4, 4, 0, 4], ':': [0, 4, 4, 0, 4, 4, 0], '.': [0, 0, 0, 0, 0, 12, 12], '-': [0, 0, 0, 31, 0, 0, 0], '+': [0, 4, 4, 31, 4, 4, 0] };
 // A word drawn in pixels, capitals only: each letter 5 wide and 7 high, a pixel between them.
 // k is the size of a dot: 2 writes it twice as large.
 function letters(scr, word, x, y, c, k = 1) { [...word].forEach((ch, i) => (GLYPH[ch] || []).forEach((bits, j) => { for (let b = 0; b < 5; b++) if (bits & (16 >> b)) for (let v = 0; v < k * k; v++) scr.set(x + (i * 6 + b) * k + v % k, y + j * k + Math.floor(v / k), c); })); }
@@ -699,16 +774,32 @@ function syncNotice(scr, cx, y, u, t, k) {
   else { for (const [i, j] of [[22, 5], [23, 6], [24, 4]]) set(i, j, R.white[1]); for (let n = 0; n < 4; n++) set(12 + n * 2, 5, R.jay[3]); }
 }
 
-// Under the binoculars' round view: a BACK button, and under that a line on how to look about and leave
-// (the keys where there is a keyboard, a drag where there is not). k is the size of a dot. Gives the
-// button's box on the screen, for taps.
-function viewerUI(scr, cx, y, k) {
+// Under the binoculars' round view: a BACK button, and under that how to look about, come closer and leave
+// (the keys where there is a keyboard, a drag and a pinch where there is not), as many of its parts on a line as
+// fit in `room`, the round view's own width, so the lines stay clear of the card beside it. k is the size of a
+// dot. Gives the button's box on the screen, for taps.
+function viewerUI(scr, cx, y, k, room) {
   const word = UI.viewer.back, w = (word.length * 6 - 1 + 12) * k, h = 13 * k, x = cx - (w >> 1);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const e = i < k || j < k || i >= w - k || j >= h - k; scr.set(x + i, y + j, e ? INK : j < 2 * k ? R.wood[3] : j >= h - 2 * k ? R.wood[1] : R.wood[2]); }
   letters(scr, word, x + 6 * k + k, y + 3 * k + k, R.wood[0], k); letters(scr, word, x + 6 * k, y + 3 * k, R.white[1], k);
-  const hint = UI.viewer.hint[window.matchMedia && window.matchMedia('(hover: none)').matches ? 1 : 0];
-  letters(scr, hint, cx - Math.round((hint.length * 6 - 1) * k / 2), y + h + 5 * k, R.rock[4], k);
+  const wide = s => (s.length * 6 - 1) * k, lines = [];
+  for (const part of UI.viewer.hint[window.matchMedia && window.matchMedia('(hover: none)').matches ? 1 : 0]) { const on = lines.length && lines[lines.length - 1] + '   ' + part; if (on && wide(on) <= room) lines[lines.length - 1] = on; else lines.push(part); }
+  lines.forEach((hint, n) => letters(scr, hint, cx - Math.round(wide(hint) / 2), y + h + (5 + 9 * n) * k, R.rock[4], k));
   return [x, y, x + w, y + h];
+}
+// The binoculars' closer look (round 10, H13): the middle of the round view at (cx, cy) drawn k times the size, out
+// to r from it. The rows are read from a copy, since the enlarged picture lands on the rows it is made from. It runs
+// every frame the view is close, so the copy is made a row at a time and which column each pixel across the view
+// reads (lensAt) is worked out once a frame, not once a pixel.
+let lens = null, lensAt = null;
+function magnify(scr, cx, cy, r, k) {
+  const { VW, VH, fb } = scr, h = Math.ceil(r / k) + 1, n = 2 * h + 1, x0 = Math.max(0, cx - h), x1 = Math.min(VW, cx + h + 1), whole = x1 - x0 === n;
+  if (!lens || lens.length < n * n) lens = new Uint8Array(n * n);
+  if (!lensAt || lensAt.length < 2 * r + 1) lensAt = new Int16Array(2 * r + 1);
+  for (let j = -h; j <= h; j++) { const y = cy + j, o = (j + h) * n, on = y >= 0 && y < VH && x1 > x0; if (!on || !whole) lens.fill(0, o, o + n); if (on) lens.set(fb.subarray(y * VW + x0, y * VW + x1), o + x0 - cx + h); }
+  for (let i = -r; i <= r; i++) lensAt[i + r] = Math.floor(i / k);
+  const i0 = Math.max(-r, -cx), i1 = Math.min(r, VW - 1 - cx);
+  for (let j = -r; j <= r; j++) { const y = cy + j; if (y < 0 || y >= VH) continue; const row = (Math.floor(j / k) + h) * n + h, o = y * VW + cx; for (let i = i0; i <= i1; i++) fb[o + i] = lens[row + lensAt[i + r]]; }
 }
 
 // The bluebird's visit, in seconds after the station is clicked: when its circling ends, when it has
@@ -745,27 +836,78 @@ function phoneApp(scr, x, y, u, t) {
   box((w >> 1) - 9, h - 6, (w >> 1) + 9, h - 6, R.navy[2]);
 }
 
+// The thing on each summit as it is seen from another one (round 10, D4): the weather station, the server rack, the
+// bench with its bar racked, the binoculars, the world tree and the cairn, each about a third of the size it is
+// (TOPS). Only what tells them apart at a dozen pixels is kept, a little larger than it would be, and each has the
+// dark outline of the ones up close, which keeps the grey ones clear of the grey rock.
+// The station, the rack and the cairn were drawn again after a picture of all six (round 10, K0; design/art/R10-D4/).
+// The station's cups stand on a thin arm (a '+' is ink put in after the outline, so it stays one pixel thick): under
+// one thick bar it read as a signpost. Its box is louvred and its panel leans. The rack stands as tall as the station,
+// since up close it is the taller of the two, with its snow mounded. The cairn is stones told apart, one on one on two, the top one to the east as
+// on the full-size pile: three even tiers with ink between them read as a bell.
+const SMALL = {
+  bluebird: ['....+....', 'r+++.+++r', '....M....', '....M....', 'wwwwM....', 'WWWWM....', 'wwwwM....', 'WWWWMNN..', '....MNNN.', '....M.NN.', '....M....', '...mMm...'],
+  tks: ['.ssss..', 'ssssssS', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'nMMMrnN', 'nnnnnnN', 'm....m.'],
+  'hevy-garmin-sync': ['.n...........n.', 'rn...........nr', 'rnMMMMMMMMMMMnr', 'rn.M.......M.nr', '.n.M.......M.n.', '...M.......M...', '...M.......M...', '...MNNNNNNNM...', '...M.......M...', '...M.......M...'],
+  trailhead: ['..M...M....', 'MTttttttt..', 'MTtttttttw.', '..TTTTTTTTw', '....MMm....', '.....Mm....', '.....Mm....', '.....Mm....', '....MMmm...'],
+  yggdrasil: ['....GGGG.......', '..GLLLGGGGG....', '.GLLLGGLLGGGD..', 'GGLLGGGLGGGGDD.', 'GGGGDGGGGDGGDDD', '.GGDDbGGDDbDDD.', '..DD.bbDbb.D...', '......bbb......', '......bb.......', '......bb.......', '......bb.......', '.....bbbb......'],
+  'kubernetes-manifests': ['.....cM...', '....cMMd..', '.....kk...', '..cMMMMd..', '.cMMMMdd..', '...kkkkk..', '.cMMkcMMMd', 'cMMdkMMMdd', '.ddd.dddd.']
+};
+function smallTop(id) {
+  const rows = SMALL[id], b = new BM(rows[0].length + 2, rows.length + 2), C = { '+': INK, k: R.rock[0], m: R.rock[1], M: R.rock[3], c: R.rock[4], d: R.rock[2], r: R.red[1], w: R.white[1], W: R.white[0], s: R.snow[4], S: R.snow[3], n: R.navy[0], N: R.navy[2], t: R.teal[2], T: R.teal[1], G: R.moss[3], L: R.moss[5], D: R.moss[1], b: R.bark[1] };
+  const put = thin => rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.' && (ch === '+') === thin) b.set(x + 1, y + 1, C[ch]); }));
+  put(false);
+  b.ox = b.w >> 1; b.oy = b.h - 2;
+  outline(b, INK);
+  put(true);
+  return b;
+}
+// The massif behind a climb (round 10, D3): camp's own wall (SPIRES and paintSpires in camp.js) with the summit he is on
+// left out, so the other five stand in their real order, the ones west of him to his left and the ones east of him to
+// his right. The nearer a neighbour the wider it stands, and all of them are in the window once he is on top. There a
+// summit as high as his stands a little over his head, so that it clears his own ridge, and the rest above or below
+// that by as much as they are higher or lower. Past the ends of the wall stand the two big walls that close camp's
+// picture, with their shoulders, as the walk to camp shows them.
+// BACK: its size, the line its rows are counted from, and where his own summit falls in it. DRIFT and RISE are how much
+// of the camera's way across and up it goes along with. FACE is how tall the wall is drawn, GAP how much open sky is
+// left west and east of him (more to the east, where the thing on his summit stands), REACH how far off on each side
+// the last summit stands, and STEP how much narrower each tower out to it is than the one before.
+const BACK = { w: 1200, up: 380, down: 80, x: 600, drift: 0.42, rise: 0.55, face: 150, gap: [24, 40], reach: 184, step: 0.84 };
+function massif(id) {
+  const me = SPIRES.findIndex(s => s.id === id), pts = ROUTES[id].pts, high = -hOf(pts, sxOf(ROUTES[id])), n = SPIRES.length;
+  // How far off the summit k places along stands: past the gap, half the first tower, and the ones between. A side with
+  // only one or two on it does not spread them over the whole reach: they stand near.
+  const steps = k => { let s = 0.5; for (let i = 1; i < k; i++) s += BACK.step ** i; return s; };
+  const side = k => { const gap = BACK.gap[k < 0 ? 0 : 1], wide = Math.min(72, (BACK.reach - gap) / steps(k < 0 ? me : n - 1 - me)); return Math.sign(k) * (gap + wide * steps(Math.abs(k))); };
+  const at = SPIRES.map((s, i) => Math.round(BACK.x + (i === me ? 0 : side(i - me)))), b = new BM(BACK.w, BACK.up + BACK.down);
+  // The row of a summit as high as his own, and from it the wall's foot.
+  const level = BACK.up - 100 - (1 - BACK.rise) * high, yb = Math.round(level + BACK.face * SUMMITS[me][1]), foot = BACK.up + BACK.down;
+  for (const [k, x, h, w] of [[7, at[0] - 185, 0.8, 130], [8, at[n - 1] + 185, 0.75, 120]])
+    for (const [dx, kh, kw, j] of [[0.62, 0.72, 0.7, 3], [-0.62, 0.45, 0.8, 4], [0, 1, 1, 0]]) tower(b, k + j, Math.round(x + (k === 7 ? 1 : -1) * dx * w), foot, foot - yb + BACK.face * h * kh, Math.round(w * kw), null);
+  const others = paintSpires(b, at[0] - 50, at[n - 1] + 50, yb, BACK.face, null, { me, at, gap: [BACK.x - BACK.gap[0], BACK.x + BACK.gap[1]], deep: foot - yb }).filter(g => g.id !== id);
+  outline(b, R.rock[1]);
+  // The wall stands off across the air, so its rock is a step bluer than the rock under his feet (round 10, K0, after a
+  // picture of the towers behind a climb, R10-checked/emassif-s1.png): in the same greys the two ran together, most of
+  // all on the two dry summits. Each grey goes to the blue-grey as light as it; the snow, the ice and the things on the
+  // tops keep their colours. Done here and not in paintSpires, so camp's own wall is as it was.
+  const off = new Uint8Array(256).map((_, c) => c); R.rock.forEach((c, k) => { off[c] = k < 4 ? R.nebel[k] : R.shoe[1]; });
+  for (let i = 0; i < b.d.length; i++) b.d[i] = off[b.d[i]];
+  const back = Object.assign(new Strip(1, 0, 0), { w: b.w, up: BACK.up, h: b.h, d: b.d, others });
+  // Each stands in the snow on its tower's highest few pixels.
+  for (const g of others) back.stamp(smallTop(g.id), g.x, g.top + 2 - BACK.up);
+  return back;
+}
+
 export function makeClimb() {
   const strips = {}, tops = {};
   const slope = (() => { const cfg = { kind: 'slope', pts: [[0, 0], [60, -12], [160, -62], [300, -150], [420, -236], [640, -400]] }; return { cfg, S: paint(cfg, 300) }; })();
   const far = new Strip(900, 200, 60);
   for (let x = 0; x < 900; x++) { const top = -70 - 110 * fbm(x / 60, 1.3, 240, 4) * (0.5 + 0.5 * Math.abs(Math.sin(x / 70))); for (let y = Math.round(top); y < 60; y++) far.set(x, y, y - top < 5 + 4 * vnoise(x / 5, 1, 241) ? R.farsnow[fbm((x + 2) / 60, 1.3, 240, 4) > fbm((x - 2) / 60, 1.3, 240, 4) ? 0 : 1] : pick('far', 0.5 + 0.4 * (vnoise(x / 5, y / 12, 242) - 0.5), x, y)); }
-  // The rest of the massif stands behind whichever summit he is on.
-  const mid = new Strip(900, 260, 80);
-  // Broad, blunt towers of the same grey granite as the Spires at camp (C01), of uneven heights and widths:
-  // a rounded top breaking over into sheer sides, lit on the west, snow on the top, on a few ledges and in
-  // runnels down the gullies between them.
-  { const tops = []; for (let k = 0; k < 9; k++) tops.push({ cx: 30 + k * 104 + hash(k, 1, 260) * 40, top: -230 + hash(k, 2, 260) * 150, hw: 22 + hash(k, 3, 260) * 22 });
-    // Most step down to a lower shoulder on one side, so they do not read as a row of thumbs.
-    const sky = (s, i, x) => { const sd = hash(i, 4, 260) < 0.5 ? -1 : 1, sh = hash(i, 5, 260) > 0.3, w = Math.abs(x - s.cx) / s.hw, ws = Math.sign(x - s.cx) === sd && sh ? w * 0.62 : w, u = ws;
-      return s.top + 10 * Math.min(1, u) ** 2 + (sh && Math.sign(x - s.cx) === sd && w > 0.55 ? 16 + 8 * hash(i, 6, 260) : 0) + (u > 0.8 ? 60 * (u - 0.8) ** 1.5 * (1 + 0.5 * vnoise(x / 9, i, 261)) : 0) + 3 * (vnoise(x / 6, i * 3.1, 262) - 0.5); };
-    const order = tops.map((s, i) => i).sort((a, c) => tops[a].top - tops[c].top);
-    for (const i of order) { const s = tops[i]; for (let x = 0; x < 900; x++) { const t0 = Math.round(sky(s, i, x)); if (t0 >= 80) continue; for (let y = t0; y < 80; y++) {
-      const d = y - t0, u = (x - s.cx) / s.hw, plane = Math.floor(x / 9 + 0.5 * vnoise(y / 30, i, 263)), crack = Math.abs(frac((x + 1.2 * Math.sin(y / 9 + i)) / 13) - 0.5) < 0.05 && vnoise(x / 5, y / 7, 264 + i) > 0.35;
-      const runnel = vnoise((x + 3 * Math.sin(y / 7 + i)) / 2.2, y / 26, 265 + i) > 0.86 && d > 6 && d < 60, ledge = frac(y / 23 + 0.6 * vnoise(x / 20, i, 266)) < 0.05 && vnoise(x / 9, y / 4, 267) > 0.68 && !runnel;
-      const v = 0.6 - 0.32 * clamp(u + 0.2, -1, 1) - 0.25 * smooth(0, 160, d) + 0.1 * (hash(plane, i, 268) - 0.5);
-      mid.set(x, y, d < 1 ? R.rock[1] : d < 3 + 2 * vnoise(x / 4, i, 269) ? R.snow[u < 0.2 ? 4 : 3] : runnel || ledge ? R.snow[u < 0 ? 3 : 2] : crack ? R.rock[0] : pick('rock', v, x, y, 0.6)); } } }
-  }
+  // The rest of the massif stands behind whichever summit he is on, made with its route (round 10, D3).
+  const mids = {}, massifOf = id => mids[id] || (mids[id] = massif(id));
+  // For the browser suite: where the last frame drew the other summits' tops, and him, in the scene's pixels.
+  let seen = null;
+  window.__others = () => (seen ? { me: seen.me, tops: seen.mid.others.map(g => ({ id: g.id, x: g.x - seen.midX, y: g.top - BACK.up + seen.midY })) } : null);
   // The seracs of the icefall, standing behind the route on its benches: where along it, how wide, how tall.
   // Spaced at random along the way to the summit, every third one leaning hard toward the line.
   const seracs = []; { const rs = rng(699); for (let x = -26, k = 0; x < ROUTES.tks.sx - 20; x += 16 + rs() * 24, k++) { const tall = Math.round(26 + rs() * 56), lean = k % 3 === 1 ? (rs() < 0.5 ? -1 : 1) * (0.2 + rs() * 0.12) : null; seracs.push({ x, bm: makeSerac(700 + k * 7, Math.round(12 + rs() * 14), tall, lean) }); } }
@@ -844,7 +986,10 @@ export function makeClimb() {
   const st = {}, focus = { x: 0, y: 0 };
   const clouds = [0, 1, 2, 3].map(i => ({ bm: makeCloud(640 + i), x: i * 170 + 40, y: 0.1 + (i % 3) * 0.13 + i * 0.02, v: 2.5 + i * 1.2 }));
   let cam = { x: 0, y: 0 }, last = { camX: 0, base: 0, id: '' }, egg = -99;
-  const get = id => { if (!strips[id]) strips[id] = paint(ROUTES[id], 250 + Object.keys(ROUTES).indexOf(id) * 13); return strips[id]; };
+  // Whether the bank of cloud lies under the knife-edge on this visit (H12): thrown once, so it is there or not for
+  // the whole visit, and a seed in the address repeats it.
+  const BANKED = dice(BANK.salt)() < BANK.odds;
+  const get = id => { if (!strips[id]) strips[id] = paint(ROUTES[id], 250 + Object.keys(ROUTES).indexOf(id) * 13, BANKED); return strips[id]; };
 
   // Distance along the slope, so steep ground takes longer than easy ground.
   const arcs = {}, plans = {};
@@ -950,14 +1095,29 @@ export function makeClimb() {
   const BUSY = { icefall: 1.5 };
   // The binoculars on trailhead (round 5, T59): once he is at them the view stays open, and can be moved
   // about, until it is closed with space or its BACK button. `close` is when that was asked for, `keys`
-  // the direction keys held down.
+  // the direction keys held down. `zT` is how close the view is asked to be, 1 or 2 (round 10, H13), and `z` how
+  // close it is drawn, which follows.
   let bino = null;
+  const nearer = (z, env) => { if (!bino || bino.close != null || bino.zT === z) return; bino.zT = z; env.sfx('step'); };
   // The view can be moved anywhere over the map (round 6, note 17): its box is worked out each frame from the
   // map's size and the view's radius, so the round view's middle reaches every edge.
-  const VIEW = { x0: -110, x1: 110, y0: -80, y1: 46, speed: 260, open: 1.35, shut: 1.2 };
+  const VIEW = { x0: -110, x1: 110, y0: -80, y1: 46, k: 1, speed: 260, open: 1.35, shut: 1.2 };
   const shutView = t => { if (bino && bino.close == null && t - egg > VIEW.open) bino.close = t; };
   const busyFor = kind => kind === 'wands' ? CAIRN[st.did] || 0 : BUSY[kind] || 0;
   const busy = t => last.ph === 'up' && ROUTES[last.id] && ((!!bino && !bino.going) || t - egg < busyFor(ROUTES[last.id].kind));
+  // The stone knocked off the knife-edge (round 10, H11): when in the climb it goes (as he comes to STONE.at of the
+  // way along the stretch he shuffles astride), and the spot on the crest under his leading hand it goes from.
+  const stones = {};
+  const stoneOf = id => {
+    if (!(id in stones)) {
+      const cfg = ROUTES[id], pl = plan(id), xs = cfg.astride ? lerp(cfg.astride[0], cfg.astride[1], STONE.at) : 0; stones[id] = null;
+      if (cfg.astride) for (let tau = T_UP; tau < pl.tSum; tau += 0.02) if (where(id, tau).x >= xs) { stones[id] = { t: tau, x: xs + 11, y: hOf(cfg.pts, xs + 11) - 1 }; break; }
+    }
+    return stones[id];
+  };
+  // For the browser suite: how he was going in the last frame, and where he and the stone were drawn.
+  let knife = null;
+  window.__knife = () => knife;
 
   const zoo = census();   // where its animals are, for the soak (round 8, K3)
   return {
@@ -965,6 +1125,9 @@ export function makeClimb() {
     dur: arg => plan(arg.id).dur,
     stops: arg => { const pl = plan(arg.id); return [{ id: arg.id, at: pl.tSum / pl.dur }]; },
     elev: (arg, q) => -where(arg.id, q * plan(arg.id).dur).y,
+    // The way he goes up, for camp to trace on the wall (round 10, D5): his own spot every tenth of a second from the
+    // foot to the summit, [how far along, how far up], each from 0 to 1.
+    line(arg) { const top = where(arg.id, plan(arg.id).tSum), out = []; for (let tau = T_UP; tau < plan(arg.id).tSum; tau += 0.1) { const w = where(arg.id, tau); out.push([w.x / top.x, w.y / top.y]); } return [...out, [1, 1]]; },
     cues(arg) {
       const cfg = ROUTES[arg.id], pl = plan(arg.id), D = pl.dur, out = [{ at: pl.tPush / D, name: 'glissade' }, { at: (pl.tBot - 0.05) / D, name: 'step' }];
       if (cfg.gap) for (let tau = T_UP; tau < pl.tSum; tau += 0.02) if (where(arg.id, tau).x > cfg.gap[0] - 4) { out.push({ at: tau / D, name: cfg.kind === 'bridge' ? 'crack' : 'step' }); if (cfg.kind === 'bridge') out.push({ at: (tau + 0.05) / D, name: 'jump' }); break; }
@@ -984,25 +1147,35 @@ export function makeClimb() {
       for (const leg of pl.legs) if (leg.ice) for (const h of leg.hit) out.push({ at: h.t / D, name: h.tool ? 'tink' : 'step' });
       return out;
     },
-    enter(scr, arg, q) { const w = where(arg.id, q * plan(arg.id).dur); cam.x = w.x; cam.y = w.y; st.y = null; st.lift = null; egg = -99; bino = null; st.fixed = false; st.banged = -99; st.cairn = cairnGet(); st.did = null; st.left = false; st.clack = -99; st.synced = -99; },
+    enter(scr, arg, q) { const w = where(arg.id, q * plan(arg.id).dur); cam.x = w.x; cam.y = w.y; st.tau = q * plan(arg.id).dur; st.y = null; st.lift = null; egg = -99; bino = null; st.fixed = false; st.banged = -99; st.cairn = cairnGet(); st.did = null; st.left = false; st.clack = -99; st.synced = -99; },
     focus: () => focus,
     animals: zoo.animals,
     hold: env => busy(env.t),
     // Glissade to camp with the binoculars up (note 18): they start closing now and no longer hold him, and
     // the burst of snow as he pushes off covers the rest of the closing.
     go(env) { if (!bino) return; if (bino.close == null) bino.close = env.t; bino.going = true; },
-    // While the binoculars are open the keys are theirs: the arrows and WASD move the view, space closes it.
-    key(code, down) {
+    // While the binoculars are open the keys are theirs: the arrows and WASD move the view, plus and minus bring it
+    // twice as close and back (so the map behind is not zoomed by them), space closes it.
+    key(code, down, env) {
       if (!bino) return false;
       const dir = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' }[code];
       if (dir) { bino.keys[dir] = down; return true; }
       if (code === 'Space') { if (down) shutView(last.t); return true; }
+      const z = { Equal: 2, NumpadAdd: 2, Minus: 1, NumpadSubtract: 1 }[code];
+      if (z) { if (down) nearer(z, env); return true; }
       return false;
     },
+    // Two fingers moved apart (1) or together (-1) on the picture do the same.
+    closer(way, env) { nearer(way > 0 ? 2 : 1, env); },
+    // The name of the place the binoculars are over, for the page to pin under the round view as it pins the
+    // summits' names at camp: a plaque that is no button and has no pointer (flat).
+    labels: () => last.over ? [{ id: 'over:' + last.over.name, name: last.over.name, x: last.over.x, y: last.over.y, tag: true, flat: true }] : [],
     pick(sx, sy) {
       // Through the binoculars only the BACK button can be pressed, and a tap elsewhere does nothing.
       if (bino) { const b = last.back; return b && sx >= b[0] && sx <= b[2] && sy >= b[1] && sy <= b[3] ? { named: true, x: sx, y: sy, act: 'back' } : { named: true, x: sx, y: sy }; }
       if (last.ph !== 'up' || last.away) return null;
+      // The watch in the notice over his head, while the workout goes over to it (round 10, D1): the page shows the workout.
+      if (last.sync && sx >= last.sync[0] && sx <= last.sync[2] && sy >= last.sync[1] && sy <= last.sync[3]) return { named: true, x: sx, y: sy, act: 'sample' };
       const cfg = ROUTES[last.id], SXr = sxOf(cfg), x = sx + last.camX - OFF, y = sy - last.base, ty = hOf(cfg.pts, SXr + 24), tall = cfg.kind === 'wands' ? Math.max(34, 24 + CAIRN.rise * (st.cairn || 0)) : TALL[cfg.kind] || 34;
       if (Math.abs(x - SXr - 24) < 20 && y < ty + 3 && y > ty - tall) return { label: FINDS['egg:' + last.id][0], x: SXr + 24 + OFF - last.camX, y: last.base + ty - tall - 2, act: 'egg' };
       if (cfg.kind === 'bridge' && Math.abs(x - 163) < 14 && Math.abs(y + 60) < 30) return { label: NAMES.climb.crevasse, x: sx, y: sy - 8 };
@@ -1011,7 +1184,7 @@ export function makeClimb() {
     },
     act(id, env) {
       if (id === 'back') { shutView(env.t); return true; }
-      if (id === 'egg' && env.shown && ROUTES[last.id].kind === 'bridge' && !bino && env.t - egg > 6) { egg = env.t; bino = { close: null, keys: {} }; env.look.x = env.look.y = 0; env.sfx('egg'); env.found('egg:' + last.id); return true; }
+      if (id === 'egg' && env.shown && ROUTES[last.id].kind === 'bridge' && !bino && env.t - egg > 6) { egg = env.t; bino = { close: null, keys: {}, z: 1, zT: 1 }; env.look.x = env.look.y = 0; env.sfx('egg'); env.found('egg:' + last.id); return true; }
       // The cairn: one stone a visit to the summit, until it holds its full dozen. After that, and on a second
       // click the same visit, he pats it.
       if (id === 'egg' && env.shown && ROUTES[last.id].kind === 'wands') {
@@ -1020,6 +1193,8 @@ export function makeClimb() {
         if (st.did === 'stone') { st.left = true; cairnSet(++st.cairn); }
         egg = env.t; env.sfx('egg'); env.found('egg:' + last.id); return true;
       }
+      // The weather station gives its forecast at every tap (round 10, D2), also while the bird it sent for is still about.
+      if (id === 'egg' && env.shown && ROUTES[last.id].kind === 'ridge') env.emit({ type: 'act', id: 'sample' });
       if (id === 'egg' && env.shown && env.t - egg > (ROUTES[last.id].kind === 'ridge' ? BIRD.gone : 6)) { egg = env.t; env.sfx('egg'); env.found('egg:' + last.id); return true; } return false; },
     draw(scr, env, arg, q) {
       zoo.start();
@@ -1041,7 +1216,7 @@ export function makeClimb() {
       if (bino && (me.ph !== 'up' || tau < pl.tSum - 0.05 || tau > pl.tPush || (bino.close != null && t - bino.close > VIEW.shut))) { bino = null; env.look.x = env.look.y = 0; }
       // How long ago the view was asked to close, or -1 while it is open.
       const shut = bino && bino.close != null ? t - bino.close : -1;
-      last = { camX, base, id, ph: me.ph, t, away: !!bino && u > 0.7 && shut < 0.3, back: null };
+      last = { camX, base, id, ph: me.ph, t, away: !!bino && u > 0.7 && shut < 0.3, back: null, over: null };
       const up = clamp((tau - T_UP) / (pl.tSum - T_UP), 0, 1);
       // On the long ridge the cloud thins through the deck and is gone when he breaks out; the wind drops
       // by steps (gale, strong, breeze, still) rather than smoothly.
@@ -1096,7 +1271,10 @@ export function makeClimb() {
       if (storm < 0.3 && bank < 0.3 && !sea) for (const c of clouds) scr.blit(c.bm, ((c.x + t * c.v - camX * 0.06) % (VW + 140) + VW + 140) % (VW + 140) - 70, c.y * VH * 0.5 + 12 + cam.y * 0.12);
       drawStrip(scr, far, 200 + camX * 0.15, base + 40 + cam.y * 0.8 + 30 + Math.round(8 * sunk));
       if (sea > 0) inversion(scr, Math.round(base + cfg.sea[0]) - 9, camX, t, sea, 60);
-      drawStrip(scr, mid, 120 + camX * 0.42, base + cam.y * 0.55 + 46 - Math.round(8 * sunk), false, 0);
+      // His own place in the massif is behind him once he is on top, whatever the window's width.
+      const mid = massifOf(id), midX = Math.round(BACK.x - (1 - BACK.drift) * VW * (scr.narrow ? 0.5 : 0.52) + (camX - SXr - OFF) * BACK.drift), midY = Math.round(base + cam.y * BACK.rise + 46 - Math.round(8 * sunk));
+      drawStrip(scr, mid, midX, midY, false, 0);
+      seen = { mid, midX, midY, me: Math.round(me.x + OFF - camX) };
       // A sea of cloud below the summits.
       if (!cfg.brk && !cfg.wait) for (let y = Math.max(0, Math.round(base + cam.y * 0.8 + 60)); y < VH; y++) { const row = y * VW, d = clamp((y - (base + cam.y * 0.8 + 60)) / 80, 0, 1); for (let x = 0; x < VW; x++) { const n = fbm((x + camX * 0.3 + t * 4) / 60, y / 14, 243, 3); if (n > 0.6 - d * 0.3) fb[row + x] = n > 0.68 - d * 0.3 ? R.white[1] : R.sky[4]; } }
       // The far peaks go first: the cloud takes them before any snow reaches him.
@@ -1107,6 +1285,11 @@ export function makeClimb() {
       // The icefall's seracs stand behind the route.
       if (kind === 'icefall' && me.ph === 'up') for (const s of seracs) scr.put(s.bm, X(s.x), Y(hOf(pts, s.x) + 7), false);
       drawStrip(scr, S, camX, base, false, R.snow[1]);
+      // Bluebird Forecast's slabs are dark while it rains, and dry in patches from the summit down as he climbs (round 10,
+      // F4). The ground under the boulder's prow, which the rain does not reach, stays dry.
+      if (wl) { const damped = { k: 1 - clamp((tau - tTurn - 1.3) / (0.92 * pl.tSum - tTurn - 1.3), 0, 1), soaking: false };
+        wetFace(scr, damped, S, camX, base, VH, () => ROCKTOP, -ROCKTOP);
+        if (damped.k > 0.02) for (let x = cfg.wait[0] - 9; x < cfg.wait[0] + 18; x++) for (let y = Math.ceil(roofAt(cfg, x)), y1 = hOf(pts, x) + 3 + 3 * vnoise(x / 4, 1, 177); y < y1; y++) { const c = S.get(x + OFF, y); if (c) scr.set(X(x), Y(y), c); } }
       // As the snow thickens, everything dark goes behind it (rock, the far wands, the edge of the slope) while the snow at his feet stays.
       if (heavy > 0.02) veil(scr, heavy * 0.85, [R.snow[1], R.snow[2]], X(me.x), Y(me.y) - 12, pale);
       // His tracks stay in the snow behind him: boot prints on the way up, one long groove on the way down.
@@ -1164,7 +1347,7 @@ export function makeClimb() {
           if (u < 1.3) { const k = smooth(0, 1.3, u), to = ring(1.3); p = [lerp(VW + 20, to[0], k), lerp(hy - 60, to[1], k) - 12 * Math.sin(k * Math.PI)]; left = true; }
           else if (u < loop) { p = ring(u); left = Math.sin(u * 2.6) > 0; }
           else if (u < land) { const k = smooth(loop, land, u), from = ring(loop); p = [lerp(from[0], perch[0], k), lerp(from[1], perch[1] - 8, k) - 9 * Math.sin(k * Math.PI) + 8 * k * k]; left = perch[0] < from[0]; if (k > 0.6) bm = bb[k > 0.85 ? 0 : 1]; }
-          else if (u < off) { const n = BIRD.calls.filter(c => u > c).length, call = BIRD.calls.some(c => u > c && u < c + 0.32); if (n > (st.sang || 0)) env.sfx('warble'); st.sang = n; p = perch; left = u < off - 0.7; bm = bbSit[call ? 1 : 0]; }
+          else if (u < off) { const n = BIRD.calls.filter(c => u > c).length, call = BIRD.calls.some(c => u > c && u < c + 0.32); if (n > (st.sang || 0)) env.sfx('warble', 1, perch[0], perch[1]); st.sang = n; p = perch; left = u < off - 0.7; bm = bbSit[call ? 1 : 0]; }
           else { const a = u - off; p = [perch[0] + 55 * a + 70 * a * a, perch[1] - 8 - 34 * a - 6 * Math.sin(a * 5)]; left = false; }
           if (u < BIRD.calls[0]) st.sang = 0;
           if (p[0] < VW + 20) bird = { bm, x: Math.round(p[0]), y: Math.round(p[1]), left };
@@ -1179,15 +1362,19 @@ export function makeClimb() {
       if (sea > 0) inversion(scr, Y(cfg.sea[0]), camX, t, sea, 0, sx, 1 - out, x => base + hOf(pts, x + camX - OFF));
       // The blown snow closes over the slope, thinnest around him, and the wands lead through it: the
       // nearest in full colour, the next only as shapes.
+      // For a visitor who asked for reduced motion the snow never hides the slope: it pales under a still haze,
+      // and every wand stands in it, since there is nothing for the far ones to be lost in (round 10, C2).
       if (kind === 'wands' && me.ph === 'up') {
-        veil(scr, white, [R.snow[3], R.snow[4]], sx, sy - 12);
+        const blown = env.calm ? 0 : white;
+        veil(scr, blown, [R.snow[3], R.snow[4]], sx, sy - 12);
         for (let wx = 20; wx < SXr; wx += 38) {
           if (xingAt(cfg, wx, 8)) continue;
-          const away = Math.abs(wx - me.x), ghost = white > 0.35 && away > 60; if (white > 0.35 && away > 132) continue;
+          const away = Math.abs(wx - me.x), ghost = blown > 0.35 && away > 60; if (blown > 0.35 && away > 132) continue;
           const wy = hOf(pts, wx); if (sea > 0.5 && wy > cfg.sea[0] + 6 && away > 60) continue; for (let j = 1; j < 15; j++) scr.set(X(wx), Y(wy - j), ghost ? R.snow[2] : R.wood[3]);
           const fl = Math.floor(t * (6 + 6 * gust) + wx) & 1; for (let i = 1; i < 5; i++) for (let j = 0; j < 3; j++) scr.set(X(wx) - i, Y(wy - 15 + j + (fl && i > 2 ? 1 : 0)), ghost ? R.snow[2] : R.blaze[j === 0 ? 2 : 1]);
           scr.set(X(wx), Y(wy - 15), ghost ? R.snow[2] : R.wood[4]);
         }
+        if (env.calm) haze(scr, 0.5 * white, 0, VH, true);
       }
 
       // Himself.
@@ -1239,15 +1426,31 @@ export function makeClimb() {
       else if (me.mode === 'kick') { bm = fig.kick[env.moving ? Math.floor(Math.abs(d) / 3) & 3 : 0]; breath(scr, sx + 7, sy - 16, t, 0.7); }
       else if (cfg.wait && me.ph === 'up') bm = fig.hike[env.moving ? Math.floor(Math.abs(d) / 3.6) % 6 : 1];
       else { const rimed = cfg.brk && me.ph === 'up'; bm = ((me.mode === 'wind' && windK > 0.25) || (gust > 0.3 && up < 0.9) ? (rimed ? fig.windR : fig.wind) : (rimed ? fig.walkR : fig.walk))[env.moving ? Math.floor(Math.abs(d) / 3.6) % 6 : 1]; flip = !!me.back; }
+      // His footsteps, where he walks: a step for each foot, half a cycle of six frames of 3.6. None on hands and feet, on
+      // iron or on a jump.
+      if (env.moving && !me.lad && (me.mode === 'walk' || me.mode === 'hike' || me.mode === 'wind')) env.foot(Math.abs(d) / 10.8, (dx, dy) => S.get(me.x + OFF + dx, me.y + dy));
       if (bm) { scr.put(bm, sx + Math.round(dx), sy + dy, flip); }
       if (held) scr.put(STONES[STACK[st.cairn][0]], held[0], held[1], false);
-      if (me.cut != null) whiteOut(scr, smooth(0, 0.35, me.cut) * (1 - smooth(0.65, 1, me.cut)));
+      // The stone he knocks off the knife-edge (H11), from the climb's own clock, so a dragged timeline puts it where
+      // it was. Its clatter comes up only as the climb runs forward over that moment.
+      const stone = cfg.astride && me.ph === 'up' ? stoneOf(id) : null, fell = stone ? tau - stone.t : -1;
+      knife = { mode: me.mode, me: [sx, sy], bank: BANKED, stone: fell >= 0 ? fallStone(scr, X, Y, stone, fell, BANKED ? BANK.top + 3 - stone.y : 0) : null };
+      // Under the bank of cloud (H12) it lands out of sight, and the cloud dulls it. It is heard from the side it fell
+      // to, the column it has reached by then (G1), and no quieter for being under the view: how loud it is already
+      // says how far down it went.
+      if (stone && env.running && st.tau < stone.t + STONE.late && tau >= stone.t + STONE.late && tau - st.tau < 0.5) env.sfx('clatter', BANKED ? 0.6 : 1, X(stoneAt(stone, STONE.late)[0]));
+      st.tau = tau;
+      // Under reduced motion the picture pales and comes back instead, most at the moment he moves on (C2). No more
+      // than half: the haze's third step turns the storm's blue-grey sky a bright ice blue.
+      if (me.cut != null) { if (env.calm) haze(scr, 0.5 * smooth(0, 0.5, me.cut) * (1 - smooth(0.5, 1, me.cut)), 0, VH, true); else whiteOut(scr, smooth(0, 0.35, me.cut) * (1 - smooth(0.65, 1, me.cut))); }
       if (cfg.cable && me.ph === 'up') lanyards(scr, X, Y, cfg, pts, pl, arc(id), xAt, arcAt, tau, sx + Math.round(dx), sy + dy, me);
       focus.x = sx; focus.y = sy - 14;
       // After a set on hevy-garmin-sync's bench, the workout goes over from Hevy to Garmin in a notice over his
       // head: syncing for two seconds, then done, with a chime, for two more.
       if (kind === 'couloir' && me.ph === 'up' && u > 4.4 && u < 8.6) { const k = scr.small ? 2 : 1, v = (u - 4.4) / 2;
-        syncNotice(scr, sx, sy - 24 - 11 * k, v, t, k); if (v >= 1 && st.synced < egg) { st.synced = t; env.sfx('chime'); } }
+        syncNotice(scr, sx, sy - 24 - 11 * k, v, t, k); last.sync = [sx - 15 * k, sy - 24 - 11 * k, sx + 15 * k, sy - 24];
+        // Once it is on the watch the page shows the workout (round 10, D1).
+        if (v >= 1 && st.synced < egg) { st.synced = t; env.sfx('chime'); env.emit({ type: 'act', id: 'sample' }); } }
       // His phone's screen, shown large beside him while he reads it, with a line down to the phone itself.
       if (me.mode === 'wait' && me.u > 0.1 && me.u < 0.93) {
         // On a small screen (scr.small) a scene pixel is too small to read letters by, so it is drawn at twice the size.
@@ -1295,12 +1498,14 @@ export function makeClimb() {
       if (env.sky && storm <= 0 && bank <= 0 && heavy <= 0 && white <= 0 && flakes <= 0) {
         const gw = env.sky.gust('spires'), lift = Math.max(gw ? 0.8 * Math.sin(Math.PI * gw[0] / 3) * gw[2] : 0, env.sky.banner);
         if (lift > 0.03) { const src = []; for (let i = 0; i < 6; i++) { const sx = Math.round(VW * (i + 0.5) / 6), sy = Y(hOf(pts, sx - OFF + camX)); if (sy > 2 && sy < VH - 2 && SNOWY.has(fb[(sy + 1) * VW + sx])) src.push([sx, sy]); } spindrift(scr, t, lift, src, 60, 1); }
-        flurry(scr, t, env.sky.snow, 1);
+        flurry(scr, t, env.sky.snow, 1); env.squallWind = env.sky.wind;
       }
       // He pushes off in a burst of snow, and the glissade is under way. Only while he runs: scrubbed to this
       // moment and held there, the burst would leave the screen half white (round 6, note 3).
-      const puff = env.running ? 1 - Math.abs(tau - (pl.tPush + 0.02)) / 0.28 : 0;
-      if (puff > 0) for (let y = 0; y < VH; y++) { const row = y * VW; for (let x = 0; x < VW; x++) if (bayer(x, y) < puff * 1.3) fb[row + x] = R.snow[4]; }
+      // Under reduced motion no burst: a thin haze comes and goes over twice as long (round 10, C2).
+      const puff = env.running ? 1 - Math.abs(tau - (pl.tPush + 0.02)) / (env.calm ? 0.56 : 0.28) : 0;
+      if (env.calm) haze(scr, 0.6 * smooth(0, 1, puff), 0, VH, true);
+      else if (puff > 0) for (let y = 0; y < VH; y++) { const row = y * VW; for (let x = 0; x < VW; x++) if (bayer(x, y) < puff * 1.3) fb[row + x] = R.snow[4]; }
       // Through the binoculars: the picture closes on the eyepiece and opens on the Trailhead far below as a
       // round view centred on the cats. It stays until he is done looking: the arrows, WASD or a drag move
       // it anywhere over the map, and space or the BACK button under it closes it again.
@@ -1309,12 +1514,23 @@ export function makeClimb() {
         if (u < 1.05) scr.iris(ex, ey, all * (1 - smooth(0.7, 1.05, u)) - 4);
         else if (shut < 0.3) {
           const vx = Math.round(scr.narrow ? VW * 0.5 : VW * 0.64), vy = Math.round(scr.narrow ? VH * 0.24 : VH * 0.42), r = scr.narrow ? Math.min(VW * 0.42, VH * 0.2) : Math.min(VH * 0.34, VW * 0.2);
-          if (env.mapSize) { const [MW, MH] = env.mapSize; VIEW.x0 = r - JUNCTION.x - 12; VIEW.x1 = MW - r - JUNCTION.x - 12; VIEW.y0 = r - JUNCTION.y + 10; VIEW.y1 = MH - r - JUNCTION.y + 10; }
-          const K = bino.keys, L = env.look; L.x = clamp(L.x + ((K.r ? 1 : 0) - (K.l ? 1 : 0)) * VIEW.speed * env.dt, VIEW.x0, VIEW.x1); L.y = clamp(L.y + ((K.d ? 1 : 0) - (K.u ? 1 : 0)) * VIEW.speed * env.dt, VIEW.y0, VIEW.y1);
-          env.lookBox = VIEW;
-          if (env.mapStill) env.mapStill(Math.round(JUNCTION.x + 12 - vx + clamp(L.x, VIEW.x0, VIEW.x1) + 2 * Math.sin(u * 0.9)), Math.round(JUNCTION.y - 10 - vy + clamp(L.y, VIEW.y0, VIEW.y1) + Math.cos(u * 0.7))); else fb.fill(R.navy[0]);
+          // Twice as close (round 10, H13) the view eases in over a fifth of a second, or cuts under reduced motion.
+          // The round view then takes in half as much of the map, so its middle goes that much nearer each edge,
+          // and the keys and a drag move it half as fast over the map, the same speed across the glass.
+          const z = bino.z = env.calm ? bino.zT : clamp(bino.zT, bino.z - 5 * env.dt, bino.z + 5 * env.dt), rz = r / z;
+          if (env.mapSize) { const [MW, MH] = env.mapSize; VIEW.x0 = rz - JUNCTION.x - 12; VIEW.x1 = MW - rz - JUNCTION.x - 12; VIEW.y0 = rz - JUNCTION.y + 10; VIEW.y1 = MH - rz - JUNCTION.y + 10; }
+          const K = bino.keys, L = env.look; L.x = clamp(L.x + ((K.r ? 1 : 0) - (K.l ? 1 : 0)) * VIEW.speed / z * env.dt, VIEW.x0, VIEW.x1); L.y = clamp(L.y + ((K.d ? 1 : 0) - (K.u ? 1 : 0)) * VIEW.speed / z * env.dt, VIEW.y0, VIEW.y1);
+          VIEW.k = z; env.lookBox = VIEW;
+          if (env.mapStill) env.mapStill(Math.round(JUNCTION.x + 12 - vx + clamp(L.x, VIEW.x0, VIEW.x1) + 2 / z * Math.sin(u * 0.9)), Math.round(JUNCTION.y - 10 - vy + clamp(L.y, VIEW.y0, VIEW.y1) + Math.cos(u * 0.7) / z)); else fb.fill(R.navy[0]);
+          if (z > 1) magnify(scr, vx, vy, Math.ceil(r), z);
           scr.iris(vx, vy, r * Math.min(smooth(1.05, VIEW.open, u), shut < 0 ? 1 : 1 - smooth(0, 0.3, shut)) - 2);
-          if (u > VIEW.open && shut < 0) last.back = viewerUI(scr, vx, Math.round(vy + r) + 7, scr.small ? 2 : 1);
+          if (u > VIEW.open && shut < 0) {
+            last.back = viewerUI(scr, vx, Math.round(vy + r) + 7, scr.small ? 2 : 1, 2 * r);
+            // The name of the place the middle of the view is over (round 10, H14), for a plaque whose foot sits on
+            // the foot of the round view, just above BACK: the nearest named place within 44 pixels of the map.
+            const name = env.mapName ? env.mapName(JUNCTION.x + 12 + L.x, JUNCTION.y - 10 + L.y, 44) : '';
+            if (name) last.over = { name, x: vx, y: Math.round(vy + r) + 5 };
+          }
         } else scr.iris(ex, ey, all * smooth(0.3, 0.65, shut) - 4);
       }
     }

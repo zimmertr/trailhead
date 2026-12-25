@@ -22,7 +22,7 @@ flowchart LR
 |---|---|---|
 | [`content/`](../content/CLAUDE.md) | Every word the game shows, one YAML file per place, and the build that checks them, writes `content/dist/content.json` and copies them into `web/www/words.js` | none: built into the others |
 | [`common/`](../common/CLAUDE.md) | What the three Node services share: the redacting logger, the error shape and security headers, settings, the database pool and the migration runner | none |
-| [`web/`](../web/CLAUDE.md) | The pixel world (`www/`), served by nginx as it is; the game reads live project numbers from `api` | `ghcr.io/zimmertr/trailhead-web` |
+| [`web/`](../web/CLAUDE.md) | The pixel world (`www/`), served by nginx as it is written; the game reads live project numbers from `api` | `ghcr.io/zimmertr/trailhead-web` |
 | [`api/`](../api/CLAUDE.md) | The public API under `/api`, with its metrics on a port of their own | `ghcr.io/zimmertr/trailhead-api` |
 | [`admin/`](../admin/CLAUDE.md) | The private panel: probes, version, one placeholder page | `ghcr.io/zimmertr/trailhead-admin` |
 | [`fetcher/`](../fetcher/CLAUDE.md) | Reads each project's numbers from GitHub into Postgres; its image also runs the migrations | `ghcr.io/zimmertr/trailhead-fetcher` |
@@ -35,7 +35,7 @@ The split by trust is record [0003](architectural-decision-records/0003-four-ser
 
 ## Images
 
-Each image builds from the repo root with its Dockerfile in its own folder, because the one lockfile and the content live at the root (record [0007](architectural-decision-records/0007-the-pr-builds-the-images-in-its-own-job.md)). The three Node services are each bundled by esbuild into one file and run on `node:26-alpine` with no `node_modules`; `web` is the game's files, copied by `web/build.mjs`, on `nginxinc/nginx-unprivileged:1.31-alpine` (record [0006](architectural-decision-records/0006-services-ship-as-one-bundled-file-on-alpine.md)). Every image:
+Each image builds from the repo root with its Dockerfile in its own folder, because the one lockfile and the content live at the root (record [0007](architectural-decision-records/0007-the-pr-builds-the-images-in-its-own-job.md)). The three Node services are each bundled by esbuild into one file and run on `node:26-alpine` with no `node_modules`; `web` is the game's files, named by their content by `web/build.mjs`, on `nginxinc/nginx-unprivileged:1.31-alpine` (record [0006](architectural-decision-records/0006-services-ship-as-one-bundled-file-on-alpine.md)). Every image:
 
 - runs as uid and gid 10001, the chart's `podSecurityContext`
 - works with a read-only root filesystem: the Node images write nothing, and nginx writes only under `/tmp`

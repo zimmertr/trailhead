@@ -51,13 +51,13 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-unsafe-assignment': 'off', '@typescript-eslint/no-unsafe-member-access': 'off', '@typescript-eslint/no-unsafe-argument': 'off' },
   },
   { files: ['**/*.js'], ...tseslint.configs.disableTypeChecked },
-  // The pixel world is plain browser JS with no build step and no types (web/CLAUDE.md), so it
+  // The pixel world is plain browser JS with no build step (web/CLAUDE.md), so it
   // and its tools get ESLint's own recommended rules and none of the site's.
   {
-    files: ['web/www/**/*.js', 'web/build.mjs', 'tools/pixel/**/*.mjs'],
+    files: ['web/www/**/*.js', 'web/*.mjs', 'tools/pixel/**/*.mjs'],
     languageOptions: { globals: { ...noNode, ...globals.browser }, parserOptions: { projectService: false, project: false, program: null } },
     rules: { ...siteOnlyOff, ...js.configs.recommended.rules, 'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', destructuredArrayIgnorePattern: '^_' }] },
   },
   // The tools run in Node and hand functions to the page, so they see both worlds; the build runs in Node.
-  { files: ['web/build.mjs', 'tools/pixel/**/*.mjs'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
+  { files: ['web/*.mjs', 'tools/pixel/**/*.mjs'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
 )
