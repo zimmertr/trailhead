@@ -53,7 +53,17 @@ A meadow at a trail junction, with the kiosk and its trail register and TJ's two
 
 ### Reflection Lake
 
-A run through rainforest to the lake and round it, with three stops:
+A run through rainforest to the lake and round it. The forest is a network of single track joined at signs: at each he stops, and the visitor picks the left or the right trail. One arm of every sign names the lake, and every trail that reaches it arrives from the west, heading east. [Record 0014](architectural-decision-records/0014-a-leg-may-end-at-a-sign-where-the-visitor-picks-the-next.md).
+
+| Trail | Where it goes |
+| --- | --- |
+| Trail In | From the Trailhead past the first card to sign 1 |
+| Cache Creek | From sign 1 west along the stream to sign 2, at the fall that comes off the lake |
+| Happy Path | From sign 1 up east through the giants to the lake |
+| Fallback Falls | From sign 2 up east beside the fall to the lake |
+| Infinite Loop | From sign 2 west through the fog hollow, and round onto the Trail In |
+
+The route has three stops:
 
 | Stop | The card comes from | Links |
 | --- | --- | --- |
@@ -94,7 +104,7 @@ A walk up the glacier to base camp, where the visitor picks a summit; held inste
 - **Addresses.** Every place and stop has its own path, such as `/sideproject-spires/bluebird`, and so do the page of text (`/page`), the trail register (`/register`), the trail conditions (`/kiosk`), the trail map (`/map`) and the keys (`/keys`). The `#name` form of each, the only one until round 10, still opens it. [Record 0013](architectural-decision-records/0013-addresses-are-paths-and-the-build-writes-a-document-for-each.md).
 - **The page of text.** Every card's words and links on one page, with a picture of the map. Its way back returns to where he was, or to the Trailhead when the visit started on it. The web image writes it into the HTML as well, so a visitor without script, a search engine and a link preview read it.
 - **A link preview.** A shared link shows its own address: a card's title, its first sentences and a picture of its place by Day. The site's own shows the title, the description and the opening view, and the page of text, the trail map and the keys share that picture.
-- **Keys.** Space starts and stops him (hold it to go faster), left and right jump between stops (in the register and on the conditions board the arrows go from one thing to press to the next), and every menu has a key: M or Esc the trail map, N the music, T the time of day, C the trail conditions, R the trail register, P the page of text, K the keys, F photo mode, the backtick the debug menu. The Keys button lists them all, and each top-bar button names its key on hover. Photo mode hides the panels so only the view is left, and can save it as a picture; on a phone it is a button on the Keys sheet, which the trail map opens.
+- **Keys.** Space starts and stops him (hold it to go faster), left and right jump between stops and pick a trail at a sign, where Space does nothing (in the register and on the conditions board the arrows go from one thing to press to the next), and every menu has a key: M or Esc the trail map, N the music, T the time of day, C the trail conditions, R the trail register, P the page of text, K the keys, F photo mode, the backtick the debug menu. The Keys button lists them all, and each top-bar button names its key on hover. Photo mode hides the panels so only the view is left, and can save it as a picture; on a phone it is a button on the Keys sheet, which the trail map opens.
 - **The trail register.** In the kiosk at the Trailhead. It opens on the box seen from a step back, laid out like its generated picture: the map of the world behind glass on the back wall, the trail conditions pinned beside it, a tin of pencils, and the book open on the shelf with its real words on the pages. A click on the book zooms into the pages to read and sign them, and a click on the map opens the trail map. The box is also where the trail conditions are: a notice pinned on the box's back wall shows the status and the checklist count, and a click opens the whole board. The kiosk in the world opens the close-up with the board up. Anyone can read it; signing is earned by finishing all three destinations, and from then on a small red flag is up on the box, on the map and on its post in the close-up, as a mailbox's is. An entry stays in the visitor's browser, marked as waiting for TJ's approval, until entries are saved for everyone ([#56](https://github.com/zimmertr/trailhead/issues/56)).
 - **Finds.** Things to discover, each counted on the kiosk's checklist: the two cats, the kiosk, Sasquatch, the marmot's whistle, the swim to the island, a snack break, the pika, the tide pool, the ferry's horn, the Dusk sky, the off-route page, and the thing on each summit. Finds are TJ's choice, never invented.
 - **Off route.** An address that goes nowhere, or a scene that fails, puts him in the fog on the off-route page, with a 404 in the cloud. The server answers such an address with a 404 too.
