@@ -89,6 +89,8 @@ export const HOLD = 450;
 export async function mount(canvas, { onEvent = () => {}, theme = 'light', breakAt = null, arrive: arriving = false } = {}) {
   const scr = new Screen(canvas);
   const world = await makeWorld();
+  // The window may have changed while the map was made, before anything here listened for it (a phone turned over).
+  scr.resize();
   /** @type {Record<string, Scene>} */
   const scenes = { world };
   // broken: the stretch of route whose scene threw, left undrawn until he is somewhere else.

@@ -72,7 +72,7 @@ test('the sign drops in as the map comes up, and the largest paint stays the lin
 })
 
 // Nothing on the page listens until the map is up, so what comes before is kept and answered then (playEarly in
-// core.js). The ground's file is held back here for as long as the visitor takes to do something.
+// core.js). The ground's file is held back here until the visitor has done something.
 test('a key and a click made before the map is up are answered once it is', async ({ page }) => {
   await open(page, '/')
   const plank = (await page.locator('#signs [data-route="stack"]').boundingBox())!
@@ -89,6 +89,20 @@ test('a key and a click made before the map is up are answered once it is', asyn
   await expect.poll(async () => (await info(page))?.route, 'the click on the sign\'s plank').toBe('stack')
   const mode = await page.evaluate(() => (window.__api as unknown as { clock: () => { mode: string } }).clock().mode)
   expect(mode, 'the T key moved the light on from AUTO').not.toBe('auto')
+})
+
+// The canvas takes the window's size as mount() begins, and the map is made after that. The processor is slowed so that
+// the window changes in between.
+test('a window made larger while the map is made is filled by it', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the processor is slowed through Chromium alone')
+  await page.setViewportSize({ width: 700, height: 600 })
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  await page.goto(`${origin}/`, { waitUntil: 'commit' })
+  await page.waitForFunction(() => (document.querySelector('#c') as HTMLCanvasElement | null)?.width !== 300 && document.querySelector('#c'), null, { timeout: 60_000 })
+  await page.setViewportSize({ width: 1300, height: 800 })
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 })
+  const wide = await page.locator('#c').evaluate((e) => e.getBoundingClientRect().width)
+  expect(wide, 'the canvas is as wide as the window').toBeGreaterThanOrEqual(1300)
 })
 
 // Without them in the bake the page finds them again as it opens, which is slow, not wrong: nothing else would say so.
