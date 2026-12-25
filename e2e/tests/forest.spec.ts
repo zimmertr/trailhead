@@ -349,6 +349,29 @@ for (const trail of ['in', 'creek', 'happy', 'falls', 'loop']) {
   })
 }
 
+// His footsteps (round 10, G3) on every trail: dirt, half way along it. Half way up Fallback Falls the ground under him
+// is the lake's bench and not the forest's floor, and a scene that read the wrong one would say nothing.
+test('he is heard to run on dirt on every trail of the forest', async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = await open(page, '/?route=lake&arrive=0')
+  for (const trail of ['in', 'creek', 'happy', 'falls', 'loop']) {
+    await toTrail(page, trail, trail === 'in' ? 0.7 : 0.45)
+    await expect.poll(async () => { const now = await state(page); return { scene: now.scene, trail: now.trail } }, { timeout: 15_000 }).toEqual({ scene: 'forest', trail })
+    await page.waitForTimeout(600)
+    const steps = await page.evaluate(async () => {
+      const w = window as unknown as Forest & { __steps: string[]; __api: { stop: () => void } }
+      w.__steps.length = 0; w.__api.start()
+      // Three a second, though a busy machine shows fewer.
+      for (let k = 0; k < 30 && w.__steps.length < 3 && w.__api.running(); k++) await new Promise((r) => setTimeout(r, 100))
+      w.__api.stop()
+      return w.__steps.slice()
+    })
+    expect(steps.length, `steps on ${trail}`).toBeGreaterThanOrEqual(2)
+    expect(new Set(steps), trail).toEqual(new Set(['stepDirt']))
+  }
+  expect(unfonted(problems)).toEqual([])
+})
+
 // Happy Path, Fallback Falls and Infinite Loop are pictures of their own, so a round window closes on him at the sign
 // and opens on the trail he chose. Under reduced motion it does not: he is on the chosen trail within a few frames.
 // From the choice to the first frame drawn on the new trail: counted in frames under the setting, where it is the

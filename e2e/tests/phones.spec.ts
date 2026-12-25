@@ -289,6 +289,8 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]] as [number, n
     await page.evaluate(() => (window as unknown as { __api: { toTrail: (name: string, u: number) => Promise<boolean> } }).__api.toTrail('creek', 1))
     await expect(page.locator('#arms')).toBeVisible({ timeout: 20_000 }); await atRest(page)
     expect(await barOver(page, '#arms'), 'a forest sign').toEqual([])
+    // Each arm says how far, whichever way the phone is held: the junction sign drops its planks' second line on its side.
+    for (const far of await page.locator('#arms .where').all()) await expect(far).toBeVisible()
     expect(problems).toEqual([])
   })
 }
