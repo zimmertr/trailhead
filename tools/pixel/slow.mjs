@@ -38,7 +38,9 @@ const CASES = [
   // or a scene over before the frames counted).
   // The forest is eight trails on five pictures, so each is timed (record 0014). A trail that ends
   // at a sign is over before the frames count, and he stands at the sign there, with the next trail's picture built.
-  ...['in', 'creek', 'happy', 'rim', 'falls', 'branches', 'logs', 'loop'].map(tr => ['the forest, ' + tr + ', running', 'arrive=0', new Function('return window.__api.toTrail("' + tr + '", 0.1).then(() => window.__api.start())'), 'forest']),
+  // Edge Case Rim is run in less time than the count takes, so on that one he stands.
+  ['the forest, rim, stood', 'arrive=0', () => window.__api.toTrail('rim', 0.3), 'forest'],
+  ...['in', 'creek', 'happy', 'falls', 'branches', 'logs', 'loop'].map(tr => ['the forest, ' + tr + ', running', 'arrive=0', new Function('return window.__api.toTrail("' + tr + '", 0.1).then(() => window.__api.start())'), 'forest']),
   // Infinite Loop leaves the forest for the beach on the map, which fills the view with sea (round 10, I4).
   ['the beach, at his stop', 'arrive=0', () => window.__api.toTrail('loop', 0.5).then(() => window.__api.goto('view:beach')), 'world'],
   ...['lakeside', 'larches', 'wall', 'approach', 'camp'].map(s => ['the ' + s + ', running', 'arrive=0', new Function('return window.__api.jumpTo("' + s + '").then(() => window.__api.start())'), s]),
