@@ -239,6 +239,8 @@ UI:
       osprey: Osprey dives
       cubplay: Bear cubs play
       cubclimb: Bear cub climbs a tree
+      # Round 10, E15 (a draft for TJ).
+      cubfall: Bear cub falls off a tree
       marmot: Marmots whistle
       # Round 10, E5 (a draft for TJ).
       herd: Elk cross the trail

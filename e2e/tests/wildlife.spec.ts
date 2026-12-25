@@ -601,6 +601,25 @@ test('a kid, a calf and a cub left behind each find a way back to the mother', a
   expect(problems).toEqual([])
 })
 
+// Round 10, E15: now and then a climbing cub loses its hold just above the ground. The start button has one do it: it
+// comes down on its rump beside the trunk, on ground it may stand on, shakes itself and gets on with its day.
+test('a cub falls off its trunk, sits down hard and shakes itself', async ({ page }) => {
+  type Cub = { cub?: boolean; sow?: boolean; st: string; x: number; y: number; hop: number; bm: unknown; f: { slip: unknown; rump: unknown[]; shake: unknown[] } }
+  type Wood = { __crit: { items: Cub[]; collide: { canBe: (k: string, x: number, y: number, t: number) => boolean } }; __api: { trigger: (id: string) => boolean } }
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=200')
+  expect(await page.evaluate(() => (window as unknown as Wood).__api.trigger('cubfall')), 'the start button').toBe(true)
+  const seen: string[] = []
+  for (let k = 0; k < 240 && !(seen.includes('shake') && seen.at(-1) === 'up'); k++) {
+    await page.clock.runFor(100)
+    const now = await page.evaluate(() => { const w = window as unknown as Wood, a = w.__crit.items.find((c) => c.cub && c.st === 'fall'); return a ? { at: a.bm === a.f.slip ? 'slip' : a.f.rump.includes(a.bm) ? 'rump' : a.f.shake.includes(a.bm) ? 'shake' : 'other', land: w.__crit.collide.canBe('land', a.x, a.y, 0), hop: a.hop } : { at: w.__crit.items.some((c) => c.cub && c.st === 'climb') ? 'climb' : 'up', land: true, hop: 0 } })
+    expect(now.land, `where it is at ${now.at}`).toBe(true)
+    if (now.at === 'rump' || now.at === 'shake') expect(now.hop).toBe(0)
+    if (seen.at(-1) !== now.at) seen.push(now.at)
+  }
+  expect(seen.slice(seen.indexOf('climb'))).toEqual(['climb', 'slip', 'rump', 'shake', 'up'])
+  expect(problems).toEqual([])
+})
+
 // Round 10, E15: a cub asked to climb takes a trunk whose foot is ground it may stand on, since that is where it is set.
 // The sow and her cubs are put beside every trunk of the map that has its foot in water or in a rock, and asked each time.
 test('a cub climbs no trunk whose foot is in the water or a rock', async ({ page }) => {
@@ -753,7 +772,8 @@ test('every animal on its way over the trail lets him by, and goes on when he ha
 type Bears = { __crit: { items: { sow?: boolean; cub?: boolean; st: string; act?: string; fx: number; fy: number; lift: number; flip: boolean; faces: number }[] }; __api: { start: () => void; stop: () => void; scrub: (f: number) => void; setRoute: (r: string) => Promise<void> }; __info: { p: number; fx: number; o: { x: number } } }
 test('the sow stands up as he passes and her cubs bolt up the nearest trunks until he has gone', async ({ page }) => {
   test.setTimeout(180_000)
-  const problems = await stopped(page, '/?homes=0&bear=0&seed=3&arrive=0&time=100')
+  // The morning, from its first seconds: at midday she keeps to the shade, off from the trail (E10).
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=3&arrive=0&time=372')
   const look = () => page.evaluate(() => { const w = window as unknown as Bears, it = w.__crit.items, sow = it.find((a) => a.sow)!, him = w.__info.fx + w.__info.o.x; return { p: w.__info.p, up: sow.st === 'act' && sow.act === 'upright', atHim: (sow.flip ? -sow.faces : sow.faces) === (him > sow.fx ? 1 : -1), cubs: it.filter((a) => a.cub).map((a) => (a.st === 'climb' ? a.lift : 0)) } })
   await page.evaluate(() => (window as unknown as Bears).__api.setRoute('spires'))
   // From a little short of the clearing.

@@ -81,6 +81,20 @@ export function mapCub(pose, step = 0) {
   } else if (pose === 'roll') {
     ell(b, 6.5, 8, 3.6, 2.2, fur); ell(b, 11, 8, 2, 1.8, fur); b.set(13, 8, R.dirt[2]); b.set(11, 6, dark);
     b.set(4, step ? 5 : 4, dark); b.set(5, step ? 4 : 5, dark); b.set(8, step ? 4 : 5, dark); b.set(9, step ? 5 : 4, dark);
+  } else if (pose === 'slip') {
+    // Round 10, E15, after a picture (R10-E15), as the next two are: it has lost its hold and tips back from the trunk
+    // behind it, one paw still reaching for it and its feet in the air.
+    thick(b, 5, 5, 2, 3, 1, dark); ell(b, 6, 6.6, 2.5, 3, fur); ell(b, 7.4, 3, 2.1, 1.8, fur); b.set(6, 1, dark); b.set(8, 1, dark); b.set(10, 3, R.dirt[3]); b.set(10, 4, R.dirt[2]);
+    thick(b, 8, 5, 11, 4, 1, R.fur[0]); thick(b, 8, 8, 11, 7, 1, dark); b.set(12, 7, R.dirt[2]); thick(b, 7, 9, 10, 10, 1, dark); b.set(11, 10, R.dirt[2]);
+  } else if (pose === 'rump') {
+    // Sat down hard, its back to the trunk and its legs straight out. step 1: the head drops as it blinks.
+    ell(b, 5.4, 7.6, 2.7, 3, fur); ell(b, 7, 3.4 + step, 2.1, 1.8, fur); b.set(5, 1 + step, dark); b.set(8, 1 + step, dark); b.set(9, 4 + step, R.dirt[3]); b.set(10, 4 + step, R.dirt[2]);
+    thick(b, 7, 10, 11, 10, 1, dark); b.set(12, 10, R.dirt[2]); b.set(12, 9, R.dirt[2]); thick(b, 7, 6, 9, 8, 1, R.fur[0]);
+  } else if (pose === 'shake') {
+    // On its feet again with its coat on end, which stands out one way and then the other.
+    for (const lx of [4, 5, 8, 9]) thick(b, lx, 8, lx, 10, 1, R.fur[lx & 1]);
+    ell(b, 6.5, 6.5, 3.8, 2.5, fur); for (let x = 3; x <= 9; x += 2) b.set(x + step, 3 + ((x >> 1) & 1), dark); b.set(1 + step, 6, dark); b.set(2, 8 - step, dark);
+    const hy = 5 + step; ell(b, 11, hy, 2.1, 1.8, fur); b.set(10 - step, hy - 3, dark); b.set(12, hy - 2 - step, dark); b.set(13, hy + 1, R.dirt[3]);
   } else if (pose === 'run') {
     // Round 10, E6, after a picture (design/art/R10-E6): at a run, stretched out low with its legs flung fore and aft, and
     // then (step 1) bunched up with them gathered under it.
@@ -395,9 +409,12 @@ export function makeCritters(W, opts = {}) {
   // when she moves off they trail her, one at each side, and while she stays they sniff about, roll on their
   // backs, rear up and bat at each other, and now and then one climbs a step up the nearest trunk, clings
   // there and comes down. A cub is not a walker: cubStep moves it.
-  const cubF = { look: mapCub('look'), sniff: mapCub('sniff'), walk: [mapCub('look', 1), mapCub('look', 2)], run: [mapCub('run'), mapCub('run', 1)], roll: [mapCub('roll'), mapCub('roll', 1)], rear: [mapCub('rear'), mapCub('rear', 1)], climb: [mapCub('climb'), mapCub('climb', 1)], nap: mapCub('nap'), dig: [mapCub('dig'), mapCub('dig', 1)], lean: [mapCub('lean'), mapCub('lean', 1)] };
+  const cubF = { look: mapCub('look'), sniff: mapCub('sniff'), walk: [mapCub('look', 1), mapCub('look', 2)], run: [mapCub('run'), mapCub('run', 1)], roll: [mapCub('roll'), mapCub('roll', 1)], rear: [mapCub('rear'), mapCub('rear', 1)], climb: [mapCub('climb'), mapCub('climb', 1)], nap: mapCub('nap'), dig: [mapCub('dig'), mapCub('dig', 1)], lean: [mapCub('lean'), mapCub('lean', 1)], slip: mapCub('slip'), rump: [mapCub('rump'), mapCub('rump', 1)], shake: [mapCub('shake'), mapCub('shake', 1)] };
   // v: a cub's speed. near, far: how far from her it may be while she walks, and while she stays. up: seconds to climb. high: how far up.
   const CUB = { v: 13, near: 28, far: 34, up: 1.3, high: 6 };
+  // One climb in ten, at play, it falls off on the way down (round 10, E15): it loses its hold two pixels from the ground
+  // (low), comes down in slip seconds, sits there for sat, shakes itself for shook, and is off again. Dice of its own.
+  const FALL = { odds: 0.1, low: 2.5, slip: 0.25, sat: 1.3, shook: 0.9 }, fallDice = dice(9700);
   const TRUNKS = W.things.filter(th => th.tree && !th.tree.low && th.tree.h >= 18).map(th => ({ x: th.x, y: th.y, w: th.tree.w, h: th.tree.h }));
   // The nearest trunk a cub may climb: close to it and to her (the start button reaches twice as far), with no other tree standing in front of its foot.
   // The foot is ground it may stand on, since it is set there to climb (until round 10 a trunk at a creek's edge or
@@ -452,12 +469,18 @@ export function makeCritters(W, opts = {}) {
       const h = a.high * smooth(0, CUB.up, s) * smooth(2 * CUB.up + a.hold, CUB.up + a.hold, s), cling = s > CUB.up && s < CUB.up + a.hold;
       // Drawn just in front of the tree it is on, lifted up the trunk.
       a.x = T.x; a.y = T.y + 1; a.hop = a.lift = 1 + Math.round(h); a.flip = false; a.bm = a.f.climb[cling ? 0 : Math.floor(t * 5) & 1];
+      if (a.slips && !a.bolt && s > CUB.up + a.hold && h < FALL.low) { a.slips = false; const o = [[side * 6, 2], [-side * 6, 2], [side * 5, 3], [-side * 5, 3], [side * 3, 2], [-side * 3, 2], [0, 1]].find(([dx, dy]) => land(T.x + dx, T.y + dy)) || [0, 1];
+        a.fx = T.x + o[0]; a.fy = T.y + o[1]; a.x = a.fx; a.y = a.fy; a.st = 'fall'; a.t0 = t; a.goal = null; a.flip = o[0] < 0; a.lift = 0; a.hop = 3; a.bm = a.f.slip; return; }
       // Down at the trunk's foot, on the first ground beside it a cub may stand on (round 8, D2: it used to step off
       // to one fixed side, which at some trunks is a bank or a rock's foot).
       if (s >= 2 * CUB.up + a.hold) { const o = [[side * 3, 2], [-side * 3, 2], [0, 1], [side * 5, 3], [-side * 5, 3], [side * 3, 4], [-side * 3, 4], [0, 3]].find(([dx, dy]) => land(T.x + dx, T.y + dy)) || [0, 1];
         a.fx = T.x + o[0]; a.fy = T.y + o[1]; a.x = Math.round(a.fx); a.y = Math.round(a.fy); a.goal = null; a.pose = 'look'; rest(a, t, 1 + rand() * 2); }
       return;
     }
+    if (a.st === 'fall') { const s = t - a.t0, up = s - FALL.slip - FALL.sat; a.hop = s < FALL.slip ? 3 - Math.round(3 * (s / FALL.slip) ** 2) : 0;
+      if (s >= FALL.slip && a.hop === 0 && a.sat !== a.t0) { a.sat = a.t0; a.say = 'step'; }
+      a.bm = s < FALL.slip ? a.f.slip : up < 0 ? a.f.rump[s - FALL.slip < 0.3 || (up > -0.6 && up < -0.4) ? 1 : 0] : a.f.shake[Math.floor(up * 11) & 1];
+      if (up >= FALL.shook) { a.hop = 0; a.pose = 'look'; rest(a, t, 0.6 + rand() * 1.5); } return; }
     // Asleep in a ball (round 8, D2): until it has slept enough, or she walks off, or wakes while it napped beside her.
     if (a.st === 'nap') { a.bm = a.f.nap; a.hop = 0; if (t < a.until && dM <= CUB.far + 6 && !(a.withHer && !(M.st === 'act' && M.act === 'bed'))) return; a.withHer = false; a.pose = 'look'; rest(a, t, 0.6 + rand() * 2); }
     if (a.st === 'roll') { a.bm = a.f.roll[Math.floor((t - a.t0) * 3.5) & 1]; if (t < a.until && dM <= CUB.far + 6) return; a.pose = 'look'; rest(a, t, 0.6 + rand() * 2); }
@@ -482,7 +505,7 @@ export function makeCritters(W, opts = {}) {
         if (Math.abs(dx) > 0.5) a.flip = dx < 0; a.bm = a.bolt ? a.f.run[Math.floor(t * 10 + a.n) & 1] : a.f.walk[Math.floor(t * 7 + a.n) & 1]; return;
       }
       if (a.goal === 'round') { if (dM > CUB.near) toHer(a, t); else toSide(a); return; }
-      if (a.goal === 'trunk') { a.st = 'climb'; a.t0 = t; a.high = a.bolt ? WARY.high : CUB.high; a.hold = 1.5 + rand() * 2.5; return; }
+      if (a.goal === 'trunk') { a.st = 'climb'; a.t0 = t; a.slips = !a.bolt && (a.fallAsked || fallDice() < FALL.odds); a.fallAsked = false; a.high = a.bolt ? WARY.high : CUB.high; a.hold = 1.5 + rand() * 2.5; return; }
       if (a.goal === 'dig' && M.st === 'act' && M.act === 'dig') { a.st = 'dig'; a.goal = null; a.flip = a.hole < a.fx; a.until = M.until + 0.5 + 0.7 * a.n; return; }
       if (a.goal === 'lean') { a.st = 'lean'; a.goal = null; a.t0 = t; a.flip = a.trunk.x < a.fx; a.until = t + 3 + rand() * 2.5; return; }
       if (a.goal === 'twin' && B.st === 'idle' && Math.hypot(B.fx - a.fx, B.fy - a.fy) < 11) { a.st = B.st = 'play'; a.until = B.until = t + 2.5 + rand() * 2.5; return; }
@@ -2605,7 +2628,7 @@ export function makeCritters(W, opts = {}) {
       if (name === 'ferry') { const [A, B] = spots.ferry; return [(A[0] + B[0]) >> 1, (A[1] + B[1]) >> 1]; }
       if (name === 'eagle') return TOPS.length ? [TOPS[eagleAt].x, TOPS[eagleAt].y] : null;
       if (name === 'osprey') return OSPREY ? OSPREY.dive : null;
-      if (name === 'cubplay' || name === 'cubclimb') return sow ? [sow.fx, sow.fy] : null;
+      if (name === 'cubplay' || name === 'cubclimb' || name === 'cubfall') return sow ? [sow.fx, sow.fy] : null;
       if (name === 'marmot') return mar ? [mar[0], mar[1]] : null;
       if (name === 'bugles') { const a = bullNow(); return a ? [a.x, a.y] : null; }
       if (name === 'herd') { const L = herdBy(); return L ? L.cross.site.at : null; }
@@ -2628,10 +2651,11 @@ export function makeCritters(W, opts = {}) {
       if (name === 'herd') { while (seekOne()); if (file || !herdBy()) return false; fileClock.start('herd', t); return true; }
       if (name === 'marmot') { let n = 0; for (const a of items) if (a.critter === 'marmot') { a.call = t; n++; } return n > 0; }
       // In each bear family: the cubs play now, or the first cub with a trunk near climbs it now.
-      if (name === 'cubplay' || name === 'cubclimb') { let did = false;
+      // With cubfall it loses its hold as it comes down.
+      if (name === 'cubplay' || name === 'cubclimb' || name === 'cubfall') { let did = false;
         for (const sow of items.filter(a => a.sow)) { const cubs = items.filter(a => a.mum === sow && a.cub);
           if (name === 'cubplay') { const [a, b] = cubs; if (!a || !b || a.st === 'climb' || b.st === 'climb') continue; a.tx = b.fx + (a.fx < b.fx ? -8 : 8); a.ty = b.fy; a.goal = 'twin'; a.st = 'walk'; a.hop = a.lift = 0; rest(b, t, 6); did = true; }
-          else for (const a of cubs) { const T = a.st !== 'climb' && trunkFor(a, 44); if (!T) continue; if (a.st === 'play' && a.sib.st === 'play') rest(a.sib, t, 1); a.trunk = T; a.tx = T.x; a.ty = T.y + 1; a.goal = 'trunk'; a.st = 'walk'; a.hop = a.lift = 0; did = true; break; } }
+          else for (const a of cubs) { const T = a.st !== 'climb' && trunkFor(a, 44); if (!T) continue; if (a.st === 'play' && a.sib.st === 'play') rest(a.sib, t, 1); a.fallAsked = name === 'cubfall'; a.trunk = T; a.tx = T.x; a.ty = T.y + 1; a.goal = 'trunk'; a.st = 'walk'; a.hop = a.lift = 0; did = true; break; } }
         return did; }
       if (name === 'osprey') { ospNow('fish', t); return true; }
       if (name === 'orcas') { orcaAhead = (((ORCA.first - t) % ORCA.slot) + ORCA.slot) % ORCA.slot; return true; }

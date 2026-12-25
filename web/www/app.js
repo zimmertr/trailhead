@@ -456,7 +456,7 @@ function openDebug(on) {
   // What the sky is doing, in one line that keeps up with it while the panel is open (round 8, H13).
   skyLine = el('p', { class: 'legend skyline', role: 'status', text: UI.debug.skyLine(api.skyNow()) });
   // The timed events of the scene on screen (E5f): the map's, or the scene's own.
-  const SCENE_EVENTS = { world: ['breach', 'blow', 'ferry', 'tide', 'orcas', 'eagle', 'osprey', 'cubplay', 'cubclimb', 'marmot', 'herd', 'bugles', 'serac', 'avalanche', 'ava0', 'ava1', 'ava2', 'lens', 'tarncalve', 'tumble', 'devil', 'star', 'alpenglow', 'rockfall', 'calve', 'pair', 'talus', 'band', 'calm', 'ducks', 'rainbow', 'treefall', 'hoot'], forest: ['sasquatch', 'eyeshine'], larches: ['gust'], wall: ['ridgegust', 'raven'], lakeside: ['lens'], camp: ['climbers', 'lid'] };
+  const SCENE_EVENTS = { world: ['breach', 'blow', 'ferry', 'tide', 'orcas', 'eagle', 'osprey', 'cubplay', 'cubclimb', 'cubfall', 'marmot', 'herd', 'bugles', 'serac', 'avalanche', 'ava0', 'ava1', 'ava2', 'lens', 'tarncalve', 'tumble', 'devil', 'star', 'alpenglow', 'rockfall', 'calve', 'pair', 'talus', 'band', 'calm', 'ducks', 'rainbow', 'treefall', 'hoot'], forest: ['sasquatch', 'eyeshine'], larches: ['gust'], wall: ['ridgegust', 'raven'], lakeside: ['lens'], camp: ['climbers', 'lid'] };
   const here = api.scene(), events = SCENE_EVENTS[here] || [];
   // The weather (round 8, E1): the same buttons in every scene that has a sky, since every scene shows it.
   const weather = ['world', 'forest', 'lakeside', 'larches', 'wall', 'approach', 'camp', 'climb'].includes(here) ? ['shower', 'squall', 'gustnow', 'shade', 'clear'] : [];
@@ -467,7 +467,7 @@ function openDebug(on) {
   // Related events share one split button (note 27): its name starts one of them at random (the avalanche picks
   // its own face), and the arrow opens a list of each. The list stays open when one is picked (TJ, round 8), so
   // several can be started one after another; the arrow shuts it.
-  const FAMILIES = { humpback: ['breach', 'blow'], cubs: ['cubplay', 'cubclimb'], avalanche: ['ava0', 'ava1', 'ava2'],
+  const FAMILIES = { humpback: ['breach', 'blow'], cubs: ['cubplay', 'cubclimb', 'cubfall'], avalanche: ['ava0', 'ava1', 'ava2'],
     // Life at every place (round 8, E2): one button for each place, its events in the list.
     spires: ['rockfall', 'calve', 'pair'], peak: ['talus', 'band'], lake: ['calm', 'ducks', 'rainbow'], rainforest: ['treefall', 'hoot'] };
   const one = id => timed(el('button', { class: 'plank', onclick: () => fire(id) }, el('span', { text: D.events[id] })), id);

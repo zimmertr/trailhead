@@ -334,7 +334,7 @@ test('the mountain\'s and the land\'s start buttons start their events where the
   test.setTimeout(150_000)
   const problems = await openMap(page, '/?arrive=0')
   const bears = ['bear', 'bear2']
-  for (const [id, names] of [['cubplay', bears], ['cubclimb', bears], ['marmot', ['marmot']], ['serac', ['serac']], ['ava0', ['avalanche']], ['ava1', ['avalanche']], ['ava2', ['avalanche']], ['avalanche', ['avalanche']], ['lens', ['lens']], ['tumble', ['tumble']]] as [string, string[]][]) await startAndSee(page, id, names)
+  for (const [id, names] of [['cubplay', bears], ['cubclimb', bears], ['cubfall', bears], ['marmot', ['marmot']], ['bugles', ['elk']], ['serac', ['serac']], ['ava0', ['avalanche']], ['ava1', ['avalanche']], ['ava2', ['avalanche']], ['avalanche', ['avalanche']], ['lens', ['lens']], ['tumble', ['tumble']]] as [string, string[]][]) await startAndSee(page, id, names)
   expect(problems).toEqual([])
 })
 // The two that wait for Dusk, in a page opened at Dusk.
