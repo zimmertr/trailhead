@@ -354,7 +354,6 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 - **Other Hikers** (round 4). A tiny party walks a trail or crosses the glacier roped up, and waves if he passes.
 - **A Hood That Reads as a Hood** (round 4). Seen side-on at this size a hood up under the helmet can read as long hair; a hood that stands a pixel proud of the head at the back, with its own outline, would read as fabric.
 - **A Party on Monolith at Dusk** (round 4). The plan once had headlamps on Monolith too. A second party, on the mountain's own glacier, would show at the lake and on the map alike, so they would stay in step.
-- **Footprints That Stay** (round 5 planning). His footprints stay on a finished trail and in the climbs' snow now. They could also show on the bared sand at low tide, fading after a while and washed out when the tide comes in.
 - **Hand Over Hand on the Rungs** (round 5, D12). On the map TJ could climb the rungs with his own climbing frames, slower than he walks, and a goat could watch from the lip.
 - **A Calf on Every Stride** (art pass, E05). His legs are two-pixel lines from the hip to the foot. A pixel of calf behind the shin on the near leg, drawn from the knee the pose already works out, would give the run more spring without changing any pose.
 - **A Walk of His Own** (round 8, J13). He walks in from the off-route page with the run's drawings at a slower pace. Four drawings of a walk, arms low, would make it read as one.
@@ -458,6 +457,8 @@ Each idea carries the round and the item it came from: "pixel MVP" is the overni
 
 ## Newest
 
+- **Shorebirds Lift as He Passes** (round 10, I4). The sandpipers on the flat take no notice of him as he runs the beach. They could fly up as he comes near and settle again behind him.
+- **A Name for the Beach** (round 10, I4). The stop on the sand could have a name on the route bar and an address of its own, so that a visitor can go back to the view or share it.
 - **The Register's Map Knows the Forest** (round 10, I6). The map on the register's back wall could draw the forest's network of trails as the trail map sheet does. Today it inks the whole lake loop as one line.
 - **The Roar From Its Side** (round 10, I9). The fall's sound could lean to the ear the fall is on. Only effects have a side today, and the background sounds, the weather's among them, sit in the middle.
 - **The Creek Trail Carries On Under the Climb** (round 10, I3). On Fallback Falls's picture the creek trail stops where the climb leaves it. Its tread could run on east along the foot of the slope, so that the climb reads as a branch off it.
