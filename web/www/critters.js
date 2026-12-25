@@ -153,6 +153,7 @@ function riverOnFlat(SEA, g, EBB, csAt) {
 //   often: how many times as often it does an act at all, in place of grazing on.
 //   at:    where it keeps then: a kind of place from PLACES, found for each animal the first time it is wanted. A list
 //          of them is kept to in turn: the group moves on once all of it has been at one for as long as the place says.
+//   one:   only the first of a group goes there, and the others keep to their home.
 //   roam:  how far it strays, as a factor of its usual range.
 //   gone:  it has gone to ground and is not seen (for an animal with somewhere to go: a burrow).
 //   rest:  it keeps to its perch and does not set out. What a click or a start button asks of it, it still does.
@@ -161,7 +162,7 @@ function riverOnFlat(SEA, g, EBB, csAt) {
 export const HOURS = {
   elk: { midday: { at: 'shade', more: { bed: 5 }, often: 1.6 }, evening: { more: { bugle: 5, thrash: 2 }, often: 1.5 }, dusk: { at: ['water', 'bedground'], more: { bugle: 2 } } },
   goat: { morning: { at: 'ridge' }, midday: { more: { bed: 4 }, often: 1.4 } },
-  sheep: { midday: { more: { bed: 4 }, often: 1.4 }, evening: { more: { butt: 3 } } },
+  sheep: { midday: { more: { bed: 4 }, often: 1.4 }, evening: { more: { butt: 3 } }, dusk: { at: 'lip', one: true } },
   moose: { midday: { more: { bed: 4 }, often: 1.4 }, evening: { more: { dip: 3 } }, dusk: { more: { dip: 3 } } },
   bear: { midday: { at: 'shade', more: { bed: 6 }, often: 1.8, roam: 0.6 }, evening: { more: { dig: 2, rub: 2 }, roam: 1.5 }, dusk: { more: { upright: 2 }, roam: 1.8 } },
   marmot: { dusk: { gone: true } },
@@ -308,7 +309,15 @@ export function makeCritters(W, opts = {}) {
   const elkCow = { look: makeElk(false, 0, false), graze: makeElk(true, 0, false), walk: [makeElk(false, 1, false), makeElk(false, 2, false)], bed: [0, 1].map(k => makeElk(false, k, false, 'bed')) };
   const goatF = kid => ({ look: goat('look', kid), stand: goat('stand', kid), graze: goat('graze', kid), walk: [goat('stand', kid, 1), goat('stand', kid, 2)], bed: [goat('lie', kid)], butt: [goat('butt', kid)] });
   const goats = [goatF(false), goatF(true)];
-  const ram = { look: W.make.sheep(false), graze: W.make.sheep(true), walk: [W.make.sheep(false, 1), W.make.sheep(false, 2)], bed: [W.make.sheep(false, 0, 'lie')], butt: [W.make.sheep(false, 0, 'butt')], rear: [W.make.sheep(false, 0, 'rear')] };
+  // The ram on the skyline (round 10, E12), after a picture (R10-E-animals): his head carried two pixels higher than when
+  // he looks about, and all of him dark but for the light along his back, his horn and his face. Made from that drawing
+  // here and not in mapfauna.js, which the baked map is stamped with. NECK: the columns his neck fills under the lifted head.
+  const proud = s => { const b = new BM(s.w, s.h + 2), NECK = [14, 18]; b.ox = s.ox; b.oy = s.oy + 2;
+    const at = (x, y) => s.d[y * s.w + x];
+    for (let x = 0; x < s.w; x++) { let lit = true; const put = (y, c) => { if (!c) return; b.set(x, y, c === INK || lit ? c : x >= NECK[0] && y < 10 ? SHADE[c] : SHADE[SHADE[c]]); if (c !== INK) lit = false; };
+      for (let y = 0; y < b.h; y++) put(y, x < NECK[0] ? y > 1 && at(x, y - 2) : y < 10 ? at(x, y) : y < 12 ? x <= NECK[1] && at(x, 10) : at(x, y - 2)); }
+    return b; };
+  const ram = { proud: proud(W.make.sheep(false)), look: W.make.sheep(false), graze: W.make.sheep(true), walk: [W.make.sheep(false, 1), W.make.sheep(false, 2)], bed: [W.make.sheep(false, 0, 'lie')], butt: [W.make.sheep(false, 0, 'butt')], rear: [W.make.sheep(false, 0, 'rear')] };
   const bearF = { look: mapBear('look'), graze: mapBear('sniff'), walk: [mapBear('look', 1), mapBear('look', 2)], upright: [mapBear('stand')], rub: [0, 1].map(k => mapBear('rub', k)), dig: [0, 1].map(k => mapBear('dig', k)), bed: [0, 1].map(k => mapBear('nap', k)) };
   const rand = rng(77);
   // faces: the way the drawing looks, -1 left or 1 right. r: how far it strays from where it was put.
@@ -571,13 +580,15 @@ export function makeCritters(W, opts = {}) {
   // change of the hour for a whole game hour). It looks only at points within 48 pixels, and asks the ground out of the
   // frame's 8,000 times (LOOKS, about four milliseconds): an animal with nothing in reach works round as one that lags does.
   const wayOn = a => { const P = a.path.slice(0, 9), X = Math.round(a.fx), Y = Math.round(a.fy), prev = new Map([[Y * NW + X, -1]]), q = [Y * NW + X];
+  // A step from corner to corner needs the pixel on either side of it clear, as a line does (way): with only the corner
+  // asked about, it was handed a leg it could not walk and began it again each frame (round 10, E12).
     const ok = (x, y) => looks-- > 0 && pass(x, y), near = P.map(p => Math.hypot(p[0] - X, p[1] - Y) < 48);
     for (let h = 0; h < q.length && h < 400 && looks > 0; h++) { const c = q[h], x = c % NW, y = (c - x) / NW;
       let j = P.length - 1; while (j >= 0 && !(near[j] && way(ok, x, y, P[j][0], P[j][1]))) j--;
       if (j >= 0) { const pts = []; for (let k = c; k !== -1; k = prev.get(k)) pts.push([k % NW, Math.floor(k / NW)]); pts.reverse();
         const legs = []; let lx = a.fx, ly = a.fy; for (let i = 0; i < pts.length;) { let m = pts.length - 1; while (m > i && !way(pass, lx, ly, pts[m][0], pts[m][1])) m--; legs.push(pts[m]); [lx, ly] = pts[m]; i = m + 1; }
         a.path = [...legs, ...a.path.slice(j)]; return true; }
-      for (const [dx, dy] of N8) { const nx = x + dx, ny = y + dy, n = ny * NW + nx; if (prev.has(n) || Math.abs(nx - X) > 24 || Math.abs(ny - Y) > 16 || !ok(nx, ny)) continue; prev.set(n, c); q.push(n); } }
+      for (const [dx, dy] of N8) { const nx = x + dx, ny = y + dy, n = ny * NW + nx; if (prev.has(n) || Math.abs(nx - X) > 24 || Math.abs(ny - Y) > 16 || !ok(nx, ny) || (dx && dy && !(ok(nx, y) && ok(x, ny)))) continue; prev.set(n, c); q.push(n); } }
     return false; };
   const nearWater = (x, y) => { for (let j = 0; j < 8; j++) if (wetG(x + Math.cos(j / 8 * TAU) * 13, y + Math.sin(j / 8 * TAU) * 8)) return true; return false; };
   // Ground of its own in a cell: its country is asked pixel by pixel (a flower in the turf is not grass), so
@@ -590,6 +601,8 @@ export function makeCritters(W, opts = {}) {
   // What makes a cell each kind of place, for the animal that would stand there (spot): the spot in it, or null.
   //   more, often: how the place leans on what it does while it is there, in place of the hour's own (HOURS).
   //   about: how far from its own place beside the first of them each of the others may take its ground (24).
+  //   least: how far from its home the first of them must go for it, so that they are seen to move (24).
+  //   still: it stands there with its head up, and does nothing else until a click asks it to.
   //   stay: how long the group keeps to it, in seconds from when the last of them has come, where the hour names another after it.
   const PLACES = {
     water: { spot: (a, x, y) => nearWater(x, y) ? okIn(a, x, y) : null, stay: 24 },
@@ -599,9 +612,15 @@ export function makeCritters(W, opts = {}) {
     // there on some side, so the morning's sun is on it.
     ridge: { spot: (a, x, y) => { const v = depthAt(x, y), falls = RING.map(([p, q]) => drop(x, v, 12 * p, 12 * q)); return falls.every(d => d > -6) && falls.some(d => d > 8) ? okIn(a, x, y) : null; }, about: 40 },
     // Where the herd sleeps: open grass with three trees or more at its back, 20 or more from a trail and clear of the water.
-    bedground: { spot: (a, x, y) => !W.nearTrail(x, y, 20) && !RING.some(([p, q]) => wetG(x + 24 * p, y + 14 * q)) && TRUNKS.filter(T => Math.abs(T.x - x) < 36 && y - T.y > 0 && y - T.y < 34).length > 2 ? okIn(a, x, y) : null, about: 48, more: { bed: 9 }, often: 3 }
+    bedground: { spot: (a, x, y) => !W.nearTrail(x, y, 20) && !RING.some(([p, q]) => wetG(x + 24 * p, y + 14 * q)) && TRUNKS.filter(T => Math.abs(T.x - x) < 36 && y - T.y > 0 && y - T.y < 34).length > 2 ? okIn(a, x, y) : null, about: 48, more: { bed: 9 }, often: 3 },
+    // The very lip of a bench (round 10, E12): a corner of its top, where the ground falls away before it, behind it and to
+    // one side, so that what stands there stands clear of it. A corner is small, so every other pixel of the cell is asked.
+    lip: { spot: (a, x, y) => { for (let dy = -4; dy < 4; dy += 2) for (let dx = -4; dx < 4; dx += 2) if (isLip(x + dx, y + dy)) return [x + dx, y + dy]; return null; }, least: 0, still: true }
   };
-  const placesIn = h => h.at ? [].concat(h.at) : [], NOWHERE = {};
+  const isLip = (x, y) => { if (!pass(x, y) || hid[Math.floor(y / CELL) * GW + Math.floor(x / CELL)]) return false; const v = depthAt(x, y); return LAND.hAt(x, v) > 10 && !!lipSide(x, v) && [4, 7, 10].some(d => drop(x, v, 0, d) > 7) && [8, 14].some(d => drop(x, v, 0, -d) > 7); };
+  const lipSide = (x, v) => [-1, 1].find(s => drop(x, v, 9 * s, 0) > 7);
+  // The kinds of place an hour's row sends an animal to, in turn.
+  const NOWHERE = {}, placesIn = (a, h) => !h.at || (h.one && leadOf(a) !== a) ? [] : [].concat(h.at);
   // The hour's row for an animal where it is: at a place that leans on what it does, that goes before the hour's own.
   const leanAt = a => { const h = hourOf(a), P = a.away && !a.homing ? PLACES[a.away.at] : NOWHERE; return P.more ? P : h; };
   // A herd keeps its shape: the place is found for the first of a kind that lives together (the nearest on
@@ -609,7 +628,7 @@ export function makeCritters(W, opts = {}) {
   // and finds its own way there. One that has no way there keeps to its home.
   // Where it lives by day, whether or not the hour has moved its home.
   const dayHome = a => a.away ? a.away.home : [a.hx, a.hy];
-  const leadOf = a => { const [x, y] = dayHome(a); return items.find(b => b.critter === a.critter && goesTo(b) && Math.hypot(dayHome(b)[0] - x, dayHome(b)[1] - y) < 90) || a; };
+  const leadOf = a => { const [x, y] = dayHome(a); return items.find(b => b.critter === a.critter && goesTo(b) && (a.herd != null ? b.herd === a.herd : Math.hypot(dayHome(b)[0] - x, dayHome(b)[1] - y) < 90)) || a; };
   const placeOf = (a, name) => { if (!a.places) a.places = {}; if (name in a.places) return a.places[name];
     const L = leadOf(a), [hx, hy] = dayHome(a), [lx, ly] = dayHome(L); let route = null;
     // Every place found for another animal is kept clear by most of the two widths across (round 8, I6: a herd
@@ -619,7 +638,7 @@ export function makeCritters(W, opts = {}) {
     const aw = a.bm ? a.bm.w : 10, taken = items.filter(b => b !== a && b.places && b.places[name]).map(b => [...b.places[name].to, ((b.bm ? b.bm.w : 10) + aw) * 0.35]),
       homes = items.filter(b => b.walker && !b.mum && leadOf(b) !== L).map(b => [...dayHome(b), (b.r0 != null ? b.r0 : b.r) + 12]),
       clear = s => s && taken.every(([qx, qy, gap]) => Math.abs(qx - s[0]) >= gap || Math.abs(qy - s[1]) >= 4) && homes.every(([qx, qy, r]) => Math.hypot(qx - s[0], (qy - s[1]) / 0.6) > r) ? s : null;
-    if (L === a) route = routeFind(hx, hy, (x, y) => Math.hypot(x - hx, y - hy) > 24 ? clear(PLACES[name].spot(a, x, y)) : null);
+    if (L === a) route = routeFind(hx, hy, (x, y) => Math.hypot(x - hx, y - hy) > (PLACES[name].least ?? 24) ? clear(PLACES[name].spot(a, x, y)) : null);
     else { const P = placeOf(L, name); if (P) { const sx = P.to[0] + hx - lx, sy = P.to[1] + hy - ly;
       route = routeFind(hx, hy, (x, y) => Math.hypot(x - sx, y - sy) < (PLACES[name].about || 24) ? clear(okIn(a, x, y)) : null); } }
     return (a.places[name] = route ? { to: route[route.length - 1], route } : null); };
@@ -635,7 +654,7 @@ export function makeCritters(W, opts = {}) {
   const placeAhead = () => { if (placing) return; placing = true;
     whenIdle(dl => { placing = false; let done = 0;
       for (const a of items) { const H = HOURS[a.critter]; if (!H || !goesTo(a)) continue;
-        for (const h of Object.values(H)) for (const at of placesIn(h)) if (!(a.places && at in a.places)) { if (done++ && dl.timeRemaining() < 3) { placeAhead(); return; } placeOf(a, at); } } }); };
+        for (const h of Object.values(H)) for (const at of placesIn(a, h)) if (!(a.places && at in a.places)) { if (done++ && dl.timeRemaining() < 3) { placeAhead(); return; } placeOf(a, at); } } }); };
   placeAhead();
   // A mother the hour puts at its place at once (a page opened at that hour) takes her young with her, each to
   // ground of its own beside her where it stood beside her at home (round 8, K2); after that they follow her as always.
@@ -651,13 +670,13 @@ export function makeCritters(W, opts = {}) {
     a.away = P ? { at: name, home, route: P.route } : null; [a.hx, a.hy] = P ? P.to : home; a.homing = true; a.tries = 0; a.came = null; if (!first) hourTakes(a, t); return P; };
   // Where the hour names more than one place, the group moves on to the next once all of them have been at this one for as
   // long as it says (stay), counted from when the last of them came (came, kept on the first of the group).
-  const moveOn = t => { for (const a of items) { const names = placesIn(hourOf(a)); if (names.length < 2 || !a.away || leadOf(a) !== a) continue; const next = names[names.indexOf(a.away.at) + 1]; if (!next) continue;
+  const moveOn = t => { for (const a of items) { if (!a.away || leadOf(a) !== a) continue; const names = placesIn(a, hourOf(a)); if (names.length < 2) continue; const next = names[names.indexOf(a.away.at) + 1]; if (!next) continue;
     const all = items.filter(b => b.critter === a.critter && goesTo(b) && leadOf(b) === a); if (all.some(b => b.homing || b.file || b.over)) { a.came = null; continue; }
     if (a.came == null) a.came = t; else if (t - a.came > PLACES[a.away.at].stay) for (const b of all) moveTo(b, next, t, false); } };
   // The part of the day has changed (or the page has just opened, first): each animal takes up what its row says.
   const byHour = (a, t, first) => { const h = hourOf(a);
     if (h.roam) { if (a.r0 == null) a.r0 = a.r; a.r = a.r0 * h.roam; } else if (a.r0 != null) { a.r = a.r0; a.r0 = null; }
-    const P = goesTo(a) && moveTo(a, placesIn(h)[0], t, first);
+    const P = goesTo(a) && moveTo(a, placesIn(a, h)[0], t, first);
     // The page opened at this hour, so it is there already. After that it walks.
     if (first && P) { a.fx = a.tx = a.hx; a.fy = a.ty = a.hy; a.x = Math.round(a.hx); a.y = Math.round(a.hy); a.homing = false; a.path = null; youngWith(a); }
     // They do not all go down at once.
@@ -924,6 +943,10 @@ export function makeCritters(W, opts = {}) {
     if (a.file && !clicked(a, t) && !(calling && a.st === 'look' && file && !file.go)) { if (a.st === 'act') endAct(a, t); inFile(a, file && file.on[file.on.indexOf(a) - 1], dt, t); return; }
     // A kid springs straight up (round 6, note 10).
     a.hop = a.spring != null && t - a.spring < 1.4 ? Math.round(6 * Math.abs(Math.sin((t - a.spring) * Math.PI / 0.7))) : 0;
+  // On the lip of its bench at Dusk (round 10, E12): on the very spot, turned to the side that falls away, its head high.
+  // Set to something else by a click, or walked off by one, it comes back to it.
+  const standsStill = (a, t) => { if (Math.hypot(a.fx - a.hx, a.fy - a.hy) > 1) return goTo(a, a.hx, a.hy, null); turn(a, lipSide(a.hx, depthAt(a.hx, a.hy)) || 1); a.st = 'look'; a.until = t + 2; return true; };
+
     if (a.st === 'walk') {
       const dx = a.tx - a.fx, dy = a.ty - a.fy, d = Math.hypot(dx, dy);
       if (d < 0.6) { arrive(a, t); return; }   // it stops on the spot it chose, which is ground it may stand on
@@ -936,7 +959,7 @@ export function makeCritters(W, opts = {}) {
       if (Math.abs(a.ty - a.fy) < 0.6 && Math.abs(dx) < 0.6) arrive(a, t);
       return;
     }
-    if (a.st !== 'act') a.bm = a.st === 'graze' ? a.f.graze : a.f.stand && !a.watch && frac(t * 0.11 + a.hx * 0.37) < 0.5 ? a.f.stand : a.f.look;
+    if (a.st !== 'act') a.bm = a.st === 'graze' ? a.f.graze : a.f.proud && a.away && !a.homing && PLACES[a.away.at].still ? a.f.proud : a.f.stand && !a.watch && frac(t * 0.11 + a.hx * 0.37) < 0.5 ? a.f.stand : a.f.look;
     // A kid that has been left behind (its mother has walked off) goes after her at once.
     // So does one whose home has moved with the hour (H1): it makes for the new one until it is within its range of it.
     if (a.homing && !(a.path && a.path.length) && Math.hypot(a.fx - a.hx, (a.fy - a.hy) / 0.6) <= a.r + 8) a.homing = a.over = false;
@@ -962,6 +985,7 @@ export function makeCritters(W, opts = {}) {
       // onto its way (wayOn), and failing that it works round as one that lags does, below.
       if (a.homing && a.path && a.path.length) { let k = furthest(a, a.path); if (k < 0 && wayOn(a)) k = furthest(a, a.path);
         if (k >= 0) { [a.tx, a.ty] = a.path[k]; a.path.splice(0, k + 1); a.st = 'walk'; return; } }
+    if (!lag && a.away && PLACES[a.away.at].still && standsStill(a, t)) return;
       for (let k = 0; k < 10; k++) {
         const [tx, ty] = spotNear(a, cx, cy);
         if (a.ok(tx, ty) && free(a, tx, ty) && way(pass, a.fx, a.fy, tx, ty)) { a.tx = tx; a.ty = ty; a.st = 'walk'; return; }

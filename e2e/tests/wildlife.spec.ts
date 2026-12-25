@@ -315,6 +315,24 @@ test('goats stand on a ridge in the morning, elk and bears lie in the shade at m
   expect(problems).toEqual([])
 })
 
+// Round 10, E12: at Dusk one ram of a band walks to the lip of its bench and stands there with its head up, and in the
+// morning it is back with the others. Every band's home is in use here, since a bench with no such corner has none.
+test('at Dusk one sheep of a band stands on the lip of its bench, and the others keep to their home', async ({ page }) => {
+  test.setTimeout(90_000)
+  type Beast = { critter: string; x: number; y: number; hx: number; hy: number; st: string; bm: unknown; f: { proud?: unknown }; homing?: boolean; away?: { at: string } | null }
+  type Bands = { __crit: { items: Beast[]; weights: (i: number) => { hour: string } }; __api: { setClock: (c: { mode?: string; t?: number }) => void; spawn: (kind: string, n: string) => void } }
+  const problems = await open(page, '/?homes=0&arrive=0&time=230&speed=4')
+  await page.evaluate(() => (window as unknown as Bands).__api.spawn('sheep', 'all'))
+  const sheep = () => page.evaluate(() => (window as unknown as Bands).__crit.items.filter((a) => a.critter === 'sheep').map((a) => ({ at: a.away?.at ?? 'home', on: !a.homing && a.x === a.hx && a.y === a.hy, st: a.st, proud: !!a.f.proud && a.bm === a.f.proud })))
+  await page.evaluate(() => (window as unknown as Bands).__api.setClock({ mode: 'dusk' }))
+  await expect.poll(async () => { const lip = (await sheep()).filter((a) => a.at === 'lip'); return lip.length > 0 && lip.every((a) => a.on && a.st === 'look' && a.proud) }, { timeout: 60_000 }).toBe(true)
+  const all = await sheep(), lips = all.filter((a) => a.at === 'lip').length
+  expect(all.length, 'most of each band stays at home').toBeGreaterThanOrEqual(lips * 2)
+  await page.evaluate(() => (window as unknown as Bands).__api.setClock({ mode: 'auto', t: 2 }))
+  await expect.poll(async () => (await sheep()).every((a) => a.at === 'home' && !a.proud), { timeout: 10_000 }).toBe(true)
+  expect(problems).toEqual([])
+})
+
 // Round 10, E11: the animals of the side scenes read the same table. At midday the larch basin's goats lie down for a
 // part of the time, and its pika goes for flowers less often than in the evening. At Dusk the marmots of the lakeside and
 // of the walk to camp are down their burrows, and a tap on the lakeside's rock still brings its marmot up.
@@ -518,7 +536,8 @@ test('every young animal starts on ground its mother can walk straight to', asyn
 // straight way between them. She stays where she is, and it is beside her within half a minute.
 test('a kid, a calf and a cub left behind each find a way back to the mother', async ({ page }) => {
   test.setTimeout(90_000)
-  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=100')
+  // In the evening, when the hour sends none of the three away from its home (at midday the sow keeps to the shade).
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=200')
   const rows: [string, [number, number], [number, number]][] = [['goat', [1781, 460], [1665, 454]], ['moose', [1504, 742], [1463, 807]], ['bear', [764, 1061], [700, 965]]]
   await page.evaluate((all) => {
     for (const [kind, at, hers] of all) {
