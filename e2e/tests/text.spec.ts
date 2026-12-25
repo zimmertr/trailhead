@@ -207,9 +207,11 @@ test('a page whose storage is refused still plays, finds and clears', async ({ p
   })
   expect(await page.evaluate(() => { try { return typeof localStorage } catch (e) { return (e as DOMException).name } })).toBe('SecurityError')
   await page.locator('#fork-x').click()
-  // The cats walk about, so the click is tried again until one lands.
+  // The cats walk about, and one that stalks, dashes or jumps takes no click, which two at play can do for longer than
+  // this test waits. So both are sat down first, and the click is tried again until one lands.
   const toast = page.locator('#toast')
   for (let k = 0; k < 8 && !(await toast.isVisible()); k++) {
+    await page.evaluate(() => { const w = window as unknown as { __cats: { force: (id: string, st: string, t: number, o: { dur: number }) => void }; __api: { now: () => number } }; for (const id of ['tortie', 'nebel']) w.__cats.force(id, 'sit', w.__api.now(), { dur: 8 }) })
     await expect.poll(() => page.evaluate(() => window.__api.hitAt('cat:')), { timeout: 15_000 }).not.toBeNull()
     const at = await page.evaluate(() => window.__api.hitAt('cat:'))
     if (at) await page.mouse.click(at[0], at[1])
