@@ -340,6 +340,29 @@ test('goats stand on a ridge in the morning, elk and bears lie in the shade at m
   expect(problems).toEqual([])
 })
 
+// Round 10, E14: at the water at Dusk each elk of the herd stands at a bank, turned to it, and drinks. One of those that
+// have come always has its head up, and it is not always the same one. On a stopped clock, looked at four times a second.
+test('the herd lines the bank at Dusk and drinks, one always looking up', async ({ page }) => {
+  test.setTimeout(150_000)
+  type Elk = { critter: string; st: string; x: number; y: number; faces: number; flip: boolean; bm: unknown; f: { drink: unknown[] }; homing?: boolean; away?: { at: string } | null; bank?: number[] | null }
+  type Water = { __crit: { items: Elk[] }; __api: { setClock: (c: { mode: string }) => void } }
+  const problems = await stopped(page, '/?homes=0&seed=1&arrive=0&time=230')
+  await page.evaluate(() => (window as unknown as Water).__api.setClock({ mode: 'dusk' }))
+  const herd = () => page.evaluate(() => (window as unknown as Water).__crit.items.filter((a) => a.critter === 'elk').map((a) => ({ here: a.away?.at === 'water' && !a.homing && a.st !== 'walk', down: a.st === 'graze', drinks: a.f.drink.includes(a.bm), bank: !!a.bank && a.x === a.bank[0] && a.y === a.bank[1], turned: !!a.bank && a.faces * (a.flip ? -1 : 1) === a.bank[2] })))
+  const looked = new Set<number>(), drank = new Set<number>(), bad: string[] = []
+  for (let k = 0; k < 160 && (looked.size < 2 || drank.size < 3); k++) {
+    await page.clock.runFor(250)
+    const all = await herd(), here = all.filter((a) => a.here)
+    if (here.length < 3) continue
+    if (here.every((a) => a.down)) bad.push(`at ${k / 4} s all ${here.length} have their heads down`)
+    for (const [i, a] of all.entries()) if (a.here && a.bank) { if (!a.turned) bad.push(`at ${k / 4} s elk ${i} is not turned to the water`); if (a.drinks) drank.add(i); else if (!a.down) looked.add(i) }
+  }
+  expect(bad).toEqual([])
+  expect(drank.size, 'how many drink').toBeGreaterThanOrEqual(3)
+  expect(looked.size, 'how many take a turn to look up').toBeGreaterThanOrEqual(2)
+  expect(problems).toEqual([])
+})
+
 // Round 10, E12: at Dusk one ram of a band walks to the lip of its bench and stands there with its head up, and in the
 // morning it is back with the others. Every band's home is in use here, since a bench with no such corner has none.
 test('at Dusk one sheep of a band stands on the lip of its bench, and the others keep to their home', async ({ page }) => {
@@ -1058,7 +1081,8 @@ const beast = (page: Page, i: number) => page.evaluate((i) => { const { fx, fy, 
 
 test('the sow goes round what stands between her and a trunk, and rubs against it', async ({ page }) => {
   test.setTimeout(90_000)
-  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=100')
+  // In the evening, when she lives in her clearing and her cubs with her (at midday they are off in the shade, E10).
+  const problems = await stopped(page, '/?homes=0&bear=0&seed=1&arrive=0&time=200')
   const sow = await page.evaluate(() => (window as unknown as Round).__crit.items.findIndex((a) => a.sow))
   await putAt(page, sow, 999, 879)
   expect(await page.evaluate((i) => { const w = window as unknown as Round; return w.__crit.doAct(i, 'rub', w.__api.now()) }, sow), 'she sets off').toBe(true)

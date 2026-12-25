@@ -307,7 +307,14 @@ export function makeCritters(W, opts = {}) {
   // ---- the animals that graze and wander ----------------------------------------------------
   // Round 8, D2: each also has the drawings of its acts (ACTS, below), a list to each act.
   const elkBull = { look: makeElk(false), graze: makeElk(true), walk: [makeElk(false, 1), makeElk(false, 2)], bugle: [makeElk(false, 0, true, 'bugle')], bed: [0, 1].map(k => makeElk(false, k, true, 'bed')), thrash: [0, 1].map(k => makeElk(false, k, true, 'thrash')) };
+  // An elk drinking (round 10, E14), after a picture (R10-E-animals): its grazing drawing with the neck let down further,
+  // so that the muzzle is at the water a step below its feet, and (sips) lifted a pixel from it to swallow. Its far
+  // foreleg is in the way of the neck from column 7 on, so only what is in front of that goes down.
+  const sip = (s, low) => { const b = new BM(s.w, s.h + 2); b.ox = s.ox; b.oy = s.oy;
+    for (let x = 0; x < s.w; x++) { const d = x < 6 ? low : x < 8 ? low - 1 : 0; for (let y = 0; y < s.h; y++) { const c = s.d[y * s.w + x]; if (c) b.set(x, y + d, c); } }
+    return b; }, sips = s => [sip(s, 2), sip(s, 1)];
   const elkCow = { look: makeElk(false, 0, false), graze: makeElk(true, 0, false), walk: [makeElk(false, 1, false), makeElk(false, 2, false)], bed: [0, 1].map(k => makeElk(false, k, false, 'bed')) };
+  for (const f of [elkBull, elkCow]) f.drink = sips(f.graze);
   const goatF = kid => ({ look: goat('look', kid), stand: goat('stand', kid), graze: goat('graze', kid), walk: [goat('stand', kid, 1), goat('stand', kid, 2)], bed: [goat('lie', kid)], butt: [goat('butt', kid)] });
   const goats = [goatF(false), goatF(true)];
   // The ram on the skyline (round 10, E12), after a picture (R10-E-animals): his head carried two pixels higher than when
@@ -603,10 +610,11 @@ export function makeCritters(W, opts = {}) {
   //   more, often: how the place leans on what it does while it is there, in place of the hour's own (HOURS).
   //   least: how far from its home the first of them must go for it, so that they are seen to move (24).
   //   still: it stands there with its head up, and does nothing else until a click asks it to.
+  //   drink: they line the bank there and drink, one always looking up (drinks), where their kind has a drawing for it.
   //   about: how far from its own place beside the first of them each of the others may take its ground (24).
   //   stay: how long the group keeps to it, in seconds from when the last of them has come, where the hour names another after it.
   const PLACES = {
-    water: { spot: (a, x, y) => nearWater(x, y) ? okIn(a, x, y) : null, stay: 24 },
+    water: { spot: (a, x, y) => nearWater(x, y) ? okIn(a, x, y) : null, stay: 32, drink: true },
     // In front of a tree's foot, in its shade (round 10, E10).
     shade: { spot: (a, x, y) => TRUNKS.some(T => Math.abs(T.x - x) < 13 && y - T.y > 2 && y - T.y < 13) ? okIn(a, x, y) : null, about: 48 },
     // The brink of high ground: nothing within 12 of it stands more than 6 higher, and it falls away by more than 8
@@ -668,7 +676,7 @@ export function makeCritters(W, opts = {}) {
   const moveTo = (a, name, t, first) => { const P = name ? placeOf(a, name) : null, was = a.away; if (!P && !was) return null; if (P && was && was.at === name) return P;
     const over = a.over && a.path ? a.path : [], home = was ? was.home : [a.hx, a.hy], from = was ? was.route : [], to = P ? P.route : []; let same = 0; while (same < from.length && same < to.length && from[same][0] === to[same][0] && from[same][1] === to[same][1]) same++;
     a.path = over.concat(from.slice(Math.max(0, same - 1)).reverse().slice(1), P ? to.slice(Math.max(1, same)) : [home]);
-    a.away = P ? { at: name, home, route: P.route } : null; [a.hx, a.hy] = P ? P.to : home; a.homing = true; a.tries = 0; a.came = null; if (!first) hourTakes(a, t); return P; };
+    a.bank = undefined; a.away = P ? { at: name, home, route: P.route } : null; [a.hx, a.hy] = P ? P.to : home; a.homing = true; a.tries = 0; a.came = null; if (!first) hourTakes(a, t); return P; };
   // Where the hour names more than one place, the group moves on to the next once all of them have been at this one for as
   // long as it says (stay), counted from when the last of them came (came, kept on the first of the group).
   const moveOn = t => { for (const a of items) { if (!a.away || leadOf(a) !== a) continue; const names = placesIn(a, hourOf(a)); if (names.length < 2) continue; const next = names[names.indexOf(a.away.at) + 1]; if (!next) continue;
@@ -749,10 +757,34 @@ export function makeCritters(W, opts = {}) {
   // his muzzle (16 in front of his feet and 5 above them, as he is drawn with his head down).
   const WET = ['water', 'tarn'];
   // With no bank he can walk straight to, he goes round to the nearest on foot.
-  const toWater = a => { const stands = []; for (let r = 6; r <= 80; r += 4) for (let k = 0; k < 16; k++) { const wx = Math.round(a.fx + Math.cos(k / 16 * TAU) * r), wy = Math.round(a.fy + Math.sin(k / 16 * TAU) * r * 0.6);
-    if (wx < 20 || wy < 20 || wx >= NW - 20 || wy >= NH - 20 || !WET.includes(RAMP_OF[g[wy * NW + wx]]) || !WET.includes(RAMP_OF[g[wy * NW + wx + 1]]) || !WET.includes(RAMP_OF[g[wy * NW + wx - 1]])) continue;
-    for (const s of [1, -1]) { const at = [wx + s * 16, wy + 5, -s, 0]; if (goTo(a, at[0], at[1], 'dip')) { a.lean = at; return true; } if (pass(at[0], at[1])) stands.push(at); } }
+  const toWater = a => { const stands = []; for (const at of banksBy(a.fx, a.fy, 80, 16, 5)) { if (goTo(a, at[0], at[1], 'dip')) { a.lean = at; return true; } if (pass(at[0], at[1])) stands.push(at); }
     return goRound(a, stands.filter(s => free(a, s[0], s[1])), 'dip', 100); };
+  // The spots by the water within far of a point, the nearest first, for an animal whose muzzle is dx in front of its feet
+  // and dy above them with its head down: x, y and the way it must face there (and 0, for lean).
+  function* banksBy(cx, cy, far, dx, dy) { for (let r = 6; r <= far; r += 4) for (let k = 0; k < 16; k++) { const wx = Math.round(cx + Math.cos(k / 16 * TAU) * r), wy = Math.round(cy + Math.sin(k / 16 * TAU) * r * 0.6);
+    if (wx < 20 || wy < 20 || wx >= NW - 20 || wy >= NH - 20 || ![0, 1, -1].every(d => WET.includes(RAMP_OF[g[wy * NW + wx + d]]))) continue;
+    for (const s of [1, -1]) yield [wx + s * dx, wy + dy, -s, 0]; } }
+  // The herd at the water at Dusk (round 10, E14). Each elk has a stand of its own on the bank, near its place in the herd,
+  // turned to the water. They take turns to look up, so that one of them always is: whoever has looked goes back to
+  // drinking a moment after the next has lifted its head. One with no bank in reach looks and grazes where it is, turned
+  // to the water. The bull calls now and then when it is his turn to look, once each time, since they all stop to listen.
+  //   turn: how long each looks up, in seconds. over: how long the one before it stays up after that. far: how far from
+  //   its place a stand may be. calls: how often the bull bugles in a turn of his.
+  const DRINK = { turn: 4, over: 1.2, far: 38, calls: 0.2 };
+  const bankFor = a => { let best = null; const taken = items.filter(b => b !== a && b.bank).map(b => b.bank);
+    for (const at of banksBy(a.hx, a.hy, DRINK.far + 14, 13, 1)) { const [x, y] = at; if (Math.hypot(x - a.hx, y - a.hy) > DRINK.far || !pass(x, y) || W.nearTrail(x, y, 9) || !free(a, x, y) || !taken.every(q => Math.abs(q[0] - x) >= 22 || Math.abs(q[1] - y) >= 10)) continue;
+      if (way(pass, a.fx, a.fy, x, y)) return at; best = best || at; }
+    return best; };
+  const onBank = a => !!a.bank && a.fx === a.bank[0] && a.fy === a.bank[1];
+  const drinks = (a, t) => {
+    if (a.bank === undefined) a.bank = bankFor(a);
+    if (a.bank && !onBank(a)) { if (goTo(a, a.bank[0], a.bank[1], null) || goRound(a, [a.bank], null, 120)) return; a.bank = null; }
+    const herd = items.filter(b => b.critter === a.critter && goesTo(b) && leadOf(b) === leadOf(a) && !b.homing && b.st !== 'walk'), n = Math.max(2, herd.length), k = Math.floor(t / DRINK.turn), t0 = k * DRINK.turn, i = herd.indexOf(a);
+    const up = i === k % n, late = i === (k - 1) % n && t < t0 + DRINK.over;
+    turn(a, a.bank ? a.bank[2] : [1, -1].find(s => [8, 14, 20, 26].some(d => wetG(a.fx + s * d, a.fy) || wetG(a.fx + s * d, a.fy - 6))) || dirOf(a));
+    if (up && a.does.includes('bugle') && a.calledIn !== k) { a.calledIn = k; if (crand() < DRINK.calls) { begin(a, 'bugle', t); a.calls = 0; return; } }
+    // None lowers its head while no other has its own up (the turns shift as each comes to the bank).
+    a.st = up || late || !herd.some(b => b !== a && b.st !== 'graze') ? 'look' : 'graze'; a.until = late ? t0 + DRINK.over : t0 + DRINK.turn; };
   // The bull answers back (round 10, E13): once the far bull's call has died away he bugles again, a little longer than
   // the first time, and is answered again. calls: how many more times he will in this trade. The hour says how many times
   // he calls in one at most (HOURS), and it is that or one fewer. Set to something else or walked off, he leaves it there.
@@ -803,7 +835,7 @@ export function makeCritters(W, opts = {}) {
     // A pair act begins only if the other is still waiting for it, in front of it: one that gave up and
     // wandered off (it waits 14 seconds) leaves this one to graze instead (round 8 review).
     const mate = a.with; if (g && ACTS[g] && ACTS[g].pair && (!mate || mate.with !== a || mate.st === 'walk' || Math.abs(mate.fy - a.fy) > 6 || Math.abs(mate.fx - a.fx) > a.f[g][0].w - a.f[g][0].ox + mate.f[g][0].w - mate.f[g][0].ox)) { if (mate && mate.with === a) mate.with = null; a.with = null; a.st = 'graze'; a.until = t + 5 + rand() * 10; return; }
-    if (!g) { a.st = 'graze'; a.until = t + 5 + rand() * 10; return; }
+    if (!g) { a.st = 'graze'; a.until = t + 5 + rand() * 10; if (onBank(a)) a.until = t; return; }
     act(a, g, t);
     if (g === 'rub' || g === 'dip') { turn(a, a.lean[2]); a.push = a.lean[3]; }
     const b = a.with; if (b) { turn(a, b.fx > a.fx ? 1 : -1); turn(b, -dirOf(a)); act(b, g, t); b.until = a.until; a.lead = true; b.lead = false; } };
@@ -929,7 +961,8 @@ export function makeCritters(W, opts = {}) {
   function crossing(t, here) {
     // Where he will call again (replyAt, E13) it is not over with the answer.
     const e = fileClock.now('herd', t); calling = items.some(a => a.critter === 'elk' && (a.answerAt != null || a.replyAt != null || t - a.far < 3.6));
-    if (!file && !calling && e && e[0] !== fileLast) { fileLast = e[0]; const L = herdBy(), c = L && L.cross.site, to = a => Math.hypot(a.fx - c.from[0], a.fy - c.from[1]);
+    // Nor does the herd leave the water while it drinks (E14), unless a button asks for it.
+    if (!file && !calling && e && e[0] !== fileLast && (e[2] || !items.some(a => a.away && PLACES[a.away.at].drink))) { fileLast = e[0]; const L = herdBy(), c = L && L.cross.site, to = a => Math.hypot(a.fx - c.from[0], a.fy - c.from[1]);
       if (L) file = { cross: c, left: herdOf(L).filter(a => !a.homing).sort((p, q) => to(p) - to(q)), on: [], ends: [], there: null, go: false, since: null, hurry: !!e[2] }; }
     holdsHim = false; if (!file) return; const F = file, { at, from } = F.cross;
     if (F.left.length) planOne(F, t);
@@ -974,10 +1007,10 @@ export function makeCritters(W, opts = {}) {
       if (Math.abs(a.ty - a.fy) < 0.6 && Math.abs(dx) < 0.6) arrive(a, t);
       return;
     }
-    if (a.st !== 'act') a.bm = a.st === 'graze' ? a.f.graze : a.f.proud && a.away && !a.homing && PLACES[a.away.at].still ? a.f.proud : a.f.stand && !a.watch && frac(t * 0.11 + a.hx * 0.37) < 0.5 ? a.f.stand : a.f.look;
+    if (a.st !== 'act') a.bm = a.st === 'graze' ? a.f.drink && onBank(a) ? a.f.drink[frac(t * 0.3 + a.hx * 0.37) < 0.75 ? 0 : 1] : a.f.graze : a.f.proud && a.away && !a.homing && PLACES[a.away.at].still ? a.f.proud : a.f.stand && !a.watch && frac(t * 0.11 + a.hx * 0.37) < 0.5 ? a.f.stand : a.f.look;
     // A kid that has been left behind (its mother has walked off) goes after her at once.
     // So does one whose home has moved with the hour (H1): it makes for the new one until it is within its range of it.
-    if (a.homing && !(a.path && a.path.length) && Math.hypot(a.fx - a.hx, (a.fy - a.hy) / 0.6) <= a.r + 8) a.homing = a.over = false;
+    if (a.homing && !(a.path && a.path.length) && Math.hypot(a.fx - a.hx, (a.fy - a.hy) / 0.6) <= a.r + 8) { a.homing = a.over = false; if (a.away && (PLACES[a.away.at].drink || PLACES[a.away.at].still)) a.until = Math.min(a.until, t); }
     const lag = a.mum ? Math.hypot(a.fx - a.mum.fx, (a.fy - a.mum.fy) / 0.6) > a.r + 8 : !!a.homing && t >= (a.wait || 0);
     if (a.st === 'act') { if (t < a.until && !(lag && !a.with)) { acting(a, t); return; } endAct(a, t); if (!lag) return; }
     if (t < a.until && !lag) return;
@@ -988,6 +1021,7 @@ export function makeCritters(W, opts = {}) {
     if (!lag && crowded(a)) return;
     if (a.replyAt != null) return;
     if (!lag && a.away && PLACES[a.away.at].still && standsStill(a, t)) return;
+    if (!lag && a.away && PLACES[a.away.at].drink && a.f.drink) { drinks(a, t); return; }
     // Now and then one of its acts, in place of grazing on or wandering off.
     // Which one leans on the hour (H1): an act its row names for this part of the day comes up that many times as often.
     const hr = leanAt(a);
@@ -2329,6 +2363,9 @@ export function makeCritters(W, opts = {}) {
       if (a.dart && a.st === 'act' && a.act === 'bury') for (let j = 0; j < 3; j++) if (hash(j, Math.floor(t * 9), 6421) > 0.4) scr.set(a.x - ox + (a.flip ? -1 : 1) * (5 + Math.floor(hash(j, Math.floor(t * 9), 6422) * 3)), a.y - oy - 1 - Math.floor(hash(j, Math.floor(t * 9), 6423) * 3), R.dirt[1 + (j & 1)]);
       // Water runs from the weed in the moose's mouth while his head is up.
       if (a.st === 'act' && a.act === 'dip' && a.bm !== a.f.graze) { const dir = dirOf(a); for (let k = 0; k < 3; k++) { const u = frac(t * 1.7 + k / 3); scr.set(a.x - ox + dir * (17 + (k & 1)), a.y - oy - 16 + Math.round(u * u * 11), k === 1 ? R.water[5] : R.white[1]); } }
+      // Rings go out on the water from the muzzle of an elk that drinks (E14).
+      if (a.f && a.f.drink && a.bm === a.f.drink[0]) { const mx = a.x + dirOf(a) * 13, u = frac(t * 0.7 + a.x * 0.31), r = 2 + Math.round(u * 4), c = u < 0.5 ? R.white[1] : R.water[5];
+        for (const [dx, dy] of [[r, 0], [-r, 0], [r - 1, 1], [1 - r, 1], [r - 2, 2], [2 - r, 2]]) if (wetG(mx + dx, a.y + dy)) scr.set(mx + dx - ox, a.y + dy - oy, c); }
       // What it said as it began, or as two heads met: heard only when it is drawn, so only on screen.
       if (a.say) { sounds.push([a.say, a.x - ox, a.y - oy]); a.say = null; }
       if (a.bugle != null && t - a.bugle < 2.4) breath(scr, a, ox, oy, t - a.bugle);
